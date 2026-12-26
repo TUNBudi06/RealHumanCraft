@@ -2,83 +2,18 @@
 //!
 //! Body space: x to the creature's left, y up from the feet, z to its front, in blocks.
 
-use crate::math::{v, V3};
+use rhc_core::math::{v, V3};
+use rhc_core::wound::*;
+
+use crate::bounds::Bounds;
+use crate::kinds::*;
 
 /// Floats per section of the buffers; must match Anatomy.java.
 const HEADER: usize = 16;
 const REGION: usize = 12;
 const ORGAN: usize = 10;
-/// Bruise, cut, hole, burn, muscle, bone, bleeding, crooked bone, lost limb, bite, infection,
-/// zombie rot, withered flesh, something stuck in it.
-pub const CHANNELS: usize = 14;
 /// Floats in front of the state in the output of a blow.
 pub const RESULT: usize = 12;
-pub const MUSCLE: usize = 4;
-pub const BONE: usize = 5;
-pub const BLEED: usize = 6;
-pub const CROOKED: usize = 7;
-pub const LOST: usize = 8;
-pub const BITE: usize = 9;
-pub const INFECTION: usize = 10;
-pub const ROT: usize = 11;
-pub const WITHER: usize = 12;
-pub const STUCK: usize = 13;
-/// Channels that open the skin.
-pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
-
-/// How one kind of blow treats the layers. `tears` is damage done per point of damage, `costs`
-/// is how much of the blow each layer absorbs per point of its strength.
-struct Kind {
-    /// Share of the skin damage that shows as bruise, cut, hole, burn and bite.
-    skin: [f32; 5],
-    /// Skin, muscle, bone, organ.
-    tears: [f32; 4],
-    /// Skin, muscle, bone.
-    costs: [f32; 3],
-    /// Goes on into whatever is behind the first body part.
-    through: bool,
-    /// Half the width of the wound, for a creature one block wide.
-    reach: f32,
-    /// Germs it leaves in a fully open wound.
-    dirt: f32,
-}
-
-// The order matches Injuries.Kind in Java. All numbers are estimates.
-const KINDS: [Kind; 8] = [
-    // Blunt: bruises, and what bone does not absorb shakes the organs.
-    Kind { skin: [1.0, 0.0, 0.0, 0.0, 0.0], tears: [0.3, 0.5, 0.6, 0.3], costs: [0.0, 0.15, 0.35], through: false, reach: 0.25, dirt: 0.0 },
-    // Cut: long and shallow.
-    Kind { skin: [0.0, 1.0, 0.0, 0.0, 0.0], tears: [1.0, 0.7, 0.35, 0.5], costs: [0.3, 0.6, 0.9], through: false, reach: 0.2, dirt: 0.04 },
-    // Pierce: narrow and deep.
-    Kind { skin: [0.0, 0.0, 1.0, 0.0, 0.0], tears: [0.5, 0.35, 0.3, 0.7], costs: [0.2, 0.25, 0.2], through: true, reach: 0.06, dirt: 0.05 },
-    // Projectile: deeper still.
-    Kind {
-        skin: [0.0, 0.0, 1.0, 0.0, 0.0],
-        tears: [0.5, 0.35, 0.45, 0.9],
-        costs: [0.1, 0.15, 0.2],
-        through: true,
-        reach: 0.06,
-        dirt: 0.07,
-    },
-    // Blast: torn, burnt and shaken at once.
-    Kind { skin: [0.6, 1.0, 0.0, 0.5, 0.0], tears: [0.6, 0.4, 0.4, 0.3], costs: [0.1, 0.25, 0.2], through: false, reach: 9.0, dirt: 0.1 },
-    // Burn: skin first, muscle once the skin is gone.
-    Kind { skin: [0.0, 0.0, 0.0, 1.0, 0.0], tears: [1.0, 0.25, 0.0, 0.0], costs: [0.7, 1.0, 1.0], through: false, reach: 0.0, dirt: 0.02 },
-    // Fall: the load goes through the bones.
-    Kind { skin: [1.0, 0.0, 0.0, 0.0, 0.0], tears: [0.2, 0.1, 1.0, 0.0], costs: [0.0, 0.05, 1.0], through: false, reach: 0.0, dirt: 0.05 },
-    // Bite: teeth tear skin and flesh, and are filthy.
-    Kind { skin: [0.0, 0.0, 0.0, 0.0, 1.0], tears: [0.7, 0.6, 0.15, 0.3], costs: [0.3, 0.6, 0.9], through: false, reach: 0.1, dirt: 0.15 },
-];
-const CUT: usize = 1;
-const BLAST: usize = 4;
-const BURN: usize = 5;
-const FALL: usize = 6;
-/// Not a blow: takes the aimed limb off.
-const SEVER: usize = 7;
-const BITES: usize = 8;
-/// Blows from which a cut or a blast takes off a limb whose bone is broken.
-const CUTS_OFF: f32 = 12.0;
-const BLOWS_OFF: f32 = 14.0;
 
 /// Every part of the body gets this share of a burn.
 const BURN_SHARE: f32 = 0.25;
@@ -86,50 +21,6 @@ const BURN_SHARE: f32 = 0.25;
 const ORGAN_COST: f32 = 0.3;
 /// Fall damage the back can take before it suffers.
 const BACK_LIMIT: f32 = 3.0;
-
-#[derive(Clone, Copy)]
-struct Bounds {
-    lo: V3,
-    hi: V3,
-}
-
-impl Bounds {
-    /// From fractions of the hitbox.
-    fn read(f: &[f32], w: f32, h: f32) -> Bounds {
-        let scale = v(w, h, w);
-        Bounds { lo: V3::from(f).times(scale), hi: V3::from(&f[3..]).times(scale) }
-    }
-    fn center(self) -> V3 {
-        (self.lo + self.hi) * 0.5
-    }
-    fn at(self, x: f32, y: f32, z: f32) -> V3 {
-        self.lo + (self.hi - self.lo).times(v(x, y, z))
-    }
-    /// The opposite of `at`, kept inside the box.
-    fn share(self, p: V3) -> V3 {
-        let (p, size) = ((p - self.lo).array(), (self.hi - self.lo).array());
-        let part = |i: usize| if size[i] > 0.0 { (p[i] / size[i]).clamp(0.0, 1.0) } else { 0.5 };
-        v(part(0), part(1), part(2))
-    }
-    /// How far along the ray it enters this box when the box is `by` larger on every side.
-    fn entry(self, from: V3, dir: V3, by: f32) -> Option<f32> {
-        let (mut near, mut far) = (0.0f32, f32::MAX);
-        let (lo, hi) = ((self.lo - from).array(), (self.hi - from).array());
-        for (axis, d) in dir.array().into_iter().enumerate() {
-            let (lo, hi) = (lo[axis] - by, hi[axis] + by);
-            if d.abs() < 1e-6 {
-                if lo > 0.0 || hi < 0.0 {
-                    return None;
-                }
-                continue;
-            }
-            let (a, b) = (lo / d, hi / d);
-            near = near.max(a.min(b));
-            far = far.min(a.max(b));
-        }
-        (near <= far).then_some(near)
-    }
-}
 
 struct Region {
     bounds: Bounds,

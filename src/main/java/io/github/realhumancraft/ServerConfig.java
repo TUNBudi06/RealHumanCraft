@@ -13,7 +13,7 @@ final class ServerConfig {
     static {
         var b = new ModConfigSpec.Builder();
         b.translation("realhumancraft.configuration.keepDisabilities");
-        KEEP_DISABILITIES = b.comment("Lost limbs and other lasting damage stay after you respawn").define("keepDisabilities", false);
+        KEEP_DISABILITIES = b.comment("Lost limbs and other lasting damage stay after you respawn").define("keepDisabilities", true);
         b.translation("realhumancraft.configuration.healingSpeed");
         HEALING_SPEED = b.comment("How fast bodies heal; 2 is twice as fast").defineInRange("healingSpeed", 1.0, 0, 20);
         b.translation("realhumancraft.configuration.scarsFade");

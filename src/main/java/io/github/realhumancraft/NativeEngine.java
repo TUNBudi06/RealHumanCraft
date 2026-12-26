@@ -73,5 +73,11 @@ final class NativeEngine {
 
     static native int ragdollBench(ByteBuffer output, int room);
 
+    /** Makes the next call into one part panic, by its place in Engine.Part. */
+    static native void panicNext(int part);
+
+    /** The latest panic, with its stack. */
+    static native String lastPanic();
+
     private NativeEngine() {}
 }

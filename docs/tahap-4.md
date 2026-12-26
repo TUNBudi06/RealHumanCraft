@@ -33,7 +33,7 @@ Buat dunia **Survival** dengan cheat aktif (di Creative tubuhmu tidak berdarah),
 - Tekan **Z** untuk berbaring di lantai. Z lagi, jalan, atau lompat untuk bangun.
 - Setelah kaki putus, ketik `/bodysim stabilize`, keluar dari dunia, lalu masuk lagi. Kakinya harus tetap hilang.
 - Lukai badan, lalu makan apel emas atau minum. Coba lagi dengan satu lengan putus.
-- **Cacat setelah mati** bawaannya hilang. Untuk mempertahankannya: menu Mods > RealHumanCraft > Config > Aturan dunia, atau file `config/realhumancraft-server.toml`.
+- **Cacat setelah mati** bawaannya tetap ada. Untuk menghilangkannya tiap respawn (dunia lama menyimpan setelan lamanya): menu Mods > RealHumanCraft > Config > Aturan dunia, atau file `config/realhumancraft-server.toml`.
 
 ## Hasil ukur
 

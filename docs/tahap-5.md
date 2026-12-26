@@ -10,7 +10,8 @@ Bagian zombie (gigitan, gerombolan, mayat, bangkit jadi zombie) **belum dibuat**
 - **Panah dan trident menancap** di bagian yang kena, juga di mob dan di mayat yang jatuh, dan ikut bergerak bersamanya. Lukanya tidak sembuh selama tertancap, nyeri, dan panah di kaki memperlambat jalan.
 - **Mencabut panah.** Dengan tangan cepat, tapi berdarah dan 30% batangnya patah. Dengan tang aman dan ujung yang tertinggal ikut terambil. Batangnya juga bisa sengaja dipatahkan. Pemain lain bisa mencabutkan.
 - **Racun masuk ke darah**, tidak lagi memotong HP. Racun ramuan, laba-laba gua, dan panah bikin mual, sempoyongan, muntah, dan merusak hati dan ginjal. Efek wither mematikan jaringan di bagian yang terakhir kena, lalu menyebar. Daging mentah dan busuk bisa bikin keracunan makanan.
-- **Item baru:** tang medis, penawar racun, arang aktif, lengkap dengan resep.
+- **Gerakan sendiri** untuk mencabut, mematahkan batang, mencabutkan orang lain, tertancap di tiap bagian, memegang panah, muntah, sakit perut, keracunan, demam, minum penawar, dan makan arang aktif. Dibuat di Blockbench, tampil dari mata sendiri dan dari luar.
+- **Item baru dengan model sendiri:** tang medis, penawar racun, arang aktif, lengkap dengan resep.
 - **Mod lain** bisa mendaftarkan racunnya lewat `data_maps/item/poison.json` dan `data_maps/mob_effect/poison.json`.
 
 ## Cara ngetes
@@ -48,14 +49,13 @@ Infeksi yang dibiarkan menurut tes: demam setelah sekitar 5 menit, mati setelah 
 
 ## Tes yang lolos
 
-- 31 tes Rust, 8 tes server tanpa tampilan, dan 18 langkah tes di dalam game.
+- 33 tes Rust, 9 tes server tanpa tampilan, dan 18 langkah tes di dalam game.
 - Luka, infeksi, jaringan mati, dan panah difoto dari mata sendiri dan dari luar.
 - Kode Rust sudah dirapikan dan bersih dari peringatan `cargo clippy`.
 
 ## Belum ada
 
-- **Gerakan khusus tahap 5.** Cabut panah, mematahkan batang, muntah, memegang perut, sempoyongan, demam, dan tertancap masih meminjam gerakan yang sudah ada. Gerakan aslinya harus dibuat di Blockbench, dan izin mengeditnya ditolak.
-- **Model 3 item baru** masih memakai gambar gunting, botol madu, dan arang bawaan Minecraft, karena alasan yang sama.
+- Tangan yang memegang panah selalu ke dada, belum mengikuti letak panahnya (langkah A9).
 - Bekas jahitan (menunggu alat jahit), lubang luka berbentuk 3D, berat panah di ragdoll, dan menembak atau mencabut panah dari mayat.
 - Mencabutkan panah pemain lain belum dites dengan dua pemain sungguhan, karena server terpisah menunggu persetujuan EULA-mu.
 - Rust mati: luka tetap dihitung, tapi tidak dilukis di kulit.

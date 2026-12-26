@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Wake, Waker};
 
-use crate::ragdoll::{Aabb, Body, Link, State};
+use crate::solver::{Aabb, Body, Link, State};
 use crate::world::Ragdoll;
 
 #[repr(C)]
@@ -247,5 +247,21 @@ fn wait<T>(future: impl Future<Output = T>) -> T {
             return value;
         }
         std::thread::park();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_card_reports_failure() {
+        for card in cards() {
+            // Not `open`: the other tests share that one.
+            let Some(gpu) = Gpu::new(&card.adapter).map(Arc::new) else { continue };
+            assert!(matches!(gpu.start(crate::world::samples(3).iter()).check(true), Outcome::Done(_)), "{}", card.name);
+            gpu.device.destroy();
+            assert!(matches!(gpu.start(crate::world::samples(3).iter()).check(true), Outcome::Failed), "{}", card.name);
+        }
     }
 }

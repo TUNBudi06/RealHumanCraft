@@ -1,6 +1,6 @@
 //! Paints wounds onto a picture that lies over a player's skin, laid out as Minecraft skins are.
 
-use crate::math::{v, V3};
+use rhc_core::math::{v, V3};
 
 /// Pixels along each side; skins have half as many, so a wound can be finer than the skin.
 pub const SIZE: usize = 128;

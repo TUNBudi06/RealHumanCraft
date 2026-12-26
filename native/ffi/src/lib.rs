@@ -1,23 +1,16 @@
 //! The only entry points Java may call. See NativeEngine.java for what each buffer holds.
 
-mod anatomy;
-mod bodies;
-mod gpu;
-mod math;
-mod ragdoll;
-mod rig;
-mod skin;
-mod vitals;
-mod world;
+mod panics;
 
 use jni::objects::{JByteBuffer, JClass};
 use jni::sys::{jint, jstring};
 use jni::JNIEnv;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use panics::{guarded, Part, PANICKED};
+use rhc_core::bodies;
+use rhc_ragdoll::{gpu, world};
+use rhc_wounds::{hit, skin};
+use std::panic::catch_unwind;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-
-const BAD_BUFFER: jint = -1;
-const PANICKED: jint = -2;
 
 static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
 
@@ -25,9 +18,25 @@ fn world() -> MutexGuard<'static, world::World> {
     WORLD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A panic must not cross into the JVM: it would take the game down.
-fn guarded(work: impl FnOnce() -> Option<jint>) -> jint {
-    catch_unwind(AssertUnwindSafe(work)).map_or(PANICKED, |r| r.unwrap_or(BAD_BUFFER))
+/// After a panic the ragdolls may be half moved, so they all go.
+fn guarded_world(work: impl FnOnce(&mut world::World) -> Option<jint>) -> jint {
+    let result = guarded(Part::Ragdolls, || work(&mut world()));
+    if result == PANICKED {
+        world().clear();
+    }
+    result
+}
+
+/// Makes the next call into a part panic; see Engine.Part.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_panicNext(_: JNIEnv, _: JClass, part: jint) {
+    panics::arm(part);
+}
+
+/// The latest panic with its stack.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_lastPanic(env: JNIEnv, _: JClass) -> jstring {
+    text(&env, panics::last())
 }
 
 /// Processes `count` bodies. Returns `count`, or a negative code that makes
@@ -40,7 +49,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_step(
     output: JByteBuffer,
     count: jint,
 ) -> jint {
-    guarded(|| {
+    guarded(Part::Bodies, || {
         let n = usize::try_from(count).ok()?;
         let input = floats(&env, &input, n.checked_mul(bodies::INPUT)?)?;
         let output = floats_mut(&env, &output, n.checked_mul(bodies::OUTPUT)?)?;
@@ -59,10 +68,10 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyHit(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(|| {
+    guarded(Part::Hits, || {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
-        anatomy::hit(input, output)?.try_into().ok()
+        hit::hit(input, output)?.try_into().ok()
     })
 }
 
@@ -76,10 +85,10 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLive(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(|| {
+    guarded(Part::Vitals, || {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
-        vitals::tick(input, output)?.try_into().ok()
+        rhc_physiology::tick(input, output)?.try_into().ok()
     })
 }
 
@@ -93,7 +102,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinPaint(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(|| {
+    guarded(Part::Skin, || {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         // SAFETY: both are four bytes and any bits are a valid colour.
@@ -112,10 +121,10 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollAdd(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(|| {
+    guarded_world(|world| {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
-        world().add(input, output)?.try_into().ok()
+        world.add(input, output)?.try_into().ok()
     })
 }
 
@@ -129,20 +138,20 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollTick(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(|| {
+    guarded_world(|world| {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
-        world().tick(input, output)?.try_into().ok()
+        world.tick(input, output)?.try_into().ok()
     })
 }
 
 /// Removes one ragdoll, or all of them for a negative id.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollRemove(_: JNIEnv, _: JClass, id: jint) -> jint {
-    guarded(|| {
+    guarded_world(|world| {
         match u32::try_from(id) {
-            Ok(id) => world().remove(id),
-            Err(_) => world().clear(),
+            Ok(id) => world.remove(id),
+            Err(_) => world.clear(),
         }
         Some(0)
     })
@@ -155,7 +164,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsCards(
         let line = |c: &gpu::Card| format!("{}{}", if c.integrated { 'i' } else { 'd' }, c.name);
         gpu::cards().iter().map(line).collect::<Vec<_>>().join("\n")
     });
-    env.new_string(names.unwrap_or_default()).map_or(std::ptr::null_mut(), |s| s.into_raw())
+    text(&env, names.unwrap_or_default())
 }
 
 /// Compares CPU and graphics cards; takes a few seconds. Returns the floats written.
@@ -166,11 +175,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollBench(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(|| {
+    guarded(Part::Ragdolls, || {
         let results = world::bench();
         floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..results.len())?.copy_from_slice(&results);
         results.len().try_into().ok()
     })
+}
+
+fn text(env: &JNIEnv, text: String) -> jstring {
+    env.new_string(text).map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
 fn checked(env: &JNIEnv, buffer: &JByteBuffer, count: usize) -> Option<*mut f32> {

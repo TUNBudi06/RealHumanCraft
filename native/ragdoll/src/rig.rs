@@ -1,7 +1,7 @@
 //! Turns the model parts Java found, plus the skeleton file's wishes, into a ragdoll.
 
-use crate::math::{v, Quat, V3};
-use crate::ragdoll::{inv_inertia, Body, Link, State, MAX_BODIES};
+use crate::solver::{inv_inertia, Body, Link, State, MAX_BODIES};
+use rhc_core::math::{v, Quat, V3};
 
 /// Floats before the parts; must match Ragdoll.java.
 pub const HEADER: usize = 16;
@@ -127,7 +127,7 @@ pub fn build(data: &[f32]) -> Option<Rig> {
     }
     let flags = data[3] as u32;
     let mut parts: Vec<Part> = data[HEADER..].chunks_exact(PART).take(count).map(read).collect();
-    let mass = crate::bodies::mass(data[1], data[2]).clamp(0.3, 200_000.0);
+    let mass = rhc_core::bodies::mass(data[1], data[2]).clamp(0.3, 200_000.0);
     let velocity = V3::from(&data[4..]) * 20.0;
 
     let biggest = (0..count).max_by(|&a, &b| parts[a].volume().total_cmp(&parts[b].volume()))?;

@@ -1,13 +1,13 @@
 # Rencana fitur lanjutan
 
-Status: **menunggu persetujuanmu**. Belum ada kode fitur baru di bawah ini yang ditulis.
+Status: **urutan disetujui**. Langkah A1 selesai, berikutnya A2.
 
 ## Posisi sekarang
 
 | Tahap lama | Status |
 |---|---|
 | 1 jembatan Rust, 2 ragdoll, 3 anatomi, 4 darah dan cacat | selesai |
-| 5A luka di kulit, infeksi, panah, racun | kodenya selesai, gerakan khusus dan model item menunggu izin Blockbench |
+| 5A luka di kulit, infeksi, panah, racun | selesai, termasuk gerakan khusus dan model item |
 | 5B zombie, mayat, gerombolan | belum |
 | 6 sampai 12 | belum |
 
@@ -15,13 +15,12 @@ Status: **menunggu persetujuanmu**. Belum ada kode fitur baru di bawah ini yang 
 
 | Alat | Hasil cek |
 |---|---|
-| Blockbench | Tersambung. Membuat file bisa, **mengedit ditolak** |
-| VectorCraft, MaterialCraft, AniCraft | Tersambung |
-| TextureCraft, PhotoCraft, SoundCraft | **Akses ditolak** |
+| Blockbench, PhotoCraft | Dipakai untuk gerakan, model, dan tekstur tahap 5 |
+| VectorCraft, MaterialCraft, AniCraft, TextureCraft, SoundCraft | Tersambung, belum dipakai |
 
-Selama izinnya ditolak, aku tidak membuat model, tekstur, animasi, atau suara dengan cara lain. File sumbernya nanti disimpan di `art-source/`.
+File sumbernya ada di `art-source/`.
 
-## Usulan urutan
+## Urutan
 
 Tahap A sampai F-mu tetap. Sisa tahap lama kuselipkan di tempat yang paling pas, supaya tidak ada yang dikerjakan dua kali.
 
@@ -41,7 +40,7 @@ Tahap lama 8 dan 9 (semua animasi, kamera, suara, HUD) tidak lagi jadi tahap sen
 
 | Langkah | Isi | Cara mencobanya |
 |---|---|---|
-| A1 | Kode Rust dipecah jadi beberapa crate tanpa mengubah perilaku, `docs/arsitektur-rust.md`, tes yang sengaja bikin error | `/bodysim panic`: game tetap jalan, muncul pesan singkat |
+| **A1 selesai** | Kode Rust dipecah jadi beberapa crate tanpa mengubah perilaku, `docs/arsitektur-rust.md`, tes yang sengaja bikin error | `/bodysim panic`: game tetap jalan, muncul pesan singkat |
 | A2 | Nomor versi data dan migrasi dunia lama, hati merah diganti, info tubuh cuma yang terasa | Buka dunia lama; lukanya harus sama |
 | A3 | Slot pergelangan dan tiga tingkat jam | Pakai jam, lihat detak jantung |
 | A4 | Jenis tubuh: tulang, logam, api, lendir, mayat hidup | `/bodysim hit` ke skeleton, golem, blaze, slime, zombie |
@@ -63,22 +62,23 @@ Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya, dan tahap B menunggu kamu 
 - **Target 2 ms** dengan 20 pemain dan 100 mob belum pernah diukur. Angka sekarang dari satu pemain.
 - **Windows:** laptop acuanmu juga memakai Windows, tapi fokus tetap Linux dulu sesuai pesanmu sebelumnya.
 
-## Yang perlu kamu putuskan
+## Hasil langkah A1
 
-1. Apakah urutan di atas boleh dipakai?
-2. Setelah respawn, cacat **tetap** atau **hilang**? Sekarang bawaannya hilang, dan itu dulu pilihanku.
-3. Izin Blockbench, TextureCraft, PhotoCraft, dan SoundCraft.
-4. Library Rust baru, satu per satu boleh atau tidak:
+- Kode Rust sekarang lima crate, dijelaskan di `docs/arsitektur-rust.md`. Hitungan kondisi tubuh dibandingkan dengan kode lama pada 7.638 tubuh acak: hasilnya persis sama.
+- Kalau satu bagian Rust error, cuma bagian itu yang istirahat 30 detik, dan pemain mendapat pesan singkat.
+- Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, atau `ragdolls`. Untuk `skin` harus ada luka baru, untuk `ragdolls` harus ada mob yang mati.
+- Ukuran dengan satu pemain: tick server 2,2 md, ragdoll paling lama 1,2 md per tick, kulit 0,26 md. RAM, FPS, dan 20 pemain + 100 mob belum diukur di langkah ini.
 
-| Library | Untuk | Dipakai di |
-|---|---|---|
-| `memmap2` | Membaca cache langsung dari disk | A6 |
-| `rkyv` | Format cache biner | A6 |
-| `half` | Angka kecil supaya RAM hemat | A6 |
-| `cudarc` | CUDA | A10 |
-| `cpal` | Mikrofon | F |
-| `opus` | Kompresi suara | F |
-| `chacha20poly1305` | Enkripsi voice chat | F |
+## Keputusanmu
 
-5. Mod senjata api mana yang didukung (TACZ, Point Blank, atau lainnya)? Baru perlu dijawab sebelum tahap F.
-6. Persetujuan EULA Minecraft untuk tes server dua pemain. Cukup balas "aku setuju EULA Minecraft".
+| Hal | Jawaban |
+|---|---|
+| Urutan tahap | Disetujui |
+| Cacat setelah respawn | Tetap ada. Bisa dimatikan di Aturan dunia. Dunia lama menyimpan setelan lamanya |
+| Blockbench, TextureCraft, PhotoCraft, SoundCraft | Boleh dipakai |
+| `memmap2`, `rkyv`, `half` (A6), `cudarc` (A10), `cpal`, `opus`, `chacha20poly1305` (F) | Boleh dipakai |
+
+## Masih menunggu jawabanmu
+
+1. Mod senjata api mana yang didukung (TACZ, Point Blank, atau lainnya)? Baru perlu dijawab sebelum tahap F.
+2. Persetujuan EULA Minecraft untuk tes server dua pemain. Cukup balas "aku setuju EULA Minecraft".

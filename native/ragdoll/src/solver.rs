@@ -1,7 +1,7 @@
 //! Rigid boxes held together by joints, solved with small-step XPBD.
 //! ragdoll.wgsl is the same solver for the GPU: change both together. A test compares them.
 
-use crate::math::{v, Quat, V3};
+use rhc_core::math::{v, Quat, V3};
 
 /// The GPU version keeps this many bodies in fixed-size arrays.
 pub const MAX_BODIES: usize = 48;

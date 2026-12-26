@@ -3,11 +3,48 @@ package io.github.realhumancraft;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Path;
+import java.util.Locale;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
 
 /** Chooses between Rust and the Java fallback. */
 final class Engine {
     /** Floats per body; must match native/src/bodies.rs. */
     static final int INPUT = 5, OUTPUT = 3;
+
+    /**
+     * What Rust does for the game, in the order of Part in native/ffi/src/panics.rs. Each fails by itself: it rests for
+     * a while with its fallback, and the others go on.
+     */
+    enum Part {
+        BODIES, HITS, VITALS, SKIN, RAGDOLLS;
+
+        private volatile long until = System.nanoTime();
+
+        boolean ready() {
+            return useRust && System.nanoTime() - until >= 0;
+        }
+
+        void failed(int result) {
+            rest(REST);
+            RealHumanCraft.LOG.error("Rust failed at {} ({}), its fallback takes over for {} seconds. {}", this, result, REST, result == PANICKED ? NativeEngine.lastPanic() : "");
+            TROUBLE.add(this);
+        }
+
+        void rest(int seconds) {
+            until = System.nanoTime() + seconds * 1_000_000_000L;
+        }
+
+        Component title() {
+            return Component.translatable("realhumancraft.part." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    /** Seconds a part rests after an error, and the result that means Rust panicked. */
+    static final int REST = 30, PANICKED = -2;
+    private static final Queue<Part> TROUBLE = new ConcurrentLinkedQueue<>();
 
     private static volatile boolean loaded;
     private static volatile boolean useRust;
@@ -25,11 +62,11 @@ final class Engine {
     }
 
     static void step(ByteBuffer in, ByteBuffer out, int count) {
-        if (useRust) {
+        if (Part.BODIES.ready()) {
             try {
                 int result = NativeEngine.step(in, out, count);
                 if (result == count) return;
-                fail("Rust error " + result);
+                Part.BODIES.failed(result);
             } catch (LinkageError e) {
                 fail(String.valueOf(e.getMessage()));
             }
@@ -38,12 +75,13 @@ final class Engine {
     }
 
     static void hit(ByteBuffer in, int used, ByteBuffer out, int room) {
-        if (useRust) {
+        if (Part.HITS.ready()) {
             try {
                 int result = NativeEngine.bodyHit(in, used, out, room);
                 if (result == room) return;
                 // One odd blow is no reason to give up on Rust.
-                RealHumanCraft.LOG.warn("Rust refused a blow ({})", result);
+                if (result == PANICKED) Part.HITS.failed(result);
+                else RealHumanCraft.LOG.warn("Rust refused a blow ({})", result);
             } catch (LinkageError e) {
                 fail(String.valueOf(e.getMessage()));
             }
@@ -52,16 +90,21 @@ final class Engine {
     }
 
     static void live(ByteBuffer in, int used, ByteBuffer out, int room) {
-        if (useRust) {
+        if (Part.VITALS.ready()) {
             try {
                 int result = NativeEngine.bodiesLive(in, used, out, room);
                 if (result == room) return;
-                fail("Rust error " + result);
+                Part.VITALS.failed(result);
             } catch (LinkageError e) {
                 fail(String.valueOf(e.getMessage()));
             }
         }
         JavaEngine.live(in, used, out);
+    }
+
+    /** Tells players once about every part that failed; client and server both ask. */
+    static void report(Consumer<Component> tell) {
+        for (Part part; (part = TROUBLE.poll()) != null; ) tell.accept(Component.translatable("realhumancraft.trouble", part.title(), REST));
     }
 
     /** Returns false when Rust was asked for but isn't available. */

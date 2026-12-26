@@ -55,7 +55,7 @@ public final class Ragdolls {
     }
 
     static void onDeath(LivingEntity entity, DeathPayload death) {
-        if (!Engine.isRust() || of(entity) != null || !ClientConfig.allows(entity.getType())) return;
+        if (!Engine.Part.RAGDOLLS.ready() || of(entity) != null || !ClientConfig.allows(entity.getType())) return;
         try {
             var r = Ragdoll.create(entity, death, Skeletons.of(entity.getType()));
             if (r == null) return;
@@ -74,7 +74,9 @@ public final class Ragdolls {
         send(input, room);
         int id = NativeEngine.ragdollAdd(in, input.size(), out, room);
         if (id < 0) {
-            RealHumanCraft.LOG.warn("Rust refused a ragdoll ({})", id);
+            // One strange model is no reason to stop all the others.
+            if (id == Engine.PANICKED) Engine.Part.RAGDOLLS.failed(id);
+            else RealHumanCraft.LOG.warn("Rust refused a ragdoll ({})", id);
             return null;
         }
         float[] result = new float[room + 1];
@@ -89,7 +91,7 @@ public final class Ragdolls {
             if (e instanceof LivingEntity l && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l instanceof Player && l.isAlive() && Vitals.out(l) && !l.isSleeping())) onDeath(l, DeathPayload.quiet(l));
         }
         for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive());
-        if (ALL.isEmpty() || !Engine.isRust()) {
+        if (ALL.isEmpty() || !Engine.Part.RAGDOLLS.ready()) {
             clear();
             return;
         }
@@ -111,7 +113,7 @@ public final class Ragdolls {
         send(input, room);
         int written = NativeEngine.ragdollTick(in, input.size(), out, room);
         if (written < 0) {
-            RealHumanCraft.LOG.error("Ragdoll error {}, removing all ragdolls", written);
+            Engine.Part.RAGDOLLS.failed(written);
             clear();
             return;
         }

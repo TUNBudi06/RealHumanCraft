@@ -23,9 +23,10 @@ import org.joml.Vector3f;
 
 /** Things a player does to a body that take a while: pulling out arrows and the like. Runs on the server. */
 final class Actions {
-    /** @param stops walking or being hit breaks it off */
+    /** @param ticks until the arrow gives way; the movement goes on a little after that
+     *  @param stops walking or being hit breaks it off */
     enum Kind {
-        PULL("pull", 20, false), BREAK("pull_broken", 20, false), SNAP("snap", 24, false), TOOL("pull_tool", 80, true), OTHER("pull_other", 80, true);
+        PULL("pull", 12, false), BREAK("pull_broken", 10, false), SNAP("snap", 15, false), TOOL("pull_tool", 68, true), OTHER("pull_other", 67, true);
 
         final String animation;
         final int ticks;
@@ -91,7 +92,6 @@ final class Actions {
                 if (!player.isRemoved()) Vitals.react(player, "");
             } else if (now >= r.end) {
                 RUNNING.remove(player);
-                Vitals.react(player, "");
                 finish(player, r);
             }
         }

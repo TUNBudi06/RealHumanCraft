@@ -704,12 +704,42 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
+name = "rhc_core"
+version = "0.1.0"
+
+[[package]]
 name = "rhc_native"
 version = "0.1.0"
 dependencies = [
  "jni",
+ "rhc_core",
+ "rhc_physiology",
+ "rhc_ragdoll",
+ "rhc_wounds",
+]
+
+[[package]]
+name = "rhc_physiology"
+version = "0.1.0"
+dependencies = [
  "rayon",
+ "rhc_core",
+]
+
+[[package]]
+name = "rhc_ragdoll"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "rhc_core",
  "wgpu",
+]
+
+[[package]]
+name = "rhc_wounds"
+version = "0.1.0"
+dependencies = [
+ "rhc_core",
 ]
 
 [[package]]

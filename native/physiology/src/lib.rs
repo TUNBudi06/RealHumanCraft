@@ -1,0 +1,327 @@
+//! What wounds do over time: bleeding, breathing, pain, fainting, dying and healing.
+//! `body` holds the order of one step, and every other file one thing a body does in it.
+
+mod blood;
+mod body;
+mod death;
+mod infection;
+mod mind;
+mod needs;
+mod organ;
+mod oxygen;
+mod poison;
+mod tuning;
+mod vitals;
+mod wounds;
+
+use body::{Body, Now};
+use organ::Organ;
+use rayon::prelude::*;
+use rhc_core::wound::CHANNELS;
+use tuning::STEP;
+use vitals::*;
+
+/// Floats in front of each body; must match Vitals.java.
+const HEADER: usize = 17;
+
+/// Input: per body: length of this record, seconds, kind (0 animal, 1 person, 2 undead), effort,
+/// rest, pressing, healing speed, healed and harmed by others (shares of all health), no air,
+/// protein, carbs, vitamins and water taken in, regions, organs, seconds the zombie infection
+/// takes; then per organ its role and region; per region the next one towards the torso or -1; then the wounds, the organs' damage, their lasting damage and the vitals.
+/// Output: per body the same values again, then the condition from 0 to 1 and the cause of death.
+pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
+    let mut jobs = vec![];
+    let (mut rest, mut room, mut written) = (input, output, 0);
+    while !rest.is_empty() {
+        let length = rest[0] as usize;
+        let (record, more) = rest.split_at_checked(length)?;
+        let (head, data) = record.split_at_checked(HEADER)?;
+        let (regions, organs) = (head[14] as usize, head[15] as usize);
+        let (roles, more_data) = data.split_at_checked(organs.checked_mul(2)?)?;
+        let (inner, old) = more_data.split_at_checked(regions)?;
+        let size = regions * CHANNELS + organs * 2 + VITALS;
+        if old.len() != size
+            || roles.chunks_exact(2).any(|r| r[1] as usize >= regions)
+            || !head[1..14].iter().all(|f| f.is_finite())
+            || head[16].is_nan()
+            || head[16] <= 0.0
+        {
+            return None;
+        }
+        let (own, left) = std::mem::take(&mut room).split_at_mut_checked(size + 2)?;
+        own[..size].copy_from_slice(old);
+        jobs.push((head, roles, inner, own));
+        (rest, room) = (more, left);
+        written += size + 2;
+    }
+    let work = |(head, roles, inner, own): (&[f32], &[f32], &[f32], &mut [f32])| {
+        let (regions, organs) = (head[14] as usize, head[15] as usize);
+        let (state, result) = own.split_at_mut(own.len() - 2);
+        let (wounds, more) = state.split_at_mut(regions * CHANNELS);
+        let (damage, more) = more.split_at_mut(organs);
+        let (lasting, v) = more.split_at_mut(organs);
+        let mut body = Body {
+            now: Now {
+                kind: head[2] as u32,
+                effort: head[3],
+                rest: head[4] as u32,
+                pressing: head[5] > 0.0,
+                speed: head[6].max(0.0),
+                no_air: head[9] > 0.0,
+                rotting: head[16],
+            },
+            organs: roles.chunks_exact(2).map(|r| (Organ::from(r[0]), r[1] as usize)).collect(),
+            inner,
+            wounds,
+            damage,
+            lasting,
+            v,
+        };
+        if head[7] > 0.0 {
+            body.mend(head[7]);
+        }
+        // Harm Minecraft took itself never kills here; sickness still may.
+        let worn = body.v[TRAUMA];
+        body.v[TRAUMA] = (worn + head[8].max(0.0)).min(worn.max(0.97));
+        for (need, eaten) in [PROTEIN, CARBS, VITAMINS, WATER].into_iter().zip(&head[10..14]) {
+            body.v[need] = (body.v[need] - eaten.max(0.0)).max(0.0);
+        }
+        let steps = (head[1] / STEP).round().clamp(0.0, 100_000.0) as u32;
+        for _ in 0..steps {
+            body.step();
+            if body.death() > 0 {
+                break;
+            }
+        }
+        body.v[HURT] = 1.0 - body.condition();
+        (result[0], result[1]) = (body.condition(), body.death() as f32);
+    };
+    // Below this, handing the work out costs more than doing it.
+    if jobs.len() < 64 {
+        jobs.into_iter().for_each(work)
+    } else {
+        jobs.into_par_iter().for_each(work)
+    }
+    Some(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rhc_core::wound::*;
+    use tuning::FAINT_OXYGEN;
+
+    /// Chest, left thigh. Brain, heart, both lungs, eye, liver, thigh artery.
+    const ROLES: [f32; 14] = [1.0, 0.0, 6.0, 0.0, 7.0, 0.0, 7.0, 0.0, 2.0, 0.0, 8.0, 0.0, 10.0, 1.0];
+    const REGIONS: usize = 2;
+    const ORGANS: usize = 7;
+    const DAMAGE: usize = REGIONS * CHANNELS;
+    const V: usize = DAMAGE + ORGANS * 2;
+    const SIZE: usize = V + VITALS;
+
+    #[derive(Clone)]
+    struct Person {
+        state: Vec<f32>,
+        rest: f32,
+        pressing: f32,
+        condition: f32,
+        death: u32,
+    }
+
+    impl Person {
+        fn with(values: &[(usize, f32)]) -> Person {
+            let mut state = vec![0.0; SIZE];
+            values.iter().for_each(|(i, x)| state[*i] = *x);
+            Person { state, rest: 0.0, pressing: 0.0, condition: 1.0, death: 0 }
+        }
+        fn record(&self, seconds: f32) -> Vec<f32> {
+            let mut r = vec![
+                0.0,
+                seconds,
+                1.0,
+                0.0,
+                self.rest,
+                self.pressing,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                REGIONS as f32,
+                ORGANS as f32,
+                2400.0,
+            ];
+            r.extend(ROLES);
+            r.extend([-1.0, 0.0]);
+            r.extend(&self.state);
+            r[0] = r.len() as f32;
+            r
+        }
+        fn live(&mut self, seconds: f32) -> &mut Person {
+            let mut out = vec![0.0; SIZE + 2];
+            assert_eq!(tick(&self.record(seconds), &mut out), Some(SIZE + 2));
+            assert!(out.iter().all(|x| x.is_finite()));
+            self.state.copy_from_slice(&out[..SIZE]);
+            (self.condition, self.death) = (out[SIZE], out[SIZE + 1] as u32);
+            self
+        }
+        /// Seconds until `done`, or 9999.
+        fn until(&mut self, done: impl Fn(&Person) -> bool) -> u32 {
+            for s in 0..9999 {
+                if done(self) {
+                    return s;
+                }
+                self.live(1.0);
+            }
+            9999
+        }
+    }
+
+    const ARTERY: usize = DAMAGE + 6;
+    const HEART: usize = DAMAGE + 1;
+    const LIVER: usize = DAMAGE + 5;
+    const EYE: usize = DAMAGE + 4;
+
+    #[test]
+    fn a_torn_artery_kills_slowly_and_faints_first() {
+        let mut p = Person::with(&[(ARTERY, 1.0)]);
+        let faint = p.until(|p| p.state[V + OUT] > 0.0);
+        let dead = p.until(|p| p.death == 1) + faint;
+        println!("artery: faint after {faint} s, dead after {dead} s");
+        assert!((40..90).contains(&faint) && (faint + 10..150).contains(&dead));
+        let mut pressed = Person { pressing: 1.0, ..Person::with(&[(ARTERY, 1.0)]) };
+        assert!(pressed.until(|p| p.death == 1) > dead * 3 / 2);
+    }
+
+    #[test]
+    fn small_wounds_close_and_big_ones_need_pressing() {
+        let mut small = Person::with(&[(BLEED, 0.5), (1, 0.6)]);
+        let closed = small.until(|p| p.state[BLEED] == 0.0);
+        assert!(closed < 120 && small.state[V + BLOOD] < 0.05, "{closed}");
+        let healed = small.until(|p| p.state.iter().take(V).all(|x| *x == 0.0));
+        println!("small cut: closed after {closed} s, healed after {healed} s");
+        assert!((120..1200).contains(&healed));
+
+        let big = Person::with(&[(BLEED, 1.0), (1, 1.0)]);
+        assert!((240..1200).contains(&big.clone().until(|p| p.death == 1)));
+        let mut pressed = Person { pressing: 1.0, ..big };
+        pressed.live(1200.0);
+        assert!(pressed.death == 0 && pressed.state[BLEED] == 0.0);
+    }
+
+    #[test]
+    fn the_heart_kills_fast_and_the_liver_slowly() {
+        let heart = Person::with(&[(HEART, 1.0)]).until(|p| p.death == 2);
+        assert!((5..60).contains(&heart), "{heart}");
+        let mut lungs = Person::with(&[(DAMAGE + 2, 1.0)]);
+        lungs.live(60.0);
+        assert!(lungs.death == 0 && lungs.state[V + OXYGEN] > 0.05 && lungs.state[V + OXYGEN] < FAINT_OXYGEN);
+        let mut liver = Person::with(&[(LIVER, 0.6)]);
+        liver.live(120.0);
+        assert!(liver.state[V + BLOOD] > 0.02 && liver.death == 0);
+    }
+
+    #[test]
+    fn bad_damage_lasts_and_bones_set_crooked() {
+        let mut p = Person::with(&[(EYE, 1.0), (HEART, 0.3), (BONE, 1.0)]);
+        p.rest = 2.0;
+        p.live(2000.0);
+        assert_eq!(p.death, 0);
+        assert!(p.state[EYE] >= 0.99, "a lost eye stays lost");
+        assert!(p.state[HEART] == 0.0 && p.state[BONE] == 0.0, "the rest heals");
+        assert!(p.state[CROOKED] >= 0.5);
+    }
+
+    #[test]
+    fn food_and_sleep_speed_up_healing() {
+        let hurt = [(MUSCLE, 0.8), (V + BLOOD, 0.2)];
+        let after = |needs: f32, rest: f32| {
+            let mut p = Person::with(&hurt);
+            (PROTEIN..=WATER).for_each(|n| p.state[V + n] = needs);
+            p.rest = rest;
+            p.live(100.0);
+            (p.state[MUSCLE], p.state[V + BLOOD])
+        };
+        let (fed, hungry, floor, bed) = (after(0.0, 0.0), after(1.0, 0.0), after(0.0, 1.0), after(0.0, 2.0));
+        assert!(hungry.0 > fed.0 && hungry.1 > fed.1);
+        assert!(floor.0 < fed.0 && bed.0 < floor.0);
+        assert!((0.8 - bed.0) > 4.0 * (0.8 - fed.0));
+    }
+
+    const THIGH: usize = CHANNELS;
+
+    #[test]
+    fn dirty_wounds_fester_unless_they_heal() {
+        let mut bad = Person::with(&[(1, 1.0), (INFECTION, 0.1), (V + PROTEIN, 1.0), (V + VITAMINS, 1.0)]);
+        let ill = bad.until(|p| p.state[V + FEVER] > 0.5);
+        let dead = ill + bad.until(|p| p.death > 0);
+        println!("infection: fever after {ill} s, dead after {dead} s");
+        assert!((120..1800).contains(&ill) && bad.death == 4 && dead > ill + 300);
+        let mut small = Person::with(&[(1, 0.4), (INFECTION, 0.05)]);
+        small.rest = 2.0;
+        small.live(900.0);
+        assert!(small.state[INFECTION] == 0.0 && small.state[1] == 0.0 && small.condition > 0.99);
+        // Nothing heals around an arrow.
+        let mut stuck = Person::with(&[(2, 0.5), (STUCK, 1.0)]);
+        stuck.live(300.0);
+        assert!(stuck.state[2] == 0.5 && stuck.state[V + PAIN] > 0.2);
+    }
+
+    #[test]
+    fn the_zombie_infection_climbs_to_the_torso_and_kills() {
+        let bitten = Person::with(&[(THIGH + ROT, 0.01), (V + ZOMBIE, 0.01), (V + BITES, 3.0)]);
+        let mut p = bitten.clone();
+        let shows = p.until(|p| p.state[THIGH + ROT] > 0.1);
+        let torso = shows + p.until(|p| p.state[ROT] > 0.1);
+        let dead = torso + p.until(|p| p.death > 0);
+        println!("zombie: shows after {shows} s, torso after {torso} s, dead after {dead} s");
+        assert!(p.death == 5 && shows > 300 && torso > shows + 200 && (2000..4500).contains(&dead));
+        let mut cut = bitten;
+        cut.live(600.0);
+        cut.state[THIGH..THIGH + CHANNELS].fill(0.0);
+        cut.state[THIGH + LOST] = 1.0;
+        cut.live(1.0);
+        assert!(cut.state[V + ZOMBIE] == 0.0 && cut.state[V + BITES] == 0.0);
+    }
+
+    #[test]
+    fn poison_hurts_the_liver_and_makes_sick() {
+        let mut p = Person::with(&[(V + VENOM, 0.8)]);
+        let mut vomits = 0;
+        for _ in 0..600 {
+            let before = p.state[V + NAUSEA];
+            p.live(1.0);
+            vomits += u32::from(p.state[V + NAUSEA] < before - 0.5);
+        }
+        assert!(p.death == 0 && vomits > 1 && p.state[LIVER] > 0.1 && p.state[V + VENOM] < 0.5, "{vomits} {}", p.state[LIVER]);
+        let mut wither = Person::with(&[(THIGH + WITHER, 0.2)]);
+        let up = wither.until(|p| p.state[WITHER] > 0.0);
+        assert!(up < 600 && wither.until(|p| p.death > 0) < 3000);
+        let mut scratch = Person::with(&[(THIGH + WITHER, 0.1)]);
+        scratch.live(200.0);
+        assert_eq!(scratch.state[THIGH + WITHER], 0.0);
+    }
+
+    #[test]
+    fn undead_do_not_bleed_and_bad_input_is_refused() {
+        let mut record = Person::with(&[(ARTERY, 1.0), (BLEED, 1.0)]).record(600.0);
+        record[2] = 2.0;
+        let mut out = vec![0.0; SIZE + 2];
+        tick(&record, &mut out).unwrap();
+        assert_eq!((out[SIZE], out[SIZE + 1]), (1.0, 0.0));
+        // Two bodies in one batch keep apart.
+        let mut two = Person::with(&[(HEART, 1.0)]).record(60.0);
+        two.extend(Person::with(&[]).record(60.0));
+        let mut both = vec![0.0; (SIZE + 2) * 2];
+        assert_eq!(tick(&two, &mut both), Some(both.len()));
+        assert!(both[SIZE + 1] == 2.0 && both[2 * SIZE + 3] == 0.0);
+        assert_eq!(tick(&two, &mut vec![0.0; SIZE]), None);
+        two[0] = 5.0;
+        assert_eq!(tick(&two, &mut both), None);
+        two[0] = 0.0;
+        assert_eq!(tick(&two, &mut both), None);
+    }
+}

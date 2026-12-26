@@ -42,7 +42,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
- * | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean. The client adds /bodysim gpu. */
+ * | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -89,9 +89,24 @@ final class BodySimCommand {
                 .then(literal("infect").then(argument("part", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))
                         .executes(c -> infect(c))))
                 .then(literal("clean").executes(c -> clean(c.getSource())))
+                .then(literal("panic").executes(c -> panic(c, "vitals")).then(argument("part", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Engine.Part.values()).map(p -> p.name().toLowerCase(Locale.ROOT)), b))
+                        .executes(c -> panic(c, StringArgumentType.getString(c, "part")))))
                 .then(literal("engine")
                         .then(literal("rust").executes(c -> engine(c.getSource(), true)))
                         .then(literal("java").executes(c -> engine(c.getSource(), false)))));
+    }
+
+    /** Makes Rust fail on purpose, to see that the game goes on. */
+    private static int panic(CommandContext<CommandSourceStack> c, String name) {
+        for (var part : Engine.Part.values()) {
+            if (!part.name().equalsIgnoreCase(name) || !Engine.isRust()) continue;
+            NativeEngine.panicNext(part.ordinal());
+            say(c.getSource(), "panic", part.title());
+            return 1;
+        }
+        c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", name));
+        return 0;
     }
 
     private static int status(CommandSourceStack source) {

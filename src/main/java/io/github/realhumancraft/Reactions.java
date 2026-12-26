@@ -37,25 +37,22 @@ import org.joml.Vector3f;
 /** Plays the files in assets/realhumancraft/player_animations: on the model others see, and on your own hands and view. */
 public final class Reactions {
     /** These finish before anything else may start. */
-    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "get_up");
-    /**
-     * shortcut: movements borrowed from another file until their own is made in Blockbench; an entry goes away when
-     * its file arrives. docs/animations.md lists them as "belum".
-     */
-    private static final Map<String, String> BORROWED = Map.of("pull", "hold_wound", "pull_broken", "hold_wound", "snap", "hold_wound",
-            "pull_tool", "hold_wound", "pull_other", "hold_wound", "vomit", "cough_blood", "fever", "shiver_shock", "sick_belly", "hold_wound", "poisoned", "dizzy");
+    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "get_up", "pull", "pull_broken", "snap", "vomit");
     private static final String BURNING = "burning";
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
     /** These bring the whole body down, so your eyes go exactly where the head goes. */
     private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "get_up", "lie_floor");
+    /** Work for the whole body: what it did before stops for as long. */
+    static final Set<String> WORK = Set.of("pull", "pull_broken", "snap", "pull_tool", "pull_other", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
-    private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "kneel", "faint", "wake", "get_up", "lie_floor");
+    private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "get_up", "lie_floor",
+            "pull", "pull_broken", "snap", "pull_tool", "pull_other");
     /** Height of the point a body turns around, and from there to the eyes. */
     private static final float PIVOT = 0.7f, TO_EYES = 0.92f;
     private static final DustParticleOptions VOMIT = new DustParticleOptions(new Vector3f(0.55f, 0.55f, 0.2f), 1);
-    /** Your view follows the body only in part, against motion sickness. */
-    private static final float VIEW = 0.5f, HANDS = 0.6f;
+    /** Your view follows the body only in part, against motion sickness; Minecraft itself lifts what you eat. */
+    private static final float VIEW = 0.5f, HANDS = 0.6f, EATING = 0.15f;
 
     /** Adds the animation to what the body already does, so you can still look around and walk. */
     private static final class Additive extends AbstractModifier {
@@ -113,7 +110,6 @@ public final class Reactions {
         for (AbstractClientPlayer player : mc.level.players()) {
             var layer = layer(player, CONDITION);
             String now = playing(layer), next = condition(player);
-            next = BORROWED.getOrDefault(next, next);
             if (next.equals(now)) continue;
             layer.mirror.setEnabled(mirrored(player, next));
             // Getting up is an animation of its own.
@@ -130,7 +126,12 @@ public final class Reactions {
         if (Vitals.out(player)) return "faint";
         if (Vitals.get(player, Vitals.REST) > 0) return "lie_floor";
         if (player.isSleeping()) return Vitals.injured(player) ? "lie_bed" : "";
+        if (WORK.contains(playing(layer(player, REACTION)))) return "";
         boolean busy = player.swinging || player.isUsingItem();
+        if (player.isUsingItem() && !Vitals.armHurt(player)) {
+            if (player.getUseItem().is(Things.ANTIDOTE)) return "drink_antidote";
+            if (player.getUseItem().is(Things.CHARCOAL)) return "eat_charcoal";
+        }
         if (player.isUsingItem() && RealHumanCraft.isMeal(player.getUseItem()) && Vitals.injured(player)) {
             return (player.getUseItem().getUseAnimation() == UseAnim.DRINK ? "drink" : "eat") + (Vitals.armHurt(player) ? "_one_hand" : "_hurt");
         }
@@ -139,6 +140,7 @@ public final class Reactions {
         float blood = Vitals.get(player, "vital.blood");
         if (blood > 0.3f && !busy && Vitals.still(player) && !Vitals.crawls(player)) return "kneel";
         if (Vitals.get(player, "vital.oxygen") > 0.25f) return "breathless";
+        if (Vitals.handsFree(player) && Stuck.of(player).stream().anyMatch(Stuck::whole)) return "hold_stuck";
         if (Vitals.pressing(player)) return "hold_wound";
         if (blood > 0.22f) return "shiver_shock";
         if (Vitals.get(player, "vital.food") > 0.3f && !busy) return "sick_belly";
@@ -151,13 +153,14 @@ public final class Reactions {
 
     private static boolean mirrored(AbstractClientPlayer player, String name) {
         if (name.equals("arm_lost")) return !Vitals.armLost(player, HumanoidArm.RIGHT);
+        // The other hand has to reach an arrow in the right arm.
+        if (name.equals("hold_stuck")) return !Vitals.armLost(player, HumanoidArm.LEFT)
+                && (Vitals.armLost(player, HumanoidArm.RIGHT) || Stuck.of(player).getLast().region().startsWith("right_"));
         if (!name.startsWith("eat") && !name.startsWith("drink")) return false;
         return (player.getUsedItemHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT);
     }
 
     private static void start(ModifierLayer<IAnimation> layer, String name, int fade) {
-        if (name.startsWith("stuck_")) name = "hit_" + name.substring("stuck_".length());
-        name = BORROWED.getOrDefault(name, name);
         // A body from a data pack may have parts without a reaction of their own.
         if (!(PlayerAnimationRegistry.getAnimation(Injuries.id(name)) instanceof KeyframeAnimation data)) return;
         var player = new KeyframeAnimationPlayer(data);
@@ -229,11 +232,13 @@ public final class Reactions {
         Vec3f arm = offset(player, right ? "rightArm" : "leftArm", TransformType.ROTATION, partial);
         if (arm.getX() == 0 && arm.getY() == 0 && arm.getZ() == 0) return;
         float x = right ? 0.4f : -0.4f;
+        boolean eats = player.isUsingItem() && right == ((player.getUsedItemHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT));
+        float strength = eats ? EATING : HANDS;
         pose.translate(x, -0.4f, 0.1f);
         // Models are drawn upside down, so two of the axes run the other way here.
-        pose.mulPose(Axis.ZP.rotation(arm.getZ() * HANDS));
-        pose.mulPose(Axis.YP.rotation(-arm.getY() * HANDS));
-        pose.mulPose(Axis.XP.rotation(-arm.getX() * HANDS));
+        pose.mulPose(Axis.ZP.rotation(arm.getZ() * strength));
+        pose.mulPose(Axis.YP.rotation(-arm.getY() * strength));
+        pose.mulPose(Axis.XP.rotation(-arm.getX() * strength));
         pose.translate(-x, 0.4f, -0.1f);
     }
 

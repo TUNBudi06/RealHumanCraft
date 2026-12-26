@@ -1,12 +1,14 @@
 package io.github.realhumancraft;
 
 import com.mojang.authlib.GameProfile;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,6 +46,33 @@ public final class ServerTests {
             RealHumanCraft.LOG.info("Server batch: {} bodies, {} us", BodyBatch.SERVER.count(), BodyBatch.SERVER.micros());
             test.succeed();
         });
+    }
+
+    /** Fails every part of Rust on purpose: each must answer with a code, and the game must go on with the fallback. */
+    @GameTest(template = "empty")
+    public static void rustErrorsNeverStopTheGame(GameTestHelper test) {
+        var in = Engine.buffer(64);
+        var out = Engine.buffer(64);
+        in.asFloatBuffer().put(new float[] {0.6f, 1.8f, 0, 0, 0});
+        for (var part : Engine.Part.values()) {
+            NativeEngine.panicNext(part.ordinal());
+            int result = switch (part) {
+                case BODIES -> NativeEngine.step(in, out, 1);
+                case HITS -> NativeEngine.bodyHit(in, 5, out, 64);
+                case VITALS -> NativeEngine.bodiesLive(in, 5, out, 64);
+                case SKIN -> NativeEngine.skinPaint(in, 5, out, 64);
+                case RAGDOLLS -> NativeEngine.ragdollTick(in, 5, out, 64);
+            };
+            test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);
+        }
+        NativeEngine.panicNext(Engine.Part.BODIES.ordinal());
+        Engine.step(in, out, 1);
+        test.assertTrue(Math.abs(out.getFloat(0) - 70) < 0.1f && !Engine.Part.BODIES.ready() && Engine.Part.VITALS.ready() && Engine.isRust(), "one part must rest alone");
+        var told = new ArrayList<Component>();
+        Engine.report(told::add);
+        Engine.Part.BODIES.rest(0);
+        test.assertTrue(told.size() == 1 && Engine.Part.BODIES.ready(), "players heard " + told);
+        test.succeed();
     }
 
     /** Every wound on every kind of creature, with the data files that ship in the jar. */
@@ -217,11 +246,11 @@ public final class ServerTests {
         back.load(saved);
         test.assertTrue(Injuries.of(back).equals(state), "a relog changed the body: " + Injuries.of(back));
 
-        // Respawning: gone by default, kept when the world says so.
+        // Respawning: kept unless the world says otherwise.
         var reborn = person(test);
         Vitals.keepDisabilities(player, reborn);
         test.assertTrue(Injuries.of(reborn).keySet().containsAll(List.of("left_thigh.lost", "eye_right")) && !Injuries.of(reborn).containsKey("vital.pulse"), "kept: " + Injuries.of(reborn));
-        test.assertTrue(!ServerConfig.KEEP_DISABILITIES.get(), "must be off by default");
+        test.assertTrue(ServerConfig.KEEP_DISABILITIES.get(), "must be on by default");
         test.succeed();
     }
 

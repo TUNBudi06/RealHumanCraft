@@ -52,3 +52,6 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Infeksi zombie sampai mati | 40 menit | perkiraan |
 | Tanda luka per pemain | paling banyak 48 | perkiraan |
 | Cabut panah / patahkan | G / Shift+G | pilihan kami |
+| Panah lepas: dicabut / dipatahkan / dengan tang | detik ke-0,6 / 0,75 / 3,4 | mengikuti gerakannya |
+| Cacat setelah respawn | tetap ada, bisa dimatikan | pilihanmu |
+| Bagian Rust yang error istirahat | 30 detik | perkiraan |

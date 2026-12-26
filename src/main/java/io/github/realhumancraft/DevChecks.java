@@ -3,6 +3,7 @@ package io.github.realhumancraft;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -223,9 +225,10 @@ final class DevChecks {
     private static final Map<String, String> REACTIONS = new LinkedHashMap<>();
     /** Ticks between two reactions. */
     private static final int REACTION_TICKS = 22;
+    private static final List<String> PARTS = List.of("head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg");
 
     static {
-        for (String part : new String[] {"head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"}) {
+        for (String part : PARTS) {
             REACTIONS.put("hit_" + part, "bodysim hit " + part + " blunt 1");
         }
         REACTIONS.put("hard_fall", "bodysim hit left_leg fall 4");
@@ -287,7 +290,7 @@ final class DevChecks {
     /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
     private record Scene(String name, int ticks, String... commands) {}
 
-    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ";
+    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest";
     private static final List<Scene> SCENES = List.of(
             new Scene("dizzy", 24, "bodysim set blood 85"),
             new Scene("shiver_shock", 14, "bodysim set blood 75"),
@@ -299,11 +302,14 @@ final class DevChecks {
             new Scene("arm_lost", 36, ARM_OFF, CLOSE),
             new Scene("leg_lost", 36, "item replace entity @s armor.legs with minecraft:iron_leggings", "item replace entity @s armor.chest with minecraft:iron_chestplate", "bodysim amputate left_shin", "bodysim amputate right_upper_arm", CLOSE),
             new Scene("blind_eye", 14, "bodysim bleed eye_right"),
-            new Scene("cough_blood", 9, "cough"),
-            new Scene("eat_hurt", 17, CUT, CLOSE, USE + "golden_apple"),
-            new Scene("eat_one_hand", 26, ARM_OFF, CLOSE, USE + "golden_apple"),
-            new Scene("drink_hurt", 17, CUT, CLOSE, USE + "potion"),
-            new Scene("drink_one_hand", 26, ARM_OFF, CLOSE, USE + "potion"),
+            new Scene("cough_blood", 9, REACT + "cough_blood"),
+            new Scene("eat_hurt", 17, CUT, CLOSE, USE + "minecraft:golden_apple"),
+            new Scene("eat_one_hand", 26, ARM_OFF, CLOSE, USE + "minecraft:golden_apple"),
+            new Scene("drink_hurt", 17, CUT, CLOSE, USE + "minecraft:potion"),
+            new Scene("drink_one_hand", 26, ARM_OFF, CLOSE, USE + "minecraft:potion"),
+            new Scene("drink_antidote", 17, USE + "realhumancraft:antidote"),
+            new Scene("hold_stuck", 24, ARROW),
+            new Scene("snap", 13, ARROW, "snap"),
             new Scene("fever", 14, "bodysim infect left_forearm"),
             new Scene("sick_belly", 24, "bodysim poison food 60"),
             new Scene("poisoned", 24, "bodysim poison venom 60"),
@@ -324,11 +330,25 @@ final class DevChecks {
             new Scene("stuck", 20, "bodysim embed arrow chest", "bodysim embed arrow left_thigh", "bodysim embed trident belly", "bodysim embed arrow right_forearm"),
             new Scene("stuck_arm", 20, "bodysim embed arrow right_forearm", CLOSE),
             new Scene("snapped", 45, "bodysim embed arrow chest", "snap"),
-            new Scene("pull", 10, "bodysim embed arrow chest", "pull"),
-            new Scene("vomit", 9, "vomit"),
+            new Scene("pull_grip", 9, ARROW, REACT + "pull"),
+            new Scene("pull_out", 14, ARROW, REACT + "pull"),
+            new Scene("pull_broken", 11, ARROW, REACT + "pull_broken"),
+            new Scene("pull_tool", 40, "item replace entity @s weapon.mainhand with realhumancraft:forceps", ARROW, REACT + "pull_tool"),
+            new Scene("pull_other", 40, "item replace entity @s weapon.mainhand with realhumancraft:forceps", REACT + "pull_other"),
+            new Scene("stuck_chest", 6, REACT + "stuck_chest"),
+            new Scene("stuck_left_arm", 7, REACT + "stuck_left_arm"),
+            new Scene("stuck_right_leg", 6, REACT + "stuck_right_leg"),
+            new Scene("stuck_head", 6, REACT + "stuck_head"),
+            new Scene("stuck_belly", 6, REACT + "stuck_belly"),
+            new Scene("stuck_right_arm", 6, REACT + "stuck_right_arm"),
+            new Scene("stuck_left_leg", 6, REACT + "stuck_left_leg"),
+            new Scene("eat_charcoal", 8, USE + "realhumancraft:activated_charcoal"),
+            new Scene("vomit", 12, REACT + "vomit"),
             new Scene("stuck_mobs", 20, "summon zombie ~-1 ~ ~3 {NoAI:1b,Tags:[\"m\"],Rotation:[180f,0f]}", "summon cow ~1.5 ~ ~3.5 {NoAI:1b,Tags:[\"m\"],Rotation:[120f,0f]}",
                     "bodysim embed arrow chest @e[tag=m,type=zombie,limit=1]", "bodysim embed trident belly @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow left_thigh @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow chest @e[tag=m,type=cow,limit=1]"),
-            new Scene("stuck_dead", 40, "kill @e[tag=m]"));
+            new Scene("stuck_dead", 40, "kill @e[tag=m]"),
+            // The chat must tell what failed, and the zombie dies the old way.
+            new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */
     private static final int PAUSE = 10;
     private static final Set<String> SHOWN = new HashSet<>();
@@ -352,13 +372,15 @@ final class DevChecks {
         if (n != (follows ? 0 : PAUSE)) return;
         for (String command : scene.commands) {
             if (command.startsWith(USE)) {
-                player.connection.sendCommand("item replace entity @s weapon.mainhand with minecraft:" + command.substring(USE.length()));
+                player.connection.sendCommand("item replace entity @s weapon.mainhand with " + command.substring(USE.length()));
                 mc.options.keyUse.setDown(true);
                 continue;
             }
+            if (command.startsWith(REACT)) {
+                server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), command.substring(REACT.length())));
+                continue;
+            }
             switch (command) {
-                case "cough" -> server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), "cough_blood"));
-                case "vomit" -> server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), "vomit"));
                 case "snap", "pull" -> server.execute(() -> Actions.grab(server.getPlayerList().getPlayers().getFirst(), command.equals("snap")));
                 case "bed" -> server.execute(() -> {
                     var p = server.getPlayerList().getPlayers().getFirst();
@@ -370,20 +392,26 @@ final class DevChecks {
                 });
                 case "lie" -> KeyMapping.click(Senses.LIE.getKey());
                 case "rise" -> KeyMapping.click(Senses.LIE.getKey());
-                default -> player.connection.sendCommand(command);
+                // Not as a packet: those arrive after what comes next.
+                default -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(2).withSuppressedOutput(), command);
+                });
             }
         }
     }
 
     /** Loops show at once; only pictures wait until they are in full swing. */
-    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned");
+    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote");
 
     private static int length(Scene scene) {
         return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 30 : 6);
     }
 
-    /** -Prhc.skin=true photographs the wounds instead of the states of the body. */
+    /** -Prhc.skin=true photographs the wounds instead of the states of the body, and -Prhc.only=a,b just these. */
     private static List<Scene> scenes() {
+        var only = Set.of(System.getProperty("rhc.only", "").split(","));
+        if (POSES != null && !only.contains("")) return Stream.of(SCENES, SKIN).flatMap(List::stream).filter(s -> only.contains(s.name)).toList();
         return POSES != null && Boolean.getBoolean("rhc.skin") ? SKIN : SCENES;
     }
 
@@ -420,10 +448,11 @@ final class DevChecks {
             }
             if (scene.name.equals("wake") && n == length(scene) - 1) {
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
-                // These still borrow the movement of another one.
-                SHOWN.addAll(List.of("fever", "sick_belly", "poisoned"));
                 if (SHOWN.contains("faint")) SHOWN.add("collapse");
-                var missing = SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList();
+                var missing = new ArrayList<>(SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList());
+                var noFile = Stream.of(Reactions.WORK.stream(), PARTS.stream().map(p -> "stuck_" + p), Stream.of("eat_charcoal")).flatMap(all -> all)
+                        .filter(a -> PlayerAnimationRegistry.getAnimation(Injuries.id(a)) == null).toList();
+                missing.addAll(noFile);
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
                 step("lost limb", kept && crawled, "a severed forearm stays gone after the bleeding stops; crawls without a leg: " + crawled);
                 step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 0.1 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,

@@ -69,12 +69,12 @@ public final class Skin {
         var picture = PICTURES.get(player.getUUID());
         if (picture == null) {
             boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.equals(Vitals.HANDS));
-            if (clean || !Engine.isRust()) return null;
+            if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
         int now = player.tickCount;
         picture.seen = now;
-        if (Math.abs(now - picture.when) < EVERY) return picture;
+        if (Math.abs(now - picture.when) < EVERY || !Engine.Part.SKIN.ready()) return picture;
         boolean turned = false;
         for (int i = 0; i < 6; i++) turned |= picture.pulls[i].dot(picture.painted[i]) < 0.95f;
         if (picture.state != state || picture.marks != marks || turned && Vitals.bleeding(player)) {
@@ -105,7 +105,13 @@ public final class Skin {
         }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
-        if (NativeEngine.skinPaint(in, input.size(), OUT, SIZE * SIZE) != SIZE * SIZE) return;
+        int written = NativeEngine.skinPaint(in, input.size(), OUT, SIZE * SIZE);
+        if (written != SIZE * SIZE) {
+            Engine.Part.SKIN.failed(written);
+            // Painted again after the rest.
+            picture.state = null;
+            return;
+        }
         NativeImage image = picture.texture.getPixels();
         picture.blank = true;
         for (int i = 0; i < SIZE * SIZE; i++) {

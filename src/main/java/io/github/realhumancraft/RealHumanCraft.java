@@ -88,6 +88,7 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.run();
             Vitals.tick(e.getServer());
             Actions.tick(e.getServer().getTickCount());
+            Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
         });
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {

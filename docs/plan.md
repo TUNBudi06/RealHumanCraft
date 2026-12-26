@@ -1,6 +1,6 @@
 # Rencana RealHumanCraft
 
-Status: **Tahap 5 bagian A (luka di kulit, infeksi, panah, racun) kodenya selesai, animasinya menunggu izin Blockbench** (lihat `docs/tahap-5.md`). Usulan urutan untuk sisa tahap dan semua fitur barumu ada di `docs/rencana-lanjutan.md`, menunggu persetujuanmu.
+Status: **Tahap 5 bagian A (luka di kulit, infeksi, panah, racun) dan langkah A1 (kode Rust dirapikan, tahan error) selesai** (lihat `docs/tahap-5.md`). Urutan sisa tahap yang sudah kamu setujui ada di `docs/rencana-lanjutan.md`; berikutnya langkah A2.
 
 ## Keputusan dasar
 

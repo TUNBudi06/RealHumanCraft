@@ -5,7 +5,10 @@ Status: `belum`, `jadi`, `dites`. Kalau FPP dan TPP berbeda, ditulis terpisah, m
 Durasi dalam detik adalah **perkiraan awal**, disetel lagi saat animasinya dibuat. "Loop" berarti terus berulang selama kondisinya ada.
 Kolom T = tahap saat animasi pertama kali dibutuhkan.
 Baris T3 dan T4 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
-Baris T5 yang masih "belum" meminjam gerakan lain untuk sementara (misal cabut panah memakai gerakan menekan luka), sampai dibuat di Blockbench.
+Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`).
+
+**Masih kaku atau kurang pas:** "Pegang panah yang menancap" selalu memegang dada, walau panahnya di lengan atau kaki. Tangan baru bisa mencari tempat panahnya setelah gerakan prosedural (langkah A9).
+
 Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mati. Lengan hilang di TPP terlihat sebagai lengan yang terpotong.
 
 ## Gerak dan postur
@@ -56,7 +59,7 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 | Batuk darah | FPP + TPP | Paru luka | 1.5 | ya | 4 | dites |
 | Sesak napas | FPP + TPP | Oksigen rendah | loop | ya | 4 | dites |
 | Gemetar shock | FPP + TPP | Shock | loop | ya | 4 | dites |
-| Gemetar demam | FPP + TPP | Infeksi | loop | ya | 5 | belum |
+| Gemetar demam | FPP + TPP | Infeksi | loop | ya | 5 | dites |
 | Gemetar kurang tidur | FPP + TPP | Kurang tidur | loop | ya | 4 | dites |
 | Pegang luka | FPP + TPP | Luka aktif, tangan kosong | loop | ya | 4 | dites |
 | Tangan berdarah | FPP | Luka lengan atau menyentuh luka | loop | ya | 5 | dites |
@@ -90,17 +93,17 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Tertancap: kepala | FPP + TPP | Proyektil kena kepala | 0.6 | tidak | 5 | belum |
-| Tertancap: dada | FPP + TPP | Proyektil kena dada | 0.6 | tidak | 5 | belum |
-| Tertancap: perut | FPP + TPP | Proyektil kena perut | 0.6 | tidak | 5 | belum |
-| Tertancap: lengan | FPP + TPP | Proyektil kena lengan | 0.6 | tidak | 5 | belum |
-| Tertancap: kaki | FPP + TPP | Proyektil kena kaki | 0.6 | tidak | 5 | belum |
-| Pegang panah yang menancap | FPP + TPP | Tangan kosong, ada proyektil | loop | ya | 5 | belum |
-| Cabut paksa | FPP + TPP | Aksi cabut | 1.0 | tidak | 5 | belum |
-| Cabut paksa, batang patah | FPP + TPP | Gagal saat cabut paksa | 1.0 | tidak | 5 | belum |
-| Cabut pakai alat | FPP + TPP | Pakai tang atau medkit | 4.0 | ya | 5 | belum |
-| Patahkan batang | FPP + TPP | Aksi patahkan | 1.2 | tidak | 5 | belum |
-| Cabutkan dari pemain lain | FPP + TPP | Klik kanan pemain lain | 4.0 | ya | 5 | belum |
+| Tertancap: kepala | FPP + TPP | Proyektil kena kepala | 0.6 | tidak | 5 | dites |
+| Tertancap: dada | FPP + TPP | Proyektil kena dada | 0.6 | tidak | 5 | dites |
+| Tertancap: perut | FPP + TPP | Proyektil kena perut | 0.6 | tidak | 5 | dites |
+| Tertancap: lengan | FPP + TPP | Proyektil kena lengan | 0.6 | tidak | 5 | dites |
+| Tertancap: kaki | FPP + TPP | Proyektil kena kaki | 0.6 | tidak | 5 | dites |
+| Pegang panah yang menancap | FPP + TPP | Tangan kosong, ada proyektil | loop | ya | 5 | dites |
+| Cabut paksa | FPP + TPP | Aksi cabut | 1.0 | tidak | 5 | dites |
+| Cabut paksa, batang patah | FPP + TPP | Gagal saat cabut paksa | 1.0 | tidak | 5 | dites |
+| Cabut pakai alat | FPP + TPP | Pakai tang atau medkit | 4.0 | ya | 5 | dites |
+| Patahkan batang | FPP + TPP | Aksi patahkan | 1.2 | tidak | 5 | dites |
+| Cabutkan dari pemain lain | FPP + TPP | Klik kanan pemain lain | 4.0 | ya | 5 | dites |
 | Cabut dari ragdoll | FPP + TPP | Klik kanan mayat | 1.5 | ya | 5 | belum |
 | Ragdoll kena panah lagi | TPP | Mayat ditembak | 0.4 | tidak | 5 | belum |
 
@@ -133,11 +136,11 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Muntah | FPP + TPP | Mual berat | 2.0 | tidak | 5 | belum |
-| Memegang perut sakit | FPP + TPP | Keracunan makanan | loop | ya | 5 | belum |
-| Sempoyongan pusing | FPP + TPP | Racun di darah | loop | ya | 5 | belum |
-| Minum penawar | FPP + TPP | Pakai penawar | 1.6 | ya | 5 | belum |
-| Makan arang aktif | FPP + TPP | Pakai arang aktif | 1.6 | ya | 5 | belum |
+| Muntah | FPP + TPP | Mual berat | 2.0 | tidak | 5 | dites |
+| Memegang perut sakit | FPP + TPP | Keracunan makanan | loop | ya | 5 | dites |
+| Sempoyongan pusing | FPP + TPP | Racun di darah | loop | ya | 5 | dites |
+| Minum penawar | FPP + TPP | Pakai penawar | 1.6 | ya | 5 | dites |
+| Makan arang aktif | FPP + TPP | Pakai arang aktif | 1.6 | ya | 5 | dites |
 | Jaringan wither menyebar | FPP + TPP | Terkena wither | loop | tidak | 5 | dites |
 
 ## Item medis ke diri sendiri

@@ -1,0 +1,30 @@
+//! Breathing, and what a brain without air suffers.
+
+use crate::body::{toward, Body};
+use crate::organ::Organ;
+use crate::tuning::STEP;
+use crate::vitals::OXYGEN;
+
+impl Body<'_> {
+    pub(crate) fn breathe(&mut self, pressure: f32) {
+        let lungs = self.average(Organ::Lung);
+        let neck = self.average(Organ::NeckSpine);
+        let breath = if self.now.no_air { 0.0 } else { (1.0 - 0.95 * lungs) * if neck >= 0.7 { 0.5 } else { 1.0 } };
+        let supply = breath * ((pressure - 0.1) * 2.0).clamp(0.0, 1.0);
+        let at_rest = (1.0 - supply / 0.6).max(0.0);
+        let effort = self.now.effort * 0.3 * (1.0 - supply);
+        toward(&mut self.v[OXYGEN], at_rest.max(effort).min(1.0), 0.08, 0.15);
+    }
+
+    pub(crate) fn starve_brain(&mut self) {
+        let v = &mut *self.v;
+        if v[OXYGEN] > 0.7 {
+            let harm = (v[OXYGEN] - 0.7) * 0.06 * STEP;
+            for ((organ, _), damage) in self.organs.iter().zip(self.damage.iter_mut()) {
+                if *organ == Organ::Brain {
+                    *damage = (*damage + harm).min(1.0);
+                }
+            }
+        }
+    }
+}

@@ -104,6 +104,7 @@ public final class RealHumanCraftClient {
         BodyBatch.CLIENT.run();
         if (Minecraft.getInstance().isPaused()) return;
         Ragdolls.tick(Minecraft.getInstance());
+        Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));
         Reactions.tick(Minecraft.getInstance());
         Senses.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());

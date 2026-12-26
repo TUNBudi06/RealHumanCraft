@@ -5,9 +5,9 @@ use std::time::Instant;
 use rayon::prelude::*;
 
 use crate::gpu::{self, Card, Job, Outcome};
-use crate::math::{v, V3};
-use crate::ragdoll::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, TICK};
 use crate::rig;
+use crate::solver::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, TICK};
+use rhc_core::math::{v, V3};
 
 /// Awake ragdolls from which "automatic" hands the work to a graphics card. See docs/tahap-2.md.
 const GPU_FROM: usize = 30;
@@ -311,6 +311,11 @@ pub fn bench() -> Vec<f32> {
         }
     }
     out
+}
+
+#[cfg(test)]
+pub fn samples(count: usize) -> Vec<Ragdoll> {
+    (0..count).map(sample).collect()
 }
 
 /// A falling person over a floor and a step, for the benchmark and the tests.

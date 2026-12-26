@@ -1,21 +1,24 @@
-[package]
-name = "rhc_native"
+[workspace]
+resolver = "2"
+members = ["core", "wounds", "physiology", "ragdoll", "ffi"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
 publish = false
 
-[lib]
-crate-type = ["cdylib"]
-
-[dependencies]
-jni = { version = "0.21", default-features = false }
+[workspace.dependencies]
+rhc_core = { path = "core" }
+rhc_wounds = { path = "wounds" }
+rhc_physiology = { path = "physiology" }
+rhc_ragdoll = { path = "ragdoll" }
 rayon = "1.12"
-wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "metal", "dx12", "wgsl"] }
 
-[lints.clippy]
+[workspace.lints.clippy]
 # Only a matter of taste, and as_chunks needs a very new Rust.
 chunks_exact_to_as_chunks = "allow"
 
 [profile.release]
 lto = "thin"
-strip = true
+# Keeps the function names, so the log can say where a panic came from.
+strip = "debuginfo"

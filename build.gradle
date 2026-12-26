@@ -53,7 +53,7 @@ neoForge {
         }
         [client, clientPlain].each { run ->
             // Set by DevLauncher for --screenshot and --self-test.
-            ['screenshot', 'selftest', 'scene', 'sceneKill', 'scenePitch', 'poses', 'scenes', 'skin'].each { name ->
+            ['screenshot', 'selftest', 'scene', 'sceneKill', 'scenePitch', 'poses', 'scenes', 'skin', 'only'].each { name ->
                 def path = providers.gradleProperty("rhc.$name").getOrNull()
                 if (path) run.systemProperty "rhc.$name", path
             }
@@ -88,8 +88,7 @@ def cargoArgs = { String verb ->
 }
 
 def cargoBuild = tasks.register('cargoBuild', Exec) {
-    inputs.files('native/Cargo.toml', 'native/Cargo.lock')
-    inputs.dir('native/src')
+    inputs.files(fileTree('native') { exclude 'target' })
     outputs.file(cargoOut.map { it.file("release/$nativeFile") })
     commandLine cargoArgs('build')
 }

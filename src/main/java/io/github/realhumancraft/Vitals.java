@@ -132,9 +132,13 @@ final class Vitals {
 
     /** Empty hands press on the wound as long as their owner stands still. */
     static boolean pressing(LivingEntity entity) {
+        return handsFree(entity) && bleeding(entity);
+    }
+
+    static boolean handsFree(LivingEntity entity) {
         return entity instanceof Player && !out(entity) && !entity.swinging && !entity.isSleeping()
                 && entity.getMainHandItem().isEmpty() && entity.getOffhandItem().isEmpty()
-                && !(armLost(entity, HumanoidArm.LEFT) && armLost(entity, HumanoidArm.RIGHT)) && still(entity) && bleeding(entity);
+                && !(armLost(entity, HumanoidArm.LEFT) && armLost(entity, HumanoidArm.RIGHT)) && still(entity);
     }
 
     static boolean still(LivingEntity entity) {

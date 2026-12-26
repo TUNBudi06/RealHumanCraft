@@ -132,5 +132,12 @@
   "death.attack.realhumancraft.blood_poisoning": "%1$s died of blood poisoning",
   "death.attack.realhumancraft.blood_poisoning.player": "%1$s died of blood poisoning",
   "death.attack.realhumancraft.zombie_infection": "%1$s died of the zombie infection",
-  "death.attack.realhumancraft.zombie_infection.player": "%1$s died of the zombie infection"
+  "death.attack.realhumancraft.zombie_infection.player": "%1$s died of the zombie infection",
+  "realhumancraft.trouble": "Body simulation: %s ran into a problem, so its fallback takes over for %s seconds. The game goes on; the log has the details.",
+  "realhumancraft.panic": "%s will fail on purpose the next time it runs.",
+  "realhumancraft.part.bodies": "body mass",
+  "realhumancraft.part.hits": "wounds",
+  "realhumancraft.part.vitals": "blood and breath",
+  "realhumancraft.part.skin": "wounds on the skin",
+  "realhumancraft.part.ragdolls": "ragdolls"
 }

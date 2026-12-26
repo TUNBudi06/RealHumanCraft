@@ -132,5 +132,12 @@
   "death.attack.realhumancraft.blood_poisoning": "%1$s mati karena infeksi yang menyebar ke darah",
   "death.attack.realhumancraft.blood_poisoning.player": "%1$s mati karena infeksi yang menyebar ke darah",
   "death.attack.realhumancraft.zombie_infection": "%1$s mati karena infeksi zombie",
-  "death.attack.realhumancraft.zombie_infection.player": "%1$s mati karena infeksi zombie"
+  "death.attack.realhumancraft.zombie_infection.player": "%1$s mati karena infeksi zombie",
+  "realhumancraft.trouble": "Simulasi tubuh: bagian %s bermasalah, jadi dipakai cara cadangan selama %s detik. Permainan tetap jalan; rinciannya ada di log.",
+  "realhumancraft.panic": "Bagian %s akan dibuat gagal pada pemakaian berikutnya.",
+  "realhumancraft.part.bodies": "massa tubuh",
+  "realhumancraft.part.hits": "luka",
+  "realhumancraft.part.vitals": "darah dan napas",
+  "realhumancraft.part.skin": "gambar luka di kulit",
+  "realhumancraft.part.ragdolls": "ragdoll"
 }
