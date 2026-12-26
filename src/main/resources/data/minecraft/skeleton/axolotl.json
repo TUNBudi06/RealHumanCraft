@@ -1,0 +1,10 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 55},
+    "head": {"parent": "body", "mass": 20, "x": [-35, 35], "y": [-40, 40], "z": [-20, 20]},
+    "tail": {"parent": "body", "mass": 10, "x": [-30, 30], "y": [-55, 55], "z": [-20, 20]},
+    "*leg": {"parent": "body", "mass": 3, "x": [-60, 60], "y": [-40, 40], "z": [-40, 40]},
+    "*gills": {"rigid": true}
+  }
+}

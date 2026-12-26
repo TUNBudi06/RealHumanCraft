@@ -53,5 +53,16 @@ final class NativeEngine {
     /** Returns {@code count}, or a negative error code. */
     static native int step(ByteBuffer input, ByteBuffer output, int count);
 
+    // Ragdolls; the buffers are described at the functions of the same purpose in native/src/world.rs.
+    static native int ragdollAdd(ByteBuffer input, int used, ByteBuffer output, int room);
+
+    static native int ragdollTick(ByteBuffer input, int used, ByteBuffer output, int room);
+
+    static native int ragdollRemove(int id);
+
+    static native String graphicsCards();
+
+    static native int ragdollBench(ByteBuffer output, int room);
+
     private NativeEngine() {}
 }

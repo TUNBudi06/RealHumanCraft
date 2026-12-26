@@ -10,9 +10,13 @@ pub const OUTPUT: usize = 3;
 const BOX_DENSITY: f32 = 108.0;
 const TICKS_PER_SECOND: f32 = 20.0;
 
+pub fn mass(width: f32, height: f32) -> f32 {
+    width * width * height * BOX_DENSITY
+}
+
 pub fn step(input: &[f32], output: &mut [f32]) {
     for (i, o) in input.chunks_exact(INPUT).zip(output.chunks_exact_mut(OUTPUT)) {
-        let mass = i[0] * i[0] * i[1] * BOX_DENSITY;
+        let mass = mass(i[0], i[1]);
         let speed = (i[2] * i[2] + i[3] * i[3] + i[4] * i[4]).sqrt() * TICKS_PER_SECOND;
         o[0] = mass;
         o[1] = speed;

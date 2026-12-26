@@ -18,7 +18,7 @@ neoForge {
         client {
             client()
             // Set by DevLauncher for --screenshot and --self-test.
-            ['screenshot', 'selftest'].each { name ->
+            ['screenshot', 'selftest', 'scene', 'sceneKill', 'scenePitch'].each { name ->
                 def path = providers.gradleProperty("rhc.$name").getOrNull()
                 if (path) systemProperty "rhc.$name", path
             }

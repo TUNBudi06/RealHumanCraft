@@ -1,0 +1,13 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 50},
+    "head": {"parent": "body", "mass": 16, "x": [-50, 50], "y": [-50, 50], "z": [-35, 35]},
+    "*ear": {"parent": "head", "mass": 1, "x": [-50, 50], "y": [-25, 25], "z": [-40, 40]},
+    "*front_leg": {"parent": "body", "mass": 4, "x": [-70, 70], "y": [-15, 15], "z": [-20, 20]},
+    "*haunch": {"parent": "body", "mass": 8, "x": [-60, 60], "y": [-15, 15], "z": [-20, 20]},
+    "*hind_foot": {"parent": "body", "mass": 4, "x": [-60, 60], "y": [-15, 15], "z": [-20, 20]},
+    "tail": {"rigid": true},
+    "nose": {"rigid": true}
+  }
+}

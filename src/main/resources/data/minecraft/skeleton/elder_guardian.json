@@ -1,0 +1,11 @@
+{
+  "root": "head",
+  "parts": {
+    "head": {"mass": 88},
+    "spike*": {"rigid": true},
+    "eye": {"rigid": true},
+    "tail0": {"parent": "head", "mass": 6, "x": [-15, 15], "y": [-45, 45], "z": [-10, 10]},
+    "tail1": {"parent": "tail0", "mass": 3, "x": [-15, 15], "y": [-45, 45], "z": [-10, 10]},
+    "tail2": {"parent": "tail1", "mass": 2, "x": [-15, 15], "y": [-45, 45], "z": [-10, 10]}
+  }
+}

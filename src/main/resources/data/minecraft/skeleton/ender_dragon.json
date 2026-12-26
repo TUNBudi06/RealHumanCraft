@@ -1,0 +1,15 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 46},
+    "neck": {"mass": 1, "x": [-18, 18], "y": [-18, 18], "z": [-12, 12]},
+    "head": {"mass": 5, "x": [-40, 40], "y": [-40, 40], "z": [-25, 25]},
+    "jaw": {"parent": "head", "mass": 1, "x": [0, 30], "y": [-3, 3], "z": [-3, 3]},
+    "left_wing": {"parent": "body", "mass": 4, "x": [-25, 25], "y": [-30, 30], "z": [-75, 75]},
+    "left_wing_tip": {"parent": "left_wing", "mass": 3, "x": [-10, 10], "y": [-20, 20], "z": [-90, 90]},
+    "right_wing": {"parent": "body", "mass": 4, "x": [-25, 25], "y": [-30, 30], "z": [-75, 75]},
+    "right_wing_tip": {"parent": "right_wing", "mass": 3, "x": [-10, 10], "y": [-20, 20], "z": [-90, 90]},
+    "*front_leg": {"parent": "body", "mass": 3, "x": [-60, 60], "y": [-15, 15], "z": [-25, 25]},
+    "*hind_leg": {"parent": "body", "mass": 5, "x": [-60, 60], "y": [-15, 15], "z": [-25, 25]}
+  }
+}

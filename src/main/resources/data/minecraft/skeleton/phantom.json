@@ -1,0 +1,12 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 50},
+    "head": {"parent": "body", "mass": 10, "x": [-40, 40], "y": [-30, 30], "z": [-20, 20]},
+    "tail_base": {"parent": "body", "mass": 5, "x": [-50, 50], "y": [-30, 30], "z": [-15, 15]},
+    "tail_tip": {"parent": "tail_base", "mass": 3, "x": [-60, 60], "y": [-30, 30], "z": [-15, 15]},
+    "*wing_base": {"parent": "body", "mass": 10, "x": [-20, 20], "y": [-15, 15], "z": [-80, 80]},
+    "left_wing_tip": {"parent": "left_wing_base", "mass": 6, "x": [-20, 20], "y": [-15, 15], "z": [-90, 90]},
+    "right_wing_tip": {"parent": "right_wing_base", "mass": 6, "x": [-20, 20], "y": [-15, 15], "z": [-90, 90]}
+  }
+}

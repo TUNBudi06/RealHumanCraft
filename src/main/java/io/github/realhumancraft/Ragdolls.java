@@ -1,0 +1,208 @@
+package io.github.realhumancraft;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+/** Every ragdoll in the world this client sees. Render thread only. */
+public final class Ragdolls {
+    /** Blocks handed over per ragdoll and tick at most; a dragon needs a few thousand. */
+    private static final int MAX_BOXES = 6000;
+
+    static final List<Ragdoll> ALL = new ArrayList<>();
+    private static final Map<Entity, Ragdoll> BY_ENTITY = new IdentityHashMap<>();
+
+    /** Names of the graphics cards, "i" or "d" in front; null until the search is done. */
+    static volatile String[] cards;
+    /** Card used last tick, or -1 for the CPU. */
+    static int card = -1;
+    static double micros;
+
+    private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(4096);
+
+    public static Ragdoll of(Entity entity) {
+        return BY_ENTITY.get(entity);
+    }
+
+    static void findCards() {
+        var search = new Thread(() -> {
+            String found = NativeEngine.graphicsCards();
+            cards = found == null || found.isEmpty() ? new String[0] : found.split("\n");
+            RealHumanCraft.LOG.info("Graphics cards for ragdolls: {}", String.join(", ", cards));
+        }, "rhc-graphics-cards");
+        search.setDaemon(true);
+        search.start();
+    }
+
+    static void onDeath(LivingEntity entity, DeathPayload death) {
+        if (!Engine.isRust() || of(entity) != null || !ClientConfig.allows(entity.getType())) return;
+        try {
+            var r = Ragdoll.create(entity, death, Skeletons.of(entity.getType()));
+            if (r == null) return;
+            while (ALL.size() >= ClientConfig.MAX.get()) remove(ALL.getFirst());
+            ALL.add(r);
+            BY_ENTITY.put(entity, r);
+        } catch (RuntimeException e) {
+            // A strange model from another mod must not end the game; vanilla's death shows instead.
+            RealHumanCraft.LOG.error("No ragdoll for {}", entity.getType(), e);
+        }
+    }
+
+    /** Sends one new ragdoll. Returns its id followed by what Rust wrote, or null. */
+    static float[] add(FloatArrayList input, int room) {
+        send(input, room);
+        int id = NativeEngine.ragdollAdd(in, input.size(), out, room);
+        if (id < 0) {
+            RealHumanCraft.LOG.warn("Rust refused a ragdoll ({})", id);
+            return null;
+        }
+        float[] result = new float[room + 1];
+        result[0] = id;
+        out.asFloatBuffer().get(result, 1, room);
+        return result;
+    }
+
+    static void tick(Minecraft mc) {
+        // Catches deaths the server didn't announce, such as the dragon's.
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof LivingEntity l && (e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1) onDeath(l, DeathPayload.quiet(l));
+        }
+        for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r);
+        if (ALL.isEmpty() || !Engine.isRust()) {
+            clear();
+            return;
+        }
+
+        Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
+        boolean busy = Shaders.active() || mc.getFps() < 40;
+        var input = FloatArrayList.of(ClientConfig.COMPUTE.get().ordinal(), busy ? 1 : 0);
+        int room = 3;
+        for (var r : ALL) {
+            input.add(r.id);
+            input.add((float) camera.distanceTo(r.position()));
+            input.add(surface(mc.level, r));
+            int count = input.size();
+            input.add(-1);
+            // A sleeping one only needs to notice when its floor disappears.
+            if (!r.asleep || (r.age + r.id) % 10 == 0) input.set(count, addBoxes(mc.level, r, input));
+            room += 9 + r.bodies() * 7;
+        }
+        send(input, room);
+        int written = NativeEngine.ragdollTick(in, input.size(), out, room);
+        if (written < 0) {
+            RealHumanCraft.LOG.error("Ragdoll error {}, removing all ragdolls", written);
+            clear();
+            return;
+        }
+        float[] result = new float[written];
+        out.asFloatBuffer().get(result);
+        micros += (result[0] - micros) * 0.1;
+        card = (int) result[1];
+        int at = 3;
+        // Rust keeps them in the order they were added, as ALL does.
+        for (var r : ALL) {
+            r.asleep = result[at + 1] != 0;
+            r.reach = new AABB(result[at + 2], result[at + 3], result[at + 4], result[at + 5], result[at + 6], result[at + 7]);
+            r.update(result, at + 9);
+            r.age++;
+            at += 9 + r.bodies() * 7;
+        }
+    }
+
+    private static boolean expired(Ragdoll r, Minecraft mc) {
+        if (r.entity instanceof EnderDragon) return r.entity.isRemoved();
+        // Your own view hangs on it until you respawn.
+        return r.entity != mc.player && r.age > ClientConfig.SECONDS.get() * 20;
+    }
+
+    private static int addBoxes(Level level, Ragdoll r, FloatArrayList input) {
+        int count = 0;
+        for (var shape : level.getBlockCollisions(null, r.reach.move(r.origin))) {
+            for (AABB b : shape.move(-r.origin.x, -r.origin.y, -r.origin.z).toAabbs()) {
+                if (++count > MAX_BOXES) return MAX_BOXES;
+                input.addAll(FloatArrayList.of((float) b.minX, (float) b.minY, (float) b.minZ, (float) b.maxX, (float) b.maxY, (float) b.maxZ));
+            }
+        }
+        return count;
+    }
+
+    /** Height of the water or lava surface at the ragdoll, relative to its origin. */
+    private static float surface(Level level, Ragdoll r) {
+        var pos = BlockPos.containing(r.position()).mutable();
+        float top = -1e9f;
+        for (int i = 0; i < 16; i++, pos.move(0, 1, 0)) {
+            var fluid = level.getFluidState(pos);
+            if (fluid.isEmpty()) break;
+            top = (float) (pos.getY() + fluid.getHeight(level, pos) - r.origin.y);
+        }
+        return top;
+    }
+
+    private static void send(FloatArrayList input, int room) {
+        if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
+        if (out.capacity() < room * 4) out = Engine.buffer(room * 2);
+        in.asFloatBuffer().put(input.elements(), 0, input.size());
+    }
+
+    private static void remove(Ragdoll r) {
+        ALL.remove(r);
+        BY_ENTITY.remove(r.entity);
+        NativeEngine.ragdollRemove(r.id);
+        Level level = r.entity.level();
+        Vec3 p = r.position();
+        for (int i = 0; i < 12; i++) {
+            level.addParticle(ParticleTypes.POOF, p.x + level.random.nextGaussian() * 0.3, p.y + level.random.nextFloat() * 0.3, p.z + level.random.nextGaussian() * 0.3, 0, 0.02, 0);
+        }
+    }
+
+    static void clear() {
+        if (ALL.isEmpty()) return;
+        ALL.clear();
+        BY_ENTITY.clear();
+        NativeEngine.ragdollRemove(-1);
+    }
+
+    static void draw(Minecraft mc, Camera camera, Frustum frustum, float partial) {
+        if (ALL.isEmpty()) return;
+        var buffers = mc.renderBuffers().bufferSource();
+        for (var r : ALL) {
+            if (!frustum.isVisible(r.reach.move(r.origin))) continue;
+            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(r.position().add(0, 0.3, 0)));
+            boolean mine = r.entity == camera.getEntity() && !camera.isDetached() && ClientConfig.HEAD_CAMERA.get();
+            r.draw(new PoseStack(), buffers, camera.getPosition(), light, partial, mine);
+        }
+        buffers.endBatch();
+    }
+
+    /** Where your eyes are while you lie dead; null to leave the camera alone. */
+    public static Vec3 headView(Entity entity, float partial, Vector3f angles) {
+        var r = of(entity);
+        if (r == null || !ClientConfig.HEAD_CAMERA.get()) return null;
+        var eye = r.headView(partial, angles);
+        if (eye == null) return null;
+        // The head starts turned as the model shows it, so the first ticks blend over from your own view.
+        float t = Mth.clamp((r.age + partial) / 4, 0, 1);
+        angles.set(Mth.rotLerp(t, entity.getYRot(), angles.x), Mth.lerp(t, entity.getXRot(), angles.y), angles.z * t);
+        return entity.getEyePosition(partial).lerp(eye, t);
+    }
+
+    private Ragdolls() {}
+}

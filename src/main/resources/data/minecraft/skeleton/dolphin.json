@@ -1,0 +1,6 @@
+{
+  "template": "realhumancraft:template/fish",
+  "parts": {
+    "tail_fin": {"parent": "tail", "mass": 3, "x": [-40, 40], "y": [-15, 15], "z": [-10, 10]}
+  }
+}

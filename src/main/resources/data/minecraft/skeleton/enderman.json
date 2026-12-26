@@ -1,0 +1,7 @@
+{
+  "template": "realhumancraft:template/humanoid",
+  "parts": {
+    "right_arm": {"parent": "body", "mass": 5, "x": [-160, 70], "y": [-50, 50], "z": [-20, 110], "bend": {"at": 0.5, "x": [-140, 0]}},
+    "left_arm": {"parent": "body", "mass": 5, "x": [-160, 70], "y": [-50, 50], "z": [-110, 20], "bend": {"at": 0.5, "x": [-140, 0]}}
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "template": "realhumancraft:template/quadruped",
+  "parts": {
+    "real_head": {"parent": "body", "mass": 14, "x": [-45, 45], "y": [-45, 45], "z": [-40, 40]},
+    "upper_body": {"parent": "body", "mass": 18, "x": [-12, 12], "y": [-12, 12], "z": [-12, 12]},
+    "real_tail": {"parent": "body", "mass": 2, "x": [-70, 70], "y": [-60, 60], "z": [-60, 60]}
+  }
+}

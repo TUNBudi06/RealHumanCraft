@@ -1,0 +1,386 @@
+package io.github.realhumancraft;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/** One dead creature on the client: what Rust simulates, tied to the model parts that show it. */
+final class Ragdoll {
+    /** A model part tied to a body. {@code lower} is the body after the bend, or -1. */
+    static final class Piece {
+        final int body, lower;
+        final float cut;
+        final Matrix4f offset = new Matrix4f(), lowerOffset = new Matrix4f();
+        /** Soft bodies: from part coordinates to 0..1 between the corner weights. */
+        Matrix4f lattice;
+
+        Piece(int body, int lower, float cut) {
+            this.body = body;
+            this.lower = lower;
+            this.cut = cut;
+        }
+
+        boolean isSoft() {
+            return lattice != null;
+        }
+
+        boolean isWhole() {
+            return lattice == null && lower < 0;
+        }
+
+        /** In model units. */
+        float cut() {
+            return cut;
+        }
+    }
+
+    private static final class Slot {
+        final List<Piece> pieces = new ArrayList<>();
+        int next;
+    }
+
+    private static final VertexConsumer NOWHERE = new VertexConsumer() {
+        public VertexConsumer addVertex(float x, float y, float z) { return this; }
+        public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
+        public VertexConsumer setUv(float u, float v) { return this; }
+        public VertexConsumer setUv1(int u, int v) { return this; }
+        public VertexConsumer setUv2(int u, int v) { return this; }
+        public VertexConsumer setNormal(float x, float y, float z) { return this; }
+    };
+
+    final LivingEntity entity;
+    final Vec3 origin;
+    int id;
+    int age;
+    boolean asleep;
+    /** Where blocks matter next tick, relative to {@link #origin}. */
+    AABB reach;
+
+    private final Map<ModelPart, Slot> slots = new IdentityHashMap<>();
+    private final Map<String, Slot> names = new HashMap<>();
+    /** Position and rotation of each body: x y z, qx qy qz qw. */
+    private float[] before, now;
+    private Matrix4f[] frame;
+    private Matrix4f rootStart;
+    private int head = -1;
+    private boolean soft;
+
+    // Only set while drawing.
+    private final Matrix4f view = new Matrix4f();
+    private boolean hideHead;
+
+    private Ragdoll(LivingEntity entity) {
+        this.entity = entity;
+        this.origin = entity.position();
+        this.reach = entity.getBoundingBox().move(origin.reverse()).inflate(1.5);
+    }
+
+    /** Returns null if Rust can't make a body from this creature. */
+    static Ragdoll create(LivingEntity entity, DeathPayload death, Skeleton skeleton) {
+        var r = new Ragdoll(entity);
+        var found = r.findParts();
+        var neutral = r.findNeutral(found);
+        int count = Math.max(1, found.parts.size());
+
+        var in = new FloatArrayList();
+        float width = entity.getBbWidth(), height = entity.getBbHeight();
+        in.addAll(FloatArrayList.of(count, width, height, (skeleton.loose() ? 1 : 0) + (skeleton.soft() ? 2 : 0)));
+        add(in, death.velocity());
+        in.add(death.kind());
+        add(in, death.origin().subtract(r.origin));
+        add(in, death.direction());
+        in.add(death.damage());
+        in.add(indexOf(found.parts, skeleton.root()));
+        float[] cuts = new float[count];
+        if (found.parts.isEmpty()) {
+            // Drawn by something other than ModelParts: the whole creature topples as one piece.
+            addPart(in, new Matrix4f(), new Matrix4f(), new Vector3f(-width / 2, 0, -width / 2), new Vector3f(width / 2, height, width / 2), -1, -1, null);
+        }
+        for (int i = 0; i < found.parts.size(); i++) {
+            var f = found.parts.get(i);
+            Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
+            for (var c : f.part().cubes) {
+                min.min(new Vector3f(c.minX, c.minY, c.minZ));
+                max.max(new Vector3f(c.maxX, c.maxY, c.maxZ));
+            }
+            var spec = skeleton.part(name(f.part()));
+            int parent = spec == null ? -1 : indexOf(found.parts, spec.parent());
+            if (spec != null && spec.bend() != null) cuts[i] = min.y + (max.y - min.y) * spec.bend().at();
+            addPart(in, f.pose(), neutral.get(i), min.div(16), max.div(16), f.ancestor(), parent, spec);
+        }
+
+        float[] out = Ragdolls.add(in, 1 + count + 48 * 7);
+        if (out == null) return null;
+        r.id = (int) out[0];
+        int bodies = (int) out[1];
+        r.now = new float[bodies * 7];
+        System.arraycopy(out, 2 + count, r.now, 0, bodies * 7);
+        r.before = r.now.clone();
+        r.frame = new Matrix4f[bodies];
+        for (int b = 0; b < bodies; b++) r.frame[b] = new Matrix4f();
+        r.soft = skeleton.soft();
+        r.pose(1);
+        r.rootStart = r.rootFrame().invert();
+        for (int i = 0; i < found.parts.size(); i++) r.tie(found.parts.get(i), (int) out[2 + i], cuts[i]);
+        var head = r.names.get("head");
+        if (head != null) r.head = head.pieces.getFirst().body;
+        return r;
+    }
+
+    private void tie(PartPoser.Found f, int body, float cut) {
+        boolean bent = cut != 0 && body + 1 < frame.length;
+        var piece = new Piece(body, bent ? body + 1 : -1, cut);
+        if (soft) {
+            Vector3f o = corner(now, 0), x = corner(now, 1).sub(o), y = corner(now, 2).sub(o), z = corner(now, 4).sub(o);
+            piece.lattice = new Matrix4f(new Matrix3f(x, y, z)).setTranslation(o).invert().mul(f.pose());
+        } else {
+            frame[body].invert(piece.offset).mul(f.pose());
+            if (bent) frame[body + 1].invert(piece.lowerOffset).mul(f.pose());
+        }
+        slots.computeIfAbsent(f.part(), k -> new Slot()).pieces.add(piece);
+        if (!name(f.part()).isEmpty()) names.putIfAbsent(name(f.part()), slots.get(f.part()));
+    }
+
+    // --- Reading the model --------------------------------------------------
+
+    private PartPoser.Capture findParts() {
+        var renderer = renderer();
+        var pose = new PoseStack();
+        Vec3 shift = renderer.getRenderOffset(entity, 1);
+        pose.translate(shift.x, shift.y, shift.z);
+        MultiBufferSource nowhere = type -> NOWHERE;
+        // Armour, wool and held items follow the parts below them, so only the creature itself counts.
+        var layers = renderer instanceof LivingEntityRenderer<?, ?> l ? layers(l) : new ArrayList<>();
+        var kept = new ArrayList<>(layers);
+        layers.clear();
+        int dragonDeath = entity instanceof EnderDragon d ? d.dragonDeathTime : 0;
+        if (entity instanceof EnderDragon d) d.dragonDeathTime = 0;
+        try {
+            return PartPoser.capture(() -> asAlive(() -> renderer.render(entity, entity.getYRot(), 1, pose, nowhere, LightTexture.FULL_BRIGHT)));
+        } finally {
+            layers.addAll(kept);
+            if (entity instanceof EnderDragon d) d.dragonDeathTime = dragonDeath;
+        }
+    }
+
+    /** The same parts in the model's rest pose, which joint limits are measured from. */
+    private List<Matrix4f> findNeutral(PartPoser.Capture found) {
+        var fallback = found.parts.stream().map(PartPoser.Found::pose).toList();
+        if (!(renderer() instanceof LivingEntityRenderer<?, ?> living)) return fallback;
+        record Saved(PartPose pose, float x, float y, float z) {}
+        Map<ModelPart, Saved> saved = new IdentityHashMap<>();
+        for (var p : found.visited) {
+            saved.put(p, new Saved(p.storePose(), p.xScale, p.yScale, p.zScale));
+            p.resetPose();
+        }
+        try {
+            var rest = PartPoser.capture(() -> living.getModel().renderToBuffer(new PoseStack(), NOWHERE, 0, 0, -1)).parts;
+            return rest.size() == found.parts.size() ? rest.stream().map(PartPoser.Found::pose).toList() : fallback;
+        } finally {
+            saved.forEach((p, s) -> {
+                p.loadPose(s.pose);
+                p.xScale = s.x;
+                p.yScale = s.y;
+                p.zScale = s.z;
+            });
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Object> layers(LivingEntityRenderer<?, ?> renderer) {
+        return (List<Object>) (List<?>) renderer.layers;
+    }
+
+    @SuppressWarnings("unchecked")
+    private EntityRenderer<LivingEntity> renderer() {
+        return (EntityRenderer<LivingEntity>) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+    }
+
+    /** Without the vanilla topple and the red tint. */
+    private void asAlive(Runnable work) {
+        int death = entity.deathTime, hurt = entity.hurtTime;
+        entity.deathTime = entity.hurtTime = 0;
+        try {
+            work.run();
+        } finally {
+            entity.deathTime = death;
+            entity.hurtTime = hurt;
+        }
+    }
+
+    private static String name(ModelPart part) {
+        return ((PartPoser.Named) (Object) part).rhc$name();
+    }
+
+    private static int indexOf(List<PartPoser.Found> parts, String name) {
+        for (int i = 0; i < parts.size(); i++) if (name(parts.get(i).part()).equals(name)) return i;
+        return -1;
+    }
+
+    /** Layout: PART in native/src/rig.rs. */
+    private static void addPart(FloatArrayList in, Matrix4f pose, Matrix4f neutral, Vector3f min, Vector3f max, int ancestor, int parent, Skeleton.Part spec) {
+        for (int c = 0; c < 4; c++) for (int r = 0; r < 3; r++) in.add(pose.get(c, r));
+        for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) in.add(neutral.get(c, r));
+        in.addAll(FloatArrayList.of(min.x, min.y, min.z, max.x, max.y, max.z, ancestor, parent));
+        if (spec == null) {
+            in.addAll(FloatArrayList.wrap(new float[15]));
+            return;
+        }
+        in.add(spec.mass());
+        in.add(1 + (spec.rigid() ? 2 : 0) + (spec.limits() != null ? 4 : 0));
+        addLimits(in, spec.limits());
+        in.add(spec.bend() == null ? 0 : spec.bend().at());
+        addLimits(in, spec.bend() == null ? null : spec.bend().limits());
+    }
+
+    private static void addLimits(FloatArrayList in, float[] limits) {
+        in.addAll(FloatArrayList.wrap(limits == null ? new float[6] : limits));
+    }
+
+    private static void add(FloatArrayList in, Vec3 v) {
+        in.addAll(FloatArrayList.of((float) v.x, (float) v.y, (float) v.z));
+    }
+
+    // --- Following Rust -----------------------------------------------------
+
+    /** Takes the new places from {@code out}, starting at {@code at}. */
+    void update(float[] out, int at) {
+        System.arraycopy(now, 0, before, 0, now.length);
+        System.arraycopy(out, at, now, 0, now.length);
+    }
+
+    int bodies() {
+        return frame.length;
+    }
+
+    Vec3 position() {
+        return origin.add(now[0], now[1], now[2]);
+    }
+
+    /** Lowest point any body centre reached. */
+    float lowest() {
+        float y = Float.MAX_VALUE;
+        for (int b = 0; b < frame.length; b++) y = Math.min(y, now[b * 7 + 1]);
+        return y;
+    }
+
+    private void pose(float partial) {
+        for (int b = 0; b < frame.length; b++) {
+            int i = b * 7;
+            var p = new Vector3f(before[i], before[i + 1], before[i + 2]).lerp(new Vector3f(now[i], now[i + 1], now[i + 2]), partial);
+            var q = new Quaternionf(before[i + 3], before[i + 4], before[i + 5], before[i + 6])
+                    .nlerp(new Quaternionf(now[i + 3], now[i + 4], now[i + 5], now[i + 6]), partial);
+            frame[b].translationRotate(p, q);
+        }
+    }
+
+    /** Where the creature as a whole is; a soft one has no single body for that. */
+    private Matrix4f rootFrame() {
+        if (!soft) return new Matrix4f(frame[0]);
+        var middle = new Vector3f();
+        for (var f : frame) middle.add(f.getTranslation(new Vector3f()).div(8));
+        return new Matrix4f().translation(middle);
+    }
+
+    private static Vector3f corner(float[] places, int b) {
+        return new Vector3f(places[b * 7], places[b * 7 + 1], places[b * 7 + 2]);
+    }
+
+    // --- Drawing ------------------------------------------------------------
+
+    void draw(PoseStack pose, MultiBufferSource buffers, Vec3 camera, int light, float partial, boolean hideHead) {
+        pose(partial);
+        for (Slot s : slots.values()) s.next = 0;
+        this.hideHead = hideHead;
+        pose.pushPose();
+        pose.translate(origin.x - camera.x, origin.y - camera.y, origin.z - camera.z);
+        view.set(pose.last().pose());
+        // Whatever no body claims, such as a cape, moves along with the root.
+        pose.mulPose(rootFrame().mul(rootStart));
+        var renderer = renderer();
+        Vec3 shift = renderer.getRenderOffset(entity, 1);
+        pose.translate(shift.x, shift.y, shift.z);
+        PartPoser.draw(this, () -> asAlive(() -> renderer.render(entity, entity.getYRot(), 1, pose, buffers, light)));
+        pose.popPose();
+    }
+
+    /** The piece for a part, also for armour and wool models that use the same part names. */
+    Piece piece(ModelPart part, boolean advance) {
+        Slot slot = slots.get(part);
+        if (slot == null) slot = names.get(name(part));
+        if (slot == null) return null;
+        // The dragon draws one part many times for its neck and tail.
+        Piece piece = slot.pieces.get(slot.next % slot.pieces.size());
+        if (advance) slot.next++;
+        return piece;
+    }
+
+    void place(Piece piece, boolean lower, PoseStack.Pose pose) {
+        if (piece.isSoft()) return;
+        boolean second = lower && piece.lower >= 0;
+        pose.pose().set(view).mul(frame[second ? piece.lower : piece.body]).mul(second ? piece.lowerOffset : piece.offset);
+        pose.pose().normal(pose.normal());
+        // Undo the model's own scale, or shading would change with size.
+        float scale = (float) Math.cbrt(Math.abs(pose.normal().determinant()));
+        if (scale > 0) pose.normal().scale(1 / scale);
+    }
+
+    boolean hidden(Piece piece) {
+        return hideHead && piece != null && piece.body == head;
+    }
+
+    /** Moves a point of a soft part to where the eight corner weights carry it, in view space. */
+    void squash(Piece piece, Vector3f p) {
+        piece.lattice.transformPosition(p);
+        float x = p.x, y = p.y, z = p.z;
+        p.zero();
+        for (int k = 0; k < 8; k++) {
+            float w = ((k & 1) != 0 ? x : 1 - x) * ((k & 2) != 0 ? y : 1 - y) * ((k & 4) != 0 ? z : 1 - z);
+            p.add(frame[k].m30() * w, frame[k].m31() * w, frame[k].m32() * w);
+        }
+        view.transformPosition(p);
+    }
+
+    Vector3f softNormal(Piece piece, Vector3f normal) {
+        var tip = new Vector3f(normal).mul(0.05f);
+        var base = new Vector3f();
+        squash(piece, tip);
+        squash(piece, base);
+        return tip.sub(base);
+    }
+
+    /** Eye position, and yaw, pitch and roll in degrees; null without a head. */
+    Vec3 headView(float partial, Vector3f angles) {
+        if (head < 0) return null;
+        pose(partial);
+        Piece piece = names.get("head").pieces.getFirst();
+        var part = new Matrix4f(frame[head]).mul(piece.offset);
+        // Models face -z with y down; cameras face -z with y up.
+        var q = part.getNormalizedRotation(new Quaternionf()).rotateZ((float) Math.PI);
+        var euler = q.getEulerAnglesYXZ(new Vector3f());
+        float deg = (float) (180 / Math.PI);
+        angles.set(180 - euler.y * deg, -euler.x * deg, -euler.z * deg);
+        var eye = frame[head].getTranslation(new Vector3f());
+        return origin.add(eye.x, eye.y, eye.z);
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "root": "shoulders",
+  "parts": {
+    "shoulders": {"mass": 22},
+    "ribcage": {"parent": "shoulders", "mass": 26, "x": [-20, 20], "y": [-15, 15], "z": [-20, 20]},
+    "tail": {"parent": "ribcage", "mass": 10, "x": [-60, 60], "y": [-30, 30], "z": [-30, 30]},
+    "center_head": {"parent": "shoulders", "mass": 18, "x": [-45, 45], "y": [-60, 60], "z": [-35, 35]},
+    "*head": {"parent": "shoulders", "mass": 12, "x": [-50, 50], "y": [-60, 60], "z": [-45, 45]}
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 60},
+    "head": {"parent": "body", "mass": 12, "x": [-40, 40], "y": [-40, 40], "z": [-40, 40]},
+    "*front_leg": {"parent": "body", "mass": 7, "x": [-60, 60], "y": [-15, 15], "z": [-20, 20], "bend": {"at": 0.5, "x": [0, 110]}},
+    "*hind_leg": {"parent": "body", "mass": 7, "x": [-60, 60], "y": [-15, 15], "z": [-20, 20], "bend": {"at": 0.5, "x": [-90, 0]}},
+    "tail*": {"parent": "body", "mass": 2, "x": [-60, 60], "y": [-50, 50], "z": [-50, 50]},
+    "*horn": {"rigid": true},
+    "*ear": {"rigid": true},
+    "nose": {"rigid": true},
+    "mane": {"rigid": true},
+    "*chest": {"rigid": true},
+    "*saddle*": {"rigid": true},
+    "*bridle*": {"rigid": true},
+    "*reins*": {"rigid": true}
+  }
+}

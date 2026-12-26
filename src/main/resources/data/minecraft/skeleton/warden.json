@@ -1,0 +1,13 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 50},
+    "head": {"parent": "body", "mass": 14, "x": [-40, 45], "y": [-45, 45], "z": [-30, 30]},
+    "right_arm": {"parent": "body", "mass": 9, "x": [-150, 60], "y": [-40, 40], "z": [-15, 90], "bend": {"at": 0.5, "x": [-120, 0]}},
+    "left_arm": {"parent": "body", "mass": 9, "x": [-150, 60], "y": [-40, 40], "z": [-90, 15], "bend": {"at": 0.5, "x": [-120, 0]}},
+    "right_leg": {"parent": "body", "mass": 9, "x": [-90, 30], "y": [-20, 20], "z": [-10, 35], "bend": {"at": 0.5, "x": [0, 110]}},
+    "left_leg": {"parent": "body", "mass": 9, "x": [-90, 30], "y": [-20, 20], "z": [-35, 10], "bend": {"at": 0.5, "x": [0, 110]}},
+    "*ribcage": {"rigid": true},
+    "*tendril": {"rigid": true}
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 86},
+    "*wing": {"parent": "body", "mass": 1, "x": [-40, 40], "y": [-30, 30], "z": [-60, 60]},
+    "*legs": {"parent": "body", "mass": 2, "x": [-60, 60], "y": [-10, 10], "z": [-10, 10]},
+    "*antenna": {"rigid": true},
+    "stinger": {"rigid": true}
+  }
+}

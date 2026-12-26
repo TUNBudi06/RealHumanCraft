@@ -1,0 +1,19 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 44},
+    "head": {"parent": "body", "mass": 8, "x": [-45, 50], "y": [-70, 70], "z": [-35, 35]},
+    "right_arm": {"parent": "body", "mass": 6, "x": [-160, 60], "y": [-50, 50], "z": [-20, 110], "bend": {"at": 0.5, "x": [-140, 0]}},
+    "left_arm": {"parent": "body", "mass": 6, "x": [-160, 60], "y": [-50, 50], "z": [-110, 20], "bend": {"at": 0.5, "x": [-140, 0]}},
+    "right_leg": {"parent": "body", "mass": 18, "x": [-110, 30], "y": [-25, 25], "z": [-10, 45], "bend": {"at": 0.5, "x": [0, 130]}},
+    "left_leg": {"parent": "body", "mass": 18, "x": [-110, 30], "y": [-25, 25], "z": [-45, 10], "bend": {"at": 0.5, "x": [0, 130]}},
+    "arms": {"parent": "body", "mass": 10, "x": [-40, 20], "y": [-5, 5], "z": [-5, 5]},
+    "hat*": {"rigid": true},
+    "jacket": {"rigid": true},
+    "nose": {"rigid": true},
+    "*_shoulder": {"rigid": true},
+    "*_ear": {"rigid": true},
+    "*_sleeve": {"rigid": true},
+    "*_pants": {"rigid": true}
+  }
+}

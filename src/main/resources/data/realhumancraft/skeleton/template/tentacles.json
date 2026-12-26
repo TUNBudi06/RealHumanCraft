@@ -1,0 +1,7 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 82},
+    "tentacle*": {"parent": "body", "mass": 2, "x": [-80, 80], "y": [-30, 30], "z": [-80, 80]}
+  }
+}

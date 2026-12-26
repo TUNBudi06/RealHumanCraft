@@ -48,7 +48,7 @@ Kolom T = tahap saat animasi pertama kali dibutuhkan.
 | Jatuh pingsan | FPP + TPP | Darah, oksigen, atau nyeri lewat ambang | 1.5 | tidak | 4 | belum |
 | Terbaring pingsan | FPP + TPP | Selama pingsan | loop | tidak | 4 | belum |
 | Bangun dari pingsan | FPP + TPP | Kondisi membaik atau adrenalin | 2.5 | tidak | 4 | belum |
-| Transisi mati ke ragdoll | FPP + TPP | Mati | 0.2 | tidak | 2 | belum |
+| Transisi mati ke ragdoll | FPP + TPP | Mati | 0.2 | tidak | 2 | dites |
 | Ragdoll ke bangun | TPP | Pingsan selesai | 1.0 | tidak | 4 | belum |
 | Batuk darah | FPP + TPP | Paru luka | 1.5 | ya | 4 | belum |
 | Sesak napas | FPP + TPP | Oksigen rendah | loop | ya | 4 | belum |

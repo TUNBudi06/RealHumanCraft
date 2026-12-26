@@ -1,0 +1,14 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 46},
+    "head": {"parent": "body", "mass": 22, "x": [-50, 15], "y": [-15, 15], "z": [-10, 10]},
+    "*arm": {"parent": "body", "mass": 6, "x": [-70, 70], "y": [-40, 40], "z": [-50, 50]},
+    "*leg": {"parent": "body", "mass": 9, "x": [-80, 80], "y": [-40, 40], "z": [-50, 50]},
+    "tongue": {"rigid": true},
+    "croaking_body": {"rigid": true},
+    "*eye*": {"rigid": true},
+    "*hand": {"rigid": true},
+    "*foot": {"rigid": true}
+  }
+}

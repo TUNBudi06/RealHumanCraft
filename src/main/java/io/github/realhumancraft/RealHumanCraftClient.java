@@ -1,5 +1,7 @@
 package io.github.realhumancraft;
 
+import static net.minecraft.commands.Commands.literal;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,15 +9,26 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 @Mod(value = RealHumanCraft.ID, dist = Dist.CLIENT)
 public final class RealHumanCraftClient {
@@ -25,11 +38,28 @@ public final class RealHumanCraftClient {
     /** Lines drawn in the last frame; the self-test reads it. */
     static int linesDrawn;
 
-    public RealHumanCraftClient(IEventBus modBus) {
+    public RealHumanCraftClient(IEventBus modBus, ModContainer mod) {
+        mod.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
+        mod.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        if (Engine.isRust()) Ragdolls.findCards();
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(PANEL));
         modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(
                 ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "panel"), RealHumanCraftClient::drawPanel));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+                Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((RenderNameTagEvent e) -> {
+            if (PartPoser.drawingRagdoll()) e.setCanRender(TriState.FALSE);
+        });
+        NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
+            if (e.getLevel().isClientSide()) Ragdolls.clear();
+        });
+        NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")
+                .then(literal("gpu").executes(c -> listCards(c.getSource()))
+                        .then(literal("bench").executes(c -> bench(c.getSource()))))));
         DevChecks.start();
     }
 
@@ -40,6 +70,45 @@ public final class RealHumanCraftClient {
         if (level == null) return;
         BodyBatch.CLIENT.add(level.entitiesForRendering());
         BodyBatch.CLIENT.run();
+        if (!Minecraft.getInstance().isPaused()) Ragdolls.tick(Minecraft.getInstance());
+    }
+
+    private static int listCards(CommandSourceStack source) {
+        String[] cards = Ragdolls.cards;
+        source.sendSystemMessage(text("gpu.mode", ClientConfig.COMPUTE.get().getTranslatedName(), cardName(Ragdolls.card)));
+        for (int i = 0; cards != null && i < cards.length; i++) {
+            source.sendSystemMessage(text(cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
+        }
+        return cards == null ? 0 : cards.length;
+    }
+
+    /** Runs beside the game, because it takes a few seconds. */
+    private static int bench(CommandSourceStack source) {
+        if (!Engine.isRust()) return 0;
+        source.sendSystemMessage(text("gpu.benching"));
+        var run = new Thread(() -> {
+            var out = Engine.buffer(256);
+            int written = NativeEngine.ragdollBench(out, 256);
+            int cards = Ragdolls.cards == null ? 0 : Ragdolls.cards.length;
+            Minecraft.getInstance().execute(() -> {
+                for (int i = 0; i < written; i += 2 + 2 * cards) {
+                    var line = text("gpu.bench", (int) out.getFloat(i * 4), BodySimCommand.num(out.getFloat(i * 4 + 4)));
+                    for (int c = 0; c < cards; c++) {
+                        int at = (i + 2 + 2 * c) * 4;
+                        line.append(text("gpu.benchCard", cardName(c), BodySimCommand.num(out.getFloat(at)), BodySimCommand.num(out.getFloat(at + 4))));
+                    }
+                    source.sendSystemMessage(line);
+                }
+            });
+        }, "rhc-bench");
+        run.setDaemon(true);
+        run.start();
+        return 1;
+    }
+
+    private static String cardName(int card) {
+        String[] cards = Ragdolls.cards;
+        return card < 0 || cards == null || card >= cards.length ? "CPU" : cards[card].substring(1);
     }
 
     private static void drawPanel(GuiGraphics g, DeltaTracker delta) {
@@ -58,12 +127,17 @@ public final class RealHumanCraftClient {
                     BodySimCommand.num(body.momentum())));
         }
 
+        lines.add(text("panel.ragdolls", Ragdolls.ALL.size(), BodySimCommand.num(Ragdolls.micros / 1000), cardName(Ragdolls.card)));
+        for (int i = 0; Ragdolls.cards != null && i < Ragdolls.cards.length; i++) {
+            lines.add(text(Ragdolls.cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
+        }
+
         int width = lines.stream().mapToInt(mc.font::width).max().orElse(0);
         g.fill(4, 4, 12 + width, 10 + lines.size() * 11, 0xA0000000);
         for (Component line : lines) g.drawString(mc.font, line, 8, 8 + linesDrawn++ * 11, 0xFFFFFFFF);
     }
 
-    private static Component text(String key, Object... args) {
+    private static MutableComponent text(String key, Object... args) {
         return Component.translatable("realhumancraft." + key, args);
     }
 }

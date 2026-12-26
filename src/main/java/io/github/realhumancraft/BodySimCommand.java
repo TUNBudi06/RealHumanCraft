@@ -1,19 +1,33 @@
 package io.github.realhumancraft;
 
+import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
 import java.nio.ByteBuffer;
 import java.util.Locale;
+import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.phys.Vec3;
 
-/** /bodysim status | bench | engine rust | engine java */
+/** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt;. The client adds /bodysim gpu. */
 final class BodySimCommand {
-    static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+    static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
                 .then(literal("status").executes(c -> status(c.getSource())))
                 .then(literal("bench").executes(c -> bench(c.getSource())))
+                .then(literal("ragdoll").then(argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
+                        .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
+                        .executes(c -> ragdoll(c.getSource(), ResourceArgument.getSummonableEntityType(c, "mob").value()))))
                 .then(literal("engine")
                         .then(literal("rust").executes(c -> engine(c.getSource(), true)))
                         .then(literal("java").executes(c -> engine(c.getSource(), false)))));
@@ -27,6 +41,29 @@ final class BodySimCommand {
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
+    }
+
+    /** Puts a creature three blocks ahead and kills it with an ordinary blow from the player. */
+    private static int ragdoll(CommandSourceStack source, EntityType<?> type) {
+        var level = source.getLevel();
+        Vec3 at = source.getPosition().add(Vec3.directionFromRotation(0, source.getRotation().y).scale(3));
+        if (!(type.create(level) instanceof LivingEntity victim)) {
+            source.sendFailure(Component.translatable("realhumancraft.ragdoll.notAlive"));
+            return 0;
+        }
+        victim.moveTo(at.x, at.y, at.z, source.getRotation().y + 180, 0);
+        if (victim instanceof Mob mob) mob.finalizeSpawn(level, level.getCurrentDifficultyAt(victim.blockPosition()), MobSpawnType.COMMAND, null);
+        level.addFreshEntityWithPassengers(victim);
+        if (victim instanceof EnderDragon) {
+            // It ignores blows while it can still fly off to die somewhere else.
+            victim.setHealth(0);
+            return 1;
+        }
+        victim.setHealth(1);
+        var player = source.getPlayer();
+        victim.hurt(player == null ? level.damageSources().generic() : level.damageSources().playerAttack(player), 8);
+        if (victim.isAlive()) victim.kill();
+        return 1;
     }
 
     private static int engine(CommandSourceStack source, boolean rust) {

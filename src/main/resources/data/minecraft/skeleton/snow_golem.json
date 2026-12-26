@@ -1,0 +1,9 @@
+{
+  "root": "lower_body",
+  "parts": {
+    "lower_body": {"mass": 55},
+    "upper_body": {"parent": "lower_body", "mass": 30, "x": [-30, 30], "y": [-40, 40], "z": [-30, 30]},
+    "head": {"parent": "upper_body", "mass": 12, "x": [-40, 40], "y": [-60, 60], "z": [-35, 35]},
+    "*arm": {"parent": "upper_body", "mass": 1, "x": [-50, 50], "y": [-50, 50], "z": [-50, 50]}
+  }
+}

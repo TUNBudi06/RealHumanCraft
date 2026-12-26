@@ -1,0 +1,9 @@
+{
+  "root": "body",
+  "parts": {
+    "body": {"mass": 74},
+    "head": {"parent": "body", "mass": 8, "x": [-40, 40], "y": [-40, 40], "z": [-20, 20]},
+    "*leg": {"parent": "body", "mass": 4, "x": [-30, 30], "y": [-50, 50], "z": [-50, 50]},
+    "egg_belly": {"rigid": true}
+  }
+}
