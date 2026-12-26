@@ -64,7 +64,7 @@ fn shorten(a: vec3f, longest: f32) -> vec3f {
 }
 
 fn inv_inertia(i: u32, r: vec3f) -> vec3f {
-    let half = max(bodies[i].half, vec3f(0.05));
+    let half = max(bodies[i].half, vec3f(0.1));
     let sq = half * half;
     let k = 3.0 * bodies[i].inv_mass;
     let inv = k / vec3f(sq.y + sq.z, sq.x + sq.z, sq.x + sq.y);

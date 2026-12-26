@@ -1,5 +1,6 @@
 //! The only entry points Java may call. See NativeEngine.java for what each buffer holds.
 
+mod anatomy;
 mod bodies;
 mod gpu;
 mod math;
@@ -37,6 +38,16 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_step(env: JNIE
         let output = floats_mut(&env, &output, n.checked_mul(bodies::OUTPUT)?)?;
         bodies::step(input, output);
         Some(count)
+    })
+}
+
+/// Works out the wounds of one blow. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyHit(env: JNIEnv, _: JClass, input: JByteBuffer, used: jint, output: JByteBuffer, room: jint) -> jint {
+    guarded(|| {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
+        anatomy::hit(input, output)?.try_into().ok()
     })
 }
 

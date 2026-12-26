@@ -1,0 +1,209 @@
+package io.github.realhumancraft;
+
+import com.mojang.serialization.Codec;
+import io.netty.buffer.ByteBuf;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/** What is broken in a body. Health points stay as Minecraft counts them until stage 4. */
+final class Injuries {
+    /** The order matches KINDS in native/src/anatomy.rs. */
+    enum Kind {
+        BLUNT, CUT, PIERCE, PROJECTILE, BLAST, BURN, FALL;
+
+        String id() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** @param aimed region to hit, or null; origin and direction may be null when unknown */
+    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction) {}
+
+    record Result(String region, String part, boolean through) {}
+
+    /** Tells clients to play a player's reaction. */
+    record Reaction(int entity, String animation) implements CustomPacketPayload {
+        static final Type<Reaction> TYPE = new Type<>(id("reaction"));
+        static final StreamCodec<ByteBuf, Reaction> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, Reaction::new);
+
+        @Override
+        public Type<Reaction> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Damage by name, 0 to 1, without the healthy ones. Saved with the creature, sent to players near it,
+     * and gone when a player respawns.
+     */
+    static final AttachmentType<Map<String, Float>> STATE = AttachmentType.<Map<String, Float>>builder(() -> Map.of())
+            .serialize(Codec.unboundedMap(Codec.STRING, Codec.FLOAT))
+            .sync(ByteBufCodecs.<ByteBuf, String, Float, Map<String, Float>>map(HashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.FLOAT))
+            .build();
+
+    private static final TagKey<DamageType> IS_BLUNT = TagKey.create(Registries.DAMAGE_TYPE, id("blunt"));
+    private static final TagKey<DamageType> IS_PIERCE = TagKey.create(Registries.DAMAGE_TYPE, id("pierce"));
+    private static final TagKey<Item> CUTS = TagKey.create(Registries.ITEM, id("cuts")), PIERCES = TagKey.create(Registries.ITEM, id("pierces"));
+    private static final TagKey<EntityType<?>> BITES = TagKey.create(Registries.ENTITY_TYPE, id("bites"));
+
+    /** Must match HEADER in native/src/anatomy.rs. */
+    private static final int HEADER = 16;
+    /** Fall damage from which a player lands hard. */
+    private static final float HARD_FALL = 4;
+
+    /** Average cost of one blow. */
+    static double micros;
+    private static ByteBuffer in = Engine.buffer(1024), out = Engine.buffer(256);
+
+    static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, path);
+    }
+
+    static Map<String, Float> of(LivingEntity entity) {
+        return entity.getExistingData(STATE).orElse(Map.of());
+    }
+
+    static void onDamage(LivingDamageEvent.Post e) {
+        var victim = e.getEntity();
+        Kind kind = victim.level().isClientSide || !(e.getNewDamage() > 0) ? null : kind(e.getSource());
+        if (kind != null) hit(victim, blow(kind, victim, e.getSource(), e.getNewDamage()));
+    }
+
+    /** Null for damage that does not wound, such as hunger or drowning. */
+    static Kind kind(DamageSource source) {
+        if (source.is(IS_PIERCE)) return Kind.PIERCE;
+        if (source.is(IS_BLUNT)) {
+            var weapon = source.getWeaponItem();
+            if (weapon != null && weapon.is(CUTS)) return Kind.CUT;
+            boolean stabs = weapon != null && weapon.is(PIERCES);
+            return stabs || source.getDirectEntity() != null && source.getDirectEntity().getType().is(BITES) ? Kind.PIERCE : Kind.BLUNT;
+        }
+        if (source.is(DamageTypeTags.IS_EXPLOSION)) return Kind.BLAST;
+        if (source.is(DamageTypeTags.IS_FIRE) || source.is(DamageTypes.LIGHTNING_BOLT)) return Kind.BURN;
+        if (source.is(DamageTypeTags.IS_FALL)) return Kind.FALL;
+        return source.is(DamageTypeTags.IS_PROJECTILE) ? Kind.PROJECTILE : null;
+    }
+
+    private static Blow blow(Kind kind, LivingEntity victim, DamageSource source, float damage) {
+        var direct = source.getDirectEntity();
+        if (kind != Kind.BLAST && direct instanceof Projectile) {
+            Vec3 way = direct.getDeltaMovement();
+            // It may already be inside the hitbox.
+            return new Blow(kind, damage, null, direct.position().subtract(way.normalize().scale(2)), way);
+        }
+        if (kind != Kind.BLAST && direct instanceof LivingEntity attacker && attacker != victim) {
+            // Only players aim; where a mob hits is left to chance.
+            return new Blow(kind, damage, null, attacker.getEyePosition(), attacker instanceof Player ? attacker.getLookAngle() : null);
+        }
+        return new Blow(kind, damage, null, source.getSourcePosition(), null);
+    }
+
+    /** Wounds the body and, for players, plays the reaction. Null when nothing could be hit. */
+    static Result hit(LivingEntity victim, Blow blow) {
+        var anatomy = Anatomy.of(victim);
+        if (anatomy == null) return null;
+        long start = System.nanoTime();
+        var state = of(victim);
+        int size = anatomy.keys().size(), used = HEADER + anatomy.shape().length + size;
+        if (in.capacity() < used * 4) in = Engine.buffer(used * 2);
+        if (out.capacity() < (2 + size) * 4) out = Engine.buffer((2 + size) * 2);
+
+        boolean asleep = victim.getPose() == Pose.SLEEPING, prone = victim.isVisuallySwimming() || victim.getPose() == Pose.FALL_FLYING;
+        var bed = asleep ? victim.getBedOrientation() : null;
+        Vec3 from = blow.origin == null ? null : blow.origin.subtract(victim.position());
+        // Everyone's body counts as 20 health points, so a hit that nearly kills a hen also tears it apart.
+        in.asFloatBuffer().put(new float[] {
+                blow.kind.ordinal(), blow.damage * 20 / victim.getMaxHealth(), prone ? 1 : asleep ? 2 : 0, bed == null ? victim.yBodyRot : bed.toYRot(),
+                victim.getBbWidth(), prone || asleep ? victim.getDimensions(Pose.STANDING).height() : victim.getBbHeight(),
+                victim.getRandom().nextFloat(), blow.aimed == null ? -1 : anatomy.regions().indexOf(blow.aimed),
+                from == null ? Float.NaN : (float) from.x, from == null ? 0 : (float) from.y, from == null ? 0 : (float) from.z,
+                blow.direction == null ? 0 : (float) blow.direction.x, blow.direction == null ? 0 : (float) blow.direction.y, blow.direction == null ? 0 : (float) blow.direction.z,
+                anatomy.regions().size(), anatomy.organs()}).put(anatomy.shape());
+        for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, state.getOrDefault(anatomy.keys().get(i), 0f));
+
+        Engine.hit(in, used, out, 2 + size);
+
+        Map<String, Float> after = new HashMap<>(state);
+        for (int i = 0; i < size; i++) {
+            float value = out.getFloat((2 + i) * 4);
+            if (value > 0) after.put(anatomy.keys().get(i), value);
+        }
+        int region = (int) out.getFloat(0);
+        var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0);
+        micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.2);
+        victim.setData(STATE, after);
+        if (victim instanceof Player) {
+            String animation = switch (blow.kind) {
+                case BLAST -> "stagger";
+                case FALL -> blow.damage >= HARD_FALL ? "hard_fall" : null;
+                // Patting out the flames follows from burning itself.
+                case BURN -> null;
+                default -> "hit_" + result.part;
+            };
+            if (animation != null) PacketDistributor.sendToPlayersTrackingEntityAndSelf(victim, new Reaction(victim.getId(), animation));
+        }
+        return result;
+    }
+
+    /** One line per injured part, for the panel and the commands. */
+    static List<Component> describe(Map<String, Float> state) {
+        List<Component> lines = new ArrayList<>();
+        Map<String, MutableComponent> regions = new TreeMap<>();
+        // From the skin inwards.
+        var order = Comparator.comparing((String key) -> Anatomy.CHANNELS.indexOf(key.substring(key.indexOf('.') + 1))).thenComparing(Comparator.naturalOrder());
+        state.keySet().stream().sorted(order).forEach(key -> {
+            float value = state.get(key);
+            int percent = Math.round(value * 100);
+            if (percent == 0) return;
+            int dot = key.indexOf('.');
+            if (dot < 0) {
+                lines.add(name(key).append(" " + percent + "%"));
+                return;
+            }
+            String layer = key.substring(dot + 1);
+            if (layer.equals("bone") && value >= 0.5f) layer = value >= 1 ? "broken" : "cracked";
+            var line = regions.get(key.substring(0, dot));
+            if (line == null) regions.put(key.substring(0, dot), line = name(key.substring(0, dot)).append(": "));
+            else line.append(", ");
+            line.append(Component.translatable("realhumancraft.layer." + layer)).append(" " + percent + "%");
+        });
+        lines.addAll(0, regions.values());
+        return lines;
+    }
+
+    /** Falls back to the name in the file, for bodies from other mods. */
+    static MutableComponent name(String part) {
+        return Component.translatableWithFallback("realhumancraft.body." + part, part.replace('_', ' '));
+    }
+
+    private Injuries() {}
+}

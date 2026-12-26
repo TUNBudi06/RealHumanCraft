@@ -1,6 +1,6 @@
 # Rencana RealHumanCraft
 
-Status: **Tahap 2 selesai dibangun, tunggu kamu coba** (lihat `docs/tahap-2.md`). Tahap berikutnya baru dimulai setelah kamu mencoba tahap sebelumnya.
+Status: **Tahap 3 selesai dibangun, tunggu kamu coba** (lihat `docs/tahap-3.md`). Tahap berikutnya baru dimulai setelah kamu mencoba tahap sebelumnya.
 
 ## Keputusan dasar
 
@@ -10,7 +10,7 @@ Status: **Tahap 2 selesai dibangun, tunggu kamu coba** (lihat `docs/tahap-2.md`)
 | Java | 21 | Versi yang dibawa Minecraft 1.21.1 |
 | Mapping | Mojang + Parchment | Bawaan template resmi NeoForge |
 | Jembatan Java-Rust | crate `jni` | Di Java 21, FFM masih *preview*: tiap pemain harus menambah `--enable-preview` di launcher. FFM baru final di Java 22 |
-| Library animasi | *playerAnimator* untuk pemain, *GeckoLib* untuk mob, item, dan blok (kamu setujui) | Keduanya memakai file dari Blockbench. Dipasang di tahap 3, saat animasi keyframe pertama dibutuhkan |
+| Library animasi | *playerAnimator* untuk pemain, *GeckoLib* untuk mob, item, dan blok (kamu setujui) | Keduanya memakai file dari Blockbench. playerAnimator sudah terpasang di dalam jar sejak tahap 3; GeckoLib menyusul di tahap 5-6, saat ada item, blok, atau mob buatan sendiri |
 
 Crate yang kamu sebut sendiri dan boleh dipakai: `jni` (tahap 1), `rayon` dan `wgpu` (tahap 2). Yang lain ditanyakan dulu.
 
@@ -62,7 +62,8 @@ Server tidak pernah memakai GPU. Fisiologi satu pemain dan damage satu hit selal
 ## Risiko
 
 - **Windows dan macOS.** Komputer ini cuma bisa membuat library Linux. Tiga platform lain harus dibuat di mesinnya masing-masing atau di layanan build. Sampai itu ada, mod di sana berjalan dengan fallback Java.
-- **Mod lain.** Mob mod lain yang memakai model biasa dapat kerangka otomatis. Mob yang digambar GeckoLib untuk sementara jatuh sebagai satu bagian kaku, sampai GeckoLib dipasang di tahap 3.
+- **Mod lain.** Mob mod lain yang memakai model biasa dapat kerangka otomatis. Mob yang digambar GeckoLib untuk sementara jatuh sebagai satu bagian kaku, sampai GeckoLib dipasang.
+- **Shader.** Sodium dan Iris dipakai untuk tes, tanpa shader pack, sesuai permintaanmu. Tampilan dengan shader pack karena itu tidak dicek.
 - **Beban.** Batas jumlah ragdoll dan LOD sudah ditentukan dari hasil ukur, lihat `docs/tahap-2.md`.
 
 ## Pertanyaan terbuka

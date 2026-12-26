@@ -4,14 +4,24 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.synchronization.SuggestionProviders;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -19,7 +29,7 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.phys.Vec3;
 
-/** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt;. The client adds /bodysim gpu. */
+/** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal. The client adds /bodysim gpu. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -28,6 +38,17 @@ final class BodySimCommand {
                 .then(literal("ragdoll").then(argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
                         .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
                         .executes(c -> ragdoll(c.getSource(), ResourceArgument.getSummonableEntityType(c, "mob").value()))))
+                .then(literal("hit").then(argument("part", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))
+                        .then(argument("kind", StringArgumentType.word())
+                                .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Injuries.Kind.values()).map(Injuries.Kind::id), b))
+                                .then(argument("damage", FloatArgumentType.floatArg(0.1f, 1000))
+                                        .executes(c -> hit(c, c.getSource().getEntityOrException()))
+                                        .then(argument("target", EntityArgument.entity()).executes(c -> hit(c, EntityArgument.getEntity(c, "target"))))))))
+                .then(literal("body").executes(c -> body(c.getSource(), c.getSource().getEntityOrException()))
+                        .then(argument("target", EntityArgument.entity()).executes(c -> body(c.getSource(), EntityArgument.getEntity(c, "target")))))
+                .then(literal("heal").executes(c -> heal(c.getSource(), c.getSource().getEntityOrException()))
+                        .then(argument("target", EntityArgument.entity()).executes(c -> heal(c.getSource(), EntityArgument.getEntity(c, "target")))))
                 .then(literal("engine")
                         .then(literal("rust").executes(c -> engine(c.getSource(), true)))
                         .then(literal("java").executes(c -> engine(c.getSource(), false)))));
@@ -38,6 +59,7 @@ final class BodySimCommand {
         if (!Engine.error().isEmpty()) say(source, "status.error", Engine.error());
         say(source, "status.batch", BodyBatch.SERVER.count(), num(BodyBatch.SERVER.micros()));
         say(source, "status.tick", num(source.getServer().getAverageTickTimeNanos() / 1e6));
+        if (Injuries.micros > 0) say(source, "status.hit", num(Injuries.micros));
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
@@ -63,6 +85,55 @@ final class BodySimCommand {
         var player = source.getPlayer();
         victim.hurt(player == null ? level.damageSources().generic() : level.damageSources().playerAttack(player), 8);
         if (victim.isAlive()) victim.kill();
+        return 1;
+    }
+
+    /** The body parts of whoever types the command, in both sizes: left_arm and left_forearm. */
+    private static Set<String> parts(CommandSourceStack source) {
+        Set<String> names = new TreeSet<>();
+        if (source.getEntity() instanceof LivingEntity l && Anatomy.of(l) instanceof Anatomy a) {
+            names.addAll(a.regions());
+            names.addAll(a.parts());
+        }
+        return names;
+    }
+
+    /** Wounds the body as a blow of that kind would, and takes the health points too. */
+    private static int hit(CommandContext<CommandSourceStack> c, Entity target) {
+        var source = c.getSource();
+        String part = StringArgumentType.getString(c, "part"), kind = StringArgumentType.getString(c, "kind");
+        float damage = FloatArgumentType.getFloat(c, "damage");
+        if (!(target instanceof LivingEntity victim) || !(Anatomy.of(victim) instanceof Anatomy anatomy)) {
+            source.sendFailure(Component.translatable("realhumancraft.ragdoll.notAlive"));
+            return 0;
+        }
+        var regions = anatomy.regions().contains(part) ? List.of(part)
+                : anatomy.regions().stream().filter(r -> anatomy.parts().get(anatomy.regions().indexOf(r)).equals(part)).toList();
+        var chosen = Arrays.stream(Injuries.Kind.values()).filter(k -> k.id().equals(kind)).findFirst();
+        if (regions.isEmpty() || chosen.isEmpty()) {
+            source.sendFailure(Component.translatable("realhumancraft.hit.unknown", regions.isEmpty() ? part : kind));
+            return 0;
+        }
+        String region = regions.get(victim.getRandom().nextInt(regions.size()));
+        var result = Injuries.hit(victim, new Injuries.Blow(chosen.get(), damage, region, null, null));
+        victim.hurt(victim.damageSources().generic(), damage);
+        say(source, result.through() ? "hit.through" : "hit", Injuries.name(result.region()));
+        return body(source, victim);
+    }
+
+    private static int body(CommandSourceStack source, Entity target) {
+        if (!(target instanceof LivingEntity victim)) return 0;
+        var lines = Injuries.describe(Injuries.of(victim));
+        if (lines.isEmpty()) say(source, "body.healthy", victim.getDisplayName());
+        for (Component line : lines) source.sendSuccess(() -> line, false);
+        return lines.size();
+    }
+
+    private static int heal(CommandSourceStack source, Entity target) {
+        if (!(target instanceof LivingEntity victim)) return 0;
+        victim.removeData(Injuries.STATE);
+        victim.setHealth(victim.getMaxHealth());
+        say(source, "body.healthy", victim.getDisplayName());
         return 1;
     }
 

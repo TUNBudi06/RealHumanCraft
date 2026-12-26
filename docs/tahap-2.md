@@ -56,6 +56,6 @@ Dua angka server itu tidak bisa dibandingkan langsung karena jumlah makhluknya b
 ## Batasan
 
 - Bagian tubuh satu ragdoll bisa saling menembus, dan antar ragdoll tidak bertabrakan.
-- Belum dites bersama Sodium, Iris, atau mod mob lain.
+- Sudah dites bersama Sodium dan Iris tanpa shader. Belum dites bersama mod mob lain.
 - Belum dites dengan dua pemain di server, dan belum di Windows atau macOS.
 - Dudukan zirah (armor stand) sengaja tidak dapat ragdoll.

@@ -16,6 +16,8 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import org.slf4j.Logger;
 
 @Mod(RealHumanCraft.ID)
@@ -26,10 +28,16 @@ public final class RealHumanCraft {
     public RealHumanCraft(IEventBus modBus) {
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
+                .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
-        NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> e.addListener(new Skeletons()));
+        modBus.addListener((RegisterEvent e) -> e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE));
+        NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
+            e.addListener(new Skeletons());
+            e.addListener(new Anatomy.Loader());
+        });
+        NeoForge.EVENT_BUS.addListener(Injuries::onDamage);
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) ->
                 e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.loaded)));
         // Last, so a mod that prevents the death has had its say.

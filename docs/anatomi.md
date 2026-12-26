@@ -1,0 +1,46 @@
+# Membuat anatomi mob sendiri
+
+Satu file JSON per mob: `data/<modid>/anatomy/<nama mob>.json` di dalam datapack atau mod. Setelah mengubah file, ketik `/reload`.
+Mob tanpa file dapat anatomi otomatis: bentuk manusia kalau badannya tinggi, bentuk hewan kalau tidak.
+
+## Contoh paling pendek
+
+```json
+{"template": "realhumancraft:template/quadruped"}
+```
+
+Template yang ada: `humanoid`, `quadruped`, `creeper`, `bird`, `fish`, `insect`, `boneless`.
+
+## Mengubah sebagian
+
+Yang ditulis di file menang atas template. `null` menghapus.
+
+```json
+{
+  "template": "realhumancraft:template/humanoid",
+  "toughness": [1, 1, 2, 1],
+  "regions": {
+    "chest": {"part": "chest", "box": [-0.39, 0.57, -0.195, 0.39, 0.75, 0.195], "skin": 2, "muscle": 5, "bone": 8}
+  },
+  "organs": {
+    "heart": {"in": "chest", "box": [-0.03, 0.63, -0.05, 0.17, 0.69, 0.14], "strength": 4},
+    "kidney_left": null
+  }
+}
+```
+
+| Isian | Arti |
+|---|---|
+| `toughness` | Pengali kekuatan kulit, otot, tulang, organ. `0` berarti tidak punya: tengkorak memakai `[0, 0, 1, 0]` |
+| `regions` | Bagian tubuh |
+| `part` | Kelompok bagian, misalnya `left_forearm` termasuk `left_arm` |
+| `box` | Kotak dari sudut terkecil ke terbesar: kiri-kanan (kiri positif), tinggi (0 kaki, 1 kepala), depan-belakang (depan positif). Satuannya pecahan dari lebar dan tinggi hitbox |
+| `skin`, `muscle`, `bone` | Damage yang dibutuhkan untuk merusak lapisan itu, dihitung seolah semua makhluk punya 20 HP |
+| `load` | Bagian dari benturan jatuh yang ditanggung, untuk kaki dan tulang belakang |
+| `organs` | Organ. `in` = bagian tempatnya, `strength` = kekuatannya, `shallow: true` = letaknya di depan tulang, seperti arteri dan mata |
+
+Kalau menghapus satu bagian, hapus juga organ di dalamnya. File yang salah dilaporkan di log, dan mob itu memakai anatomi otomatis.
+
+## Jenis serangan
+
+Mod lain ikut lewat tag: `realhumancraft:blunt` dan `realhumancraft:pierce` untuk jenis damage, `realhumancraft:cuts` dan `realhumancraft:pierces` untuk senjata, `realhumancraft:bites` untuk mob yang menggigit.

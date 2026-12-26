@@ -138,8 +138,9 @@ pub fn step(bodies: &[Body], s: &mut [State], links: &[Link], boxes: &[Aabb], su
 }
 
 /// Inverse inertia of a solid box applied to a world-space vector.
+/// Counts thin boxes as 0.2 wide: lighter ones tremble between the floor and their joint.
 pub fn inv_inertia(b: &Body, rot: Quat, r: V3) -> V3 {
-    let half = b.half.max(v(0.05, 0.05, 0.05));
+    let half = b.half.max(v(0.1, 0.1, 0.1));
     let sq = half.times(half);
     let k = 3.0 * b.inv_mass;
     let i = v(k / (sq.y + sq.z), k / (sq.x + sq.z), k / (sq.x + sq.y));

@@ -16,5 +16,21 @@ final class JavaEngine {
         }
     }
 
+    /** Much simpler than native/src/anatomy.rs: wounds the skin and muscle of one part, never bones or organs. */
+    static void hit(ByteBuffer in, ByteBuffer out, int room) {
+        int regions = (int) in.getFloat(14 * 4), organs = (int) in.getFloat(15 * 4), aimed = (int) in.getFloat(7 * 4);
+        int hit = aimed >= 0 ? aimed : Math.min(regions - 1, (int) (in.getFloat(6 * 4) * regions));
+        int state = 16 + (regions + organs) * 10;
+        for (int i = 2; i < room; i++) out.putFloat(i * 4, in.getFloat((state + i - 2) * 4));
+        out.putFloat(0, hit).putFloat(4, 0);
+        // Bruise, cut, hole, hole, cut, burn, bruise for the kinds in Injuries.Kind; channel 4 is muscle.
+        int skin = new int[] {0, 1, 2, 2, 1, 3, 0}[(int) in.getFloat(0)];
+        for (int channel : new int[] {skin, 4}) {
+            float strength = in.getFloat((16 + hit * 10 + (channel == 4 ? 7 : 6)) * 4);
+            int at = (2 + hit * 6 + channel) * 4;
+            if (strength > 0) out.putFloat(at, Math.min(1, out.getFloat(at) + in.getFloat(4) * 0.4f / strength));
+        }
+    }
+
     private JavaEngine() {}
 }

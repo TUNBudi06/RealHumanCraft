@@ -37,6 +37,20 @@ final class Engine {
         JavaEngine.step(in, out, count);
     }
 
+    static void hit(ByteBuffer in, int used, ByteBuffer out, int room) {
+        if (useRust) {
+            try {
+                int result = NativeEngine.bodyHit(in, used, out, room);
+                if (result == room) return;
+                // One odd blow is no reason to give up on Rust.
+                RealHumanCraft.LOG.warn("Rust refused a blow ({})", result);
+            } catch (LinkageError e) {
+                fail(String.valueOf(e.getMessage()));
+            }
+        }
+        JavaEngine.hit(in, out, room);
+    }
+
     /** Returns false when Rust was asked for but isn't available. */
     static boolean select(boolean rust) {
         useRust = rust && loaded;

@@ -27,8 +27,8 @@
 Server dedicated Minecraft meminta persetujuan EULA Mojang, dan itu keputusanmu. Kalau setuju:
 
 1. Jalankan `./gradlew runServer` sekali. Server berhenti sendiri.
-2. Baca EULA, lalu ubah `eula=false` jadi `eula=true` di `run/eula.txt`.
-3. Di `run/server.properties`, ubah `online-mode` jadi `false`, untuk tes lokal saja.
+2. Baca EULA, lalu ubah `eula=false` jadi `eula=true` di `run/server/eula.txt`.
+3. Di `run/server/server.properties`, ubah `online-mode` jadi `false`, untuk tes lokal saja.
 4. Jalankan `./gradlew runServer` lagi, lalu dari game masuk ke `localhost`.
 
 ## Hasil ukur

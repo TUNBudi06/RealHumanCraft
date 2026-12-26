@@ -13,6 +13,8 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -22,6 +24,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
@@ -60,6 +63,12 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")
                 .then(literal("gpu").executes(c -> listCards(c.getSource()))
                         .then(literal("bench").executes(c -> bench(c.getSource()))))));
+        Reactions.register();
+        NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> {
+            var player = Minecraft.getInstance().player;
+            boolean right = (e.getHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
+            Reactions.moveHand(player, e.getPoseStack(), right, e.getPartialTick());
+        });
         DevChecks.start();
     }
 
@@ -70,7 +79,9 @@ public final class RealHumanCraftClient {
         if (level == null) return;
         BodyBatch.CLIENT.add(level.entitiesForRendering());
         BodyBatch.CLIENT.run();
-        if (!Minecraft.getInstance().isPaused()) Ragdolls.tick(Minecraft.getInstance());
+        if (Minecraft.getInstance().isPaused()) return;
+        Ragdolls.tick(Minecraft.getInstance());
+        Reactions.tick(Minecraft.getInstance());
     }
 
     private static int listCards(CommandSourceStack source) {
@@ -131,6 +142,10 @@ public final class RealHumanCraftClient {
         for (int i = 0; Ragdolls.cards != null && i < Ragdolls.cards.length; i++) {
             lines.add(text(Ragdolls.cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
         }
+
+        var wounds = Injuries.describe(Injuries.of(mc.player));
+        if (wounds.isEmpty()) lines.add(text("body.healthy", mc.player.getDisplayName()));
+        lines.addAll(wounds);
 
         int width = lines.stream().mapToInt(mc.font::width).max().orElse(0);
         g.fill(4, 4, 12 + width, 10 + lines.size() * 11, 0xA0000000);

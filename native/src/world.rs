@@ -15,6 +15,11 @@ const GPU_FROM: usize = 30;
 const LATE: u32 = 4;
 const COOL_DOWN: u32 = 200;
 const SLEEP_AFTER: u32 = 12;
+/// Ticks in one place before a ragdoll is braked, the speed it keeps per tick from then on, and
+/// the ticks until it is stopped altogether.
+const CREEP: u32 = 15;
+const STOP: u32 = 40;
+const SETTLE: f32 = 0.5;
 
 pub struct Ragdoll {
     pub id: u32,
@@ -25,6 +30,8 @@ pub struct Ragdoll {
     pub substeps: u32,
     pub water: f32,
     still: u32,
+    /// Ticks in a row in which the body as a whole hardly moved.
+    slow: u32,
 }
 
 impl Ragdoll {
@@ -44,7 +51,25 @@ impl Ragdoll {
             (a.pos - b.pos).len() > 0.004 || (b.rot * a.rot.conj()).log().len() > 0.012
         });
         self.still = if moved { 0 } else { self.still + 1 };
+        // The body as a whole: thin limbs can tremble long after it has landed.
+        let (mut way, mut mass) = (V3::default(), 0.0);
+        for ((a, b), body) in self.states.iter().zip(states).zip(&self.bodies) {
+            way = way + (b.pos - a.pos) * (1.0 / body.inv_mass);
+            mass += 1.0 / body.inv_mass;
+        }
+        // Even the first tick of a free fall is faster than this.
+        self.slow = if way.len() > 0.02 * mass { 0 } else { self.slow + 1 };
+        if self.slow > STOP {
+            self.still = SLEEP_AFTER;
+        }
         self.states.copy_from_slice(states);
+        if self.slow > CREEP {
+            // Otherwise limbs that press against the floor and their joints push it along for seconds.
+            for s in &mut self.states {
+                s.vel = s.vel * SETTLE;
+                s.spin = s.spin * SETTLE;
+            }
+        }
     }
 
     fn advance(&mut self) {
@@ -102,7 +127,7 @@ impl World {
             boxes: vec![],
             substeps: 8,
             water: -1e9,
-            still: 0,
+            still: 0, slow: 0,
         });
         Some(self.last_id)
     }
@@ -200,6 +225,7 @@ impl World {
                 if fresh != r.boxes {
                     if r.asleep() {
                         r.still = 0;
+                        r.slow = 0;
                     }
                     r.boxes = fresh;
                 }
@@ -257,7 +283,7 @@ pub fn bench() -> Vec<f32> {
         let start = Instant::now();
         for _ in 0..rounds {
             step_on_cpu(&mut crowd);
-            crowd.iter_mut().for_each(|r| r.still = 0);
+            crowd.iter_mut().for_each(|r| (r.still, r.slow) = (0, 0));
         }
         out.push(count as f32);
         out.push(start.elapsed().as_secs_f32() * 1000.0 / rounds as f32);
@@ -330,7 +356,7 @@ fn sample(i: usize) -> Ragdoll {
     boxes.push(Aabb { min: v(1.0, 0.0, -1.0), max: v(2.0, 0.5, 0.0), ..Aabb::default() });
     merge_boxes(&mut boxes);
     debug_assert!(rig.bodies.len() <= MAX_BODIES);
-    Ragdoll { id: i as u32 + 1, bodies: rig.bodies, states: rig.states, links: rig.links, boxes, substeps: 8, water: -1e9, still: 0 }
+    Ragdoll { id: i as u32 + 1, bodies: rig.bodies, states: rig.states, links: rig.links, boxes, substeps: 8, water: -1e9, still: 0, slow: 0 }
 }
 
 #[cfg(test)]
@@ -376,6 +402,50 @@ mod tests {
             assert!(lowest > 0.05 && highest < 1.2, "{i}: {lowest}..{highest}");
             assert!(widest_bend(&r) < 0.3, "{i}: over the joint limit by {}", widest_bend(&r));
         }
+    }
+
+    #[test]
+    fn thin_limbs_come_to_rest_lying_down() {
+        let mut awake = 0;
+        // The first ones die without any push, near and far from the player.
+        for i in 0..90 {
+            let mut r = sample(0);
+            r.substeps = [8, 5, 3][i % 3];
+            for b in &mut r.bodies[2..] {
+                b.half = b.half.times(v(0.5, 1.0, 0.5));
+                b.radius = b.half.len();
+            }
+            let angle = i as f32 * 0.9;
+            for s in &mut r.states {
+                s.vel = v(angle.cos(), 0.1, angle.sin()) * ((i / 3) as f32 * 0.2);
+            }
+            (0..100).for_each(|_| r.advance());
+            awake += usize::from(!r.asleep());
+            let highest = r.states.iter().map(|s| s.pos.y).fold(0.0, f32::max);
+            assert!(highest < 1.2, "{i}: stopped standing, {highest} high");
+        }
+        assert!(awake <= 3, "{awake} of 90 still tremble after 5 seconds");
+    }
+
+    #[test]
+    fn creeping_is_braked_but_falling_is_not() {
+        let speed_after = |per_tick: f32, ticks: u32| {
+            let mut r = sample(0);
+            for _ in 0..ticks {
+                let mut next = r.states.clone();
+                for s in &mut next {
+                    s.pos.x += per_tick;
+                    s.vel = v(1.0, 0.0, 0.0);
+                }
+                r.accept(&next);
+            }
+            r.states[0].vel.x
+        };
+        assert_eq!(speed_after(0.01, CREEP), 1.0);
+        assert_eq!(speed_after(0.01, CREEP + 1), SETTLE);
+        // The first tick of a free fall with the fewest steps.
+        let h = TICK / 3.0;
+        assert_eq!(speed_after(18.0 * h * h * 6.0, 100), 1.0);
     }
 
     #[test]

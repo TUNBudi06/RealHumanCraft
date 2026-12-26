@@ -1,0 +1,14 @@
+{
+  "regions": {
+    "head": {"part": "head", "box": [-0.2, 0.3, 0.25, 0.2, 0.9, 0.6], "skin": 0, "muscle": 1, "bone": 3},
+    "thorax": {"part": "chest", "box": [-0.2, 0.35, -0.05, 0.2, 0.8, 0.25], "skin": 0, "muscle": 3, "bone": 4},
+    "abdomen": {"part": "belly", "box": [-0.36, 0.25, -0.65, 0.36, 0.95, -0.05], "skin": 1, "muscle": 6, "bone": 2},
+    "left_legs": {"part": "left_legs", "box": [0.2, 0, -0.3, 0.75, 0.6, 0.45], "skin": 0, "muscle": 2, "bone": 3, "load": 0.6},
+    "right_legs": {"part": "right_legs", "box": [-0.75, 0, -0.3, -0.2, 0.6, 0.45], "skin": 0, "muscle": 2, "bone": 3, "load": 0.6}
+  },
+  "organs": {
+    "brain": {"in": "head", "box": [-0.12, 0.45, 0.3, 0.12, 0.75, 0.5], "strength": 2},
+    "heart": {"in": "abdomen", "box": [-0.08, 0.7, -0.5, 0.08, 0.88, -0.1], "strength": 3},
+    "stomach": {"in": "abdomen", "box": [-0.2, 0.35, -0.5, 0.2, 0.65, -0.1], "strength": 4}
+  }
+}

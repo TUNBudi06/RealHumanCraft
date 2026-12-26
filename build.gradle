@@ -8,6 +8,33 @@ group = mod_group_id
 base { archivesName = mod_id }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// --- Other mods: playerAnimator goes into our jar, the test mods never do ---------
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.kosmx.dev' } }
+        filter { includeGroup 'dev.kosmx.player-anim' }
+    }
+}
+configurations {
+    testMods { transitive = false }
+}
+dependencies {
+    // Player animations; travels inside our jar.
+    implementation "dev.kosmx.player-anim:player-animation-lib-forge:${player_animator_version}"
+    jarJar("dev.kosmx.player-anim:player-animation-lib-forge") { version { strictly "[${player_animator_version},)"; prefer player_animator_version } }
+
+    testMods "maven.modrinth:sodium:${sodium_version}"
+    testMods "maven.modrinth:iris:${iris_version}"
+}
+tasks.register('installTestMods', Copy) {
+    from configurations.testMods
+    into 'run/mods'
+}
+
 neoForge {
     version = project.neo_version
     parchment {
@@ -15,16 +42,25 @@ neoForge {
         minecraftVersion = project.parchment_minecraft_version
     }
     runs {
+        // Plays with Sodium and Iris, shaders off; clientPlain plays without them.
         client {
             client()
+            taskBefore tasks.named('installTestMods')
+        }
+        clientPlain {
+            client()
+            gameDirectory = project.file('run/plain')
+        }
+        [client, clientPlain].each { run ->
             // Set by DevLauncher for --screenshot and --self-test.
-            ['screenshot', 'selftest', 'scene', 'sceneKill', 'scenePitch'].each { name ->
+            ['screenshot', 'selftest', 'scene', 'sceneKill', 'scenePitch', 'poses'].each { name ->
                 def path = providers.gradleProperty("rhc.$name").getOrNull()
-                if (path) systemProperty "rhc.$name", path
+                if (path) run.systemProperty "rhc.$name", path
             }
         }
         server {
             server()
+            gameDirectory = project.file('run/server') // Sodium and Iris are for clients only.
             programArgument '--nogui'
         }
         gameTestServer {

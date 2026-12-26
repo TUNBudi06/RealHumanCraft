@@ -53,6 +53,9 @@ final class NativeEngine {
     /** Returns {@code count}, or a negative error code. */
     static native int step(ByteBuffer input, ByteBuffer output, int count);
 
+    /** One blow; the buffers are described at hit() in native/src/anatomy.rs. Returns the floats written. */
+    static native int bodyHit(ByteBuffer input, int used, ByteBuffer output, int room);
+
     // Ragdolls; the buffers are described at the functions of the same purpose in native/src/world.rs.
     static native int ragdollAdd(ByteBuffer input, int used, ByteBuffer output, int room);
 

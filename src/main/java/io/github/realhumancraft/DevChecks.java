@@ -7,9 +7,13 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DeathScreen;
@@ -34,7 +38,7 @@ import org.joml.Vector3f;
 /** Drives a real world for --screenshot and --self-test, then closes the game. Inactive in normal play. */
 final class DevChecks {
     private static final String WORLD = "rhc-check";
-    private static final Path SHOT = path("rhc.screenshot"), TEST = path("rhc.selftest");
+    private static final Path SHOT = path("rhc.screenshot"), TEST = path("rhc.selftest"), POSES = path("rhc.poses");
     private static final JsonArray STEPS = new JsonArray();
     private static final String[] SCENE = System.getProperty("rhc.scene", "zombie,cow,villager,spider,skeleton,slime,chicken,iron_golem,creeper,horse").split(",");
     private static final int SCENE_PITCH = Integer.getInteger("rhc.scenePitch", 24), SCENE_KILL = Integer.getInteger("rhc.sceneKill", 85);
@@ -50,7 +54,7 @@ final class DevChecks {
     private static double top, peakSpeed, restSpeed;
 
     static void start() {
-        if (SHOT == null && TEST == null) return;
+        if (SHOT == null && TEST == null && POSES == null) return;
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance()));
         Thread watchdog = new Thread(() -> {
             try {
@@ -79,11 +83,12 @@ final class DevChecks {
             mc.player.connection.sendCommand("time set 2000");
             mc.player.connection.sendCommand("gamerule doMobSpawning false");
             mc.player.connection.sendCommand("gamerule doMobLoot false");
-            if (SHOT != null) mc.player.connection.sendCommand("gamerule sendCommandFeedback false");
+            if (TEST == null) mc.player.connection.sendCommand("gamerule sendCommandFeedback false");
             mc.player.connection.sendCommand("kill @e[type=!player]");
         }
         try {
-            if (SHOT != null) shoot(mc);
+            if (POSES != null) poses(mc);
+            else if (SHOT != null) shoot(mc);
             else test(mc);
         } catch (Exception e) {
             RealHumanCraft.LOG.error("Check failed", e);
@@ -133,6 +138,97 @@ final class DevChecks {
         mc.stop();
     }
 
+    /** Photographs every reaction at its peak, from your own eyes and from the front. */
+    private static void poses(Minecraft mc) throws Exception {
+        var names = new ArrayList<>(REACTIONS.keySet());
+        names.add("burning");
+        int n = age - 60, step = 30, i = n / step / 2;
+        if (n < 0) return;
+        mc.gui.getChat().clearMessages(true);
+        mc.getToasts().clear();
+        RealHumanCraftClient.panelOpen = false;
+        if (i >= names.size()) {
+            finished = true;
+            mc.stop();
+            return;
+        }
+        boolean outside = n / step % 2 == 1;
+        String name = names.get(i);
+        mc.options.setCameraType(outside ? CameraType.THIRD_PERSON_FRONT : CameraType.FIRST_PERSON);
+        mc.player.setYRot(0);
+        mc.player.setXRot(outside ? 0 : 10);
+        if (n % step == 0) {
+            if (name.equals("burning")) mc.getSingleplayerServer().execute(() -> mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst().igniteForSeconds(3));
+            else Reactions.play(mc.player, name);
+        }
+        if (n % step == (name.equals("hard_fall") ? 8 : name.equals("burning") ? 18 : 4)) {
+            Files.createDirectories(POSES);
+            try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                image.writeToFile(POSES.resolve(name + (outside ? "_tpp.png" : "_fpp.png")));
+            }
+        }
+    }
+
+    /** Reactions and the command that causes each. */
+    private static final Map<String, String> REACTIONS = new LinkedHashMap<>();
+    /** Ticks between two reactions, enough for the longest. */
+    private static final int REACTION_TICKS = 28;
+
+    static {
+        for (String part : new String[] {"head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"}) {
+            REACTIONS.put("hit_" + part, "bodysim hit " + part + " blunt 1");
+        }
+        REACTIONS.put("stagger", "bodysim hit chest blast 1");
+        REACTIONS.put("hard_fall", "bodysim hit left_leg fall 4");
+    }
+
+    private static final Set<String> PLAYED = new HashSet<>(), VIEWED = new HashSet<>();
+
+    /** Causes every reaction by command, then burns, stabs and heals the player. */
+    private static void wounds(Minecraft mc, int n) {
+        var player = mc.player;
+        var names = new ArrayList<>(REACTIONS.keySet());
+        int i = n / REACTION_TICKS, last = names.size() * REACTION_TICKS;
+        String now = Reactions.playing(player);
+        PLAYED.add(now);
+        float[] view = Reactions.view(player, 0);
+        if (view != null && Math.abs(view[0]) + Math.abs(view[1]) + Math.abs(view[2]) > 1) VIEWED.add(now);
+        if (n < last) {
+            if (n % REACTION_TICKS == 0) {
+                player.connection.sendCommand("bodysim heal");
+                player.connection.sendCommand(REACTIONS.get(names.get(i)));
+            }
+            return;
+        }
+        var state = Injuries.of(player);
+        var server = mc.getSingleplayerServer();
+        switch (n - last) {
+            case 0 -> {
+                player.connection.sendCommand("bodysim heal");
+                server.execute(() -> server.getPlayerList().getPlayers().getFirst().igniteForSeconds(3));
+            }
+            case 40 -> {
+                names.add("burning");
+                step("reactions", PLAYED.containsAll(names) && VIEWED.containsAll(names),
+                        "%d of %d reactions moved the body, %d of them the own view".formatted(PLAYED.stream().filter(names::contains).count(), names.size(), VIEWED.stream().filter(names::contains).count()));
+                step("burns", state.keySet().stream().filter(k -> k.endsWith(".burn")).count() >= 5, "after 2 seconds on fire: " + state.size() + " wounds");
+                server.execute(() -> server.getPlayerList().getPlayers().getFirst().clearFire());
+                player.connection.sendCommand("bodysim heal");
+            }
+            case 60 -> {
+                step("heal", state.isEmpty(), "wounds after /bodysim heal: " + state);
+                player.connection.sendCommand("bodysim hit chest pierce 6");
+            }
+            case 70 -> {
+                boolean organ = state.keySet().stream().anyMatch(k -> !k.contains("."));
+                step("layers", state.getOrDefault("chest.hole", 0f) > 0 && state.getOrDefault("chest.muscle", 0f) > 0 && state.getOrDefault("chest.bone", 0f) > 0,
+                        "stab in the chest" + (organ ? " reached an organ: " : " passed between the organs: ") + state + ", %.1f us per hit, panel shows %d lines".formatted(Injuries.micros, RealHumanCraftClient.linesDrawn));
+                player.connection.sendCommand("bodysim status");
+            }
+            default -> {}
+        }
+    }
+
     /** Ticks 20-60 walk, 80-110 jump, then the panel, both engines and the command. */
     private static void test(Minecraft mc) throws Exception {
         var player = mc.player;
@@ -176,27 +272,31 @@ final class DevChecks {
                 kinds = BuiltInRegistries.ENTITY_TYPE.stream()
                         .filter(t -> t != EntityType.PLAYER && t != EntityType.ARMOR_STAND && t.create(mc.level) instanceof LivingEntity)
                         .map(t -> BuiltInRegistries.ENTITY_TYPE.getKey(t).toString()).toList();
-                end = 171 + kinds.size() * EVERY + 60;
+                end = FALLS + kinds.size() * EVERY + 60;
 
                 step("command", Engine.isRust() && BodyBatch.SERVER.count() >= 1,
                         "server batch holds %d bodies, %.1f us per tick".formatted(BodyBatch.SERVER.count(), BodyBatch.SERVER.micros()));
             }
             default -> {
                 if (age > 80 && age < 110) top = Math.max(top, player.getY() - from.y);
-                if (kinds != null) ragdolls(mc);
+                if (kinds != null && age < FALLS) wounds(mc, age - 171);
+                else if (kinds != null) ragdolls(mc);
             }
         }
     }
 
+    /** Tick at which the ragdoll check starts. */
+    private static final int FALLS = 171 + REACTIONS.size() * REACTION_TICKS + 80;
     private static int end;
     private static double worstMicros, serverTick, offView = 999;
+    private static final Map<Ragdoll, Vec3> WAS = new HashMap<>();
     private static final Set<Integer> USED = new HashSet<>();
     private static final Set<String> SEEN = new HashSet<>();
 
     /** Kills one of every creature, watches them all settle, then the player dies too. */
     private static void ragdolls(Minecraft mc) throws Exception {
         var player = mc.player;
-        int n = age - 171;
+        int n = age - FALLS;
         if (n % EVERY == 0 && n / EVERY < kinds.size()) player.connection.sendCommand("bodysim ragdoll " + kinds.get(n / EVERY));
         for (var r : Ragdolls.ALL) {
             String kind = BuiltInRegistries.ENTITY_TYPE.getKey(r.entity.getType()).toString();
@@ -209,13 +309,17 @@ final class DevChecks {
         var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.DISCRETE_GPU, ClientConfig.Compute.INTEGRATED_GPU);
         if (age < end) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));
         USED.add(Ragdolls.card);
+        if (age == end - 20) for (var r : Ragdolls.ALL) WAS.put(r, r.position());
         if (age == end) {
             var missing = new ArrayList<>(kinds);
             missing.removeAll(SEEN);
             long asleep = Ragdolls.ALL.stream().filter(r -> r.asleep).count();
+            // Some take longer to be switched off, but nothing that fell seconds ago may still be seen moving.
+            Ragdolls.ALL.stream().filter(r -> r.age > 100 && WAS.containsKey(r) && WAS.get(r).distanceTo(r.position()) > 0.1)
+                    .forEach(r -> TROUBLE.add(r.entity.getType().toShortString() + " moved %.2f blocks in the last second".formatted(WAS.get(r).distanceTo(r.position()))));
             var trouble = TROUBLE.stream().distinct().limit(5).toList();
             serverTick = mc.getSingleplayerServer().getAverageTickTimeNanos() / 1e6;
-            step("ragdolls", missing.isEmpty() && trouble.isEmpty() && asleep > Ragdolls.ALL.size() * 0.7,
+            step("ragdolls", missing.isEmpty() && trouble.isEmpty() && asleep > Ragdolls.ALL.size() / 2,
                     "%d of %d creatures fell as ragdolls, %d of the last %d lie still, at most %.2f ms per tick, server tick %.1f ms; missing %s, trouble %s"
                             .formatted(SEEN.size(), kinds.size(), asleep, Ragdolls.ALL.size(), worstMicros / 1000, serverTick, missing, trouble));
             step("graphics cards", USED.contains(-1) && USED.size() == 1 + Ragdolls.cards.length,
@@ -238,8 +342,10 @@ final class DevChecks {
                     "the view fell %.2f blocks with the head and started %.1f degrees off".formatted(fell, offView));
             player.connection.sendCommand("bodysim gpu bench");
         }
+        if (age == end + 100) player.respawn();
         // Leaves the benchmark time to print its table to the log.
         if (age == end + 130) {
+            step("respawn", mc.player.isAlive() && Injuries.of(mc.player).isEmpty(), "wounds after respawning: " + Injuries.of(mc.player));
             finish(mc);
         }
     }

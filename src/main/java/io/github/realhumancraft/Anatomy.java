@@ -1,0 +1,137 @@
+package io.github.realhumancraft;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
+import net.minecraft.util.GsonHelper;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.entity.LivingEntity;
+
+/**
+ * One data/&lt;modid&gt;/anatomy/&lt;entity&gt;.json. The format is described in docs/anatomi.md.
+ *
+ * @param parts for each region the larger part it belongs to, such as left_arm
+ * @param shape regions and organs as native/src/anatomy.rs reads them
+ * @param keys  names of the values in a body's state, in the order Rust uses
+ */
+record Anatomy(List<String> regions, List<String> parts, float[] shape, List<String> keys) {
+    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone");
+
+    private static Map<ResourceLocation, Anatomy> loaded = Map.of();
+
+    static final class Loader extends SimpleJsonResourceReloadListener {
+        Loader() {
+            super(new Gson(), "anatomy");
+        }
+
+        @Override
+        protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
+            Map<ResourceLocation, Anatomy> result = new HashMap<>();
+            files.forEach((id, json) -> {
+                try {
+                    result.put(id, parse(GsonHelper.convertToJsonObject(json, "file"), files::get));
+                } catch (RuntimeException e) {
+                    RealHumanCraft.LOG.error("Anatomy file {} is not usable, that creature gets an automatic anatomy: {}", id, e.getMessage());
+                }
+            });
+            loaded = result;
+            RealHumanCraft.LOG.info("Loaded {} anatomy files", result.size());
+        }
+    }
+
+    static int count() {
+        return loaded.size();
+    }
+
+    /** Creatures without a file get a person's anatomy when they are tall, an animal's otherwise. */
+    static Anatomy of(LivingEntity entity) {
+        var own = loaded.get(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+        if (own != null) return own;
+        String shape = entity.getBbHeight() > entity.getBbWidth() * 2 ? "humanoid" : "quadruped";
+        return loaded.get(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "template/" + shape));
+    }
+
+    int organs() {
+        return keys.size() - regions.size() * CHANNELS.size();
+    }
+
+    static Anatomy parse(JsonObject json, Function<ResourceLocation, JsonElement> files) {
+        Map<String, JsonElement> regions = new LinkedHashMap<>(), organs = new LinkedHashMap<>();
+        if (json.has("template")) {
+            // A template can't have its own template, so files can't refer to each other in a circle.
+            String id = GsonHelper.getAsString(json, "template");
+            if (!(files.apply(ResourceLocation.parse(id)) instanceof JsonObject template)) throw new IllegalArgumentException("no such template: " + id);
+            read(template, regions, organs);
+        }
+        read(json, regions, organs);
+
+        float[] tough = {1, 1, 1, 1};
+        if (json.has("toughness")) tough = numbers(json, "toughness", 4);
+        List<String> names = List.copyOf(regions.keySet()), parts = new ArrayList<>(), keys = new ArrayList<>();
+        var shape = new FloatArrayList();
+        regions.forEach((name, element) -> {
+            var r = GsonHelper.convertToJsonObject(element, name);
+            parts.add(GsonHelper.getAsString(r, "part", name));
+            for (String channel : CHANNELS) keys.add(name + "." + channel);
+        });
+        if (names.isEmpty()) throw new IllegalArgumentException("no regions");
+        for (String name : names) {
+            var r = regions.get(name).getAsJsonObject();
+            shape.addAll(FloatArrayList.of(numbers(r, "box", 6)));
+            shape.add(strength(r, "skin") * tough[0]);
+            shape.add(strength(r, "muscle") * tough[1]);
+            shape.add(strength(r, "bone") * tough[2]);
+            shape.add(strength(r, "load"));
+        }
+        // A toughness of 0 means that the creature has none, as a skeleton has no organs.
+        if (tough[3] > 0) for (var e : organs.entrySet()) {
+            var o = GsonHelper.convertToJsonObject(e.getValue(), e.getKey());
+            int in = names.indexOf(GsonHelper.getAsString(o, "in"));
+            if (in < 0) throw new IllegalArgumentException(e.getKey() + ": \"in\" is not a region of this body");
+            keys.add(e.getKey());
+            shape.add(in);
+            shape.addAll(FloatArrayList.of(numbers(o, "box", 6)));
+            shape.add(GsonHelper.getAsFloat(o, "strength", 4) * tough[3]);
+            shape.add(GsonHelper.getAsBoolean(o, "shallow", false) ? 1 : 0);
+            shape.add(strength(o, "load"));
+        }
+        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), List.copyOf(keys));
+    }
+
+    /** The file's own entries replace the template's; null removes one. */
+    private static void read(JsonObject json, Map<String, JsonElement> regions, Map<String, JsonElement> organs) {
+        GsonHelper.getAsJsonObject(json, "regions", new JsonObject()).entrySet().forEach(e -> put(regions, e));
+        GsonHelper.getAsJsonObject(json, "organs", new JsonObject()).entrySet().forEach(e -> put(organs, e));
+    }
+
+    private static void put(Map<String, JsonElement> into, Map.Entry<String, JsonElement> e) {
+        if (e.getValue().isJsonNull()) into.remove(e.getKey());
+        else into.put(e.getKey(), e.getValue());
+    }
+
+    private static float strength(JsonObject o, String name) {
+        float value = GsonHelper.getAsFloat(o, name, 0);
+        if (!(value >= 0)) throw new IllegalArgumentException(name + " must not be negative");
+        return value;
+    }
+
+    private static float[] numbers(JsonObject o, String name, int count) {
+        JsonArray array = GsonHelper.getAsJsonArray(o, name);
+        if (array.size() != count) throw new IllegalArgumentException(name + " needs " + count + " numbers");
+        float[] result = new float[count];
+        for (int i = 0; i < count; i++) result[i] = array.get(i).getAsFloat();
+        return result;
+    }
+}

@@ -4,6 +4,7 @@ Aturan: fitur tanpa baris "jadi" atau "dites" di sini belum boleh dianggap seles
 Status: `belum`, `jadi`, `dites`. Kalau FPP dan TPP berbeda, ditulis terpisah, misal `TPP jadi`.
 Durasi dalam detik adalah **perkiraan awal**, disetel lagi saat animasinya dibuat. "Loop" berarti terus berulang selama kondisinya ada.
 Kolom T = tahap saat animasi pertama kali dibutuhkan.
+Baris T3 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
 
 ## Gerak dan postur
 
@@ -32,16 +33,16 @@ Kolom T = tahap saat animasi pertama kali dibutuhkan.
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Kena hit: kepala | FPP + TPP | Hit di kepala | 0.4 | ya | 3 | belum |
-| Kena hit: dada | FPP + TPP | Hit di dada | 0.4 | ya | 3 | belum |
-| Kena hit: perut | FPP + TPP | Hit di perut | 0.4 | ya | 3 | belum |
-| Kena hit: lengan kiri | FPP + TPP | Hit di lengan kiri | 0.4 | ya | 3 | belum |
-| Kena hit: lengan kanan | FPP + TPP | Hit di lengan kanan | 0.4 | ya | 3 | belum |
-| Kena hit: kaki kiri | FPP + TPP | Hit di kaki kiri | 0.4 | ya | 3 | belum |
-| Kena hit: kaki kanan | FPP + TPP | Hit di kaki kanan | 0.4 | ya | 3 | belum |
-| Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.2 | tidak | 3 | belum |
-| Terbakar, menepuk api | FPP + TPP | Kena api atau lava | loop | ya | 3 | belum |
-| Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.0 | tidak | 3 | belum |
+| Kena hit: kepala | FPP + TPP | Hit di kepala | 0.4 | ya | 3 | dites |
+| Kena hit: dada | FPP + TPP | Hit di dada | 0.4 | ya | 3 | dites |
+| Kena hit: perut | FPP + TPP | Hit di perut | 0.4 | ya | 3 | dites |
+| Kena hit: lengan kiri | FPP + TPP | Hit di lengan kiri | 0.4 | ya | 3 | dites |
+| Kena hit: lengan kanan | FPP + TPP | Hit di lengan kanan | 0.4 | ya | 3 | dites |
+| Kena hit: kaki kiri | FPP + TPP | Hit di kaki kiri | 0.4 | ya | 3 | dites |
+| Kena hit: kaki kanan | FPP + TPP | Hit di kaki kanan | 0.4 | ya | 3 | dites |
+| Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.2 | tidak | 3 | dites |
+| Terbakar, menepuk api | FPP + TPP | Kena api atau lava | loop | ya | 3 | dites |
+| Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.0 | tidak | 3 | dites |
 | Anggota tubuh putus | FPP + TPP | Dismemberment | 1.0 | tidak | 4 | belum |
 | Sempoyongan | FPP + TPP | Darah rendah | loop | ya | 4 | belum |
 | Berlutut lemas | FPP + TPP | Darah sangat rendah | loop | ya | 4 | belum |
