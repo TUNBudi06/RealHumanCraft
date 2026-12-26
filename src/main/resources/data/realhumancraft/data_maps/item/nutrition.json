@@ -1,0 +1,177 @@
+{
+  "values": {
+    "minecraft:potion": {
+      "water": 0.4
+    },
+    "minecraft:honey_bottle": {
+      "carbs": 0.2,
+      "vitamins": 0.05,
+      "water": 0.15
+    },
+    "minecraft:milk_bucket": {
+      "protein": 0.15,
+      "carbs": 0.05,
+      "vitamins": 0.1,
+      "water": 0.5
+    },
+    "minecraft:cooked_beef": {
+      "protein": 0.35,
+      "carbs": 0.05
+    },
+    "minecraft:cooked_porkchop": {
+      "protein": 0.35,
+      "carbs": 0.05
+    },
+    "minecraft:cooked_mutton": {
+      "protein": 0.35,
+      "carbs": 0.05
+    },
+    "minecraft:cooked_chicken": {
+      "protein": 0.3,
+      "vitamins": 0.03
+    },
+    "minecraft:cooked_rabbit": {
+      "protein": 0.3,
+      "vitamins": 0.03
+    },
+    "minecraft:cooked_cod": {
+      "protein": 0.3,
+      "vitamins": 0.03
+    },
+    "minecraft:cooked_salmon": {
+      "protein": 0.3,
+      "vitamins": 0.03
+    },
+    "minecraft:beef": {
+      "protein": 0.12
+    },
+    "minecraft:porkchop": {
+      "protein": 0.12
+    },
+    "minecraft:mutton": {
+      "protein": 0.12
+    },
+    "minecraft:chicken": {
+      "protein": 0.12
+    },
+    "minecraft:rabbit": {
+      "protein": 0.12
+    },
+    "minecraft:cod": {
+      "protein": 0.12
+    },
+    "minecraft:salmon": {
+      "protein": 0.12
+    },
+    "minecraft:tropical_fish": {
+      "protein": 0.12
+    },
+    "minecraft:rotten_flesh": {
+      "protein": 0.05
+    },
+    "minecraft:spider_eye": {
+      "protein": 0.05
+    },
+    "minecraft:pufferfish": {
+      "protein": 0.05
+    },
+    "minecraft:bread": {
+      "carbs": 0.3
+    },
+    "minecraft:baked_potato": {
+      "carbs": 0.3
+    },
+    "minecraft:potato": {
+      "carbs": 0.1
+    },
+    "minecraft:cookie": {
+      "carbs": 0.25
+    },
+    "minecraft:pumpkin_pie": {
+      "carbs": 0.25
+    },
+    "minecraft:cake": {
+      "carbs": 0.25
+    },
+    "minecraft:apple": {
+      "carbs": 0.08,
+      "vitamins": 0.2,
+      "water": 0.06
+    },
+    "minecraft:carrot": {
+      "carbs": 0.08,
+      "vitamins": 0.2,
+      "water": 0.06
+    },
+    "minecraft:beetroot": {
+      "carbs": 0.08,
+      "vitamins": 0.2,
+      "water": 0.06
+    },
+    "minecraft:melon_slice": {
+      "carbs": 0.05,
+      "vitamins": 0.12,
+      "water": 0.1
+    },
+    "minecraft:sweet_berries": {
+      "carbs": 0.05,
+      "vitamins": 0.12,
+      "water": 0.1
+    },
+    "minecraft:glow_berries": {
+      "carbs": 0.05,
+      "vitamins": 0.12,
+      "water": 0.1
+    },
+    "minecraft:chorus_fruit": {
+      "carbs": 0.05,
+      "vitamins": 0.12,
+      "water": 0.1
+    },
+    "minecraft:golden_apple": {
+      "protein": 0.1,
+      "carbs": 0.2,
+      "vitamins": 0.6,
+      "water": 0.1
+    },
+    "minecraft:enchanted_golden_apple": {
+      "protein": 0.1,
+      "carbs": 0.2,
+      "vitamins": 0.6,
+      "water": 0.1
+    },
+    "minecraft:golden_carrot": {
+      "protein": 0.1,
+      "carbs": 0.2,
+      "vitamins": 0.6,
+      "water": 0.1
+    },
+    "minecraft:dried_kelp": {
+      "vitamins": 0.08
+    },
+    "minecraft:mushroom_stew": {
+      "protein": 0.08,
+      "carbs": 0.15,
+      "vitamins": 0.25,
+      "water": 0.25
+    },
+    "minecraft:beetroot_soup": {
+      "protein": 0.08,
+      "carbs": 0.15,
+      "vitamins": 0.25,
+      "water": 0.25
+    },
+    "minecraft:suspicious_stew": {
+      "protein": 0.08,
+      "carbs": 0.15,
+      "vitamins": 0.25,
+      "water": 0.25
+    },
+    "minecraft:rabbit_stew": {
+      "protein": 0.35,
+      "carbs": 0.3,
+      "vitamins": 0.3,
+      "water": 0.25
+    }
+  }
+}

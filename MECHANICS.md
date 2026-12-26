@@ -1,7 +1,7 @@
 # Angka permainan
 
 Hanya berisi yang sudah ada di mod. Angka untuk tahap berikutnya ada di `docs/plan.md`.
-Gerak, serangan, HP, dan kontrol lain masih persis Minecraft 1.21.1; mod belum mengubahnya. Luka di tahap 3 baru dicatat; akibatnya datang di tahap 4.
+Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP pemain mengikuti kondisi tubuh, dan perut kenyang tidak lagi mengisi HP.
 
 | Hal | Nilai | Asal |
 |---|---|---|
@@ -29,3 +29,17 @@ Gerak, serangan, HP, dan kontrol lain masih persis Minecraft 1.21.1; mod belum m
 | Lama reaksi kena hit / ledakan / jatuh keras | 0,4 / 1,2 / 1,0 detik | perkiraan |
 | Pandangan / tangan ikut reaksi | 50% / 60% dari gerakan badan | perkiraan, supaya tidak pusing |
 | Panel info | F7 | pilihan kami |
+| Berbaring di lantai | Z | pilihan kami |
+| Pingsan / mati karena darah hilang | 38% / 50% | perkiraan |
+| Pingsan / mati karena kurang oksigen | kurang 60% / 90% | perkiraan |
+| Pingsan karena nyeri | mulai 80%, 12 detik | perkiraan |
+| Darah keluar per detik: luka penuh / arteri / bekas putus | 0,12% / 0,8% / 0,6% | perkiraan |
+| Luka menutup sendiri | sampai 75% terbuka; kalau ditekan, semua | perkiraan |
+| Tekan luka | darah keluar setengahnya | perkiraan |
+| Arteri paha robek | pingsan 60 detik, mati 87 detik; ditekan 108 dan 135 detik | diukur tes otomatis |
+| HP yang langsung hilang saat terluka | 35% dari damage, tidak pernah mematikan di bawah 20 damage | perkiraan |
+| Tidur di kasur / lantai | sembuh 6 kali / 2 kali | perkiraan |
+| Kebutuhan habis (protein / karbohidrat / vitamin / cairan / tidur) | 120 / 40 / 180 / 30 / 60 menit | perkiraan |
+| Rusak permanen | organ yang pernah rusak 70% atau lebih | perkiraan |
+| Tangan gemetar karena kurang tidur | istirahat di bawah 30% | perkiraan |
+| Makan dan minum dengan lengan cedera | 1,4 kali lebih lama | perkiraan |

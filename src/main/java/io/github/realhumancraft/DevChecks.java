@@ -14,9 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -24,8 +26,12 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -75,8 +81,8 @@ final class DevChecks {
             if (!creating && mc.getOverlay() == null && mc.screen != null) createWorld(mc);
             return;
         }
-        // The death screen may be up during the last check.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen)) return;
+        // The death screen may be up during the last check, and another one while in bed.
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen)) return;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -144,6 +150,10 @@ final class DevChecks {
         names.add("burning");
         int n = age - 60, step = 30, i = n / step / 2;
         if (n < 0) return;
+        if (System.getProperty("rhc.scenes") != null) {
+            scenes(mc, n);
+            return;
+        }
         mc.gui.getChat().clearMessages(true);
         mc.getToasts().clear();
         RealHumanCraftClient.panelOpen = false;
@@ -169,6 +179,46 @@ final class DevChecks {
         }
     }
 
+    /** Photographs every scene, from your own eyes, or from the front for -Prhc.scenes=tpp. */
+    private static void scenes(Minecraft mc, int n) throws Exception {
+        mc.gui.getChat().clearMessages(true);
+        mc.getToasts().clear();
+        RealHumanCraftClient.panelOpen = false;
+        boolean outside = System.getProperty("rhc.scenes").equals("tpp");
+        if (n >= sceneTicks()) {
+            finished = true;
+            mc.stop();
+            return;
+        }
+        mc.options.setCameraType(outside ? CameraType.THIRD_PERSON_FRONT : CameraType.FIRST_PERSON);
+        for (var scene : SCENES) {
+            if (n >= length(scene)) {
+                n -= length(scene);
+                continue;
+            }
+            if (n == 0 && !Vitals.down(mc.player)) {
+                mc.player.setYRot(0);
+                mc.player.setXRot(outside ? 20 : 10);
+            }
+            play(mc, scene, n);
+            RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye");
+            if (outside && scene.name.equals("leg_lost")) {
+                // Crawling towards the camera would put it inside the body.
+                mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                mc.player.setXRot(50);
+            }
+            // Waking takes long enough for two pictures.
+            boolean early = scene.name.equals("wake") && n == PAUSE + 10;
+            if (n == PAUSE + scene.ticks || early) {
+                Files.createDirectories(POSES);
+                try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+                    image.writeToFile(POSES.resolve(scene.name + (early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png")));
+                }
+            }
+            return;
+        }
+    }
+
     /** Reactions and the command that causes each. */
     private static final Map<String, String> REACTIONS = new LinkedHashMap<>();
     /** Ticks between two reactions, enough for the longest. */
@@ -191,8 +241,9 @@ final class DevChecks {
         int i = n / REACTION_TICKS, last = names.size() * REACTION_TICKS;
         String now = Reactions.playing(player);
         PLAYED.add(now);
-        float[] view = Reactions.view(player, 0);
-        if (view != null && Math.abs(view[0]) + Math.abs(view[1]) + Math.abs(view[2]) > 1) VIEWED.add(now);
+        var turned = new Vector3f();
+        Reactions.view(player, 0, player.getEyePosition(), turned);
+        if (turned.length() > 1) VIEWED.add(now);
         if (n < last) {
             if (n % REACTION_TICKS == 0) {
                 player.connection.sendCommand("bodysim heal");
@@ -216,16 +267,138 @@ final class DevChecks {
                 player.connection.sendCommand("bodysim heal");
             }
             case 60 -> {
-                step("heal", state.isEmpty(), "wounds after /bodysim heal: " + state);
+                step("heal", Injuries.describe(state).isEmpty(), "wounds after /bodysim heal: " + state);
                 player.connection.sendCommand("bodysim hit chest pierce 6");
             }
-            case 70 -> {
+            case 64 -> {
                 boolean organ = state.keySet().stream().anyMatch(k -> !k.contains("."));
                 step("layers", state.getOrDefault("chest.hole", 0f) > 0 && state.getOrDefault("chest.muscle", 0f) > 0 && state.getOrDefault("chest.bone", 0f) > 0,
                         "stab in the chest" + (organ ? " reached an organ: " : " passed between the organs: ") + state + ", %.1f us per hit, panel shows %d lines".formatted(Injuries.micros, RealHumanCraftClient.linesDrawn));
                 player.connection.sendCommand("bodysim status");
             }
             default -> {}
+        }
+    }
+
+    /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
+    private record Scene(String name, int ticks, String... commands) {}
+
+    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ";
+    private static final List<Scene> SCENES = List.of(
+            new Scene("dizzy", 24, "bodysim set blood 85"),
+            new Scene("shiver_shock", 14, "bodysim set blood 75"),
+            new Scene("kneel", 24, "bodysim set blood 64"),
+            new Scene("breathless", 14, "bodysim set oxygen 45"),
+            new Scene("shiver_tired", 24, "bodysim set sleep 5"),
+            new Scene("hold_wound", 24, CUT),
+            new Scene("limb_lost", 10, ARM_OFF),
+            new Scene("arm_lost", 36, ARM_OFF, CLOSE),
+            new Scene("leg_lost", 36, "item replace entity @s armor.legs with minecraft:iron_leggings", "item replace entity @s armor.chest with minecraft:iron_chestplate", "bodysim amputate left_shin", "bodysim amputate right_upper_arm", CLOSE),
+            new Scene("blind_eye", 14, "bodysim bleed eye_right"),
+            new Scene("cough_blood", 9, "cough"),
+            new Scene("eat_hurt", 17, CUT, CLOSE, USE + "golden_apple"),
+            new Scene("eat_one_hand", 26, ARM_OFF, CLOSE, USE + "golden_apple"),
+            new Scene("drink_hurt", 17, CUT, CLOSE, USE + "potion"),
+            new Scene("drink_one_hand", 26, ARM_OFF, CLOSE, USE + "potion"),
+            new Scene("lie_bed", 14, CUT, CLOSE, "time set 12600", "bed"),
+            new Scene("lie_floor", 50, "time set 2000", "lie"),
+            new Scene("get_up", 20, "rise"),
+            // Without Rust there is no ragdoll, so the keyframes show it.
+            new Scene("collapse", 34, "bodysim engine java", "bodysim faint 4"),
+            new Scene("faint", 40, "bodysim engine rust", "bodysim faint 2.5"),
+            new Scene("wake", 34));
+    /** Ticks for the previous scene to fade. */
+    private static final int PAUSE = 10;
+    private static final Set<String> SHOWN = new HashSet<>();
+    private static double lowest = 9;
+
+    /** Puts the player into a scene; {@code n} counts from its start. */
+    private static void play(Minecraft mc, Scene scene, int n) {
+        var player = mc.player;
+        var server = mc.getSingleplayerServer();
+        // These two go on from the scene before them.
+        boolean follows = scene.name.equals("get_up") || scene.name.equals("wake");
+        if (n == 0 && !follows) {
+            mc.options.keyUse.setDown(false);
+            player.connection.sendCommand("bodysim heal");
+            player.connection.sendCommand("clear");
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                if (p.isSleeping()) p.stopSleepInBed(false, true);
+            });
+        }
+        if (n != (follows ? 0 : PAUSE)) return;
+        for (String command : scene.commands) {
+            if (command.startsWith(USE)) {
+                player.connection.sendCommand("item replace entity @s weapon.mainhand with minecraft:" + command.substring(USE.length()));
+                mc.options.keyUse.setDown(true);
+                continue;
+            }
+            switch (command) {
+                case "cough" -> server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), "cough_blood"));
+                case "bed" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var foot = p.blockPosition().offset(2, 0, 2);
+                    var bed = Blocks.RED_BED.defaultBlockState();
+                    p.serverLevel().setBlockAndUpdate(foot, bed);
+                    p.serverLevel().setBlockAndUpdate(foot.north(), bed.setValue(BedBlock.PART, BedPart.HEAD));
+                    p.startSleeping(foot.north());
+                });
+                case "lie" -> KeyMapping.click(Senses.LIE.getKey());
+                case "rise" -> KeyMapping.click(Senses.LIE.getKey());
+                default -> player.connection.sendCommand(command);
+            }
+        }
+    }
+
+    private static int length(Scene scene) {
+        return PAUSE + scene.ticks + (scene.name.equals("wake") ? 30 : 6);
+    }
+
+    private static int sceneTicks() {
+        return SCENES.stream().mapToInt(DevChecks::length).sum();
+    }
+
+    private static boolean ragdolled, kept, crawled;
+
+    /** Plays every scene, and checks that its animation really ran. */
+    private static void life(Minecraft mc, int n) {
+        var player = mc.player;
+        for (var scene : SCENES) {
+            if (n >= length(scene)) {
+                n -= length(scene);
+                continue;
+            }
+            play(mc, scene, n);
+            SHOWN.add(Reactions.playing(player));
+            SHOWN.add(Reactions.posture(player));
+            double eyes = mc.gameRenderer.getMainCamera().getPosition().y - player.getY();
+            if (scene.name.equals("faint") && n > PAUSE + 25 && n < PAUSE + 45) {
+                lowest = Math.min(lowest, eyes);
+                ragdolled |= Ragdolls.of(player) != null && player.getBbHeight() < 0.7f;
+                // Nobody walks while unconscious.
+                mc.options.keyUp.setDown(true);
+            } else {
+                mc.options.keyUp.setDown(false);
+            }
+            if (scene.name.equals("leg_lost") && n == length(scene) - 1) crawled = player.getPose() == Pose.SWIMMING;
+            if (scene.name.equals("faint") && n == PAUSE) from = player.position();
+            if (scene.name.equals("arm_lost") && n == length(scene) - 1) {
+                kept = Injuries.of(player).containsKey("left_forearm.lost") && !Vitals.bleeding(player);
+            }
+            if (scene.name.equals("wake") && n == length(scene) - 1) {
+                SHOWN.addAll(List.of("leg_lost", "blind_eye"));
+                if (SHOWN.contains("faint")) SHOWN.add("collapse");
+                var missing = SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList();
+                step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
+                step("lost limb", kept && crawled, "a severed forearm stays gone after the bleeding stops; crawls without a leg: " + crawled);
+                step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 0.1 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
+                        "fell as a ragdoll: %s, eyes at %.2f blocks, could not walk, stood up again with eyes at %.2f".formatted(ragdolled, lowest, eyes));
+                player.connection.sendCommand("bodysim heal");
+                player.connection.sendCommand("bodysim status");
+                player.connection.sendCommand("bodysim body");
+            }
+            return;
         }
     }
 
@@ -279,14 +452,15 @@ final class DevChecks {
             }
             default -> {
                 if (age > 80 && age < 110) top = Math.max(top, player.getY() - from.y);
-                if (kinds != null && age < FALLS) wounds(mc, age - 171);
+                if (kinds != null && age < LIFE) wounds(mc, age - 171);
+                else if (kinds != null && age < FALLS) life(mc, age - LIFE);
                 else if (kinds != null) ragdolls(mc);
             }
         }
     }
 
-    /** Tick at which the ragdoll check starts. */
-    private static final int FALLS = 171 + REACTIONS.size() * REACTION_TICKS + 80;
+    /** Ticks at which the scenes and the ragdoll check start. */
+    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, FALLS = LIFE + sceneTicks() + 10;
     private static int end;
     private static double worstMicros, serverTick, offView = 999;
     private static final Map<Ragdoll, Vec3> WAS = new HashMap<>();
@@ -309,7 +483,14 @@ final class DevChecks {
         var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.DISCRETE_GPU, ClientConfig.Compute.INTEGRATED_GPU);
         if (age < end) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));
         USED.add(Ragdolls.card);
-        if (age == end - 20) for (var r : Ragdolls.ALL) WAS.put(r, r.position());
+        if (age == end - 20) {
+            for (var r : Ragdolls.ALL) WAS.put(r, r.position());
+            // Leftover slimes hit the player, and then the head starts out flinching.
+            player.connection.sendCommand("difficulty peaceful");
+            player.connection.sendCommand("bodysim heal");
+            // A twisted neck springs back in the first tick of death, which is right but not what is measured.
+            player.setYRot(player.yBodyRot);
+        }
         if (age == end) {
             var missing = new ArrayList<>(kinds);
             missing.removeAll(SEEN);
@@ -345,7 +526,7 @@ final class DevChecks {
         if (age == end + 100) player.respawn();
         // Leaves the benchmark time to print its table to the log.
         if (age == end + 130) {
-            step("respawn", mc.player.isAlive() && Injuries.of(mc.player).isEmpty(), "wounds after respawning: " + Injuries.of(mc.player));
+            step("respawn", mc.player.isAlive() && Injuries.describe(Injuries.of(mc.player)).isEmpty(), "wounds after respawning: " + Injuries.describe(Injuries.of(mc.player)).size());
             finish(mc);
         }
     }

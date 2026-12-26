@@ -12,9 +12,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.HumanoidArm;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -24,11 +21,11 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -45,9 +42,14 @@ public final class RealHumanCraftClient {
         mod.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         mod.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         if (Engine.isRust()) Ragdolls.findCards();
-        modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(PANEL));
-        modBus.addListener((RegisterGuiLayersEvent e) -> e.registerAboveAll(
-                ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "panel"), RealHumanCraftClient::drawPanel));
+        modBus.addListener((RegisterKeyMappingsEvent e) -> {
+            e.register(PANEL);
+            e.register(Senses.LIE);
+        });
+        modBus.addListener((RegisterGuiLayersEvent e) -> {
+            e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+            e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
+        });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
@@ -64,11 +66,9 @@ public final class RealHumanCraftClient {
                 .then(literal("gpu").executes(c -> listCards(c.getSource()))
                         .then(literal("bench").executes(c -> bench(c.getSource()))))));
         Reactions.register();
-        NeoForge.EVENT_BUS.addListener((RenderHandEvent e) -> {
-            var player = Minecraft.getInstance().player;
-            boolean right = (e.getHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
-            Reactions.moveHand(player, e.getPoseStack(), right, e.getPartialTick());
-        });
+        NeoForge.EVENT_BUS.addListener(Senses::onHand);
+        NeoForge.EVENT_BUS.addListener(Senses::onMove);
+        NeoForge.EVENT_BUS.addListener(Senses::onUse);
         DevChecks.start();
     }
 
@@ -82,6 +82,7 @@ public final class RealHumanCraftClient {
         if (Minecraft.getInstance().isPaused()) return;
         Ragdolls.tick(Minecraft.getInstance());
         Reactions.tick(Minecraft.getInstance());
+        Senses.tick(Minecraft.getInstance());
     }
 
     private static int listCards(CommandSourceStack source) {
@@ -143,6 +144,7 @@ public final class RealHumanCraftClient {
             lines.add(text(Ragdolls.cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
         }
 
+        lines.addAll(Vitals.describe(mc.player));
         var wounds = Injuries.describe(Injuries.of(mc.player));
         if (wounds.isEmpty()) lines.add(text("body.healthy", mc.player.getDisplayName()));
         lines.addAll(wounds);

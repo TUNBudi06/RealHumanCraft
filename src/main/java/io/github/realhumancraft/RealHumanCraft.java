@@ -1,23 +1,41 @@
 package io.github.realhumancraft;
 
 import com.mojang.logging.LogUtils;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.UseAnim;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerWakeUpEvent;
+import net.neoforged.neoforge.event.level.SleepFinishedTimeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import org.slf4j.Logger;
 
 @Mod(RealHumanCraft.ID)
@@ -25,10 +43,13 @@ public final class RealHumanCraft {
     static final String ID = "realhumancraft";
     static final Logger LOG = LogUtils.getLogger();
 
-    public RealHumanCraft(IEventBus modBus) {
+    public RealHumanCraft(IEventBus modBus, ModContainer mod) {
+        mod.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
+        modBus.addListener((RegisterDataMapTypesEvent e) -> e.register(Nutrition.MAP));
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
+                .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
@@ -37,7 +58,9 @@ public final class RealHumanCraft {
             e.addListener(new Skeletons());
             e.addListener(new Anatomy.Loader());
         });
-        NeoForge.EVENT_BUS.addListener(Injuries::onDamage);
+        // Last, so armour and other mods have already taken their share.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
+        listenForBodies();
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) ->
                 e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.loaded)));
         // Last, so a mod that prevents the death has had its say.
@@ -52,8 +75,59 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.begin();
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
             BodyBatch.SERVER.run();
+            Vitals.tick(e.getServer());
         });
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> BodyBatch.SERVER.begin());
+    }
+
+    private static void listenForBodies() {
+        NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
+            if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone e) -> {
+            if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
+        });
+        NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {
+            // Asked for the first time from inside the constructor, before there is any data.
+            if (e.getEntity() instanceof Player p && p.tickCount > 0) e.setNewSize(Vitals.size(p, e.getNewSize()));
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> Vitals.checkSize(e.getEntity()));
+        NeoForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Start e) -> {
+            if (!(e.getEntity() instanceof Player p)) return;
+            if (Vitals.down(p)) e.setCanceled(true);
+            else if (Vitals.armHurt(p) && isMeal(e.getItem())) e.setDuration(e.getDuration() * 11 / 8);
+        });
+        NeoForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Finish e) -> {
+            if (e.getEntity() instanceof ServerPlayer p && Nutrition.of(e.getItem()) instanceof Nutrition meal) Vitals.live(List.of(p), 0, 0, meal);
+        });
+        // The night that is skipped still counts for the bodies in the beds.
+        NeoForge.EVENT_BUS.addListener((SleepFinishedTimeEvent e) -> {
+            if (!(e.getLevel() instanceof ServerLevel level)) return;
+            var sleepers = level.players().stream().filter(ServerPlayer::isSleepingLongEnough).toList();
+            Vitals.live(sleepers, Math.max(0, e.getNewTime() - level.getDayTime()) / 20f, 2, Vitals.NOTHING);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerWakeUpEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p && Vitals.injured(p) && !Vitals.out(p)) Vitals.react(p, "get_up");
+        });
+        NeoForge.EVENT_BUS.addListener((AttackEntityEvent e) -> {
+            if (Vitals.useless(e.getEntity(), InteractionHand.MAIN_HAND)) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
+            if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
+            if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem e) -> {
+            if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
+            if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+        });
+    }
+
+    static boolean isMeal(ItemStack stack) {
+        return stack.getUseAnimation() == UseAnim.EAT || stack.getUseAnimation() == UseAnim.DRINK;
     }
 }

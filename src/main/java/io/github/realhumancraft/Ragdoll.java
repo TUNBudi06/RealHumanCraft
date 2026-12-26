@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.phys.AABB;
@@ -24,7 +25,7 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** One dead creature on the client: what Rust simulates, tied to the model parts that show it. */
+/** One dead or unconscious creature on the client: what Rust simulates, tied to the model parts that show it. */
 final class Ragdoll {
     /** A model part tied to a body. {@code lower} is the body after the bend, or -1. */
     static final class Piece {
@@ -72,6 +73,9 @@ final class Ragdoll {
     final Vec3 origin;
     int id;
     int age;
+    /** Ticks since the owner woke up, and how many it takes to become the standing model again. */
+    int risen;
+    static final int RISING = 20;
     boolean asleep;
     /** Where blocks matter next tick, relative to {@link #origin}. */
     AABB reach;
@@ -98,7 +102,7 @@ final class Ragdoll {
     /** Returns null if Rust can't make a body from this creature. */
     static Ragdoll create(LivingEntity entity, DeathPayload death, Skeleton skeleton) {
         var r = new Ragdoll(entity);
-        var found = r.findParts();
+        var found = r.findParts(1);
         var neutral = r.findNeutral(found);
         int count = Math.max(1, found.parts.size());
 
@@ -163,10 +167,10 @@ final class Ragdoll {
 
     // --- Reading the model --------------------------------------------------
 
-    private PartPoser.Capture findParts() {
+    private PartPoser.Capture findParts(float partial) {
         var renderer = renderer();
         var pose = new PoseStack();
-        Vec3 shift = renderer.getRenderOffset(entity, 1);
+        Vec3 shift = renderer.getRenderOffset(entity, partial);
         pose.translate(shift.x, shift.y, shift.z);
         MultiBufferSource nowhere = type -> NOWHERE;
         // Armour, wool and held items follow the parts below them, so only the creature itself counts.
@@ -176,7 +180,7 @@ final class Ragdoll {
         int dragonDeath = entity instanceof EnderDragon d ? d.dragonDeathTime : 0;
         if (entity instanceof EnderDragon d) d.dragonDeathTime = 0;
         try {
-            return PartPoser.capture(() -> asAlive(() -> renderer.render(entity, entity.getYRot(), 1, pose, nowhere, LightTexture.FULL_BRIGHT)));
+            return PartPoser.capture(() -> asAlive(() -> renderer.render(entity, entity.getYRot(), partial, pose, nowhere, LightTexture.FULL_BRIGHT)));
         } finally {
             layers.addAll(kept);
             if (entity instanceof EnderDragon d) d.dragonDeathTime = dragonDeath;
@@ -292,6 +296,36 @@ final class Ragdoll {
                     .nlerp(new Quaternionf(now[i + 3], now[i + 4], now[i + 5], now[i + 6]), partial);
             frame[b].translationRotate(p, q);
         }
+        if (risen > 0) rise(partial);
+    }
+
+    float risen(float partial) {
+        return risen == 0 ? 0 : (float) Mth.smoothstep(Mth.clamp((risen - 1 + partial) / RISING, 0, 1));
+    }
+
+    /** Moves every body towards where the animated model has it now. */
+    private void rise(float partial) {
+        float t = risen(partial);
+        Vec3 way = entity.getPosition(partial).subtract(origin);
+        var there = new Matrix4f().translation((float) way.x, (float) way.y, (float) way.z);
+        boolean[] done = new boolean[frame.length];
+        for (var f : findParts(partial).parts) {
+            Slot slot = slots.get(f.part());
+            if (slot == null) continue;
+            Piece piece = slot.pieces.getFirst();
+            blend(piece.body, piece.offset, there, f.pose(), t, done);
+            if (piece.lower >= 0) blend(piece.lower, piece.lowerOffset, there, f.pose(), t, done);
+        }
+    }
+
+    private void blend(int body, Matrix4f offset, Matrix4f there, Matrix4f part, float t, boolean[] done) {
+        // Clothes share the body of the limb under them.
+        if (done[body]) return;
+        done[body] = true;
+        var target = new Matrix4f(there).mul(part).mul(new Matrix4f(offset).invert());
+        var place = frame[body].getTranslation(new Vector3f()).lerp(target.getTranslation(new Vector3f()), t);
+        var turn = frame[body].getNormalizedRotation(new Quaternionf()).slerp(target.getNormalizedRotation(new Quaternionf()), t);
+        frame[body].translationRotate(place, turn);
     }
 
     /** Where the creature as a whole is; a soft one has no single body for that. */
@@ -369,6 +403,18 @@ final class Ragdoll {
         return tip.sub(base);
     }
 
+    /** Between a camera's turn and its yaw, pitch and roll in degrees. */
+    static Vector3f angles(Quaternionf turn) {
+        var euler = turn.getEulerAnglesYXZ(new Vector3f());
+        float deg = (float) (180 / Math.PI);
+        return new Vector3f(180 - euler.y * deg, -euler.x * deg, -euler.z * deg);
+    }
+
+    static Quaternionf turn(Vector3f angles) {
+        float rad = (float) (Math.PI / 180);
+        return new Quaternionf().rotationYXZ((180 - angles.x) * rad, -angles.y * rad, -angles.z * rad);
+    }
+
     /** Eye position, and yaw, pitch and roll in degrees; null without a head. */
     Vec3 headView(float partial, Vector3f angles) {
         if (head < 0) return null;
@@ -377,9 +423,7 @@ final class Ragdoll {
         var part = new Matrix4f(frame[head]).mul(piece.offset);
         // Models face -z with y down; cameras face -z with y up.
         var q = part.getNormalizedRotation(new Quaternionf()).rotateZ((float) Math.PI);
-        var euler = q.getEulerAnglesYXZ(new Vector3f());
-        float deg = (float) (180 / Math.PI);
-        angles.set(180 - euler.y * deg, -euler.x * deg, -euler.z * deg);
+        angles.set(angles(q));
         var eye = frame[head].getTranslation(new Vector3f());
         return origin.add(eye.x, eye.y, eye.z);
     }

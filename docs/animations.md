@@ -4,7 +4,8 @@ Aturan: fitur tanpa baris "jadi" atau "dites" di sini belum boleh dianggap seles
 Status: `belum`, `jadi`, `dites`. Kalau FPP dan TPP berbeda, ditulis terpisah, misal `TPP jadi`.
 Durasi dalam detik adalah **perkiraan awal**, disetel lagi saat animasinya dibuat. "Loop" berarti terus berulang selama kondisinya ada.
 Kolom T = tahap saat animasi pertama kali dibutuhkan.
-Baris T3 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
+Baris T3 dan T4 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
+Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mati. Lengan hilang di TPP terlihat sebagai lengan yang terpotong.
 
 ## Gerak dan postur
 
@@ -43,20 +44,20 @@ Baris T3 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets
 | Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.2 | tidak | 3 | dites |
 | Terbakar, menepuk api | FPP + TPP | Kena api atau lava | loop | ya | 3 | dites |
 | Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.0 | tidak | 3 | dites |
-| Anggota tubuh putus | FPP + TPP | Dismemberment | 1.0 | tidak | 4 | belum |
-| Sempoyongan | FPP + TPP | Darah rendah | loop | ya | 4 | belum |
-| Berlutut lemas | FPP + TPP | Darah sangat rendah | loop | ya | 4 | belum |
-| Jatuh pingsan | FPP + TPP | Darah, oksigen, atau nyeri lewat ambang | 1.5 | tidak | 4 | belum |
-| Terbaring pingsan | FPP + TPP | Selama pingsan | loop | tidak | 4 | belum |
-| Bangun dari pingsan | FPP + TPP | Kondisi membaik atau adrenalin | 2.5 | tidak | 4 | belum |
+| Anggota tubuh putus | FPP + TPP | Dismemberment | 1.0 | tidak | 4 | dites |
+| Sempoyongan | FPP + TPP | Darah rendah | loop | ya | 4 | dites |
+| Berlutut lemas | FPP + TPP | Darah sangat rendah | loop | ya | 4 | dites |
+| Jatuh pingsan | FPP + TPP | Darah, oksigen, atau nyeri lewat ambang | 1.5 | tidak | 4 | dites |
+| Terbaring pingsan | FPP + TPP | Selama pingsan | loop | tidak | 4 | dites |
+| Bangun dari pingsan | FPP + TPP | Kondisi membaik atau adrenalin | 2.5 | tidak | 4 | dites |
 | Transisi mati ke ragdoll | FPP + TPP | Mati | 0.2 | tidak | 2 | dites |
-| Ragdoll ke bangun | TPP | Pingsan selesai | 1.0 | tidak | 4 | belum |
-| Batuk darah | FPP + TPP | Paru luka | 1.5 | ya | 4 | belum |
-| Sesak napas | FPP + TPP | Oksigen rendah | loop | ya | 4 | belum |
-| Gemetar shock | FPP + TPP | Shock | loop | ya | 4 | belum |
+| Ragdoll ke bangun | TPP | Pingsan selesai | 1.0 | tidak | 4 | dites |
+| Batuk darah | FPP + TPP | Paru luka | 1.5 | ya | 4 | dites |
+| Sesak napas | FPP + TPP | Oksigen rendah | loop | ya | 4 | dites |
+| Gemetar shock | FPP + TPP | Shock | loop | ya | 4 | dites |
 | Gemetar demam | FPP + TPP | Infeksi | loop | ya | 5 | belum |
-| Gemetar kurang tidur | FPP + TPP | Kurang tidur | loop | ya | 4 | belum |
-| Pegang luka | FPP + TPP | Luka aktif, tangan kosong | loop | ya | 4 | belum |
+| Gemetar kurang tidur | FPP + TPP | Kurang tidur | loop | ya | 4 | dites |
+| Pegang luka | FPP + TPP | Luka aktif, tangan kosong | loop | ya | 4 | dites |
 | Tangan berdarah | FPP | Luka lengan atau menyentuh luka | loop | ya | 5 | belum |
 | Overdosis, napas lambat | FPP + TPP | Pereda nyeri berlebihan | loop | tidak | 6 | belum |
 | Bagian mati rasa karena torniket | FPP + TPP | Torniket terlalu lama | loop | ya | 6 | belum |
@@ -65,13 +66,13 @@ Baris T3 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Makan saat luka | FPP + TPP | Pakai makanan | 1.6 | ya | 4 | belum |
-| Makan satu tangan | FPP + TPP | Pakai makanan, lengan cedera | 2.2 | ya | 4 | belum |
-| Minum saat luka | FPP + TPP | Pakai minuman | 1.6 | ya | 4 | belum |
-| Minum satu tangan | FPP + TPP | Pakai minuman, lengan cedera | 2.2 | ya | 4 | belum |
-| Berbaring dengan luka/cacat | FPP + TPP | Tidur di kasur | 2.0 | ya | 4 | belum |
-| Berbaring di lantai | FPP + TPP | Tidur tanpa kasur | 2.0 | ya | 4 | belum |
-| Bangun tidur dengan luka/cacat | FPP + TPP | Selesai tidur | 2.0 | tidak | 4 | belum |
+| Makan saat luka | FPP + TPP | Pakai makanan | 1.6 | ya | 4 | dites |
+| Makan satu tangan | FPP + TPP | Pakai makanan, lengan cedera | 2.2 | ya | 4 | dites |
+| Minum saat luka | FPP + TPP | Pakai minuman | 1.6 | ya | 4 | dites |
+| Minum satu tangan | FPP + TPP | Pakai minuman, lengan cedera | 2.2 | ya | 4 | dites |
+| Berbaring dengan luka/cacat | FPP + TPP | Tidur di kasur | 2.0 | ya | 4 | dites |
+| Berbaring di lantai | FPP + TPP | Tidur tanpa kasur | 2.0 | ya | 4 | dites |
+| Bangun tidur dengan luka/cacat | FPP + TPP | Selesai tidur | 2.0 | tidak | 4 | dites |
 
 ## Luka di skin (perubahan visual)
 
@@ -205,7 +206,7 @@ Baris T3 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Lengan hilang | FPP | Lengan diamputasi | loop | ya | 4 | belum |
+| Lengan hilang | FPP | Lengan diamputasi | loop | ya | 4 | dites |
 | Lengan prostetik | FPP | Memakai lengan palsu | loop | ya | 6 | belum |
 | Lengan donor | FPP | Transplantasi | loop | ya | 6 | belum |
 | Head bob pincang | FPP | Pincang | loop | ya | 9 | belum |

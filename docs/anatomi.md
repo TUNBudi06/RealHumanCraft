@@ -36,10 +36,21 @@ Yang ditulis di file menang atas template. `null` menghapus.
 | `part` | Kelompok bagian, misalnya `left_forearm` termasuk `left_arm` |
 | `box` | Kotak dari sudut terkecil ke terbesar: kiri-kanan (kiri positif), tinggi (0 kaki, 1 kepala), depan-belakang (depan positif). Satuannya pecahan dari lebar dan tinggi hitbox |
 | `skin`, `muscle`, `bone` | Damage yang dibutuhkan untuk merusak lapisan itu, dihitung seolah semua makhluk punya 20 HP |
+| `beyond` | Bagian yang ikut putus kalau bagian ini putus, misalnya betis di bawah paha. Hanya bagian dengan `part` berawalan `left_` atau `right_` yang bisa putus |
 | `load` | Bagian dari benturan jatuh yang ditanggung, untuk kaki dan tulang belakang |
-| `organs` | Organ. `in` = bagian tempatnya, `strength` = kekuatannya, `shallow: true` = letaknya di depan tulang, seperti arteri dan mata |
+| `organs` | Organ. `in` = bagian tempatnya, `strength` = kekuatannya, `shallow: true` = letaknya di depan tulang, seperti arteri dan mata. Awal namanya menentukan fungsinya: `brain`, `eye`, `ear`, `spine_neck`, `spine`, `heart`, `lung`, `liver`, `kidney`, `stomach`, `intestines`, `artery`. Nama lain cuma bisa terluka |
 
 Kalau menghapus satu bagian, hapus juga organ di dalamnya. File yang salah dilaporkan di log, dan mob itu memakai anatomi otomatis.
+
+## Gizi makanan
+
+Isi `data/realhumancraft/data_maps/item/nutrition.json` bisa ditambah dari datapack atau mod lain. `1` berarti kebutuhan penuh:
+
+```json
+{"values": {"minecraft:bread": {"carbs": 0.3}, "contoh:jus": {"vitamins": 0.2, "water": 0.3}}}
+```
+
+Makanan yang tidak terdaftar dapat gizi perkiraan dari nilai lapar Minecraft.
 
 ## Jenis serangan
 

@@ -51,6 +51,19 @@ final class Engine {
         JavaEngine.hit(in, out, room);
     }
 
+    static void live(ByteBuffer in, int used, ByteBuffer out, int room) {
+        if (useRust) {
+            try {
+                int result = NativeEngine.bodiesLive(in, used, out, room);
+                if (result == room) return;
+                fail("Rust error " + result);
+            } catch (LinkageError e) {
+                fail(String.valueOf(e.getMessage()));
+            }
+        }
+        JavaEngine.live(in, used, out);
+    }
+
     /** Returns false when Rust was asked for but isn't available. */
     static boolean select(boolean rust) {
         useRust = rust && loaded;

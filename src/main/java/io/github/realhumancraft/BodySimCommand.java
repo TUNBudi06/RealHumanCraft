@@ -7,10 +7,14 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.commands.CommandBuildContext;
@@ -27,9 +31,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-/** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal. The client adds /bodysim gpu. */
+/** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
+ * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;. The client adds /bodysim gpu. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -49,6 +55,23 @@ final class BodySimCommand {
                         .then(argument("target", EntityArgument.entity()).executes(c -> body(c.getSource(), EntityArgument.getEntity(c, "target")))))
                 .then(literal("heal").executes(c -> heal(c.getSource(), c.getSource().getEntityOrException()))
                         .then(argument("target", EntityArgument.entity()).executes(c -> heal(c.getSource(), EntityArgument.getEntity(c, "target")))))
+                .then(literal("bleed").then(argument("part", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(bleeders(c.getSource()), b))
+                        .executes(c -> bleed(c, c.getSource().getEntityOrException()))
+                        .then(argument("target", EntityArgument.entity()).executes(c -> bleed(c, EntityArgument.getEntity(c, "target"))))))
+                .then(literal("amputate").then(argument("part", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()).stream().filter(p -> p.startsWith("left_") || p.startsWith("right_")), b))
+                        .executes(c -> amputate(c, c.getSource().getEntityOrException()))
+                        .then(argument("target", EntityArgument.entity()).executes(c -> amputate(c, EntityArgument.getEntity(c, "target"))))))
+                .then(literal("stabilize").executes(c -> stabilize(c.getSource(), c.getSource().getEntityOrException()))
+                        .then(argument("target", EntityArgument.entity()).executes(c -> stabilize(c.getSource(), EntityArgument.getEntity(c, "target")))))
+                .then(literal("faint").executes(c -> set(c.getSource(), "out", 10))
+                        .then(argument("seconds", FloatArgumentType.floatArg(1, 600)).executes(c -> set(c.getSource(), "out", FloatArgumentType.getFloat(c, "seconds")))))
+                .then(literal("set").then(argument("vital", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(SETTABLE, b))
+                        .then(argument("percent", FloatArgumentType.floatArg(0, 100))
+                                .executes(c -> set(c.getSource(), StringArgumentType.getString(c, "vital"), 1 - FloatArgumentType.getFloat(c, "percent") / 100)))))
+                .then(literal("pass").then(argument("seconds", FloatArgumentType.floatArg(1, 36000)).executes(c -> pass(c.getSource(), FloatArgumentType.getFloat(c, "seconds")))))
                 .then(literal("engine")
                         .then(literal("rust").executes(c -> engine(c.getSource(), true)))
                         .then(literal("java").executes(c -> engine(c.getSource(), false)))));
@@ -60,6 +83,7 @@ final class BodySimCommand {
         say(source, "status.batch", BodyBatch.SERVER.count(), num(BodyBatch.SERVER.micros()));
         say(source, "status.tick", num(source.getServer().getAverageTickTimeNanos() / 1e6));
         if (Injuries.micros > 0) say(source, "status.hit", num(Injuries.micros));
+        say(source, "status.vitals", Vitals.count, num(Vitals.micros));
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
@@ -107,8 +131,7 @@ final class BodySimCommand {
             source.sendFailure(Component.translatable("realhumancraft.ragdoll.notAlive"));
             return 0;
         }
-        var regions = anatomy.regions().contains(part) ? List.of(part)
-                : anatomy.regions().stream().filter(r -> anatomy.parts().get(anatomy.regions().indexOf(r)).equals(part)).toList();
+        var regions = regions(anatomy, part);
         var chosen = Arrays.stream(Injuries.Kind.values()).filter(k -> k.id().equals(kind)).findFirst();
         if (regions.isEmpty() || chosen.isEmpty()) {
             source.sendFailure(Component.translatable("realhumancraft.hit.unknown", regions.isEmpty() ? part : kind));
@@ -116,15 +139,88 @@ final class BodySimCommand {
         }
         String region = regions.get(victim.getRandom().nextInt(regions.size()));
         var result = Injuries.hit(victim, new Injuries.Blow(chosen.get(), damage, region, null, null));
-        victim.hurt(victim.damageSources().generic(), damage);
+        victim.hurt(victim.damageSources().generic(), victim instanceof Player ? Injuries.shock(victim, damage) : damage);
         say(source, result.through() ? "hit.through" : "hit", Injuries.name(result.region()));
         return body(source, victim);
+    }
+
+    private static List<String> regions(Anatomy anatomy, String part) {
+        return anatomy.regions().contains(part) ? List.of(part)
+                : anatomy.regions().stream().filter(r -> anatomy.parts().get(anatomy.regions().indexOf(r)).equals(part)).toList();
+    }
+
+    /** What /bodysim set takes; 100 is full. */
+    private static final List<String> SETTABLE = List.of("blood", "oxygen", "protein", "carbs", "vitamins", "water", "sleep");
+
+    /** Arteries first, then the skin of every part. */
+    private static List<String> bleeders(CommandSourceStack source) {
+        List<String> names = new ArrayList<>();
+        if (source.getEntity() instanceof LivingEntity l && Anatomy.of(l) instanceof Anatomy a) {
+            a.keys().stream().filter(k -> k.startsWith("artery") && !k.endsWith(Anatomy.LASTING)).forEach(names::add);
+            names.addAll(a.regions());
+        }
+        return names;
+    }
+
+    private static int bleed(CommandContext<CommandSourceStack> c, Entity target) {
+        String part = StringArgumentType.getString(c, "part");
+        if (!(target instanceof LivingEntity victim) || !(Anatomy.of(victim) instanceof Anatomy anatomy) || !anatomy.keys().contains(part) && regions(anatomy, part).isEmpty()) {
+            c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", part));
+            return 0;
+        }
+        Map<String, Float> state = new HashMap<>(Injuries.of(victim));
+        if (anatomy.keys().contains(part)) state.put(part, 1f);
+        else for (String region : regions(anatomy, part)) {
+            state.put(region + ".cut", 1f);
+            state.put(region + ".bleed", 1f);
+        }
+        victim.setData(Injuries.STATE, state);
+        Vitals.watch(victim);
+        return body(c.getSource(), victim);
+    }
+
+    /** Takes the limb off where the named part begins. */
+    private static int amputate(CommandContext<CommandSourceStack> c, Entity target) {
+        String part = StringArgumentType.getString(c, "part");
+        var regions = target instanceof LivingEntity l && Anatomy.of(l) instanceof Anatomy a ? regions(a, part) : List.<String>of();
+        if (regions.isEmpty() || !part.startsWith("left_") && !part.startsWith("right_")) {
+            c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", part));
+            return 0;
+        }
+        Injuries.hit((LivingEntity) target, new Injuries.Blow(Injuries.Kind.SEVER, 1, regions.getFirst(), null, null));
+        return body(c.getSource(), target);
+    }
+
+    private static int stabilize(CommandSourceStack source, Entity target) {
+        if (!(target instanceof LivingEntity victim)) return 0;
+        Vitals.stabilise(victim);
+        return 1 + body(source, victim);
+    }
+
+    private static int set(CommandSourceStack source, String vital, float value) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        if (!vital.equals("out") && !SETTABLE.contains(vital)) {
+            source.sendFailure(Component.translatable("realhumancraft.hit.unknown", vital));
+            return 0;
+        }
+        Map<String, Float> state = new HashMap<>(Injuries.of(player));
+        state.put("vital." + vital, value);
+        player.setData(Injuries.STATE, state);
+        return 1;
+    }
+
+    /** Lets the body live through some time at once, as if awake and standing still. */
+    private static int pass(CommandSourceStack source, float seconds) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        Vitals.live(List.of(player), seconds, 0, Vitals.NOTHING);
+        return 1 + body(source, player);
     }
 
     private static int body(CommandSourceStack source, Entity target) {
         if (!(target instanceof LivingEntity victim)) return 0;
         var lines = Injuries.describe(Injuries.of(victim));
         if (lines.isEmpty()) say(source, "body.healthy", victim.getDisplayName());
+        lines.addAll(0, Vitals.describe(victim));
         for (Component line : lines) source.sendSuccess(() -> line, false);
         return lines.size();
     }

@@ -6,6 +6,7 @@ mod gpu;
 mod math;
 mod ragdoll;
 mod rig;
+mod vitals;
 mod world;
 
 use jni::objects::{JByteBuffer, JClass};
@@ -48,6 +49,16 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyHit(env: J
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         anatomy::hit(input, output)?.try_into().ok()
+    })
+}
+
+/// Moves every living body in the batch ahead in time. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLive(env: JNIEnv, _: JClass, input: JByteBuffer, used: jint, output: JByteBuffer, room: jint) -> jint {
+    guarded(|| {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
+        vitals::tick(input, output)?.try_into().ok()
     })
 }
 

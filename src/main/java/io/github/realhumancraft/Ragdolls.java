@@ -17,9 +17,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Every ragdoll in the world this client sees. Render thread only. */
@@ -57,7 +59,8 @@ public final class Ragdolls {
         try {
             var r = Ragdoll.create(entity, death, Skeletons.of(entity.getType()));
             if (r == null) return;
-            while (ALL.size() >= ClientConfig.MAX.get()) remove(ALL.getFirst());
+            // The oldest dead one makes room, before someone who only fainted.
+            while (ALL.size() >= ClientConfig.MAX.get()) remove(ALL.stream().filter(o -> !o.entity.isAlive()).findFirst().orElse(ALL.getFirst()), true);
             ALL.add(r);
             BY_ENTITY.put(entity, r);
         } catch (RuntimeException e) {
@@ -83,9 +86,9 @@ public final class Ragdolls {
     static void tick(Minecraft mc) {
         // Catches deaths the server didn't announce, such as the dragon's.
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity l && (e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1) onDeath(l, DeathPayload.quiet(l));
+            if (e instanceof LivingEntity l && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l instanceof Player && l.isAlive() && Vitals.out(l) && !l.isSleeping())) onDeath(l, DeathPayload.quiet(l));
         }
-        for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r);
+        for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive());
         if (ALL.isEmpty() || !Engine.isRust()) {
             clear();
             return;
@@ -128,6 +131,11 @@ public final class Ragdolls {
     }
 
     private static boolean expired(Ragdoll r, Minecraft mc) {
+        if (r.entity instanceof Player && r.entity.isAlive()) {
+            // Fainted: it lies there until it wakes, then turns back into the standing model.
+            r.risen = Vitals.out(r.entity) ? 0 : r.risen + 1;
+            return r.risen > Ragdoll.RISING || r.entity.isRemoved();
+        }
         if (r.entity instanceof EnderDragon) return r.entity.isRemoved();
         // Your own view hangs on it until you respawn.
         return r.entity != mc.player && r.age > ClientConfig.SECONDS.get() * 20;
@@ -162,10 +170,11 @@ public final class Ragdolls {
         in.asFloatBuffer().put(input.elements(), 0, input.size());
     }
 
-    private static void remove(Ragdoll r) {
+    private static void remove(Ragdoll r, boolean smoke) {
         ALL.remove(r);
         BY_ENTITY.remove(r.entity);
         NativeEngine.ragdollRemove(r.id);
+        if (!smoke) return;
         Level level = r.entity.level();
         Vec3 p = r.position();
         for (int i = 0; i < 12; i++) {
@@ -192,16 +201,18 @@ public final class Ragdolls {
         buffers.endBatch();
     }
 
-    /** Where your eyes are while you lie dead; null to leave the camera alone. */
-    public static Vec3 headView(Entity entity, float partial, Vector3f angles) {
+    /** Where your eyes are while you lie there, or {@code camera} when you don't; turns {@code angles} the same way. */
+    public static Vec3 headView(Entity entity, float partial, Vec3 camera, Vector3f angles) {
         var r = of(entity);
-        if (r == null || !ClientConfig.HEAD_CAMERA.get()) return null;
-        var eye = r.headView(partial, angles);
-        if (eye == null) return null;
-        // The head starts turned as the model shows it, so the first ticks blend over from your own view.
-        float t = Mth.clamp((r.age + partial) / 4, 0, 1);
-        angles.set(Mth.rotLerp(t, entity.getYRot(), angles.x), Mth.lerp(t, entity.getXRot(), angles.y), angles.z * t);
-        return entity.getEyePosition(partial).lerp(eye, t);
+        if (r == null || !ClientConfig.HEAD_CAMERA.get()) return camera;
+        var own = new Vector3f();
+        var eye = r.headView(partial, own);
+        if (eye == null) return camera;
+        // Blends over from your own view in the first ticks, and back to it while getting up.
+        float t = Mth.clamp((r.age + partial) / 4, 0, 1) * (1 - r.risen(partial));
+        // Turned as a whole, because someone on their back has no clear compass direction.
+        angles.set(Ragdoll.angles(Ragdoll.turn(angles).slerp(Ragdoll.turn(own), t)));
+        return camera.lerp(eye, t);
     }
 
     private Ragdolls() {}

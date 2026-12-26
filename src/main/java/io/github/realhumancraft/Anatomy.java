@@ -23,11 +23,17 @@ import net.minecraft.world.entity.LivingEntity;
  * One data/&lt;modid&gt;/anatomy/&lt;entity&gt;.json. The format is described in docs/anatomi.md.
  *
  * @param parts for each region the larger part it belongs to, such as left_arm
+ * @param roles what each organ does and the region it is in, as native/src/vitals.rs reads them
  * @param shape regions and organs as native/src/anatomy.rs reads them
  * @param keys  names of the values in a body's state, in the order Rust uses
  */
-record Anatomy(List<String> regions, List<String> parts, float[] shape, List<String> keys) {
-    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone");
+record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, List<String> keys) {
+    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost");
+    /** Added to an organ's name for damage that never heals. */
+    static final String LASTING = ".lasting";
+    /** What organs do, told from the start of their name; the numbers follow Organ in native/src/vitals.rs. */
+    private static final List<String> ROLES = List.of("brain", "eye", "ear", "spine_neck", "spine", "heart", "lung", "liver", "kidney", "stomach", "intestines", "artery");
+    private static final int[] ROLE_NUMBERS = {1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10};
 
     private static Map<ResourceLocation, Anatomy> loaded = Map.of();
 
@@ -64,7 +70,7 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, List<Str
     }
 
     int organs() {
-        return keys.size() - regions.size() * CHANNELS.size();
+        return roles.length / 2;
     }
 
     static Anatomy parse(JsonObject json, Function<ResourceLocation, JsonElement> files) {
@@ -94,20 +100,30 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, List<Str
             shape.add(strength(r, "muscle") * tough[1]);
             shape.add(strength(r, "bone") * tough[2]);
             shape.add(strength(r, "load"));
+            String part = GsonHelper.getAsString(r, "part", name);
+            shape.add(part.startsWith("left_") || part.startsWith("right_") ? 1 : 0);
+            shape.add(names.indexOf(GsonHelper.getAsString(r, "beyond", "")));
         }
+        var roles = new FloatArrayList();
+        List<String> lasting = new ArrayList<>();
         // A toughness of 0 means that the creature has none, as a skeleton has no organs.
         if (tough[3] > 0) for (var e : organs.entrySet()) {
             var o = GsonHelper.convertToJsonObject(e.getValue(), e.getKey());
             int in = names.indexOf(GsonHelper.getAsString(o, "in"));
             if (in < 0) throw new IllegalArgumentException(e.getKey() + ": \"in\" is not a region of this body");
             keys.add(e.getKey());
+            lasting.add(e.getKey() + LASTING);
+            int role = ROLES.indexOf(ROLES.stream().filter(e.getKey()::startsWith).findFirst().orElse(""));
+            roles.add(role < 0 ? 0 : ROLE_NUMBERS[role]);
+            roles.add(in);
             shape.add(in);
             shape.addAll(FloatArrayList.of(numbers(o, "box", 6)));
             shape.add(GsonHelper.getAsFloat(o, "strength", 4) * tough[3]);
             shape.add(GsonHelper.getAsBoolean(o, "shallow", false) ? 1 : 0);
             shape.add(strength(o, "load"));
         }
-        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), List.copyOf(keys));
+        keys.addAll(lasting);
+        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), List.copyOf(keys));
     }
 
     /** The file's own entries replace the template's; null removes one. */

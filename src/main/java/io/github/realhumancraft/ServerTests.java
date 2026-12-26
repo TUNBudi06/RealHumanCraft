@@ -1,10 +1,16 @@
 package io.github.realhumancraft;
 
+import com.mojang.authlib.GameProfile;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -12,6 +18,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -48,6 +55,7 @@ public final class ServerTests {
             var anatomy = Anatomy.of(victim);
             for (String region : anatomy.regions()) {
                 for (var kind : Injuries.Kind.values()) {
+                    if (kind == Injuries.Kind.SEVER) continue;
                     var result = Injuries.hit(victim, new Injuries.Blow(kind, 5 * victim.getMaxHealth() / 20, region, null, null));
                     test.assertTrue(result.region().equals(region), type + ": aimed at " + region + ", hit " + result.region());
                     hits++;
@@ -56,7 +64,7 @@ public final class ServerTests {
             for (int i = 0; i < 60; i++, hits += anatomy.regions().size()) {
                 for (String region : anatomy.regions()) Injuries.hit(victim, new Injuries.Blow(Injuries.Kind.PROJECTILE, 5 * victim.getMaxHealth(), region, null, null));
             }
-            for (String organ : anatomy.keys().subList(anatomy.regions().size() * Anatomy.CHANNELS.size(), anatomy.keys().size())) {
+            for (String organ : anatomy.keys().subList(anatomy.regions().size() * Anatomy.CHANNELS.size(), anatomy.keys().size() - anatomy.organs())) {
                 test.assertTrue(Injuries.of(victim).getOrDefault(organ, 0f) > 0, type + ": nothing ever reaches the " + organ);
             }
         }
@@ -106,6 +114,129 @@ public final class ServerTests {
         Injuries.hit(copy, new Injuries.Blow(Injuries.Kind.CUT, 4, "chest", null, null));
         Engine.select(true);
         test.assertTrue(Injuries.of(copy).get("chest.cut") > 0.5f && Injuries.of(copy).containsKey("left_shin.bone"), "fallback: " + Injuries.of(copy));
+        test.succeed();
+    }
+
+    private static ServerPlayer person(GameTestHelper test) {
+        // Has no connection, so nothing can refuse the mod's packets.
+        var player = new FakePlayer(test.getLevel(), new GameProfile(UUID.randomUUID(), "test")) {
+            @Override
+            public boolean isInvulnerableTo(DamageSource source) {
+                return false;
+            }
+        };
+        player.moveTo(test.absoluteVec(new Vec3(1, 1, 1)));
+        try {
+            // New players can't be hurt for three seconds, and this one never ticks.
+            var protection = ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");
+            protection.setAccessible(true);
+            protection.setInt(player, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        return player;
+    }
+
+    private static void wound(LivingEntity body, String key) {
+        var state = new HashMap<>(Injuries.of(body));
+        state.put(key, 1f);
+        body.setData(Injuries.STATE, state);
+    }
+
+    @GameTest(template = "empty")
+    public static void bleedingKillsSlowlyAndCanBeStopped(GameTestHelper test) {
+        for (boolean rust : new boolean[] {true, false}) {
+            Engine.select(rust);
+            var victim = person(test);
+            wound(victim, rust ? "artery_thigh_left" : "left_thigh.lost");
+            wound(victim, "left_thigh.bleed");
+            int faint = 0, dead = 0;
+            float last = victim.getHealth();
+            while (victim.isAlive() && dead < 600) {
+                Vitals.live(List.of(victim), 1, 0, Vitals.NOTHING);
+                dead++;
+                if (faint == 0 && Vitals.out(victim)) faint = dead;
+                test.assertTrue(victim.getHealth() <= last + 0.01f, "health rose while bleeding after " + dead + " s: " + last + " to " + victim.getHealth() + Injuries.of(victim));
+                last = victim.getHealth();
+            }
+            RealHumanCraft.LOG.info("Rust {}: torn artery, faint after {} s, dead after {} s", rust, faint, dead);
+            test.assertTrue(faint > 30 && dead > faint + 5 && dead < 300, "faint " + faint + ", dead " + dead);
+        }
+        Engine.select(true);
+
+        var saved = person(test);
+        wound(saved, "artery_thigh_left");
+        Vitals.live(List.of(saved), 40, 0, Vitals.NOTHING);
+        Vitals.stabilise(saved);
+        Vitals.live(List.of(saved), 600, 2, Vitals.NOTHING);
+        test.assertTrue(saved.getHealth() > 19 && Injuries.describe(Injuries.of(saved)).isEmpty(), "not recovered: " + saved.getHealth() + Injuries.of(saved));
+
+        saved.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        wound(saved, "artery_thigh_left");
+        Vitals.live(List.of(saved), 300, 0, Vitals.NOTHING);
+        test.assertTrue(saved.isAlive() && !Vitals.bleeding(saved) && saved.getOffhandItem().isEmpty(), "the totem did not help");
+
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+        for (String region : Anatomy.of(cow).regions()) wound(cow, region + ".bleed");
+        Vitals.live(List.of(cow), 20, 0, Vitals.NOTHING);
+        test.assertTrue(cow.isAlive() && cow.getHealth() < cow.getMaxHealth(), "the cow does not weaken: " + cow.getHealth());
+        var herd = IntStream.range(0, 100).mapToObj(i -> {
+            var one = EntityType.COW.create(test.getLevel());
+            wound(one, Anatomy.of(one).regions().getFirst() + ".cut");
+            return one;
+        }).toList();
+        long start = 0;
+        for (int i = 0; i < 150; i++) {
+            if (i == 50) start = System.nanoTime();
+            Vitals.live(herd, 0.5f, 0, Vitals.NOTHING);
+        }
+        RealHumanCraft.LOG.info("100 wounded cows: {} us per round, one round every 10 ticks", (System.nanoTime() - start) / 100_000);
+        Vitals.live(List.of(cow), 600, 0, Vitals.NOTHING);
+        test.assertTrue(!cow.isAlive(), "the cow does not bleed to death");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void disabilitiesLast(GameTestHelper test) {
+        var player = person(test);
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_thigh", null, null));
+        wound(player, "eye_right");
+        Vitals.stabilise(player);
+        Vitals.live(List.of(player), 1200, 2, Vitals.NOTHING);
+        var state = Injuries.of(player);
+        test.assertTrue(state.containsKey("left_thigh.lost") && state.containsKey("left_shin.lost") && state.getOrDefault("eye_right", 0f) > 0.9f, "healed what never heals: " + state);
+        test.assertTrue(Vitals.crawls(player) && !Vitals.bleeding(player), "one leg must crawl");
+
+        // Leaving the game and coming back.
+        var saved = player.saveWithoutId(new CompoundTag());
+        var back = person(test);
+        back.load(saved);
+        test.assertTrue(Injuries.of(back).equals(state), "a relog changed the body: " + Injuries.of(back));
+
+        // Respawning: gone by default, kept when the world says so.
+        var reborn = person(test);
+        Vitals.keepDisabilities(player, reborn);
+        test.assertTrue(Injuries.of(reborn).keySet().containsAll(List.of("left_thigh.lost", "eye_right")) && !Injuries.of(reborn).containsKey("vital.pulse"), "kept: " + Injuries.of(reborn));
+        test.assertTrue(!ServerConfig.KEEP_DISABILITIES.get(), "must be off by default");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void foodSleepAndHardBlows(GameTestHelper test) {
+        var player = person(test);
+        for (String need : List.of("protein", "carbs", "vitamins", "water", "sleep")) wound(player, "vital." + need);
+        Vitals.live(List.of(player), 0, 0, Nutrition.of(new ItemStack(Items.RABBIT_STEW)));
+        test.assertTrue(Vitals.get(player, "vital.protein") < 0.7f && Vitals.get(player, "vital.water") < 0.8f, "a stew feeds nobody: " + Injuries.of(player));
+        test.assertTrue(Nutrition.of(new ItemStack(Items.POTION)).water() > 0.3f && Nutrition.of(new ItemStack(Items.STONE)) == null, "wrong food list");
+        Vitals.live(List.of(player), 500, 2, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(player, "vital.sleep") == 0, "a night in bed is no rest");
+
+        var sources = test.getLevel().damageSources();
+        player.hurt(sources.fall(), 6);
+        test.assertTrue(player.isAlive() && player.getHealth() > 15, "a small fall costs too much: " + player.getHealth());
+        player.invulnerableTime = 0;
+        player.hurt(sources.fall(), 40);
+        test.assertTrue(!player.isAlive(), "a fall from a tower is survived: " + player.getHealth() + Injuries.of(player));
         test.succeed();
     }
 

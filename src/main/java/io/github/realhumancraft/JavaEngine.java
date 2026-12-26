@@ -20,15 +20,53 @@ final class JavaEngine {
     static void hit(ByteBuffer in, ByteBuffer out, int room) {
         int regions = (int) in.getFloat(14 * 4), organs = (int) in.getFloat(15 * 4), aimed = (int) in.getFloat(7 * 4);
         int hit = aimed >= 0 ? aimed : Math.min(regions - 1, (int) (in.getFloat(6 * 4) * regions));
-        int state = 16 + (regions + organs) * 10;
+        int state = 16 + regions * 12 + organs * 10;
         for (int i = 2; i < room; i++) out.putFloat(i * 4, in.getFloat((state + i - 2) * 4));
         out.putFloat(0, hit).putFloat(4, 0);
-        // Bruise, cut, hole, hole, cut, burn, bruise for the kinds in Injuries.Kind; channel 4 is muscle.
+        if (in.getFloat(0) == 7) {
+            out.putFloat((2 + hit * 9 + 8) * 4, 1).putFloat((2 + hit * 9 + 6) * 4, 1);
+            return;
+        }
+        // Bruise, cut, hole, hole, cut, burn, bruise for the kinds in Injuries.Kind; channel 4 is muscle, 6 bleeding.
         int skin = new int[] {0, 1, 2, 2, 1, 3, 0}[(int) in.getFloat(0)];
-        for (int channel : new int[] {skin, 4}) {
-            float strength = in.getFloat((16 + hit * 10 + (channel == 4 ? 7 : 6)) * 4);
-            int at = (2 + hit * 6 + channel) * 4;
+        for (int channel : skin == 1 || skin == 2 ? new int[] {skin, 4, 6} : new int[] {skin, 4}) {
+            float strength = in.getFloat((16 + hit * 12 + (channel == 4 ? 7 : 6)) * 4);
+            int at = (2 + hit * 9 + channel) * 4;
             if (strength > 0) out.putFloat(at, Math.min(1, out.getFloat(at) + in.getFloat(4) * 0.4f / strength));
+        }
+    }
+
+    /**
+     * Much simpler than native/src/vitals.rs, with the same buffers: blood runs out, wounds close and heal, needs grow.
+     * Organs neither fail nor heal.
+     */
+    static void live(ByteBuffer in, int used, ByteBuffer out) {
+        for (int at = 0, to = 0; at < used; ) {
+            int length = (int) in.getFloat(at * 4), regions = (int) in.getFloat((at + 14) * 4), organs = (int) in.getFloat((at + 15) * 4);
+            float seconds = in.getFloat((at + 1) * 4);
+            boolean undead = in.getFloat((at + 2) * 4) == 2;
+            int size = length - 16 - organs * 2, v = regions * 9 + organs * 2;
+            float[] s = new float[size];
+            for (int i = 0; i < size; i++) s[i] = in.getFloat((at + 16 + organs * 2 + i) * 4);
+            float loss = 0;
+            for (int r = 0; r < regions && !undead; r++) {
+                int bleed = r * 9 + 6;
+                loss += s[bleed] * (s[bleed + 2] > 0 ? 0.006f : 0.0012f);
+                if (s[bleed] < 0.75f) s[bleed] = Math.max(0, s[bleed] - 0.008f * seconds);
+                for (int c = 0; c < 6 && s[bleed] == 0; c++) s[r * 9 + c] = Math.max(0, s[r * 9 + c] - 0.002f * seconds);
+            }
+            s[v] = Math.clamp(s[v] + (loss > 0 ? loss : -0.0006f) * seconds, 0, 1);
+            s[v + 3] = Math.clamp(s[v + 3] - in.getFloat((at + 7) * 4) + in.getFloat((at + 8) * 4) - 0.003f * seconds, 0, 0.97f);
+            for (int n = 0; n < 4; n++) s[v + 4 + n] = Math.clamp(s[v + 4 + n] + seconds / 3000 - in.getFloat((at + 10 + n) * 4), 0, 1);
+            s[v + 9] = Math.max(s[v + 9] - seconds, s[v] >= 0.38f ? 3 : 0);
+            s[v + 11] = 70 * (1 + s[v]);
+            s[v + 12] = 93 * (1 - s[v]);
+            float condition = Math.clamp(1 - Math.max(s[v] * 2, s[v + 3]), 0, 1);
+            s[v + 13] = 1 - condition;
+            for (int i = 0; i < size; i++) out.putFloat((to + i) * 4, s[i]);
+            out.putFloat((to + size) * 4, condition).putFloat((to + size + 1) * 4, s[v] >= 0.5f ? 1 : 0);
+            at += length;
+            to += size + 2;
         }
     }
 

@@ -10,6 +10,7 @@ import dev.kosmx.playerAnim.api.layered.KeyframeAnimationPlayer;
 import dev.kosmx.playerAnim.api.layered.ModifierLayer;
 import dev.kosmx.playerAnim.api.layered.modifier.AbstractFadeModifier;
 import dev.kosmx.playerAnim.api.layered.modifier.AbstractModifier;
+import dev.kosmx.playerAnim.api.layered.modifier.MirrorModifier;
 import dev.kosmx.playerAnim.core.data.KeyframeAnimation;
 import dev.kosmx.playerAnim.core.util.Ease;
 import dev.kosmx.playerAnim.core.util.Vec3f;
@@ -19,15 +20,33 @@ import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+import org.joml.Vector3f;
 
 /** Plays the files in assets/realhumancraft/player_animations: on the model others see, and on your own hands and view. */
 public final class Reactions {
     /** These finish before anything else may start. */
-    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall");
+    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "get_up");
     private static final String BURNING = "burning";
+    /** What the body does for as long as it is in a state; reactions play on top. */
+    private static final String CONDITION = "condition", REACTION = "reaction";
+    /** These bring the whole body down, so your eyes go exactly where the head goes. */
+    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "get_up", "lie_floor");
+    /** Both arms are part of these, so first person shows them as others see them. */
+    private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "kneel", "faint", "wake", "get_up", "lie_floor");
+    /** Height of the point a body turns around, and from there to the eyes. */
+    private static final float PIVOT = 0.7f, TO_EYES = 0.92f;
+    private static final DustParticleOptions BLOOD = new DustParticleOptions(new Vector3f(0.45f, 0, 0), 1);
     /** Your view follows the body only in part, against motion sickness. */
     private static final float VIEW = 0.5f, HANDS = 0.6f;
 
@@ -40,10 +59,20 @@ public final class Reactions {
         }
     }
 
+    /** Files are made for the right hand; the mirror turns them for the left. */
+    private static final class Layer extends ModifierLayer<IAnimation> {
+        final MirrorModifier mirror;
+
+        Layer(MirrorModifier mirror) {
+            super(null, new Additive(), mirror);
+            this.mirror = mirror;
+        }
+    }
+
     static void register() {
-        for (String layer : new String[] {"burning", "reaction"}) {
-            PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(Injuries.id(layer), layer.equals("reaction") ? 1500 : 1490,
-                    player -> new ModifierLayer<IAnimation>(null, new Additive()));
+        for (String layer : new String[] {CONDITION, REACTION}) {
+            PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(Injuries.id(layer), layer.equals(REACTION) ? 1500 : 1490,
+                    player -> new Layer(new MirrorModifier(false)));
         }
     }
 
@@ -52,52 +81,98 @@ public final class Reactions {
     }
 
     static void play(AbstractClientPlayer player, String name) {
-        var layer = layer(player, "reaction");
+        var layer = layer(player, REACTION);
         String now = playing(layer);
         if (LOCKED.contains(now) && !LOCKED.contains(name)) return;
-        start(layer, name);
+        if (name.equals("cough_blood")) {
+            Vec3 mouth = player.getEyePosition().subtract(0, 0.2, 0), way = player.getLookAngle();
+            for (int i = 0; i < 14; i++) {
+                double far = 0.3 + 0.05 * i;
+                player.level().addParticle(BLOOD, mouth.x + way.x * far + player.getRandom().nextGaussian() * 0.06, mouth.y + way.y * far - 0.02 * i,
+                        mouth.z + way.z * far + player.getRandom().nextGaussian() * 0.06, 0, 0, 0);
+            }
+        }
+        // Someone who already lies there gets up from there, without standing first.
+        start(layer, name, name.equals("wake") || name.equals("get_up") ? 0 : 2);
     }
 
-    /** Someone who is on fire pats at the flames, unless the hands are busy. */
+    /** Keeps everyone in the pose their condition asks for. */
     static void tick(Minecraft mc) {
         for (AbstractClientPlayer player : mc.level.players()) {
-            var layer = layer(player, BURNING);
-            boolean pats = player.isOnFire() && player.isAlive() && !player.swinging && !player.isUsingItem();
-            if (pats == playing(layer).equals(BURNING)) continue;
-            if (pats) start(layer, BURNING);
-            else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(4, Ease.INOUTSINE), null);
+            var layer = layer(player, CONDITION);
+            String now = playing(layer), next = condition(player);
+            if (next.equals(now)) continue;
+            layer.mirror.setEnabled(mirrored(player, next));
+            // Getting up is an animation of its own.
+            boolean rises = LOW.contains(now) && !now.equals("kneel");
+            if (!next.isEmpty()) start(layer, next, 5);
+            else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(rises ? 1 : 5, Ease.INOUTSINE), null);
         }
     }
 
-    private static void start(ModifierLayer<IAnimation> layer, String name) {
+    /** The most pressing thing a body shows, or "". */
+    static String condition(AbstractClientPlayer player) {
+        // A ragdoll already shows how someone lies there.
+        if (!player.isAlive() || player.isSpectator() || Ragdolls.of(player) != null && Vitals.out(player)) return "";
+        if (Vitals.out(player)) return "faint";
+        if (Vitals.get(player, Vitals.REST) > 0) return "lie_floor";
+        if (player.isSleeping()) return Vitals.injured(player) ? "lie_bed" : "";
+        boolean busy = player.swinging || player.isUsingItem();
+        if (player.isUsingItem() && RealHumanCraft.isMeal(player.getUseItem()) && Vitals.injured(player)) {
+            return (player.getUseItem().getUseAnimation() == UseAnim.DRINK ? "drink" : "eat") + (Vitals.armHurt(player) ? "_one_hand" : "_hurt");
+        }
+        // Someone on fire pats at the flames, unless the hands are busy.
+        if (player.isOnFire() && !busy) return BURNING;
+        float blood = Vitals.get(player, "vital.blood");
+        if (blood > 0.3f && !busy && Vitals.still(player) && !Vitals.crawls(player)) return "kneel";
+        if (Vitals.get(player, "vital.oxygen") > 0.25f) return "breathless";
+        if (Vitals.pressing(player)) return "hold_wound";
+        if (blood > 0.22f) return "shiver_shock";
+        if (blood > 0.12f) return "dizzy";
+        if (Vitals.get(player, "vital.sleep") > 0.7f) return "shiver_tired";
+        return Vitals.armLost(player, HumanoidArm.LEFT) || Vitals.armLost(player, HumanoidArm.RIGHT) ? "arm_lost" : "";
+    }
+
+    private static boolean mirrored(AbstractClientPlayer player, String name) {
+        if (name.equals("arm_lost")) return !Vitals.armLost(player, HumanoidArm.RIGHT);
+        if (!name.startsWith("eat") && !name.startsWith("drink")) return false;
+        return (player.getUsedItemHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT);
+    }
+
+    private static void start(ModifierLayer<IAnimation> layer, String name, int fade) {
         // A body from a data pack may have parts without a reaction of their own.
         if (!(PlayerAnimationRegistry.getAnimation(Injuries.id(name)) instanceof KeyframeAnimation data)) return;
         var player = new KeyframeAnimationPlayer(data);
-        if (name.equals(BURNING)) {
+        if (BOTH_ARMS.contains(name)) {
             player.setFirstPersonMode(FirstPersonMode.THIRD_PERSON_MODEL).setFirstPersonConfiguration(new FirstPersonConfiguration(true, true, true, true));
         }
-        layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(2, Ease.OUTQUAD), player, true);
+        if (fade == 0) layer.setAnimation(player);
+        else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(fade, Ease.OUTQUAD), player, true);
     }
 
     /** Name of the running animation, or "". */
     static String playing(AbstractClientPlayer player) {
-        String reaction = playing(layer(player, "reaction"));
-        return reaction.isEmpty() ? playing(layer(player, BURNING)) : reaction;
+        String reaction = playing(layer(player, REACTION));
+        return reaction.isEmpty() ? playing(layer(player, CONDITION)) : reaction;
+    }
+
+    /** What the body is doing under any reaction. */
+    static String posture(AbstractClientPlayer player) {
+        return playing(layer(player, CONDITION));
     }
 
     private static String playing(ModifierLayer<IAnimation> layer) {
         return layer.getAnimation() instanceof KeyframeAnimationPlayer p && p.isActive() ? p.getData().getName() : "";
     }
 
-    @SuppressWarnings("unchecked")
-    private static ModifierLayer<IAnimation> layer(AbstractClientPlayer player, String name) {
-        return (ModifierLayer<IAnimation>) PlayerAnimationAccess.getPlayerAssociatedData(player).get(Injuries.id(name));
+    private static Layer layer(AbstractClientPlayer player, String name) {
+        return (Layer) PlayerAnimationAccess.getPlayerAssociatedData(player).get(Injuries.id(name));
     }
 
     /** How far the animations move one part right now, in radians or blocks. */
     static Vec3f offset(AbstractClientPlayer player, String part, TransformType type, float partial) {
         var sum = Vec3f.ZERO;
-        for (String name : new String[] {BURNING, "reaction"}) {
+        for (String name : new String[] {CONDITION, REACTION}) {
             var layer = layer(player, name);
             if (!layer.isActive()) continue;
             layer.setupAnim(partial);
@@ -106,15 +181,29 @@ public final class Reactions {
         return sum;
     }
 
-    /** First person: turn (yaw, pitch, roll in degrees) and drop of your view, or null to leave it alone. */
-    public static float[] view(Entity entity, float partial) {
-        if (!(entity instanceof AbstractClientPlayer player) || !player.isAlive()) return null;
-        // Minecraft's own setting for people who don't want a shaking view.
-        float strength = VIEW * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
+    /** First person: turns {@code angles} (yaw, pitch, roll in degrees) with your body and returns where your eyes are. */
+    public static Vec3 view(Entity entity, float partial, Vec3 camera, Vector3f angles) {
+        if (!(entity instanceof AbstractClientPlayer player) || !player.isAlive()) return camera;
         Vec3f head = offset(player, "head", TransformType.ROTATION, partial), body = offset(player, "body", TransformType.ROTATION, partial);
+        float drop = offset(player, "body", TransformType.POSITION, partial).getY();
+        // Forward is negative here.
+        double lean = -body.getX();
+        // Minecraft puts your eyes in the bed itself.
+        if (player.isSleeping()) return lean == 0 ? camera : camera.add(0, TO_EYES * Math.sin(lean), 0);
+        boolean low = LOW.contains(playing(layer(player, REACTION))) || LOW.contains(playing(layer(player, CONDITION)));
+        // Minecraft's own setting for people who don't want a shaking view.
+        float strength = low ? 1 : VIEW * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
         float turn = (float) Math.toDegrees(strength);
-        return new float[] {(head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (head.getZ() - body.getZ()) * turn,
-                offset(player, "body", TransformType.POSITION, partial).getY() * strength};
+        angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (head.getZ() - body.getZ()) * turn);
+        if (!low) return drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
+
+        Vec3 feet = player.getPosition(partial);
+        Vec3 eyes = feet.add(0, PIVOT + drop + TO_EYES * Math.cos(lean), 0)
+                .add(Vec3.directionFromRotation(0, Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot)).scale(TO_EYES * Math.sin(lean)));
+        // Never through a wall behind you.
+        Vec3 middle = feet.add(0, 0.4, 0);
+        var wall = player.level().clip(new ClipContext(middle, eyes, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
+        return wall.getType() == HitResult.Type.MISS ? eyes : wall.getLocation().lerp(middle, 0.15);
     }
 
     /** First person: the hand follows the same arm movement that others see. */

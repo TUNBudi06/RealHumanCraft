@@ -1,6 +1,6 @@
 # Rencana RealHumanCraft
 
-Status: **Tahap 3 selesai dibangun, tunggu kamu coba** (lihat `docs/tahap-3.md`). Tahap berikutnya baru dimulai setelah kamu mencoba tahap sebelumnya.
+Status: **Tahap 4 selesai dibangun, tunggu kamu coba** (lihat `docs/tahap-4.md`). Tahap berikutnya baru dimulai setelah kamu mencoba tahap sebelumnya.
 
 ## Keputusan dasar
 
@@ -61,7 +61,7 @@ Server tidak pernah memakai GPU. Fisiologi satu pemain dan damage satu hit selal
 
 ## Risiko
 
-- **Windows dan macOS.** Komputer ini cuma bisa membuat library Linux. Tiga platform lain harus dibuat di mesinnya masing-masing atau di layanan build. Sampai itu ada, mod di sana berjalan dengan fallback Java.
+- **Windows dan macOS.** Komputer ini cuma bisa membuat library Linux. Kamu minta fokus ke Linux dulu, jadi ini dikerjakan nanti. Tiga platform lain harus dibuat di mesinnya masing-masing atau di layanan build. Sampai itu ada, mod di sana berjalan dengan fallback Java.
 - **Mod lain.** Mob mod lain yang memakai model biasa dapat kerangka otomatis. Mob yang digambar GeckoLib untuk sementara jatuh sebagai satu bagian kaku, sampai GeckoLib dipasang.
 - **Shader.** Sodium dan Iris dipakai untuk tes, tanpa shader pack, sesuai permintaanmu. Tampilan dengan shader pack karena itu tidak dicek.
 - **Beban.** Batas jumlah ragdoll dan LOD sudah ditentukan dari hasil ukur, lihat `docs/tahap-2.md`.

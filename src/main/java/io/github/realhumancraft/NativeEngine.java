@@ -56,6 +56,9 @@ final class NativeEngine {
     /** One blow; the buffers are described at hit() in native/src/anatomy.rs. Returns the floats written. */
     static native int bodyHit(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Time passing for many bodies; the buffers are described at tick() in native/src/vitals.rs. Returns the floats written. */
+    static native int bodiesLive(ByteBuffer input, int used, ByteBuffer output, int room);
+
     // Ragdolls; the buffers are described at the functions of the same purpose in native/src/world.rs.
     static native int ragdollAdd(ByteBuffer input, int used, ByteBuffer output, int room);
 

@@ -1,0 +1,315 @@
+package io.github.realhumancraft;
+
+import io.netty.buffer.ByteBuf;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/** Blood, breath, needs, healing and slow death. Rust does the sums; this hands over the facts and applies the result. */
+final class Vitals {
+    /** The order matches native/src/vitals.rs. */
+    static final List<String> KEYS = List.of("vital.blood", "vital.oxygen", "vital.pain", "vital.trauma", "vital.protein", "vital.carbs",
+            "vital.vitamins", "vital.water", "vital.sleep", "vital.out", "vital.concussion", "vital.pulse", "vital.pressure", "vital.hurt");
+    /** Set while someone lies on the floor to rest. */
+    static final String REST = "vital.rest";
+    static final Nutrition NOTHING = new Nutrition(0, 0, 0, 0);
+
+    /** Ticks between two rounds. */
+    private static final int EVERY = 10;
+    /** Must match HEADER in native/src/vitals.rs. */
+    private static final int HEADER = 16;
+    private static final String[] CAUSES = {"bled_out", "organ_failure", "suffocated"};
+
+    /** Creatures with wounds; whole ones cost nothing. */
+    private static final Set<LivingEntity> WOUNDED = Collections.newSetFromMap(new WeakHashMap<>());
+    private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(4096);
+    /** Average cost of a round, and the bodies in the last one. */
+    static double micros;
+    static int count;
+
+    /** The key to lie down on the floor or get up again. */
+    record LieDown(boolean down) implements CustomPacketPayload {
+        static final Type<LieDown> TYPE = new Type<>(Injuries.id("lie_down"));
+        static final StreamCodec<ByteBuf, LieDown> CODEC = ByteBufCodecs.BOOL.map(LieDown::new, LieDown::down);
+
+        @Override
+        public Type<LieDown> type() {
+            return TYPE;
+        }
+    }
+
+    // --- Questions about a body; both sides know the answers ----------------
+
+    static float get(LivingEntity entity, String key) {
+        return Injuries.of(entity).getOrDefault(key, 0f);
+    }
+
+    static boolean out(LivingEntity entity) {
+        return get(entity, "vital.out") > 0;
+    }
+
+    /** Unconscious, or resting on the floor. */
+    static boolean down(LivingEntity entity) {
+        return out(entity) || get(entity, REST) > 0;
+    }
+
+    static boolean armLost(LivingEntity entity, HumanoidArm arm) {
+        return get(entity, (arm == HumanoidArm.LEFT ? "left" : "right") + "_forearm.lost") > 0;
+    }
+
+    /** What a hand can't do at all: its owner lies down, or it is gone. */
+    static boolean useless(Player player, InteractionHand hand) {
+        var arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
+        return down(player) || armLost(player, arm);
+    }
+
+    /** Legs that carry nobody: one is gone, or the spine is cut. */
+    static boolean crawls(LivingEntity entity) {
+        return Injuries.of(entity).entrySet().stream().anyMatch(e -> e.getKey().startsWith("spine") && e.getValue() >= 0.7f
+                || e.getKey().endsWith("_shin.lost") && e.getValue() > 0);
+    }
+
+    /** An arm that can't help with eating: gone, broken or badly torn. */
+    static boolean armHurt(LivingEntity entity) {
+        for (String arm : new String[] {"left_upper_arm", "left_forearm", "right_upper_arm", "right_forearm"}) {
+            if (get(entity, arm + ".lost") > 0 || get(entity, arm + ".bone") >= 0.5f || get(entity, arm + ".muscle") >= 0.5f) return true;
+        }
+        return false;
+    }
+
+    /** Anything worse than a bruise. */
+    static boolean injured(LivingEntity entity) {
+        return Injuries.of(entity).entrySet().stream()
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && e.getValue() > 0.1f);
+    }
+
+    static boolean bleeding(LivingEntity entity) {
+        return Injuries.of(entity).entrySet().stream()
+                .anyMatch(e -> (e.getKey().endsWith(".bleed") || e.getKey().startsWith("artery")) && e.getValue() > 0.05f);
+    }
+
+    /** Empty hands press on the wound as long as their owner stands still. */
+    static boolean pressing(LivingEntity entity) {
+        return entity instanceof Player && !out(entity) && !entity.swinging && !entity.isSleeping()
+                && entity.getMainHandItem().isEmpty() && entity.getOffhandItem().isEmpty()
+                && !(armLost(entity, HumanoidArm.LEFT) && armLost(entity, HumanoidArm.RIGHT)) && still(entity) && bleeding(entity);
+    }
+
+    static boolean still(LivingEntity entity) {
+        var body = (entity.level().isClientSide ? BodyBatch.CLIENT : BodyBatch.SERVER).read(entity);
+        return body == null || body.speed() < 0.3;
+    }
+
+    // --- Time passing -------------------------------------------------------
+
+    static void watch(LivingEntity entity) {
+        if (!(entity instanceof Player)) WOUNDED.add(entity);
+    }
+
+    static void tick(MinecraftServer server) {
+        if (server.getTickCount() % EVERY != 0) return;
+        List<LivingEntity> bodies = new ArrayList<>(server.getPlayerList().getPlayers());
+        WOUNDED.removeIf(e -> e.isRemoved() || !e.isAlive());
+        bodies.addAll(WOUNDED);
+        long start = System.nanoTime();
+        live(bodies, EVERY / 20f, -1, NOTHING);
+        micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
+    }
+
+    /** Lets {@code seconds} pass. {@code rest} is 0 awake, 1 on the floor, 2 in bed, or -1 to look. */
+    static void live(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
+        record Job(LivingEntity entity, Anatomy anatomy, Map<String, Float> state) {}
+        List<Job> jobs = new ArrayList<>();
+        var input = new FloatArrayList();
+        int room = 0;
+        for (var e : entities) {
+            var anatomy = Anatomy.of(e);
+            boolean person = e instanceof Player;
+            if (anatomy == null || !e.isAlive() || e instanceof Player p && p.getAbilities().invulnerable) continue;
+            var state = Injuries.of(e);
+            // Whatever else changed the health since the last round: hunger, potions, commands, other mods.
+            float change = person ? e.getHealth() / e.getMaxHealth() - (1 - state.getOrDefault("vital.hurt", 0f)) : 0;
+            if (Math.abs(change) < 0.002f) change = 0;
+            int resting = rest >= 0 ? rest : e.isSleeping() ? 2 : state.containsKey(REST) ? 1 : 0;
+            int start = input.size();
+            input.addAll(FloatArrayList.of(0, seconds, e.getType().is(EntityTypeTags.UNDEAD) ? 2 : person ? 1 : 0,
+                    e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
+                    Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
+                    meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs()));
+            input.addAll(FloatArrayList.wrap(anatomy.roles()));
+            for (String key : anatomy.keys()) input.add(state.getOrDefault(key, 0f));
+            for (String key : KEYS) input.add(state.getOrDefault(key, 0f));
+            input.set(start, input.size() - start);
+            room += anatomy.keys().size() + KEYS.size() + 2;
+            jobs.add(new Job(e, anatomy, state));
+        }
+        count = jobs.size();
+        if (jobs.isEmpty()) return;
+        if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
+        if (out.capacity() < room * 4) out = Engine.buffer(room * 2);
+        in.asFloatBuffer().put(input.elements(), 0, input.size());
+        Engine.live(in, input.size(), out, room);
+
+        // Copied first, because a death may end up here again.
+        float[] result = new float[room];
+        out.asFloatBuffer().get(result);
+        int at = 0;
+        for (var job : jobs) {
+            Map<String, Float> after = new HashMap<>(job.state);
+            for (var keys : List.of(job.anatomy.keys(), KEYS)) {
+                for (String key : keys) {
+                    float value = result[at++];
+                    if (value != 0) after.put(key, value);
+                    else after.remove(key);
+                }
+            }
+            apply(job.entity, after, result[at], (int) result[at + 1]);
+            at += 2;
+        }
+    }
+
+    private static void apply(LivingEntity body, Map<String, Float> after, float condition, int death) {
+        boolean person = body instanceof Player, wasOut = out(body);
+        if (after.containsKey("vital.out")) after.remove(REST);
+        body.setData(Injuries.STATE, after);
+        float health = condition * body.getMaxHealth();
+        // Animals keep Minecraft's health points; wounds can only take them away.
+        if (person ? Math.abs(health - body.getHealth()) > 0.01f : health < body.getHealth()) body.setHealth(Math.max(health, 0.01f));
+        if (death > 0) {
+            var cause = ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id(CAUSES[death - 1]));
+            body.hurt(body.damageSources().source(cause), Float.MAX_VALUE);
+            // A totem or another mod kept them alive, which only makes sense if the body can go on.
+            if (body.isAlive()) stabilise(body);
+            return;
+        }
+        if (!person && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")) {
+            body.removeData(Injuries.STATE);
+            WOUNDED.remove(body);
+        }
+        if (body instanceof ServerPlayer player) {
+            if (wasOut && !out(player)) react(player, "wake");
+            limit(player, after);
+        }
+    }
+
+    /** What a weak or maimed player can't do. How they walk belongs to stage 7. */
+    private static void limit(ServerPlayer player, Map<String, Float> state) {
+        float weak = Math.clamp(state.getOrDefault("vital.blood", 0f) * 1.6f + state.getOrDefault("vital.oxygen", 0f) * 0.5f - 0.15f, 0, 0.7f);
+        // Cut that high, the spine moves neither legs nor arms.
+        if (state.getOrDefault("spine_neck", 0f) >= 0.7f) weak = 0.85f;
+        var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (weak > 0) speed.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("weak"), -weak, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        else speed.removeModifier(Injuries.id("weak"));
+        if (state.containsKey("vital.out")) {
+            player.stopUsingItem();
+            if (player.isSleeping()) player.stopSleeping();
+        }
+        // The other hand takes over from a lost one.
+        var arm = player.clientInformation().mainHand();
+        if (armLost(player, arm) && !armLost(player, arm.getOpposite())) arm = arm.getOpposite();
+        if (player.getMainArm() != arm) player.setMainArm(arm);
+        float lungs = (state.getOrDefault("lung_left", 0f) + state.getOrDefault("lung_right", 0f)) / 2;
+        if (lungs > 0.15f && !down(player) && player.getRandom().nextInt(400 / EVERY) == 0) react(player, "cough_blood");
+    }
+
+    /** Closes every wound that bleeds and takes a body back from the edge; for totems and for testing. */
+    static void stabilise(LivingEntity body) {
+        Map<String, Float> after = new HashMap<>();
+        Injuries.of(body).forEach((key, value) -> {
+            boolean vital = key.startsWith("brain") || key.startsWith("heart") || key.startsWith("lung") || key.equals("vital.concussion");
+            if (vital) after.put(key, Math.min(value, 0.4f));
+            else if (key.equals("vital.blood")) after.put(key, Math.min(value, 0.3f));
+            else if (!key.endsWith(".bleed") && !key.startsWith("artery") && !List.of("vital.oxygen", "vital.out", "vital.trauma", "vital.hurt").contains(key)) after.put(key, value);
+        });
+        body.setData(Injuries.STATE, after);
+        if (body instanceof Player) body.setHealth(body.getMaxHealth());
+        watch(body);
+    }
+
+    static void react(LivingEntity player, String animation) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Injuries.Reaction(player.getId(), animation));
+    }
+
+    static void lieDown(ServerPlayer player, boolean lies) {
+        if (lies == get(player, REST) > 0 || out(player) || lies && (!player.onGround() || player.isPassenger() || player.isSleeping())) return;
+        Map<String, Float> after = new HashMap<>(Injuries.of(player));
+        if (lies) after.put(REST, 1f);
+        else after.remove(REST);
+        player.setData(Injuries.STATE, after);
+        if (!lies) react(player, "get_up");
+    }
+
+    /** What stays when someone respawns with the setting for it. */
+    static void keepDisabilities(Player from, Player to) {
+        Map<String, Float> kept = new HashMap<>();
+        Injuries.of(from).forEach((key, value) -> {
+            if (key.endsWith(".lost") || key.endsWith(".crooked")) kept.put(key, value);
+            // A damaged brain or heart would kill again at once.
+            if (key.endsWith(Anatomy.LASTING) && !key.startsWith("brain") && !key.startsWith("heart")) {
+                kept.put(key, value);
+                kept.put(key.substring(0, key.length() - Anatomy.LASTING.length()), value);
+            }
+        });
+        if (!kept.isEmpty()) to.setData(Injuries.STATE, kept);
+    }
+
+    /** Someone lying down is as low as a swimmer. */
+    static EntityDimensions size(LivingEntity body, EntityDimensions normal) {
+        return down(body) ? EntityDimensions.scalable(0.6f, 0.6f).withEyeHeight(0.4f).scale(body.getScale()) : normal;
+    }
+
+    /** Runs on both sides, since the state may arrive at any moment. */
+    static void checkSize(Player player) {
+        // Minecraft's own crawling, until stage 7 brings one for every injury.
+        boolean crawls = crawls(player) && !down(player);
+        if (crawls != (player.getForcedPose() == Pose.SWIMMING)) player.setForcedPose(crawls ? Pose.SWIMMING : null);
+        // Turning the head must not turn someone who lies on the floor.
+        if (down(player)) player.yBodyRot = player.yBodyRotO;
+        var pose = player.getPose();
+        if (pose != Pose.STANDING && pose != Pose.CROUCHING) return;
+        if (down(player) != player.getBbHeight() < 0.7f * player.getScale()) player.refreshDimensions();
+    }
+
+    /** Lines for the panel and the commands. */
+    static List<Component> describe(LivingEntity body) {
+        List<Component> lines = new ArrayList<>();
+        if (!Injuries.of(body).containsKey("vital.pulse")) return lines;
+        lines.add(Component.translatable("realhumancraft.vitals", left(body, "blood"), Math.round(get(body, "vital.pressure")),
+                Math.round(get(body, "vital.pulse")), left(body, "oxygen"), 100 - left(body, "pain")));
+        if (!(body instanceof Player)) return lines;
+        lines.add(Component.translatable("realhumancraft.needs", left(body, "protein"), left(body, "carbs"), left(body, "vitamins"), left(body, "water"), left(body, "sleep")));
+        if (out(body)) lines.add(Component.translatable("realhumancraft.unconscious", Math.round(get(body, "vital.out"))));
+        return lines;
+    }
+
+    private static int left(LivingEntity body, String vital) {
+        return Math.round((1 - get(body, "vital." + vital)) * 100);
+    }
+
+    private Vitals() {}
+}

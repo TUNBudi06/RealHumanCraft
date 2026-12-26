@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** First person: the view follows your own head, in a reaction to a hit and when you fall dead. */
+/** First person: the view follows your own head, in every animation and when you fall. */
 @Mixin(Camera.class)
 abstract class CameraMixin {
     @Shadow
@@ -38,16 +38,12 @@ abstract class CameraMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void rhc$followHead(BlockGetter level, Entity entity, boolean detached, boolean mirrored, float partialTick, CallbackInfo ci) {
         if (detached) return;
-        Vector3f angles = new Vector3f();
-        Vec3 eye = Ragdolls.headView(entity, partialTick, angles);
-        if (eye != null) {
-            setRotation(angles.x, angles.y, angles.z);
-            setPosition(eye);
-            return;
-        }
-        float[] view = Reactions.view(entity, partialTick);
-        if (view == null) return;
-        setRotation(getYRot() + view[0], Mth.clamp(getXRot() + view[1], -90, 90), getRoll() + view[2]);
-        setPosition(getPosition().add(0, view[3], 0));
+        // Yaw, pitch and roll; both steps change them in place.
+        Vector3f angles = new Vector3f(getYRot(), getXRot(), getRoll());
+        Vec3 eye = Reactions.view(entity, partialTick, getPosition(), angles);
+        eye = Ragdolls.headView(entity, partialTick, eye, angles);
+        if (eye == getPosition()) return;
+        setRotation(angles.x, Mth.clamp(angles.y, -90, 90), angles.z);
+        setPosition(eye);
     }
 }

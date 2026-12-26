@@ -33,11 +33,11 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** What is broken in a body. Health points stay as Minecraft counts them until stage 4. */
+/** What is broken in a body. What that does over time is in {@link Vitals}. */
 final class Injuries {
     /** The order matches KINDS in native/src/anatomy.rs. */
     enum Kind {
-        BLUNT, CUT, PIERCE, PROJECTILE, BLAST, BURN, FALL;
+        BLUNT, CUT, PIERCE, PROJECTILE, BLAST, BURN, FALL, SEVER;
 
         String id() {
             return name().toLowerCase(Locale.ROOT);
@@ -80,6 +80,9 @@ final class Injuries {
     /** Fall damage from which a player lands hard. */
     private static final float HARD_FALL = 4;
 
+    /** Share of a wounding blow that players feel at once, as health points. */
+    private static final float SHOCK = 0.35f;
+
     /** Average cost of one blow. */
     static double micros;
     private static ByteBuffer in = Engine.buffer(1024), out = Engine.buffer(256);
@@ -92,10 +95,20 @@ final class Injuries {
         return entity.getExistingData(STATE).orElse(Map.of());
     }
 
-    static void onDamage(LivingDamageEvent.Post e) {
+    static void onDamage(LivingDamageEvent.Pre e) {
         var victim = e.getEntity();
         Kind kind = victim.level().isClientSide || !(e.getNewDamage() > 0) ? null : kind(e.getSource());
-        if (kind != null) hit(victim, blow(kind, victim, e.getSource(), e.getNewDamage()));
+        if (kind == null) return;
+        hit(victim, blow(kind, victim, e.getSource(), e.getNewDamage()));
+        // For people the wound itself decides what happens next. Only someone who is already down is finished off.
+        // A blow worth all health, such as a fall from a tower, still kills at once.
+        if (victim instanceof Player && !Vitals.out(victim) && e.getNewDamage() < victim.getMaxHealth()) {
+            e.setNewDamage(shock(victim, e.getNewDamage()));
+        }
+    }
+
+    static float shock(LivingEntity victim, float damage) {
+        return Math.min(damage * SHOCK, Math.max(0, victim.getHealth() - 1));
     }
 
     /** Null for damage that does not wound, such as hunger or drowning. */
@@ -156,17 +169,20 @@ final class Injuries {
         for (int i = 0; i < size; i++) {
             float value = out.getFloat((2 + i) * 4);
             if (value > 0) after.put(anatomy.keys().get(i), value);
+            else after.remove(anatomy.keys().get(i));
         }
         int region = (int) out.getFloat(0);
         var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0);
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.2);
         victim.setData(STATE, after);
+        Vitals.watch(victim);
         if (victim instanceof Player) {
-            String animation = switch (blow.kind) {
+            boolean lostLimb = anatomy.regions().stream().anyMatch(r -> after.containsKey(r + ".lost") && !state.containsKey(r + ".lost"));
+            String animation = lostLimb ? "limb_lost" : switch (blow.kind) {
                 case BLAST -> "stagger";
                 case FALL -> blow.damage >= HARD_FALL ? "hard_fall" : null;
                 // Patting out the flames follows from burning itself.
-                case BURN -> null;
+                case BURN, SEVER -> null;
                 default -> "hit_" + result.part;
             };
             if (animation != null) PacketDistributor.sendToPlayersTrackingEntityAndSelf(victim, new Reaction(victim.getId(), animation));
@@ -184,12 +200,21 @@ final class Injuries {
             float value = state.get(key);
             int percent = Math.round(value * 100);
             if (percent == 0) return;
+            if (key.startsWith("vital.")) return;
             int dot = key.indexOf('.');
+            if (key.endsWith(Anatomy.LASTING)) {
+                lines.add(name(key.substring(0, dot)).append(" ").append(Component.translatable("realhumancraft.layer.lasting", percent + "%")));
+                return;
+            }
             if (dot < 0) {
                 lines.add(name(key).append(" " + percent + "%"));
                 return;
             }
             String layer = key.substring(dot + 1);
+            if (layer.equals("lost")) {
+                regions.put(key.substring(0, dot), name(key.substring(0, dot)).append(": ").append(Component.translatable("realhumancraft.layer.lost")));
+                return;
+            }
             if (layer.equals("bone") && value >= 0.5f) layer = value >= 1 ? "broken" : "cracked";
             var line = regions.get(key.substring(0, dot));
             if (line == null) regions.put(key.substring(0, dot), line = name(key.substring(0, dot)).append(": "));
