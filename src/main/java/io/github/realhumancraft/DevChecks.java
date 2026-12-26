@@ -221,15 +221,16 @@ final class DevChecks {
 
     /** Reactions and the command that causes each. */
     private static final Map<String, String> REACTIONS = new LinkedHashMap<>();
-    /** Ticks between two reactions, enough for the longest. */
-    private static final int REACTION_TICKS = 28;
+    /** Ticks between two reactions. */
+    private static final int REACTION_TICKS = 22;
 
     static {
         for (String part : new String[] {"head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"}) {
             REACTIONS.put("hit_" + part, "bodysim hit " + part + " blunt 1");
         }
-        REACTIONS.put("stagger", "bodysim hit chest blast 1");
         REACTIONS.put("hard_fall", "bodysim hit left_leg fall 4");
+        // Last, because nothing interrupts it for longer than REACTION_TICKS.
+        REACTIONS.put("stagger", "bodysim hit chest blast 1");
     }
 
     private static final Set<String> PLAYED = new HashSet<>(), VIEWED = new HashSet<>();
@@ -351,8 +352,11 @@ final class DevChecks {
         }
     }
 
+    /** Loops show at once; only pictures wait until they are in full swing. */
+    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse");
+
     private static int length(Scene scene) {
-        return PAUSE + scene.ticks + (scene.name.equals("wake") ? 30 : 6);
+        return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 30 : 6);
     }
 
     private static int sceneTicks() {
@@ -445,32 +449,37 @@ final class DevChecks {
                 kinds = BuiltInRegistries.ENTITY_TYPE.stream()
                         .filter(t -> t != EntityType.PLAYER && t != EntityType.ARMOR_STAND && t.create(mc.level) instanceof LivingEntity)
                         .map(t -> BuiltInRegistries.ENTITY_TYPE.getKey(t).toString()).toList();
-                end = FALLS + kinds.size() * EVERY + 60;
-
+                // Hostile leftovers would hit the player, and then nothing could be measured.
+                player.connection.sendCommand("difficulty peaceful");
                 step("command", Engine.isRust() && BodyBatch.SERVER.count() >= 1,
                         "server batch holds %d bodies, %.1f us per tick".formatted(BodyBatch.SERVER.count(), BodyBatch.SERVER.micros()));
             }
             default -> {
                 if (age > 80 && age < 110) top = Math.max(top, player.getY() - from.y);
-                if (kinds != null && age < LIFE) wounds(mc, age - 171);
-                else if (kinds != null && age < FALLS) life(mc, age - LIFE);
-                else if (kinds != null) ragdolls(mc);
+                if (age < 171) return;
+                // Creatures fall around the player while it is tested, to keep the whole check under 90 seconds.
+                if (age < LIFE) {
+                    wounds(mc, age - 171);
+                    ragdolls(mc, age - 171);
+                } else if (age < LIFE + sceneTicks()) {
+                    life(mc, age - LIFE);
+                } else {
+                    death(mc);
+                }
             }
         }
     }
 
-    /** Ticks at which the scenes and the ragdoll check start. */
-    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, FALLS = LIFE + sceneTicks() + 10;
-    private static int end;
+    /** Ticks at which the scenes start, right after the ragdoll check, and at which the player dies. */
+    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, END = LIFE + sceneTicks() + 25;
     private static double worstMicros, serverTick, offView = 999;
     private static final Map<Ragdoll, Vec3> WAS = new HashMap<>();
     private static final Set<Integer> USED = new HashSet<>();
     private static final Set<String> SEEN = new HashSet<>();
 
-    /** Kills one of every creature, watches them all settle, then the player dies too. */
-    private static void ragdolls(Minecraft mc) throws Exception {
+    /** Kills one of every creature and watches them all settle. */
+    private static void ragdolls(Minecraft mc, int n) {
         var player = mc.player;
-        int n = age - FALLS;
         if (n % EVERY == 0 && n / EVERY < kinds.size()) player.connection.sendCommand("bodysim ragdoll " + kinds.get(n / EVERY));
         for (var r : Ragdolls.ALL) {
             String kind = BuiltInRegistries.ENTITY_TYPE.getKey(r.entity.getType()).toString();
@@ -481,17 +490,10 @@ final class DevChecks {
         worstMicros = Math.max(worstMicros, Ragdolls.micros);
         // A third of the creatures on the CPU, then on each kind of graphics card.
         var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.DISCRETE_GPU, ClientConfig.Compute.INTEGRATED_GPU);
-        if (age < end) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));
+        if (age < LIFE - 1) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));
         USED.add(Ragdolls.card);
-        if (age == end - 20) {
-            for (var r : Ragdolls.ALL) WAS.put(r, r.position());
-            // Leftover slimes hit the player, and then the head starts out flinching.
-            player.connection.sendCommand("difficulty peaceful");
-            player.connection.sendCommand("bodysim heal");
-            // A twisted neck springs back in the first tick of death, which is right but not what is measured.
-            player.setYRot(player.yBodyRot);
-        }
-        if (age == end) {
+        if (age == LIFE - 21) for (var r : Ragdolls.ALL) WAS.put(r, r.position());
+        if (age == LIFE - 1) {
             var missing = new ArrayList<>(kinds);
             missing.removeAll(SEEN);
             long asleep = Ragdolls.ALL.stream().filter(r -> r.asleep).count();
@@ -507,6 +509,16 @@ final class DevChecks {
                     "ran on the CPU and on %d of %d cards: %s".formatted(USED.size() - 1, Ragdolls.cards.length, String.join(", ", Ragdolls.cards)));
             ClientConfig.COMPUTE.set(ClientConfig.Compute.AUTO);
             player.connection.sendCommand("bodysim gpu");
+            player.connection.sendCommand("difficulty easy");
+        }
+    }
+
+    /** The player dies too, and comes back. */
+    private static void death(Minecraft mc) throws Exception {
+        var player = mc.player;
+        // A twisted neck springs back in the first tick of death, which is right but not what is measured.
+        if (age == END - 20) player.setYRot(player.yBodyRot);
+        if (age == END) {
             from = mc.gameRenderer.getMainCamera().getPosition();
             player.connection.sendCommand("damage @s 1000 minecraft:generic");
         }
@@ -517,15 +529,13 @@ final class DevChecks {
             own.headView(0, angles);
             offView = Math.abs(Mth.wrapDegrees(angles.x - player.getYRot())) + Math.abs(angles.y - player.getXRot()) + Math.abs(Mth.wrapDegrees(angles.z));
         }
-        if (age == end + 30) {
+        if (age == END + 30) {
             double fell = from.y - mc.gameRenderer.getMainCamera().getPosition().y;
             step("own death", own != null && fell > 0.8 && offView < 15,
                     "the view fell %.2f blocks with the head and started %.1f degrees off".formatted(fell, offView));
-            player.connection.sendCommand("bodysim gpu bench");
+            player.respawn();
         }
-        if (age == end + 100) player.respawn();
-        // Leaves the benchmark time to print its table to the log.
-        if (age == end + 130) {
+        if (age == END + 50) {
             step("respawn", mc.player.isAlive() && Injuries.describe(Injuries.of(mc.player)).isEmpty(), "wounds after respawning: " + Injuries.describe(Injuries.of(mc.player)).size());
             finish(mc);
         }
