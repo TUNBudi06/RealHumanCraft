@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.WeakHashMap;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -37,17 +38,26 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class Injuries {
     /** The order matches KINDS in native/src/anatomy.rs. */
     enum Kind {
-        BLUNT, CUT, PIERCE, PROJECTILE, BLAST, BURN, FALL, SEVER;
+        BLUNT, CUT, PIERCE, PROJECTILE, BLAST, BURN, FALL, SEVER, BITE;
 
         String id() {
             return name().toLowerCase(Locale.ROOT);
         }
     }
 
-    /** @param aimed region to hit, or null; origin and direction may be null when unknown */
-    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction) {}
+    /** @param aimed region to hit, or null; origin, direction and arrow may be null */
+    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow) {
+        Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction) {
+            this(kind, damage, aimed, origin, direction, null);
+        }
+    }
 
-    record Result(String region, String part, boolean through) {}
+    /**
+     * @param entry      where it went in, as shares of the region's box: x to the left, y up, z to the front
+     * @param way        its direction in the body's own space
+     * @param exitRegion where it came out, or null
+     */
+    record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit) {}
 
     /** Tells clients to play a player's reaction. */
     record Reaction(int entity, String animation) implements CustomPacketPayload {
@@ -75,8 +85,9 @@ final class Injuries {
     private static final TagKey<Item> CUTS = TagKey.create(Registries.ITEM, id("cuts")), PIERCES = TagKey.create(Registries.ITEM, id("pierces"));
     private static final TagKey<EntityType<?>> BITES = TagKey.create(Registries.ENTITY_TYPE, id("bites"));
 
-    /** Must match HEADER in native/src/anatomy.rs. */
-    private static final int HEADER = 16;
+    /** Must match HEADER and RESULT in native/src/anatomy.rs. */
+    private static final int HEADER = 16, RESULT = 12;
+    private static final Map<LivingEntity, String> LAST_HIT = new WeakHashMap<>();
     /** Fall damage from which a player lands hard. */
     private static final float HARD_FALL = 4;
 
@@ -99,7 +110,8 @@ final class Injuries {
         var victim = e.getEntity();
         Kind kind = victim.level().isClientSide || !(e.getNewDamage() > 0) ? null : kind(e.getSource());
         if (kind == null) return;
-        hit(victim, blow(kind, victim, e.getSource(), e.getNewDamage()));
+        var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
+        if (hit(victim, blow) != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
         // For people the wound itself decides what happens next. Only someone who is already down is finished off.
         // A blow worth all health, such as a fall from a tower, still kills at once.
         if (victim instanceof Player && !Vitals.out(victim) && e.getNewDamage() < victim.getMaxHealth()) {
@@ -131,13 +143,23 @@ final class Injuries {
         if (kind != Kind.BLAST && direct instanceof Projectile) {
             Vec3 way = direct.getDeltaMovement();
             // It may already be inside the hitbox.
-            return new Blow(kind, damage, null, direct.position().subtract(way.normalize().scale(2)), way);
+            return new Blow(kind, damage, null, direct.position().subtract(way.normalize().scale(2)), way, Stuck.Arrow.of(source));
         }
         if (kind != Kind.BLAST && direct instanceof LivingEntity attacker && attacker != victim) {
             // Only players aim; where a mob hits is left to chance.
             return new Blow(kind, damage, null, attacker.getEyePosition(), attacker instanceof Player ? attacker.getLookAngle() : null);
         }
         return new Blow(kind, damage, null, source.getSourcePosition(), null);
+    }
+
+    /** Region of the last blow, or the first one of the body. */
+    static String lastHit(LivingEntity body) {
+        var anatomy = Anatomy.of(body);
+        return LAST_HIT.getOrDefault(body, anatomy.regions().contains("chest") ? "chest" : anatomy.regions().getFirst());
+    }
+
+    private static Vec3 vec(int at) {
+        return new Vec3(out.getFloat(at * 4), out.getFloat(at * 4 + 4), out.getFloat(at * 4 + 8));
     }
 
     /** Wounds the body and, for players, plays the reaction. Null when nothing could be hit. */
@@ -148,7 +170,7 @@ final class Injuries {
         var state = of(victim);
         int size = anatomy.keys().size(), used = HEADER + anatomy.shape().length + size;
         if (in.capacity() < used * 4) in = Engine.buffer(used * 2);
-        if (out.capacity() < (2 + size) * 4) out = Engine.buffer((2 + size) * 2);
+        if (out.capacity() < (RESULT + size) * 4) out = Engine.buffer((RESULT + size) * 2);
 
         boolean asleep = victim.getPose() == Pose.SLEEPING, prone = victim.isVisuallySwimming() || victim.getPose() == Pose.FALL_FLYING;
         var bed = asleep ? victim.getBedOrientation() : null;
@@ -163,19 +185,24 @@ final class Injuries {
                 anatomy.regions().size(), anatomy.organs()}).put(anatomy.shape());
         for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, state.getOrDefault(anatomy.keys().get(i), 0f));
 
-        Engine.hit(in, used, out, 2 + size);
+        Engine.hit(in, used, out, RESULT + size);
 
         Map<String, Float> after = new HashMap<>(state);
         for (int i = 0; i < size; i++) {
-            float value = out.getFloat((2 + i) * 4);
+            float value = out.getFloat((RESULT + i) * 4);
             if (value > 0) after.put(anatomy.keys().get(i), value);
             else after.remove(anatomy.keys().get(i));
         }
-        int region = (int) out.getFloat(0);
-        var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0);
+        int region = (int) out.getFloat(0), exit = (int) out.getFloat(8 * 4);
+        var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0,
+                vec(2), vec(5), exit < 0 ? null : anatomy.regions().get(exit), vec(9));
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.2);
         victim.setData(STATE, after);
         Vitals.watch(victim);
+        LAST_HIT.put(victim, result.region);
+        if (victim instanceof Player) Marks.add(victim, anatomy, result, state, after);
+        if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
+        if (blow.kind == Kind.SEVER || blow.kind == Kind.BLAST) Stuck.loseWith(victim);
         if (victim instanceof Player) {
             boolean lostLimb = anatomy.regions().stream().anyMatch(r -> after.containsKey(r + ".lost") && !state.containsKey(r + ".lost"));
             String animation = lostLimb ? "limb_lost" : switch (blow.kind) {
@@ -183,7 +210,7 @@ final class Injuries {
                 case FALL -> blow.damage >= HARD_FALL ? "hard_fall" : null;
                 // Patting out the flames follows from burning itself.
                 case BURN, SEVER -> null;
-                default -> "hit_" + result.part;
+                default -> (blow.arrow != null && !result.through ? "stuck_" : "hit_") + result.part;
             };
             if (animation != null) PacketDistributor.sendToPlayersTrackingEntityAndSelf(victim, new Reaction(victim.getId(), animation));
         }

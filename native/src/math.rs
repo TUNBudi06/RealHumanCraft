@@ -61,7 +61,11 @@ impl V3 {
     }
     pub fn unit_or(self, fallback: V3) -> V3 {
         let l = self.len();
-        if l > 1e-6 { self * (1.0 / l) } else { fallback }
+        if l > 1e-6 {
+            self * (1.0 / l)
+        } else {
+            fallback
+        }
     }
     pub fn min(self, o: V3) -> V3 {
         v(self.x.min(o.x), self.y.min(o.y), self.z.min(o.z))
@@ -71,7 +75,11 @@ impl V3 {
     }
     pub fn shorten(self, longest: f32) -> V3 {
         let l = self.len();
-        if l > longest { self * (longest / l) } else { self }
+        if l > longest {
+            self * (longest / l)
+        } else {
+            self
+        }
     }
 }
 
@@ -91,10 +99,7 @@ impl Default for Quat {
 impl Mul for Quat {
     type Output = Quat;
     fn mul(self, o: Quat) -> Quat {
-        Quat {
-            v: o.v * self.w + self.v * o.w + self.v.cross(o.v),
-            w: self.w * o.w - self.v.dot(o.v),
-        }
+        Quat { v: o.v * self.w + self.v * o.w + self.v.cross(o.v), w: self.w * o.w - self.v.dot(o.v) }
     }
 }
 
@@ -119,7 +124,11 @@ impl Quat {
     pub fn log(self) -> V3 {
         let q = if self.w < 0.0 { Quat { v: -self.v, w: -self.w } } else { self };
         let s = q.v.len();
-        if s < 1e-6 { q.v * 2.0 } else { q.v * (2.0 * s.atan2(q.w) / s) }
+        if s < 1e-6 {
+            q.v * 2.0
+        } else {
+            q.v * (2.0 * s.atan2(q.w) / s)
+        }
     }
     /// From three perpendicular unit columns.
     pub fn from_axes(x: V3, y: V3, z: V3) -> Quat {

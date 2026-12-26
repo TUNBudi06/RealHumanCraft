@@ -9,15 +9,21 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.layers.ArrowLayer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.EntityType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -45,7 +51,9 @@ public final class RealHumanCraftClient {
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.register(PANEL);
             e.register(Senses.LIE);
+            e.register(Senses.GRAB);
         });
+        modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
@@ -72,6 +80,21 @@ public final class RealHumanCraftClient {
         DevChecks.start();
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void addLayers(EntityRenderersEvent.AddLayers e) {
+        for (var model : e.getSkins()) {
+            if (!(e.getSkin(model) instanceof PlayerRenderer renderer)) continue;
+            // Minecraft's own arrows sit in random places.
+            renderer.layers.removeIf(l -> l instanceof ArrowLayer);
+            // Right on the skin, under armour and everything else.
+            ((List) renderer.layers).addFirst(new Skin.Layer(renderer));
+            renderer.addLayer(new Embedded.Layer<>(renderer));
+        }
+        for (var type : e.getEntityTypes()) {
+            if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) renderer.addLayer(new Embedded.Layer(renderer));
+        }
+    }
+
     private static void tick() {
         while (PANEL.consumeClick()) panelOpen = !panelOpen;
         var level = Minecraft.getInstance().level;
@@ -83,6 +106,8 @@ public final class RealHumanCraftClient {
         Ragdolls.tick(Minecraft.getInstance());
         Reactions.tick(Minecraft.getInstance());
         Senses.tick(Minecraft.getInstance());
+        Embedded.tick(Minecraft.getInstance());
+        Skin.tick(Minecraft.getInstance());
     }
 
     private static int listCards(CommandSourceStack source) {

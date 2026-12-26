@@ -43,3 +43,12 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Rusak permanen | organ yang pernah rusak 70% atau lebih | perkiraan |
 | Tangan gemetar karena kurang tidur | istirahat di bawah 30% | perkiraan |
 | Makan dan minum dengan lengan cedera | 1,4 kali lebih lama | perkiraan |
+| Panah patah saat dicabut tangan | 30% | perkiraan |
+| Cabut paksa / patahkan / dengan tang | 1 / 1,2 / 4 detik | perkiraan |
+| Infeksi mulai mematikan | demam di atas 60% | perkiraan |
+| Infeksi dibiarkan: demam / mati | 287 / 1482 detik | diukur tes otomatis |
+| Racun 45 detik | 68% racun darah | perkiraan |
+| Muntah | saat mual penuh, buang cairan 8% | perkiraan |
+| Infeksi zombie sampai mati | 40 menit | perkiraan |
+| Tanda luka per pemain | paling banyak 48 | perkiraan |
+| Cabut panah / patahkan | G / Shift+G | pilihan kami |

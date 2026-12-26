@@ -45,15 +45,26 @@ public final class RealHumanCraft {
 
     public RealHumanCraft(IEventBus modBus, ModContainer mod) {
         mod.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
-        modBus.addListener((RegisterDataMapTypesEvent e) -> e.register(Nutrition.MAP));
+        modBus.addListener((RegisterDataMapTypesEvent e) -> {
+            e.register(Nutrition.MAP);
+            e.register(Poison.ITEMS);
+            e.register(Poison.EFFECTS);
+        });
+        modBus.addListener(Things::register);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
+                .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
+                .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
-        modBus.addListener((RegisterEvent e) -> e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE));
+        modBus.addListener((RegisterEvent e) -> {
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
+        });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
             e.addListener(new Skeletons());
             e.addListener(new Anatomy.Loader());
@@ -62,7 +73,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
         listenForBodies();
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) ->
-                e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.loaded)));
+                e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.loaded, Marks.Layout.of(Anatomy.of(p)))));
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.getEntity().level().isClientSide) {
@@ -76,9 +87,13 @@ public final class RealHumanCraft {
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
             BodyBatch.SERVER.run();
             Vitals.tick(e.getServer());
+            Actions.tick(e.getServer().getTickCount());
         });
         // Lets go of the closed world's entities.
-        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> BodyBatch.SERVER.begin());
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
+            BodyBatch.SERVER.begin();
+            Actions.clear();
+        });
     }
 
     private static void listenForBodies() {
@@ -99,8 +114,11 @@ public final class RealHumanCraft {
             else if (Vitals.armHurt(p) && isMeal(e.getItem())) e.setDuration(e.getDuration() * 11 / 8);
         });
         NeoForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Finish e) -> {
-            if (e.getEntity() instanceof ServerPlayer p && Nutrition.of(e.getItem()) instanceof Nutrition meal) Vitals.live(List.of(p), 0, 0, meal);
+            if (!(e.getEntity() instanceof ServerPlayer p)) return;
+            if (Nutrition.of(e.getItem()) instanceof Nutrition meal) Vitals.live(List.of(p), 0, 0, meal);
+            Poison.onMeal(p, e.getItem());
         });
+        NeoForge.EVENT_BUS.addListener(Poison::onEffect);
         // The night that is skipped still counts for the bodies in the beds.
         NeoForge.EVENT_BUS.addListener((SleepFinishedTimeEvent e) -> {
             if (!(e.getLevel() instanceof ServerLevel level)) return;
@@ -123,7 +141,8 @@ public final class RealHumanCraft {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
-            if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+            if (Vitals.useless(e.getEntity(), e.getHand())
+                    || e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity other && Actions.help(p, other, e.getHand())) e.setCanceled(true);
         });
     }
 

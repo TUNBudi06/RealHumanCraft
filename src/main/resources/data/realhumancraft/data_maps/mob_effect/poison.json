@@ -1,0 +1,10 @@
+{
+  "values": {
+    "minecraft:poison": {
+      "venom": 0.025
+    },
+    "minecraft:wither": {
+      "wither": 0.04
+    }
+  }
+}

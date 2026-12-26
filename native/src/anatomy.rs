@@ -8,19 +8,29 @@ use crate::math::{v, V3};
 const HEADER: usize = 16;
 const REGION: usize = 12;
 const ORGAN: usize = 10;
-/// Bruise, cut, hole, burn, muscle, bone, bleeding, crooked bone, lost limb.
-pub const CHANNELS: usize = 9;
+/// Bruise, cut, hole, burn, muscle, bone, bleeding, crooked bone, lost limb, bite, infection,
+/// zombie rot, withered flesh, something stuck in it.
+pub const CHANNELS: usize = 14;
+/// Floats in front of the state in the output of a blow.
+pub const RESULT: usize = 12;
 pub const MUSCLE: usize = 4;
 pub const BONE: usize = 5;
 pub const BLEED: usize = 6;
 pub const CROOKED: usize = 7;
 pub const LOST: usize = 8;
+pub const BITE: usize = 9;
+pub const INFECTION: usize = 10;
+pub const ROT: usize = 11;
+pub const WITHER: usize = 12;
+pub const STUCK: usize = 13;
+/// Channels that open the skin.
+pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
 
 /// How one kind of blow treats the layers. `tears` is damage done per point of damage, `costs`
 /// is how much of the blow each layer absorbs per point of its strength.
 struct Kind {
-    /// Share of the skin damage that shows as bruise, cut, hole and burn.
-    skin: [f32; 4],
+    /// Share of the skin damage that shows as bruise, cut, hole, burn and bite.
+    skin: [f32; 5],
     /// Skin, muscle, bone, organ.
     tears: [f32; 4],
     /// Skin, muscle, bone.
@@ -29,24 +39,35 @@ struct Kind {
     through: bool,
     /// Half the width of the wound, for a creature one block wide.
     reach: f32,
+    /// Germs it leaves in a fully open wound.
+    dirt: f32,
 }
 
 // The order matches Injuries.Kind in Java. All numbers are estimates.
-const KINDS: [Kind; 7] = [
+const KINDS: [Kind; 8] = [
     // Blunt: bruises, and what bone does not absorb shakes the organs.
-    Kind { skin: [1.0, 0.0, 0.0, 0.0], tears: [0.3, 0.5, 0.6, 0.3], costs: [0.0, 0.15, 0.35], through: false, reach: 0.25 },
+    Kind { skin: [1.0, 0.0, 0.0, 0.0, 0.0], tears: [0.3, 0.5, 0.6, 0.3], costs: [0.0, 0.15, 0.35], through: false, reach: 0.25, dirt: 0.0 },
     // Cut: long and shallow.
-    Kind { skin: [0.0, 1.0, 0.0, 0.0], tears: [1.0, 0.7, 0.35, 0.5], costs: [0.3, 0.6, 0.9], through: false, reach: 0.2 },
+    Kind { skin: [0.0, 1.0, 0.0, 0.0, 0.0], tears: [1.0, 0.7, 0.35, 0.5], costs: [0.3, 0.6, 0.9], through: false, reach: 0.2, dirt: 0.04 },
     // Pierce: narrow and deep.
-    Kind { skin: [0.0, 0.0, 1.0, 0.0], tears: [0.5, 0.35, 0.3, 0.7], costs: [0.2, 0.25, 0.2], through: true, reach: 0.06 },
+    Kind { skin: [0.0, 0.0, 1.0, 0.0, 0.0], tears: [0.5, 0.35, 0.3, 0.7], costs: [0.2, 0.25, 0.2], through: true, reach: 0.06, dirt: 0.05 },
     // Projectile: deeper still.
-    Kind { skin: [0.0, 0.0, 1.0, 0.0], tears: [0.5, 0.35, 0.45, 0.9], costs: [0.1, 0.15, 0.2], through: true, reach: 0.06 },
+    Kind {
+        skin: [0.0, 0.0, 1.0, 0.0, 0.0],
+        tears: [0.5, 0.35, 0.45, 0.9],
+        costs: [0.1, 0.15, 0.2],
+        through: true,
+        reach: 0.06,
+        dirt: 0.07,
+    },
     // Blast: torn, burnt and shaken at once.
-    Kind { skin: [0.6, 1.0, 0.0, 0.5], tears: [0.6, 0.4, 0.4, 0.3], costs: [0.1, 0.25, 0.2], through: false, reach: 9.0 },
+    Kind { skin: [0.6, 1.0, 0.0, 0.5, 0.0], tears: [0.6, 0.4, 0.4, 0.3], costs: [0.1, 0.25, 0.2], through: false, reach: 9.0, dirt: 0.1 },
     // Burn: skin first, muscle once the skin is gone.
-    Kind { skin: [0.0, 0.0, 0.0, 1.0], tears: [1.0, 0.25, 0.0, 0.0], costs: [0.7, 1.0, 1.0], through: false, reach: 0.0 },
+    Kind { skin: [0.0, 0.0, 0.0, 1.0, 0.0], tears: [1.0, 0.25, 0.0, 0.0], costs: [0.7, 1.0, 1.0], through: false, reach: 0.0, dirt: 0.02 },
     // Fall: the load goes through the bones.
-    Kind { skin: [1.0, 0.0, 0.0, 0.0], tears: [0.2, 0.1, 1.0, 0.0], costs: [0.0, 0.05, 1.0], through: false, reach: 0.0 },
+    Kind { skin: [1.0, 0.0, 0.0, 0.0, 0.0], tears: [0.2, 0.1, 1.0, 0.0], costs: [0.0, 0.05, 1.0], through: false, reach: 0.0, dirt: 0.05 },
+    // Bite: teeth tear skin and flesh, and are filthy.
+    Kind { skin: [0.0, 0.0, 0.0, 0.0, 1.0], tears: [0.7, 0.6, 0.15, 0.3], costs: [0.3, 0.6, 0.9], through: false, reach: 0.1, dirt: 0.15 },
 ];
 const CUT: usize = 1;
 const BLAST: usize = 4;
@@ -54,6 +75,7 @@ const BURN: usize = 5;
 const FALL: usize = 6;
 /// Not a blow: takes the aimed limb off.
 const SEVER: usize = 7;
+const BITES: usize = 8;
 /// Blows from which a cut or a blast takes off a limb whose bone is broken.
 const CUTS_OFF: f32 = 12.0;
 const BLOWS_OFF: f32 = 14.0;
@@ -82,6 +104,12 @@ impl Bounds {
     }
     fn at(self, x: f32, y: f32, z: f32) -> V3 {
         self.lo + (self.hi - self.lo).times(v(x, y, z))
+    }
+    /// The opposite of `at`, kept inside the box.
+    fn share(self, p: V3) -> V3 {
+        let (p, size) = ((p - self.lo).array(), (self.hi - self.lo).array());
+        let part = |i: usize| if size[i] > 0.0 { (p[i] / size[i]).clamp(0.0, 1.0) } else { 0.5 };
+        v(part(0), part(1), part(2))
     }
     /// How far along the ray it enters this box when the box is `by` larger on every side.
     fn entry(self, from: V3, dir: V3, by: f32) -> Option<f32> {
@@ -144,14 +172,22 @@ impl Body<'_> {
 
         // Open skin and torn muscle no longer hold a blow back.
         if layers[0] > 0.0 {
-            let open = own[1].max(own[2]).max(own[3]);
-            let whole = [own[1], own[2], own[3]];
-            for (channel, share) in kind.skin.iter().enumerate() {
+            let whole = OPEN.map(|c| own[c]);
+            let open = whole.into_iter().fold(0.0, f32::max);
+            for (channel, share) in [0, 1, 2, 3, BITE].into_iter().zip(kind.skin) {
                 add(&mut own[channel], energy * share * kind.tears[0] / layers[0]);
             }
-            let fresh = 0.8 * (own[1] - whole[0]) + 0.5 * (own[2] - whole[1]) + 0.1 * (own[3] - whole[2]);
+            let fresh = [0, 1, 2, 3].map(|i| own[OPEN[i]] - whole[i]);
             // A second blow on an open wound tears it further.
-            add(&mut own[BLEED], fresh + 0.03 * energy * open * (kind.skin[1] + kind.skin[2]));
+            add(
+                &mut own[BLEED],
+                0.8 * fresh[0]
+                    + 0.5 * fresh[1]
+                    + 0.1 * fresh[2]
+                    + 0.6 * fresh[3]
+                    + 0.03 * energy * open * (kind.skin[1] + kind.skin[2] + kind.skin[4]),
+            );
+            add(&mut own[INFECTION], kind.dirt * fresh.iter().sum::<f32>());
             energy = (energy - kind.costs[0] * layers[0] * (1.0 - open)).max(0.0);
         }
         if layers[1] > 0.0 {
@@ -159,7 +195,10 @@ impl Body<'_> {
             add(&mut own[MUSCLE], energy * kind.tears[1] / layers[1]);
             energy = (energy - kind.costs[1] * layers[1] * (1.0 - torn)).max(0.0);
         }
-        let mut reached: Vec<(f32, usize)> = self.organs.iter().enumerate()
+        let mut reached: Vec<(f32, usize)> = self
+            .organs
+            .iter()
+            .enumerate()
             .filter(|(_, o)| o.region == r)
             .filter_map(|(i, o)| match ray {
                 Some((from, dir)) => o.bounds.entry(from, dir, kind.reach * self.width).map(|t| (t, i)),
@@ -221,42 +260,50 @@ impl Dice {
 /// Then the state: CHANNELS per region, the organs' damage and their lasting damage.
 ///
 /// An origin of NaN means unknown, a direction of zero means that only the origin is known.
-/// Output: the region that was hit first, 1 if the blow came out the other side, the new state.
+/// Output: the region that was hit first, 1 if the blow came out the other side, where it went in
+/// as fractions of that region's box, its direction in body space, the region it came out of or -1,
+/// where it came out, then the new state.
 pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let (head, rest) = input.split_at_checked(HEADER)?;
     if !head[1].is_finite() || !(head[4] > 0.0 && head[5] > 0.0) {
         return None;
     }
     let (kind_id, energy, posture) = (head[0] as usize, head[1].max(0.0), head[2]);
-    if kind_id > SEVER {
+    if kind_id > BITES {
         return None;
     }
     let (width, height) = (head[4], head[5]);
     let (regions, organs) = (head[14] as usize, head[15] as usize);
     let (region_data, rest) = rest.split_at_checked(regions.checked_mul(REGION)?)?;
     let (organ_data, old) = rest.split_at_checked(organs.checked_mul(ORGAN)?)?;
-    let state = output.get_mut(2..2 + old.len())?;
+    let state = output.get_mut(RESULT..RESULT + old.len())?;
     if regions == 0 || old.len() != regions * CHANNELS + 2 * organs {
         return None;
     }
     state.copy_from_slice(old);
 
     let mut body = Body {
-        regions: region_data.chunks_exact(REGION).map(|f| Region {
-            bounds: Bounds::read(f, width, height),
-            layers: [f[6], f[7], f[8]],
-            load: f[9],
-            limb: f[10] > 0.0,
-            // Only outwards, so a file can't make a circle.
-            beyond: usize::try_from(f[11] as i32).ok().filter(|&b| b < regions),
-        }).collect(),
-        organs: organ_data.chunks_exact(ORGAN).map(|f| Organ {
-            region: f[0] as usize,
-            bounds: Bounds::read(&f[1..], width, height),
-            strength: f[7].max(0.01),
-            shallow: f[8] != 0.0,
-            load: f[9],
-        }).collect(),
+        regions: region_data
+            .chunks_exact(REGION)
+            .map(|f| Region {
+                bounds: Bounds::read(f, width, height),
+                layers: [f[6], f[7], f[8]],
+                load: f[9],
+                limb: f[10] > 0.0,
+                // Only outwards, so a file can't make a circle.
+                beyond: usize::try_from(f[11] as i32).ok().filter(|&b| b < regions),
+            })
+            .collect(),
+        organs: organ_data
+            .chunks_exact(ORGAN)
+            .map(|f| Organ {
+                region: f[0] as usize,
+                bounds: Bounds::read(&f[1..], width, height),
+                strength: f[7].max(0.01),
+                shallow: f[8] != 0.0,
+                load: f[9],
+            })
+            .collect(),
         state,
         width,
     };
@@ -288,14 +335,18 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let aimed = aimed.map(|a| if body.lost(a) { any } else { a });
     if kind_id == SEVER {
         body.sever(aimed?);
+        output[..RESULT].fill(0.0);
         output[0] = aimed? as f32;
-        output[1] = 0.0;
-        return Some(2 + old.len());
+        output[8] = -1.0;
+        return Some(RESULT + old.len());
     }
-    let kind = &KINDS[kind_id];
+    let kind = &KINDS[if kind_id == BITES { SEVER } else { kind_id }];
 
     let mut first = aimed.unwrap_or(any);
     let mut through = false;
+    // Where it went in and out, and its way; without a path that is somewhere on the front.
+    let mut spot = v(0.2 + 0.6 * dice.next(), 0.2 + 0.6 * dice.next(), 1.0);
+    let (mut way, mut exit) = (v(0.0, 0.0, -1.0), None);
     match kind_id {
         BLAST | BURN | FALL => {
             let known = head[8].is_finite();
@@ -345,7 +396,10 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 dir = turn(given).unit_or(dir);
             }
             let crossed = |body: &Body, dir: V3| {
-                let mut hits: Vec<(f32, usize)> = body.regions.iter().enumerate()
+                let mut hits: Vec<(f32, usize)> = body
+                    .regions
+                    .iter()
+                    .enumerate()
                     .filter(|(i, _)| !body.lost(*i))
                     .filter_map(|(i, r)| r.bounds.entry(from, dir, 0.0).map(|t| (t, i)))
                     .collect();
@@ -356,7 +410,8 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
             if path.is_empty() {
                 // The hitbox is wider than the body, so a hit that passes beside it takes the closest part.
                 let miss = |r: &Region| (r.bounds.center() - from).cross(dir).len();
-                let closest = body.regions.iter().map(miss).enumerate().filter(|(i, _)| !body.lost(*i)).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
+                let closest =
+                    body.regions.iter().map(miss).enumerate().filter(|(i, _)| !body.lost(*i)).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
                 dir = (body.regions[closest].bounds.center() - from).unit_or(dir);
                 path = crossed(&body, dir);
             }
@@ -364,9 +419,14 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 path = path.split_off(path.iter().position(|p| p.1 == aimed)?);
             }
             first = path.first()?.1;
+            way = dir;
+            spot = body.regions[first].bounds.share(from + dir * path[0].0);
             let mut left = energy;
             for (_, r) in path {
                 left = body.wound(kind, r, left, Some((from, dir)));
+                // Backwards from far behind, the first point met is the way out.
+                let far = from + dir * 100.0;
+                exit = body.regions[r].bounds.entry(far, -dir, 0.0).map(|t| (r, body.regions[r].bounds.share(far - dir * t)));
                 if !kind.through || left <= 0.0 {
                     break;
                 }
@@ -377,9 +437,13 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
             }
         }
     }
-    output[0] = first as f32;
-    output[1] = f32::from(through);
-    Some(2 + old.len())
+    let (out, leaves) = exit.filter(|_| through).map_or((-1.0, V3::default()), |(r, p)| (r as f32, p));
+    output[..2].copy_from_slice(&[first as f32, f32::from(through)]);
+    output[2..5].copy_from_slice(&spot.array());
+    output[5..8].copy_from_slice(&way.array());
+    output[8] = out;
+    output[9..12].copy_from_slice(&leaves.array());
+    Some(RESULT + old.len())
 }
 
 #[cfg(test)]
@@ -432,10 +496,10 @@ mod tests {
             input.extend(REGIONS);
             input.extend(ORGANS);
             input.extend(state);
-            let mut out = vec![0.0; 2 + state.len()];
+            let mut out = vec![0.0; RESULT + state.len()];
             assert_eq!(hit(&input, &mut out), Some(out.len()));
             assert!(out.iter().all(|x| x.is_finite()));
-            assert!(out[2..].iter().zip(state).all(|(new, old)| new >= old && *new <= 1.0), "wounds only grow, up to 1");
+            assert!(out[RESULT..].iter().zip(state).all(|(new, old)| new >= old && *new <= 1.0), "wounds only grow, up to 1");
             out
         }
         fn once(&self) -> Vec<f32> {
@@ -444,10 +508,10 @@ mod tests {
     }
 
     fn of(out: &[f32], region: usize, channel: usize) -> f32 {
-        out[2 + region * CHANNELS + channel]
+        out[RESULT + region * CHANNELS + channel]
     }
     fn organ(out: &[f32], i: usize) -> f32 {
-        out[2 + 4 * CHANNELS + i]
+        out[RESULT + 4 * CHANNELS + i]
     }
 
     #[test]
@@ -472,6 +536,21 @@ mod tests {
     }
 
     #[test]
+    fn a_blow_tells_where_it_went_in_and_out() {
+        let shot = Blow { kind: 3, damage: 40.0, from: v(0.0, 1.1, 5.0), dir: v(0.0, 0.0, -1.0), ..Default::default() }.once();
+        assert_eq!((shot[0] as usize, shot[1], shot[8] as usize), (CHEST, 1.0, CHEST));
+        assert!(
+            (shot[2] - 0.5).abs() < 0.01 && shot[4] > 0.99 && shot[7] < -0.99 && shot[11] < 0.01,
+            "in the front, out the back: {:?}",
+            &shot[..RESULT]
+        );
+        let bite = Blow { kind: BITES, damage: 3.0, aimed: LEFT_ARM as i32, ..Default::default() }.once();
+        assert!(
+            of(&bite, LEFT_ARM, BITE) > 0.5 && of(&bite, LEFT_ARM, 1) == 0.0 && of(&bite, LEFT_ARM, INFECTION) > 0.05 && bite[8] == -1.0
+        );
+    }
+
+    #[test]
     fn the_side_follows_the_way_the_body_faces() {
         // Facing west, the left hand is to the south.
         let out = Blow { yaw: 90.0, from: v(0.0, 1.1, 5.0), dir: v(0.0, 0.0, -1.0), ..Default::default() }.once();
@@ -480,7 +559,8 @@ mod tests {
         let out = Blow { posture: 1.0, from: v(0.0, 3.0, 0.75), dir: v(0.0, -1.0, 0.0), ..Default::default() }.once();
         assert_eq!(out[0] as usize, HEAD);
         // Seen from above a swimmer shows the back, a sleeper the chest.
-        let shot = |posture| Blow { kind: 1, damage: 30.0, posture, from: v(0.0, 3.0, 0.2), dir: v(0.0, -1.0, 0.0), ..Default::default() }.once();
+        let shot =
+            |posture| Blow { kind: 1, damage: 30.0, posture, from: v(0.0, 3.0, 0.2), dir: v(0.0, -1.0, 0.0), ..Default::default() }.once();
         assert!(organ(&shot(1.0), 2) > 0.0 && organ(&shot(2.0), 2) > 0.0);
     }
 
@@ -512,7 +592,7 @@ mod tests {
         let sword = Blow { kind: CUT, damage: 6.0, aimed: LEFT_ARM as i32, ..Default::default() }.once();
         assert!(of(&sword, LEFT_ARM, LOST) == 0.0 && of(&sword, LEFT_ARM, BLEED) > 0.5);
         // The next shot from the left finds the chest, because the arm is gone.
-        let input = Blow { kind: 3, damage: 6.0, from: v(5.0, 1.1, 0.0), dir: v(-1.0, 0.0, 0.0), ..Default::default() }.on(&arm[2..]);
+        let input = Blow { kind: 3, damage: 6.0, from: v(5.0, 1.1, 0.0), dir: v(-1.0, 0.0, 0.0), ..Default::default() }.on(&arm[RESULT..]);
         assert_eq!(input[0] as usize, CHEST);
         let severed = Blow { kind: SEVER, aimed: LEFT_SHIN as i32, ..Default::default() }.once();
         assert_eq!(of(&severed, LEFT_SHIN, LOST), 1.0);
@@ -522,14 +602,14 @@ mod tests {
     fn repeated_blows_get_deeper() {
         let stab = Blow { kind: 2, damage: 3.0, aimed: CHEST as i32, ..Default::default() };
         let first = stab.once();
-        let second = stab.on(&first[2..]);
+        let second = stab.on(&first[RESULT..]);
         assert!(organ(&second, 1) - organ(&first, 1) > organ(&first, 1), "an open wound lets more through");
     }
 
     #[test]
     fn a_blow_beside_the_body_still_lands_and_bad_input_is_refused() {
         let out = Blow { from: v(-0.29, 0.3, 5.0), dir: v(0.0, 0.0, -1.0), ..Default::default() }.once();
-        assert!(out[2..].iter().any(|x| *x > 0.0));
+        assert!(out[RESULT..].iter().any(|x| *x > 0.0));
         let mut out = [0.0; 64];
         assert_eq!(hit(&[0.0; 8], &mut out), None);
         let mut input = vec![0.0; HEADER];

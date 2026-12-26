@@ -17,6 +17,7 @@ import dev.kosmx.playerAnim.core.util.Vec3f;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationAccess;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationFactory;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -37,6 +38,12 @@ import org.joml.Vector3f;
 public final class Reactions {
     /** These finish before anything else may start. */
     private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "get_up");
+    /**
+     * shortcut: movements borrowed from another file until their own is made in Blockbench; an entry goes away when
+     * its file arrives. docs/animations.md lists them as "belum".
+     */
+    private static final Map<String, String> BORROWED = Map.of("pull", "hold_wound", "pull_broken", "hold_wound", "snap", "hold_wound",
+            "pull_tool", "hold_wound", "pull_other", "hold_wound", "vomit", "cough_blood", "fever", "shiver_shock", "sick_belly", "hold_wound", "poisoned", "dizzy");
     private static final String BURNING = "burning";
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
@@ -46,7 +53,7 @@ public final class Reactions {
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "kneel", "faint", "wake", "get_up", "lie_floor");
     /** Height of the point a body turns around, and from there to the eyes. */
     private static final float PIVOT = 0.7f, TO_EYES = 0.92f;
-    private static final DustParticleOptions BLOOD = new DustParticleOptions(new Vector3f(0.45f, 0, 0), 1);
+    private static final DustParticleOptions VOMIT = new DustParticleOptions(new Vector3f(0.55f, 0.55f, 0.2f), 1);
     /** Your view follows the body only in part, against motion sickness. */
     private static final float VIEW = 0.5f, HANDS = 0.6f;
 
@@ -84,11 +91,16 @@ public final class Reactions {
         var layer = layer(player, REACTION);
         String now = playing(layer);
         if (LOCKED.contains(now) && !LOCKED.contains(name)) return;
-        if (name.equals("cough_blood")) {
+        if (name.isEmpty()) {
+            layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(5, Ease.INOUTSINE), null);
+            return;
+        }
+        if (name.equals("cough_blood") || name.equals("vomit")) {
+            var stuff = name.equals("vomit") ? VOMIT : Actions.BLOOD;
             Vec3 mouth = player.getEyePosition().subtract(0, 0.2, 0), way = player.getLookAngle();
             for (int i = 0; i < 14; i++) {
                 double far = 0.3 + 0.05 * i;
-                player.level().addParticle(BLOOD, mouth.x + way.x * far + player.getRandom().nextGaussian() * 0.06, mouth.y + way.y * far - 0.02 * i,
+                player.level().addParticle(stuff, mouth.x + way.x * far + player.getRandom().nextGaussian() * 0.06, mouth.y + way.y * far - 0.02 * i,
                         mouth.z + way.z * far + player.getRandom().nextGaussian() * 0.06, 0, 0, 0);
             }
         }
@@ -101,6 +113,7 @@ public final class Reactions {
         for (AbstractClientPlayer player : mc.level.players()) {
             var layer = layer(player, CONDITION);
             String now = playing(layer), next = condition(player);
+            next = BORROWED.getOrDefault(next, next);
             if (next.equals(now)) continue;
             layer.mirror.setEnabled(mirrored(player, next));
             // Getting up is an animation of its own.
@@ -128,6 +141,9 @@ public final class Reactions {
         if (Vitals.get(player, "vital.oxygen") > 0.25f) return "breathless";
         if (Vitals.pressing(player)) return "hold_wound";
         if (blood > 0.22f) return "shiver_shock";
+        if (Vitals.get(player, "vital.food") > 0.3f && !busy) return "sick_belly";
+        if (Vitals.sick(player) > 0.3f) return "poisoned";
+        if (Vitals.get(player, "vital.fever") > 0.4f) return "fever";
         if (blood > 0.12f) return "dizzy";
         if (Vitals.get(player, "vital.sleep") > 0.7f) return "shiver_tired";
         return Vitals.armLost(player, HumanoidArm.LEFT) || Vitals.armLost(player, HumanoidArm.RIGHT) ? "arm_lost" : "";
@@ -140,6 +156,8 @@ public final class Reactions {
     }
 
     private static void start(ModifierLayer<IAnimation> layer, String name, int fade) {
+        if (name.startsWith("stuck_")) name = "hit_" + name.substring("stuck_".length());
+        name = BORROWED.getOrDefault(name, name);
         // A body from a data pack may have parts without a reaction of their own.
         if (!(PlayerAnimationRegistry.getAnimation(Injuries.id(name)) instanceof KeyframeAnimation data)) return;
         var player = new KeyframeAnimationPlayer(data);

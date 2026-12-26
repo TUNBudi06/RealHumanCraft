@@ -23,8 +23,11 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
 import net.minecraft.commands.synchronization.SuggestionProviders;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -32,10 +35,14 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.Vec3;
 
 /** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
- * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;. The client adds /bodysim gpu. */
+ * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
+ * | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean. The client adds /bodysim gpu. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -72,6 +79,16 @@ final class BodySimCommand {
                         .then(argument("percent", FloatArgumentType.floatArg(0, 100))
                                 .executes(c -> set(c.getSource(), StringArgumentType.getString(c, "vital"), 1 - FloatArgumentType.getFloat(c, "percent") / 100)))))
                 .then(literal("pass").then(argument("seconds", FloatArgumentType.floatArg(1, 36000)).executes(c -> pass(c.getSource(), FloatArgumentType.getFloat(c, "seconds")))))
+                .then(literal("embed").then(argument("what", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("arrow", "trident"), b))
+                        .then(argument("part", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))
+                                .executes(c -> embed(c, c.getSource().getEntityOrException()))
+                                .then(argument("target", EntityArgument.entity()).executes(c -> embed(c, EntityArgument.getEntity(c, "target")))))))
+                .then(literal("poison").then(argument("kind", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(POISONS.keySet(), b))
+                        .executes(c -> poison(c, 0.5f))
+                        .then(argument("percent", FloatArgumentType.floatArg(1, 100)).executes(c -> poison(c, FloatArgumentType.getFloat(c, "percent") / 100)))))
+                .then(literal("infect").then(argument("part", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))
+                        .executes(c -> infect(c))))
+                .then(literal("clean").executes(c -> clean(c.getSource())))
                 .then(literal("engine")
                         .then(literal("rust").executes(c -> engine(c.getSource(), true)))
                         .then(literal("java").executes(c -> engine(c.getSource(), false)))));
@@ -147,6 +164,59 @@ final class BodySimCommand {
     private static List<String> regions(Anatomy anatomy, String part) {
         return anatomy.regions().contains(part) ? List.of(part)
                 : anatomy.regions().stream().filter(r -> anatomy.parts().get(anatomy.regions().indexOf(r)).equals(part)).toList();
+    }
+
+    /** Leaves an arrow in the body as if one had just hit it there, too slow to come out again. */
+    private static int embed(CommandContext<CommandSourceStack> c, Entity target) {
+        String part = StringArgumentType.getString(c, "part"), what = StringArgumentType.getString(c, "what");
+        var item = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(what)).orElse(Items.AIR);
+        var regions = target instanceof LivingEntity l && Anatomy.of(l) instanceof Anatomy a ? regions(a, part) : List.<String>of();
+        if (regions.isEmpty() || !(item instanceof ProjectileItem)) {
+            c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", regions.isEmpty() ? part : what));
+            return 0;
+        }
+        Injuries.hit((LivingEntity) target, new Injuries.Blow(Injuries.Kind.PROJECTILE, 1.5f, regions.getFirst(), null, null, new Stuck.Arrow(new ItemStack(item), true)));
+        return body(c.getSource(), target);
+    }
+
+    private static final Map<String, Poison> POISONS = Map.of("venom", new Poison(1, 0, 0, 1), "food", new Poison(0, 1, 0, 1), "wither", new Poison(0, 0, 1, 1));
+
+    private static int poison(CommandContext<CommandSourceStack> c, float share) throws CommandSyntaxException {
+        String kind = StringArgumentType.getString(c, "kind");
+        var player = c.getSource().getPlayerOrException();
+        if (!POISONS.containsKey(kind)) {
+            c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", kind));
+            return 0;
+        }
+        // The dose that leaves that share in a healthy body.
+        Poison.take(player, POISONS.get(kind), (float) -Math.log(1 - Math.min(share, 0.98f)));
+        return body(c.getSource(), player);
+    }
+
+    /** An open wound full of germs. */
+    private static int infect(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        var player = c.getSource().getPlayerOrException();
+        var regions = regions(Anatomy.of(player), StringArgumentType.getString(c, "part"));
+        if (regions.isEmpty()) {
+            c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", StringArgumentType.getString(c, "part")));
+            return 0;
+        }
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.CUT, 3, regions.getFirst(), null, null));
+        Map<String, Float> state = new HashMap<>(Injuries.of(player));
+        state.put(regions.getFirst() + ".infection", 0.7f);
+        state.remove(regions.getFirst() + ".bleed");
+        state.put("vital.fever", 0.6f);
+        player.setData(Injuries.STATE, state);
+        return body(c.getSource(), player);
+    }
+
+    /** Stands in for antiseptic until stage 6. */
+    private static int clean(CommandSourceStack source) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        Map<String, Float> state = new HashMap<>(Injuries.of(player));
+        state.keySet().removeIf(k -> k.endsWith(".infection"));
+        player.setData(Injuries.STATE, state);
+        return 1 + body(source, player);
     }
 
     /** What /bodysim set takes; 100 is full. */
@@ -228,6 +298,9 @@ final class BodySimCommand {
     private static int heal(CommandSourceStack source, Entity target) {
         if (!(target instanceof LivingEntity victim)) return 0;
         victim.removeData(Injuries.STATE);
+        victim.removeData(Marks.MARKS);
+        victim.removeData(Stuck.STUCK);
+        if (victim instanceof Player) victim.removeEffect(MobEffects.CONFUSION);
         victim.setHealth(victim.getMaxHealth());
         say(source, "body.healthy", victim.getDisplayName());
         return 1;

@@ -2,6 +2,8 @@
   "values": [
     "realhumancraft:bled_out",
     "realhumancraft:organ_failure",
-    "realhumancraft:suffocated"
+    "realhumancraft:suffocated",
+    "realhumancraft:blood_poisoning",
+    "realhumancraft:zombie_infection"
   ]
 }

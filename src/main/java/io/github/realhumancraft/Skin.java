@@ -1,0 +1,203 @@
+package io.github.realhumancraft;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Vector3f;
+
+/** Wounds and scars over a player's skin. Rust paints the picture from {@link Marks}; nothing but the marks is ever sent. */
+public final class Skin {
+    /** Pixels along each side; must match SIZE in native/src/skin.rs. */
+    private static final int SIZE = 128;
+    /** Ticks between two paintings of one player at least, and until the picture of someone out of sight is dropped. */
+    private static final int EVERY = 5, FORGET = 200;
+    private static final Vector3f DOWN = new Vector3f(0, -1, 0);
+
+    static List<Marks.Layout.Area> areas = List.of();
+    private static final Map<UUID, Picture> PICTURES = new HashMap<>();
+    private static final ByteBuffer OUT = Engine.buffer(SIZE * SIZE);
+    private static ByteBuffer in = Engine.buffer(1024);
+    /** Average cost of one painting. */
+    static double micros;
+
+    private static final class Picture {
+        final DynamicTexture texture = new DynamicTexture(SIZE, SIZE, true);
+        final ResourceLocation id;
+        /** Which way is down for each part of the skin, in its own space. */
+        final Vector3f[] pulls = new Vector3f[6], painted = new Vector3f[6];
+        Object state, marks;
+        int when = -EVERY, seen;
+        boolean blank = true;
+
+        Picture(UUID owner) {
+            id = Injuries.id("wounds/" + owner);
+            Minecraft.getInstance().getTextureManager().register(id, texture);
+            for (int i = 0; i < 6; i++) {
+                pulls[i] = new Vector3f(DOWN);
+                painted[i] = new Vector3f(DOWN);
+            }
+        }
+    }
+
+    /** The picture for a player, or null for a whole and clean skin. */
+    private static Picture picture(AbstractClientPlayer player) {
+        var state = Injuries.of(player);
+        var marks = Marks.of(player);
+        var picture = PICTURES.get(player.getUUID());
+        if (picture == null) {
+            boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.equals(Vitals.HANDS));
+            if (clean || !Engine.isRust()) return null;
+            PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
+        }
+        int now = player.tickCount;
+        picture.seen = now;
+        if (Math.abs(now - picture.when) < EVERY) return picture;
+        boolean turned = false;
+        for (int i = 0; i < 6; i++) turned |= picture.pulls[i].dot(picture.painted[i]) < 0.95f;
+        if (picture.state != state || picture.marks != marks || turned && Vitals.bleeding(player)) {
+            picture.when = now;
+            picture.state = state;
+            picture.marks = marks;
+            paint(player, picture, state, marks);
+        }
+        return picture;
+    }
+
+    private static void paint(AbstractClientPlayer player, Picture picture, Map<String, Float> state, List<Marks.Mark> marks) {
+        long start = System.nanoTime();
+        var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f));
+        for (int i = 0; i < 6; i++) {
+            var p = picture.painted[i].set(picture.pulls[i]);
+            input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));
+        }
+        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither")).toList();
+        input.add(sick.size());
+        for (var a : sick) {
+            input.addAll(FloatArrayList.of(a.part(), a.top(), a.bottom(), of(state, a.region(), "infection"), of(state, a.region(), "rot"), of(state, a.region(), "wither")));
+        }
+        for (var m : marks) {
+            Vec3 at = m.spot();
+            input.addAll(FloatArrayList.of(m.part(), (float) at.x, (float) at.y, (float) at.z, m.kind(), m.size(), m.left(state),
+                    m.peak() > 0 ? of(state, m.region(), "bleed") : 0, of(state, m.region(), "infection"), m.seed()));
+        }
+        if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
+        in.asFloatBuffer().put(input.elements(), 0, input.size());
+        if (NativeEngine.skinPaint(in, input.size(), OUT, SIZE * SIZE) != SIZE * SIZE) return;
+        NativeImage image = picture.texture.getPixels();
+        picture.blank = true;
+        for (int i = 0; i < SIZE * SIZE; i++) {
+            int color = OUT.getInt(i * 4);
+            picture.blank &= color == 0;
+            image.setPixelRGBA(i % SIZE, i / SIZE, color);
+        }
+        picture.texture.upload();
+        micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.1);
+    }
+
+    private static float of(Map<String, Float> state, String region, String channel) {
+        return state.getOrDefault(region + "." + channel, 0f);
+    }
+
+    /** True once something is painted on this player; for the self-test. */
+    static boolean shows(AbstractClientPlayer player) {
+        var picture = PICTURES.get(player.getUUID());
+        return picture != null && !picture.blank;
+    }
+
+    static void tick(Minecraft mc) {
+        PICTURES.entrySet().removeIf(e -> {
+            var player = mc.level.getPlayerByUUID(e.getKey());
+            // The own player counts from zero again after respawning.
+            if (player != null && Math.abs(player.tickCount - e.getValue().seen) < FORGET) return false;
+            mc.getTextureManager().release(e.getValue().id);
+            return true;
+        });
+        for (var player : mc.level.players()) {
+            if (player.isInvisible() || Ragdolls.of(player) != null) continue;
+            for (var m : Marks.of(player)) {
+                float bleed = m.peak() > 0 ? Vitals.get(player, m.region() + ".bleed") : 0;
+                if (bleed < 0.15f || player.getRandom().nextFloat() > bleed * 0.12f) continue;
+                // Roughly under the wound: arms and legs hang beside the middle.
+                double side = m.part() < 2 ? 0 : (m.part() % 2 == 0 ? 1 : -1) * (m.part() < 4 ? 0.35 : 0.12), yaw = Math.toRadians(player.yBodyRot);
+                double height = new double[] {1.45, 0.75, 0.75, 0.75, 0.1, 0.1}[m.part()] + m.spot().y * 0.5, front = (m.spot().z - 0.5) * 0.4;
+                player.level().addParticle(Actions.BLOOD, player.getX() + Math.cos(yaw) * side - Math.sin(yaw) * front, player.getY() + height,
+                        player.getZ() + Math.sin(yaw) * side + Math.cos(yaw) * front, 0, -0.1, 0);
+            }
+        }
+    }
+
+    private static void feel(Picture picture, int part, ModelPart model, PoseStack pose) {
+        pose.pushPose();
+        model.translateAndRotate(pose);
+        // Turned back into the part's own space; models have y down and look to -z.
+        var pull = new Matrix3f(pose.last().pose()).transpose().transform(new Vector3f(DOWN)).normalize();
+        if (pull.isFinite()) picture.pulls[part].set(pull.x, -pull.y, -pull.z);
+        pose.popPose();
+    }
+
+    static final class Layer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+        Layer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, float a, float b, float partial, float c, float d, float e) {
+            draw(getParentModel(), pose, buffers, light, player);
+        }
+    }
+
+    private static void draw(PlayerModel<?> m, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
+        if (player.isInvisible()) return;
+        var picture = picture(player);
+        if (picture == null) return;
+        ModelPart[] parts = {m.head, m.body, m.leftArm, m.rightArm, m.leftLeg, m.rightLeg};
+        for (int i = 0; i < 6; i++) feel(picture, i, parts[i], pose);
+        if (!picture.blank) m.renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucent(picture.id)), light, OverlayTexture.NO_OVERLAY);
+    }
+
+    /** Your own body in first person, where the animation library leaves out every layer but the one with the held items. */
+    public static void drawOwnBody(EntityModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, Entity entity) {
+        if (!FirstPersonMode.isFirstPersonPass() || !(entity instanceof LocalPlayer player) || !(model instanceof PlayerModel<?> m)) return;
+        draw(m, pose, buffers, light, player);
+        Embedded.draw(m, pose, buffers, light, player);
+    }
+
+    /** First person: the same wounds, and whatever sticks in the arm. */
+    public static void drawHand(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, ModelPart arm, ModelPart sleeve, boolean left) {
+        var picture = picture(player);
+        if (picture != null) {
+            feel(picture, left ? 2 : 3, arm, pose);
+            if (!picture.blank) {
+                var out = buffers.getBuffer(RenderType.entityTranslucent(picture.id));
+                arm.render(pose, out, light, OverlayTexture.NO_OVERLAY);
+                sleeve.render(pose, out, light, OverlayTexture.NO_OVERLAY);
+            }
+        }
+        Embedded.draw(player, List.of(new PartPoser.Found(arm, Embedded.poseOf(arm, pose), -1)), pose, buffers, light);
+    }
+
+    private Skin() {}
+}

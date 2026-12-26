@@ -59,6 +59,9 @@ final class NativeEngine {
     /** Time passing for many bodies; the buffers are described at tick() in native/src/vitals.rs. Returns the floats written. */
     static native int bodiesLive(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Paints the wounds of one player; described at paint() in native/src/skin.rs. Returns the pixels written. */
+    static native int skinPaint(ByteBuffer input, int used, ByteBuffer output, int room);
+
     // Ragdolls; the buffers are described at the functions of the same purpose in native/src/world.rs.
     static native int ragdollAdd(ByteBuffer input, int used, ByteBuffer output, int room);
 

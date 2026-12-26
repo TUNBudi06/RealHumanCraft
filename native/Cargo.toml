@@ -12,6 +12,10 @@ jni = { version = "0.21", default-features = false }
 rayon = "1.12"
 wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "metal", "dx12", "wgsl"] }
 
+[lints.clippy]
+# Only a matter of taste, and as_chunks needs a very new Rust.
+chunks_exact_to_as_chunks = "allow"
+
 [profile.release]
 lto = "thin"
 strip = true

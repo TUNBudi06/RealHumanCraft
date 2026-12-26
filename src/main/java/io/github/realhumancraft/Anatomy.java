@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,10 +26,13 @@ import net.minecraft.world.entity.LivingEntity;
  * @param parts for each region the larger part it belongs to, such as left_arm
  * @param roles what each organ does and the region it is in, as native/src/vitals.rs reads them
  * @param shape regions and organs as native/src/anatomy.rs reads them
+ * @param inner for each region the next one towards the torso, or -1
  * @param keys  names of the values in a body's state, in the order Rust uses
  */
-record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, List<String> keys) {
-    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost");
+record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, float[] inner, List<String> keys) {
+    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck");
+    /** Floats per region in {@link #shape}; must match REGION in native/src/anatomy.rs. */
+    private static final int REGION = 12;
     /** Added to an organ's name for damage that never heals. */
     static final String LASTING = ".lasting";
     /** What organs do, told from the start of their name; the numbers follow Organ in native/src/vitals.rs. */
@@ -69,6 +73,25 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         return loaded.get(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "template/" + shape));
     }
 
+    /** x, y and z from and to, as shares of the body's width and height. */
+    float[] box(int region) {
+        return Arrays.copyOfRange(shape, region * REGION, region * REGION + 6);
+    }
+
+    /** From a hand to the upper arm, from there to the chest. */
+    private static float[] inner(List<String> names, List<String> parts, FloatArrayList shape) {
+        float[] inner = new float[names.size()];
+        for (int i = 0; i < inner.length; i++) {
+            String part = parts.get(i);
+            inner[i] = names.indexOf(part.contains("leg") ? "belly" : part.startsWith("left_") || part.startsWith("right_") || part.equals("head") ? "chest" : "");
+        }
+        for (int i = 0; i < inner.length; i++) {
+            int beyond = (int) shape.getFloat(i * REGION + REGION - 1);
+            if (beyond >= 0) inner[beyond] = i;
+        }
+        return inner;
+    }
+
     int organs() {
         return roles.length / 2;
     }
@@ -104,6 +127,7 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             shape.add(part.startsWith("left_") || part.startsWith("right_") ? 1 : 0);
             shape.add(names.indexOf(GsonHelper.getAsString(r, "beyond", "")));
         }
+        float[] inner = inner(names, parts, shape);
         var roles = new FloatArrayList();
         List<String> lasting = new ArrayList<>();
         // A toughness of 0 means that the creature has none, as a skeleton has no organs.
@@ -123,7 +147,7 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             shape.add(strength(o, "load"));
         }
         keys.addAll(lasting);
-        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), List.copyOf(keys));
+        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), inner, List.copyOf(keys));
     }
 
     /** The file's own entries replace the template's; null removes one. */

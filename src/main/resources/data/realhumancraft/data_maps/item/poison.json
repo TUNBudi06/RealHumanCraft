@@ -1,0 +1,48 @@
+{
+  "values": {
+    "minecraft:rotten_flesh": {
+      "food": 0.5,
+      "chance": 0.8
+    },
+    "minecraft:chicken": {
+      "food": 0.35,
+      "chance": 0.3
+    },
+    "minecraft:beef": {
+      "food": 0.25,
+      "chance": 0.2
+    },
+    "minecraft:porkchop": {
+      "food": 0.3,
+      "chance": 0.25
+    },
+    "minecraft:mutton": {
+      "food": 0.25,
+      "chance": 0.2
+    },
+    "minecraft:rabbit": {
+      "food": 0.25,
+      "chance": 0.2
+    },
+    "minecraft:cod": {
+      "food": 0.2,
+      "chance": 0.15
+    },
+    "minecraft:salmon": {
+      "food": 0.2,
+      "chance": 0.15
+    },
+    "minecraft:poisonous_potato": {
+      "food": 0.4,
+      "chance": 0.6
+    },
+    "minecraft:pufferfish": {
+      "venom": 0.8,
+      "food": 0.5
+    },
+    "minecraft:spider_eye": {
+      "venom": 0.15,
+      "food": 0.2
+    }
+  }
+}

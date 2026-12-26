@@ -20,7 +20,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.EntityTypeTags;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,16 +37,19 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class Vitals {
     /** The order matches native/src/vitals.rs. */
     static final List<String> KEYS = List.of("vital.blood", "vital.oxygen", "vital.pain", "vital.trauma", "vital.protein", "vital.carbs",
-            "vital.vitamins", "vital.water", "vital.sleep", "vital.out", "vital.concussion", "vital.pulse", "vital.pressure", "vital.hurt");
+            "vital.vitamins", "vital.water", "vital.sleep", "vital.out", "vital.concussion", "vital.pulse", "vital.pressure", "vital.hurt",
+            "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites");
     /** Set while someone lies on the floor to rest. */
     static final String REST = "vital.rest";
+    /** Blood on the hands. */
+    static final String HANDS = "vital.hands";
     static final Nutrition NOTHING = new Nutrition(0, 0, 0, 0);
 
     /** Ticks between two rounds. */
     private static final int EVERY = 10;
     /** Must match HEADER in native/src/vitals.rs. */
-    private static final int HEADER = 16;
-    private static final String[] CAUSES = {"bled_out", "organ_failure", "suffocated"};
+    private static final int HEADER = 17;
+    private static final String[] CAUSES = {"bled_out", "organ_failure", "suffocated", "blood_poisoning", "zombie_infection"};
 
     /** Creatures with wounds; whole ones cost nothing. */
     private static final Set<LivingEntity> WOUNDED = Collections.newSetFromMap(new WeakHashMap<>());
@@ -108,6 +114,17 @@ final class Vitals {
                 .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && e.getValue() > 0.1f);
     }
 
+    /** How badly someone wants to vomit and sways, 0 to 1. */
+    static float sick(LivingEntity entity) {
+        return Math.max(get(entity, "vital.venom"), Math.max(get(entity, "vital.food") * 0.8f, get(entity, "vital.nausea") - 0.3f));
+    }
+
+    static float worst(LivingEntity entity, String channel) {
+        float worst = 0;
+        for (var e : Injuries.of(entity).entrySet()) if (e.getKey().endsWith(channel)) worst = Math.max(worst, e.getValue());
+        return worst;
+    }
+
     static boolean bleeding(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
                 .anyMatch(e -> (e.getKey().endsWith(".bleed") || e.getKey().startsWith("artery")) && e.getValue() > 0.05f);
@@ -160,8 +177,9 @@ final class Vitals {
             input.addAll(FloatArrayList.of(0, seconds, e.getType().is(EntityTypeTags.UNDEAD) ? 2 : person ? 1 : 0,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
                     Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
-                    meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs()));
+                    meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60));
             input.addAll(FloatArrayList.wrap(anatomy.roles()));
+            input.addAll(FloatArrayList.wrap(anatomy.inner()));
             for (String key : anatomy.keys()) input.add(state.getOrDefault(key, 0f));
             for (String key : KEYS) input.add(state.getOrDefault(key, 0f));
             input.set(start, input.size() - start);
@@ -188,13 +206,30 @@ final class Vitals {
                     else after.remove(key);
                 }
             }
+            if (job.entity instanceof Player) stain(job.entity, after, seconds);
+            Marks.heal(job.entity, after, seconds);
             apply(job.entity, after, result[at], (int) result[at + 1]);
             at += 2;
         }
     }
 
+    /** Hands get bloody from pressing on a wound. Water washes them, and any wound that has not festered yet. */
+    private static void stain(LivingEntity body, Map<String, Float> after, float seconds) {
+        float hands = after.getOrDefault(HANDS, 0f);
+        if (body.isInWaterOrRain()) {
+            hands -= seconds;
+            after.replaceAll((k, v) -> k.endsWith(".infection") && v < 0.3f ? Math.max(0, v - 0.01f * seconds) : v);
+            after.values().removeIf(v -> v == 0);
+        } else {
+            hands += pressing(body) ? 0.15f * seconds : -0.002f * seconds;
+        }
+        if (hands > 0) after.put(HANDS, Math.min(hands, 1));
+        else after.remove(HANDS);
+    }
+
     private static void apply(LivingEntity body, Map<String, Float> after, float condition, int death) {
         boolean person = body instanceof Player, wasOut = out(body);
+        float nausea = get(body, "vital.nausea");
         if (after.containsKey("vital.out")) after.remove(REST);
         body.setData(Injuries.STATE, after);
         float health = condition * body.getMaxHealth();
@@ -213,6 +248,12 @@ final class Vitals {
         }
         if (body instanceof ServerPlayer player) {
             if (wasOut && !out(player)) react(player, "wake");
+            // Back to nothing at once means that everything came out.
+            if (nausea > 0.8f && !out(player) && after.getOrDefault("vital.nausea", 0f) < 0.2f) {
+                react(player, "vomit");
+                Actions.sound(player, SoundEvents.PLAYER_BURP);
+            }
+            if (sick(player) > 0.4f) player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 160, 0, true, false, false));
             limit(player, after);
         }
     }
@@ -220,6 +261,7 @@ final class Vitals {
     /** What a weak or maimed player can't do. How they walk belongs to stage 7. */
     private static void limit(ServerPlayer player, Map<String, Float> state) {
         float weak = Math.clamp(state.getOrDefault("vital.blood", 0f) * 1.6f + state.getOrDefault("vital.oxygen", 0f) * 0.5f - 0.15f, 0, 0.7f);
+        for (String part : new String[] {"left_thigh", "right_thigh", "left_shin", "right_shin"}) weak = Math.max(weak, 0.35f * state.getOrDefault(part + ".stuck", 0f));
         // Cut that high, the spine moves neither legs nor arms.
         if (state.getOrDefault("spine_neck", 0f) >= 0.7f) weak = 0.85f;
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -276,6 +318,7 @@ final class Vitals {
             }
         });
         if (!kept.isEmpty()) to.setData(Injuries.STATE, kept);
+        Marks.keepScars(from, to);
     }
 
     /** Someone lying down is as low as a swimmer. */
@@ -303,6 +346,9 @@ final class Vitals {
                 Math.round(get(body, "vital.pulse")), left(body, "oxygen"), 100 - left(body, "pain")));
         if (!(body instanceof Player)) return lines;
         lines.add(Component.translatable("realhumancraft.needs", left(body, "protein"), left(body, "carbs"), left(body, "vitamins"), left(body, "water"), left(body, "sleep")));
+        if (get(body, "vital.fever") + sick(body) + get(body, "vital.zombie") > 0.05f) {
+            lines.add(Component.translatable("realhumancraft.illness", 100 - left(body, "fever"), 100 - left(body, "venom"), 100 - left(body, "food"), 100 - left(body, "zombie")));
+        }
         if (out(body)) lines.add(Component.translatable("realhumancraft.unconscious", Math.round(get(body, "vital.out"))));
         return lines;
     }

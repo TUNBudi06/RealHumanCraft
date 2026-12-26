@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -13,8 +14,11 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
@@ -237,6 +241,71 @@ public final class ServerTests {
         player.invulnerableTime = 0;
         player.hurt(sources.fall(), 40);
         test.assertTrue(!player.isAlive(), "a fall from a tower is survived: " + player.getHealth() + Injuries.of(player));
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void arrowsStayAndWoundsScar(GameTestHelper test) {
+        var level = test.getLevel();
+        var victim = person(test);
+        var arrow = EntityType.ARROW.create(level);
+        arrow.pickup = AbstractArrow.Pickup.ALLOWED;
+        arrow.setPos(victim.position().add(0, 1.2, 0.5));
+        arrow.setDeltaMovement(0, 0, -0.8);
+        victim.hurt(level.damageSources().arrow(arrow, null), 3);
+        var stuck = Stuck.of(victim);
+        test.assertTrue(stuck.size() == 1 && Math.abs(stuck.getFirst().point().y - 1.2) < 0.2 && stuck.getFirst().region().equals("chest"), "an arrow in the chest: " + stuck);
+        test.assertTrue(Vitals.get(victim, "chest.stuck") == 1 && !Marks.of(victim).isEmpty(), "body and skin don't know about it: " + Injuries.of(victim));
+        Vitals.live(List.of(victim), 200, 2, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(victim, "chest.hole") > 0, "it healed around the arrow");
+
+        var back = person(test);
+        back.load(victim.saveWithoutId(new CompoundTag()));
+        test.assertTrue(Stuck.of(back).size() == 1 && ItemStack.matches(Stuck.of(back).getFirst().item(), stuck.getFirst().item()) && Marks.of(back).equals(Marks.of(victim)), "a relog lost arrows or marks");
+
+        // It never ticks, so the blow would stay fresh forever and break off every action.
+        victim.hurtTime = 0;
+        int now = level.getServer().getTickCount();
+        test.assertTrue(Actions.start(victim, victim, Actions.Kind.SNAP), "could not snap it");
+        Actions.tick(now + 200);
+        test.assertTrue(Stuck.of(victim).size() == 1 && !Stuck.of(victim).getFirst().whole(), "the tip must stay");
+        Actions.start(victim, victim, Actions.Kind.TOOL);
+        Actions.tick(now + 400);
+        test.assertTrue(Stuck.of(victim).isEmpty() && Vitals.get(victim, "chest.stuck") == 0, "tongs don't get the tip");
+        Actions.start(back, back, Actions.Kind.PULL);
+        Actions.tick(now + 400);
+        test.assertTrue(Stuck.of(back).isEmpty() && back.getInventory().contains(new ItemStack(Items.ARROW)) && Vitals.get(back, "chest.bleed") > 0.3f, "pulling by hand: " + Injuries.of(back));
+
+        Injuries.hit(victim, new Injuries.Blow(Injuries.Kind.CUT, 4, "left_forearm", null, null));
+        // Everything heals at once.
+        victim.setData(Injuries.STATE, new HashMap<>(Map.of("vital.protein", 0f)));
+        Vitals.live(List.of(victim), 1, 0, Vitals.NOTHING);
+        test.assertTrue(Marks.of(victim).stream().anyMatch(m -> m.region().equals("left_forearm") && m.peak() == 0), "no scar is left: " + Marks.of(victim));
+        Actions.clear();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void poisonGoesIntoTheBlood(GameTestHelper test) {
+        var player = person(test);
+        player.addEffect(new MobEffectInstance(MobEffects.POISON, 900));
+        test.assertTrue(!player.hasEffect(MobEffects.POISON) && Vitals.get(player, "vital.venom") > 0.4f, "venom: " + Injuries.of(player));
+        // The same cloud a tick later adds nothing to speak of.
+        float once = Vitals.get(player, "vital.venom");
+        player.addEffect(new MobEffectInstance(MobEffects.POISON, 900));
+        test.assertTrue(Vitals.get(player, "vital.venom") < once + 0.01f, "counted twice");
+        Things.ANTIDOTE.finishUsingItem(new ItemStack(Things.ANTIDOTE), test.getLevel(), player);
+        test.assertTrue(Vitals.get(player, "vital.venom") < 0.1f, "the antidote does nothing");
+
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.BLUNT, 1, "left_shin", null, null));
+        player.addEffect(new MobEffectInstance(MobEffects.WITHER, 200));
+        test.assertTrue(Vitals.get(player, "left_shin.wither") > 0.2f, "wither: " + Injuries.of(player));
+        Vitals.live(List.of(player), 600, 0, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(player, "belly.wither") > 0, "it does not spread: " + Injuries.of(player));
+
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+        cow.addEffect(new MobEffectInstance(MobEffects.POISON, 900));
+        test.assertTrue(cow.hasEffect(MobEffects.POISON), "animals keep Minecraft's poison");
         test.succeed();
     }
 

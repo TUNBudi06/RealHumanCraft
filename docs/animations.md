@@ -5,6 +5,7 @@ Status: `belum`, `jadi`, `dites`. Kalau FPP dan TPP berbeda, ditulis terpisah, m
 Durasi dalam detik adalah **perkiraan awal**, disetel lagi saat animasinya dibuat. "Loop" berarti terus berulang selama kondisinya ada.
 Kolom T = tahap saat animasi pertama kali dibutuhkan.
 Baris T3 dan T4 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
+Baris T5 yang masih "belum" meminjam gerakan lain untuk sementara (misal cabut panah memakai gerakan menekan luka), sampai dibuat di Blockbench.
 Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mati. Lengan hilang di TPP terlihat sebagai lengan yang terpotong.
 
 ## Gerak dan postur
@@ -58,7 +59,7 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 | Gemetar demam | FPP + TPP | Infeksi | loop | ya | 5 | belum |
 | Gemetar kurang tidur | FPP + TPP | Kurang tidur | loop | ya | 4 | dites |
 | Pegang luka | FPP + TPP | Luka aktif, tangan kosong | loop | ya | 4 | dites |
-| Tangan berdarah | FPP | Luka lengan atau menyentuh luka | loop | ya | 5 | belum |
+| Tangan berdarah | FPP | Luka lengan atau menyentuh luka | loop | ya | 5 | dites |
 | Overdosis, napas lambat | FPP + TPP | Pereda nyeri berlebihan | loop | tidak | 6 | belum |
 | Bagian mati rasa karena torniket | FPP + TPP | Torniket terlalu lama | loop | ya | 6 | belum |
 
@@ -78,12 +79,12 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Luka segar menetes | FPP + TPP | Luka baru | loop | tidak | 5 | belum |
-| Luka tertutup | FPP + TPP | Pendarahan berhenti | transisi | tidak | 5 | belum |
-| Keropeng | FPP + TPP | Sembuh sebagian | transisi | tidak | 5 | belum |
-| Bekas luka terbentuk | FPP + TPP | Sembuh | transisi | tidak | 5 | belum |
-| Darah mengalir ikut gravitasi | FPP + TPP | Lubang luka aktif | loop | tidak | 5 | belum |
-| Infeksi luka membengkak | FPP + TPP | Luka kotor | transisi | tidak | 5 | belum |
+| Luka segar menetes | FPP + TPP | Luka baru | loop | tidak | 5 | dites |
+| Luka tertutup | FPP + TPP | Pendarahan berhenti | transisi | tidak | 5 | dites |
+| Keropeng | FPP + TPP | Sembuh sebagian | transisi | tidak | 5 | jadi |
+| Bekas luka terbentuk | FPP + TPP | Sembuh | transisi | tidak | 5 | dites |
+| Darah mengalir ikut gravitasi | FPP + TPP | Lubang luka aktif | loop | tidak | 5 | dites |
+| Infeksi luka membengkak | FPP + TPP | Luka kotor | transisi | tidak | 5 | dites |
 
 ## Proyektil menancap
 
@@ -137,7 +138,7 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 | Sempoyongan pusing | FPP + TPP | Racun di darah | loop | ya | 5 | belum |
 | Minum penawar | FPP + TPP | Pakai penawar | 1.6 | ya | 5 | belum |
 | Makan arang aktif | FPP + TPP | Pakai arang aktif | 1.6 | ya | 5 | belum |
-| Jaringan wither menyebar | FPP + TPP | Terkena wither | loop | tidak | 5 | belum |
+| Jaringan wither menyebar | FPP + TPP | Terkena wither | loop | tidak | 5 | dites |
 
 ## Item medis ke diri sendiri
 

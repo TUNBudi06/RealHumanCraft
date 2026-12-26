@@ -19,6 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** What you see, hear and can still do yourself with a hurt body. */
 public final class Senses {
     static final KeyMapping LIE = new KeyMapping("key.realhumancraft.lie", InputConstants.KEY_Z, "key.categories.realhumancraft");
+    static final KeyMapping GRAB = new KeyMapping("key.realhumancraft.grab", InputConstants.KEY_G, "key.categories.realhumancraft");
     /** Animations that your legs are too busy for. */
     private static final Set<String> ROOTED = Set.of("wake", "get_up");
     /** Darkness over the whole view, 0 to 1. */
@@ -28,6 +29,7 @@ public final class Senses {
     static void tick(Minecraft mc) {
         var player = mc.player;
         while (LIE.consumeClick()) PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(player, Vitals.REST) == 0));
+        while (GRAB.consumeClick()) PacketDistributor.sendToServer(new Actions.Grab(player.isShiftKeyDown()));
         darkBefore = dark;
         dark += (darkness(player) - dark) * 0.12f;
         // The head turns only so far on a body that lies still.

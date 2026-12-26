@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -17,6 +18,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -60,7 +62,7 @@ final class Ragdoll {
         int next;
     }
 
-    private static final VertexConsumer NOWHERE = new VertexConsumer() {
+    static final VertexConsumer NOWHERE = new VertexConsumer() {
         public VertexConsumer addVertex(float x, float y, float z) { return this; }
         public VertexConsumer setColor(int r, int g, int b, int a) { return this; }
         public VertexConsumer setUv(float u, float v) { return this; }
@@ -102,8 +104,8 @@ final class Ragdoll {
     /** Returns null if Rust can't make a body from this creature. */
     static Ragdoll create(LivingEntity entity, DeathPayload death, Skeleton skeleton) {
         var r = new Ragdoll(entity);
-        var found = r.findParts(1);
-        var neutral = r.findNeutral(found);
+        var found = findParts(entity, 1);
+        var neutral = findNeutral(entity, found);
         int count = Math.max(1, found.parts.size());
 
         var in = new FloatArrayList();
@@ -167,8 +169,8 @@ final class Ragdoll {
 
     // --- Reading the model --------------------------------------------------
 
-    private PartPoser.Capture findParts(float partial) {
-        var renderer = renderer();
+    static PartPoser.Capture findParts(LivingEntity entity, float partial) {
+        var renderer = renderer(entity);
         var pose = new PoseStack();
         Vec3 shift = renderer.getRenderOffset(entity, partial);
         pose.translate(shift.x, shift.y, shift.z);
@@ -180,7 +182,7 @@ final class Ragdoll {
         int dragonDeath = entity instanceof EnderDragon d ? d.dragonDeathTime : 0;
         if (entity instanceof EnderDragon d) d.dragonDeathTime = 0;
         try {
-            return PartPoser.capture(() -> asAlive(() -> renderer.render(entity, entity.getYRot(), partial, pose, nowhere, LightTexture.FULL_BRIGHT)));
+            return PartPoser.capture(() -> asAlive(entity, () -> renderer.render(entity, entity.getYRot(), partial, pose, nowhere, LightTexture.FULL_BRIGHT)));
         } finally {
             layers.addAll(kept);
             if (entity instanceof EnderDragon d) d.dragonDeathTime = dragonDeath;
@@ -188,9 +190,9 @@ final class Ragdoll {
     }
 
     /** The same parts in the model's rest pose, which joint limits are measured from. */
-    private List<Matrix4f> findNeutral(PartPoser.Capture found) {
+    private static List<Matrix4f> findNeutral(LivingEntity entity, PartPoser.Capture found) {
         var fallback = found.parts.stream().map(PartPoser.Found::pose).toList();
-        if (!(renderer() instanceof LivingEntityRenderer<?, ?> living)) return fallback;
+        if (!(renderer(entity) instanceof LivingEntityRenderer<?, ?> living)) return fallback;
         record Saved(PartPose pose, float x, float y, float z) {}
         Map<ModelPart, Saved> saved = new IdentityHashMap<>();
         for (var p : found.visited) {
@@ -210,18 +212,32 @@ final class Ragdoll {
         }
     }
 
+    /** Every part where it is on a body that just stands there with its arms down, as Rust sees it. */
+    static List<PartPoser.Found> standing(LivingEntity entity) {
+        var found = findParts(entity, 1);
+        if (found.parts.isEmpty() || !(renderer(entity) instanceof LivingEntityRenderer<?, ?> living)) return found.parts;
+        var now = PartPoser.capture(() -> living.getModel().renderToBuffer(new PoseStack(), NOWHERE, 0, 0, -1)).parts;
+        var rest = findNeutral(entity, found);
+        if (now.size() != rest.size()) return found.parts;
+        // From the model's space to the world's. Animations may lean a player, so theirs is worked out instead.
+        var base = entity instanceof Player
+                ? new Matrix4f().rotateY((float) Math.toRadians(180 - entity.yBodyRot)).scale(0.9375f).scale(-1, -1, 1).translate(0, -1.501f, 0)
+                : new Matrix4f(found.parts.getFirst().pose()).mul(new Matrix4f(now.getFirst().pose()).invert());
+        return IntStream.range(0, rest.size()).mapToObj(i -> new PartPoser.Found(found.parts.get(i).part(), new Matrix4f(base).mul(rest.get(i)), -1)).toList();
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Object> layers(LivingEntityRenderer<?, ?> renderer) {
         return (List<Object>) (List<?>) renderer.layers;
     }
 
     @SuppressWarnings("unchecked")
-    private EntityRenderer<LivingEntity> renderer() {
+    private static EntityRenderer<LivingEntity> renderer(LivingEntity entity) {
         return (EntityRenderer<LivingEntity>) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
     }
 
     /** Without the vanilla topple and the red tint. */
-    private void asAlive(Runnable work) {
+    private static void asAlive(LivingEntity entity, Runnable work) {
         int death = entity.deathTime, hurt = entity.hurtTime;
         entity.deathTime = entity.hurtTime = 0;
         try {
@@ -309,7 +325,7 @@ final class Ragdoll {
         Vec3 way = entity.getPosition(partial).subtract(origin);
         var there = new Matrix4f().translation((float) way.x, (float) way.y, (float) way.z);
         boolean[] done = new boolean[frame.length];
-        for (var f : findParts(partial).parts) {
+        for (var f : findParts(entity, partial).parts) {
             Slot slot = slots.get(f.part());
             if (slot == null) continue;
             Piece piece = slot.pieces.getFirst();
@@ -351,10 +367,10 @@ final class Ragdoll {
         view.set(pose.last().pose());
         // Whatever no body claims, such as a cape, moves along with the root.
         pose.mulPose(rootFrame().mul(rootStart));
-        var renderer = renderer();
+        var renderer = renderer(entity);
         Vec3 shift = renderer.getRenderOffset(entity, 1);
         pose.translate(shift.x, shift.y, shift.z);
-        PartPoser.draw(this, () -> asAlive(() -> renderer.render(entity, entity.getYRot(), 1, pose, buffers, light)));
+        PartPoser.draw(this, () -> asAlive(entity, () -> renderer.render(entity, entity.getYRot(), 1, pose, buffers, light)));
         pose.popPose();
     }
 

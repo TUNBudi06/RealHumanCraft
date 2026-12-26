@@ -79,19 +79,15 @@ impl Card {
     }
 
     pub fn open(&self) -> Option<Arc<Gpu>> {
-        self.gpu
-            .get_or_init(|| catch_unwind(AssertUnwindSafe(|| Gpu::new(&self.adapter))).ok().flatten().map(Arc::new))
-            .clone()
+        self.gpu.get_or_init(|| catch_unwind(AssertUnwindSafe(|| Gpu::new(&self.adapter))).ok().flatten().map(Arc::new)).clone()
     }
 }
 
 impl Gpu {
     fn new(adapter: &wgpu::Adapter) -> Option<Gpu> {
-        let (device, queue) = wait(adapter.request_device(&wgpu::DeviceDescriptor {
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            ..Default::default()
-        }))
-        .ok()?;
+        let (device, queue) =
+            wait(adapter.request_device(&wgpu::DeviceDescriptor { memory_hints: wgpu::MemoryHints::MemoryUsage, ..Default::default() }))
+                .ok()?;
         let failed = Arc::new(AtomicBool::new(false));
         let flag = failed.clone();
         device.on_uncaptured_error(Arc::new(move |_| flag.store(true, Ordering::Relaxed)));
@@ -155,11 +151,8 @@ impl Gpu {
             self.upload(bytes(&links), input),
             work,
         ];
-        let entries: Vec<_> = buffers
-            .iter()
-            .enumerate()
-            .map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() })
-            .collect();
+        let entries: Vec<_> =
+            buffers.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &self.pipeline.get_bind_group_layout(0),
@@ -184,7 +177,8 @@ impl Gpu {
     }
 
     fn upload(&self, data: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
-        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: data.len() as u64, usage, mapped_at_creation: false });
+        let buffer =
+            self.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: data.len() as u64, usage, mapped_at_creation: false });
         self.queue.write_buffer(&buffer, 0, data);
         buffer
     }

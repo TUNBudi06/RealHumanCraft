@@ -191,7 +191,7 @@ final class DevChecks {
             return;
         }
         mc.options.setCameraType(outside ? CameraType.THIRD_PERSON_FRONT : CameraType.FIRST_PERSON);
-        for (var scene : SCENES) {
+        for (var scene : scenes()) {
             if (n >= length(scene)) {
                 n -= length(scene);
                 continue;
@@ -276,7 +276,10 @@ final class DevChecks {
                 step("layers", state.getOrDefault("chest.hole", 0f) > 0 && state.getOrDefault("chest.muscle", 0f) > 0 && state.getOrDefault("chest.bone", 0f) > 0,
                         "stab in the chest" + (organ ? " reached an organ: " : " passed between the organs: ") + state + ", %.1f us per hit, panel shows %d lines".formatted(Injuries.micros, RealHumanCraftClient.linesDrawn));
                 player.connection.sendCommand("bodysim status");
+                player.connection.sendCommand("bodysim embed arrow left_arm");
             }
+            case 76 -> step("skin and arrows", Skin.shows(player) && Embedded.placed(player),
+                    "%d wounds, painted on the skin: %s, in %.0f us; %d arrow in the arm, shown: %s".formatted(Marks.of(player).size(), Skin.shows(player), Skin.micros, Stuck.of(player).size(), Embedded.placed(player)));
             default -> {}
         }
     }
@@ -301,6 +304,9 @@ final class DevChecks {
             new Scene("eat_one_hand", 26, ARM_OFF, CLOSE, USE + "golden_apple"),
             new Scene("drink_hurt", 17, CUT, CLOSE, USE + "potion"),
             new Scene("drink_one_hand", 26, ARM_OFF, CLOSE, USE + "potion"),
+            new Scene("fever", 14, "bodysim infect left_forearm"),
+            new Scene("sick_belly", 24, "bodysim poison food 60"),
+            new Scene("poisoned", 24, "bodysim poison venom 60"),
             new Scene("lie_bed", 14, CUT, CLOSE, "time set 12600", "bed"),
             new Scene("lie_floor", 50, "time set 2000", "lie"),
             new Scene("get_up", 20, "rise"),
@@ -308,6 +314,21 @@ final class DevChecks {
             new Scene("collapse", 34, "bodysim engine java", "bodysim faint 4"),
             new Scene("faint", 40, "bodysim engine rust", "bodysim faint 2.5"),
             new Scene("wake", 34));
+    /** Only for pictures: wounds and what sticks in them. */
+    private static final List<Scene> SKIN = List.of(
+            new Scene("wounds_fresh", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit left_thigh pierce 3", "bodysim hit belly burn 4"),
+            new Scene("wounds_closed", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit belly burn 4", "bodysim pass 150"),
+            new Scene("scars", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit belly burn 4", CLOSE, "bodysim pass 400", CLOSE, "bodysim pass 400", CLOSE, "bodysim pass 400"),
+            new Scene("infected", 20, "bodysim infect right_forearm", "bodysim infect chest"),
+            new Scene("wither", 20, "bodysim hit right_forearm blunt 1", "bodysim poison wither 60"),
+            new Scene("stuck", 20, "bodysim embed arrow chest", "bodysim embed arrow left_thigh", "bodysim embed trident belly", "bodysim embed arrow right_forearm"),
+            new Scene("stuck_arm", 20, "bodysim embed arrow right_forearm", CLOSE),
+            new Scene("snapped", 45, "bodysim embed arrow chest", "snap"),
+            new Scene("pull", 10, "bodysim embed arrow chest", "pull"),
+            new Scene("vomit", 9, "vomit"),
+            new Scene("stuck_mobs", 20, "summon zombie ~-1 ~ ~3 {NoAI:1b,Tags:[\"m\"],Rotation:[180f,0f]}", "summon cow ~1.5 ~ ~3.5 {NoAI:1b,Tags:[\"m\"],Rotation:[120f,0f]}",
+                    "bodysim embed arrow chest @e[tag=m,type=zombie,limit=1]", "bodysim embed trident belly @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow left_thigh @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow chest @e[tag=m,type=cow,limit=1]"),
+            new Scene("stuck_dead", 40, "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */
     private static final int PAUSE = 10;
     private static final Set<String> SHOWN = new HashSet<>();
@@ -337,6 +358,8 @@ final class DevChecks {
             }
             switch (command) {
                 case "cough" -> server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), "cough_blood"));
+                case "vomit" -> server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), "vomit"));
+                case "snap", "pull" -> server.execute(() -> Actions.grab(server.getPlayerList().getPlayers().getFirst(), command.equals("snap")));
                 case "bed" -> server.execute(() -> {
                     var p = server.getPlayerList().getPlayers().getFirst();
                     var foot = p.blockPosition().offset(2, 0, 2);
@@ -353,14 +376,19 @@ final class DevChecks {
     }
 
     /** Loops show at once; only pictures wait until they are in full swing. */
-    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse");
+    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned");
 
     private static int length(Scene scene) {
         return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 30 : 6);
     }
 
+    /** -Prhc.skin=true photographs the wounds instead of the states of the body. */
+    private static List<Scene> scenes() {
+        return POSES != null && Boolean.getBoolean("rhc.skin") ? SKIN : SCENES;
+    }
+
     private static int sceneTicks() {
-        return SCENES.stream().mapToInt(DevChecks::length).sum();
+        return scenes().stream().mapToInt(DevChecks::length).sum();
     }
 
     private static boolean ragdolled, kept, crawled;
@@ -392,6 +420,8 @@ final class DevChecks {
             }
             if (scene.name.equals("wake") && n == length(scene) - 1) {
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
+                // These still borrow the movement of another one.
+                SHOWN.addAll(List.of("fever", "sick_belly", "poisoned"));
                 if (SHOWN.contains("faint")) SHOWN.add("collapse");
                 var missing = SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList();
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));

@@ -53,14 +53,22 @@ struct Part {
 const NONE: usize = usize::MAX;
 
 fn index(f: f32) -> usize {
-    if f >= 0.0 { f as usize } else { NONE }
+    if f >= 0.0 {
+        f as usize
+    } else {
+        NONE
+    }
 }
 
 /// Splits a possibly mirrored, skewed or scaled matrix into a rotation and its column lengths.
 fn frame(x: V3, y: V3, z: V3) -> (Quat, V3) {
     let size = v(x.len(), y.len(), z.len());
     let y1 = y.unit_or(v(0.0, 1.0, 0.0));
-    let x1 = (x - y1 * x.dot(y1)).unit_or(if y1.x.abs() < 0.9 { (v(1.0, 0.0, 0.0) - y1 * y1.x).unit_or(y1) } else { (v(0.0, 0.0, 1.0) - y1 * y1.z).unit_or(y1) });
+    let x1 = (x - y1 * x.dot(y1)).unit_or(if y1.x.abs() < 0.9 {
+        (v(1.0, 0.0, 0.0) - y1 * y1.x).unit_or(y1)
+    } else {
+        (v(0.0, 0.0, 1.0) - y1 * y1.z).unit_or(y1)
+    });
     // Boxes are symmetric, so a mirrored part can use the unmirrored frame.
     (Quat::from_axes(x1, y1, x1.cross(y1)), size)
 }
@@ -168,7 +176,10 @@ fn glue(parts: &mut [Part], root: usize) {
     let mut own: Vec<usize> = (0..n).filter(|&i| parts[i].host == i).collect();
     let slots = |parts: &[Part], own: &[usize]| own.iter().map(|&i| 1 + (parts[i].bend > 0.0) as usize).sum::<usize>();
     while slots(parts, &own) > MAX_BODIES {
-        let Some(k) = (0..own.len()).filter(|&k| own[k] != root).min_by(|&a, &b| parts[own[a]].volume().total_cmp(&parts[own[b]].volume())) else { break };
+        let Some(k) = (0..own.len()).filter(|&k| own[k] != root).min_by(|&a, &b| parts[own[a]].volume().total_cmp(&parts[own[b]].volume()))
+        else {
+            break;
+        };
         parts[own[k]].host = NONE;
         own.remove(k);
     }
@@ -228,7 +239,12 @@ fn jointed(parts: &[Part], root: usize, mass: f32, loose: bool) -> Rig {
         let mut pick = NONE;
         for (k, &w) in waiting.iter().enumerate() {
             let wish = parts[w].parent;
-            if wish < parts.len() && wish != w && slot[parts[wish].host] == NONE && waiting.contains(&parts[wish].host) && parts[wish].host != w {
+            if wish < parts.len()
+                && wish != w
+                && slot[parts[wish].host] == NONE
+                && waiting.contains(&parts[wish].host)
+                && parts[wish].host != w
+            {
                 continue;
             }
             let p = neighbour(parts, w, &placed);
@@ -263,13 +279,8 @@ fn place(rig: &mut Rig, p: &Part, mass: f32, parent: Option<(&Part, usize)>) {
         half.y *= p.bend;
         pos = p.pos - p.down * (p.half.y - half.y);
     }
-    let mut body = Body {
-        half,
-        inv_mass: 1.0 / (if bent { mass * p.bend } else { mass }),
-        parent: -1,
-        radius: half.len(),
-        ..Body::default()
-    };
+    let mut body =
+        Body { half, inv_mass: 1.0 / (if bent { mass * p.bend } else { mass }), parent: -1, radius: half.len(), ..Body::default() };
     if let Some((pp, slot)) = parent {
         let whole = Part { pos, half, ..p.clone() };
         // Some models rotate a part about a point outside it; the joint belongs on the part.
@@ -333,7 +344,11 @@ fn soft(p: &Part, mass: f32, parts: usize) -> Rig {
         let half = v(size, size, size);
         let inner = p.half - half;
         rig.bodies.push(Body { half, inv_mass: 1.0 / m, parent: -1, radius: half.len(), ..Body::default() });
-        rig.states.push(State { pos: p.pos + p.rot.turn(v(inner.x * sign(1), inner.y * sign(2), inner.z * sign(4))), rot: p.rot, ..State::default() });
+        rig.states.push(State {
+            pos: p.pos + p.rot.turn(v(inner.x * sign(1), inner.y * sign(2), inner.z * sign(4))),
+            rot: p.rot,
+            ..State::default()
+        });
     }
     for a in 0..8u32 {
         for b in a + 1..8 {

@@ -1,6 +1,6 @@
 # Rencana RealHumanCraft
 
-Status: **Tahap 4 selesai dibangun, tunggu kamu coba** (lihat `docs/tahap-4.md`). Tahap berikutnya baru dimulai setelah kamu mencoba tahap sebelumnya.
+Status: **Tahap 5 bagian A (luka di kulit, infeksi, panah, racun) kodenya selesai, animasinya menunggu izin Blockbench** (lihat `docs/tahap-5.md`). Usulan urutan untuk sisa tahap dan semua fitur barumu ada di `docs/rencana-lanjutan.md`, menunggu persetujuanmu.
 
 ## Keputusan dasar
 

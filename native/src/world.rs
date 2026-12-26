@@ -40,16 +40,16 @@ impl Ragdoll {
     }
 
     fn accept(&mut self, states: &[State]) {
-        let sane = states.iter().all(|s| s.pos.len().is_finite() && s.rot.w.is_finite() && s.vel.len().is_finite() && s.spin.len().is_finite());
+        let sane =
+            states.iter().all(|s| s.pos.len().is_finite() && s.rot.w.is_finite() && s.vel.len().is_finite() && s.spin.len().is_finite());
         if !sane {
             // Freeze in the last good pose.
             self.still = SLEEP_AFTER;
             return;
         }
         // Compares poses, not speeds: a resting stack always keeps a little solver speed.
-        let moved = self.states.iter().zip(states).any(|(a, b)| {
-            (a.pos - b.pos).len() > 0.004 || (b.rot * a.rot.conj()).log().len() > 0.012
-        });
+        let moved =
+            self.states.iter().zip(states).any(|(a, b)| (a.pos - b.pos).len() > 0.004 || (b.rot * a.rot.conj()).log().len() > 0.012);
         self.still = if moved { 0 } else { self.still + 1 };
         // The body as a whole: thin limbs can tremble long after it has landed.
         let (mut way, mut mass) = (V3::default(), 0.0);
@@ -127,7 +127,8 @@ impl World {
             boxes: vec![],
             substeps: 8,
             water: -1e9,
-            still: 0, slow: 0,
+            still: 0,
+            slow: 0,
         });
         Some(self.last_id)
     }
@@ -214,13 +215,17 @@ impl World {
             };
             let Some(r) = self.ragdolls.iter_mut().find(|r| r.id == head[0] as u32) else { continue };
             // Far away nobody sees the difference.
-            r.substeps = if head[1] < 24.0 { 8 } else if head[1] < 48.0 { 5 } else { 3 };
+            r.substeps = if head[1] < 24.0 {
+                8
+            } else if head[1] < 48.0 {
+                5
+            } else {
+                3
+            };
             r.water = head[2];
             if let Some(boxes) = boxes {
-                let mut fresh: Vec<Aabb> = boxes
-                    .chunks_exact(6)
-                    .map(|b| Aabb { min: V3::from(b), max: V3::from(&b[3..]), ..Aabb::default() })
-                    .collect();
+                let mut fresh: Vec<Aabb> =
+                    boxes.chunks_exact(6).map(|b| Aabb { min: V3::from(b), max: V3::from(&b[3..]), ..Aabb::default() }).collect();
                 merge_boxes(&mut fresh);
                 if fresh != r.boxes {
                     if r.asleep() {
@@ -315,7 +320,8 @@ fn sample(i: usize) -> Ragdoll {
     data[3 + 1] = 0.05 * (i % 5) as f32;
     data[15] = 1.0;
     // Pivot, half width, length, percent of weight, x limits, bend limits.
-    let parts: [(V3, f32, f32, f32, [f32; 2], [f32; 2]); 6] = [
+    type Box = (V3, f32, f32, f32, [f32; 2], [f32; 2]);
+    let parts: [Box; 6] = [
         (v(0.0, 1.5, 0.0), 0.25, -0.5, 8.0, [-40.0, 50.0], [0.0; 2]),
         (v(0.0, 1.5, 0.0), 0.25, 0.75, 44.0, [0.0; 2], [0.0; 2]),
         (v(0.31, 1.37, 0.0), 0.12, 0.75, 6.0, [-170.0, 50.0], [-140.0, 0.0]),
@@ -356,7 +362,17 @@ fn sample(i: usize) -> Ragdoll {
     boxes.push(Aabb { min: v(1.0, 0.0, -1.0), max: v(2.0, 0.5, 0.0), ..Aabb::default() });
     merge_boxes(&mut boxes);
     debug_assert!(rig.bodies.len() <= MAX_BODIES);
-    Ragdoll { id: i as u32 + 1, bodies: rig.bodies, states: rig.states, links: rig.links, boxes, substeps: 8, water: -1e9, still: 0, slow: 0 }
+    Ragdoll {
+        id: i as u32 + 1,
+        bodies: rig.bodies,
+        states: rig.states,
+        links: rig.links,
+        boxes,
+        substeps: 8,
+        water: -1e9,
+        still: 0,
+        slow: 0,
+    }
 }
 
 #[cfg(test)]

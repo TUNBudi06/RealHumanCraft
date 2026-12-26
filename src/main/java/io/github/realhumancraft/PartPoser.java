@@ -51,6 +51,23 @@ public final class PartPoser {
         return result;
     }
 
+    /** Draws something that is no part of the ragdoll. */
+    static void free(Runnable draw) {
+        var r = ragdoll;
+        ragdoll = null;
+        try {
+            draw.run();
+        } finally {
+            ragdoll = r;
+        }
+    }
+
+    /** On a ragdoll's bent limb, moves {@code pose} to the half that {@code y} is on. */
+    static void bend(ModelPart part, float y, PoseStack.Pose pose) {
+        Ragdoll.Piece piece = ragdoll == null ? null : ragdoll.piece(part, false);
+        if (piece != null) ragdoll.place(piece, y > piece.cut(), pose);
+    }
+
     static void draw(Ragdoll r, Runnable draw) {
         ragdoll = r;
         try {

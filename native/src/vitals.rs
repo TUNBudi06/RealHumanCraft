@@ -1,11 +1,11 @@
 //! What wounds do over time: bleeding, breathing, pain, fainting, dying and healing.
 //! Every number here is an estimate, tuned for play; docs/tahap-4.md lists the ones that matter.
 
-use crate::anatomy::{BLEED, BONE, CHANNELS, CROOKED, LOST, MUSCLE};
+use crate::anatomy::{BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, ROT, STUCK, WITHER};
 use rayon::prelude::*;
 
 /// Floats in front of each body; must match Vitals.java.
-const HEADER: usize = 16;
+const HEADER: usize = 17;
 /// Seconds per step; longer times are cut up.
 const STEP: f32 = 0.5;
 
@@ -24,7 +24,22 @@ const CONCUSSION: usize = 10; // brain damage already answered with fainting
 const PULSE: usize = 11; // beats per minute
 const PRESSURE: usize = 12; // mean, mmHg
 const HURT: usize = 13; // health points missing after the last step, as a share
-const VITALS: usize = 14;
+const FEVER: usize = 14;
+const ZOMBIE: usize = 15; // how far the zombie infection has come
+const VENOM: usize = 16; // poison in the blood
+const FOOD: usize = 17; // bad food in the belly
+const NAUSEA: usize = 18; // at 1 the body vomits and it starts again
+const BITES: usize = 19; // zombie bites so far; Java counts them
+const VITALS: usize = 20;
+
+/// Germs multiply in an open wound, and a fed and rested body fights them.
+const GERMS_GROW: f32 = 0.012;
+const GERMS_FOUGHT: f32 = 0.004;
+/// Dead flesh above this keeps spreading.
+const WITHER_SPREADS: f32 = 0.15;
+/// The zombie infection shows on the skin from here, and stops here until it reaches the torso.
+const ROT_SHOWS: f32 = 0.2;
+const ROT_WAITS: f32 = 0.6;
 
 /// Blood lost: fainting and death.
 const FAINT_BLOOD: f32 = 0.38;
@@ -96,11 +111,15 @@ struct Now {
     pressing: bool,
     speed: f32,
     no_air: bool,
+    /// Seconds from the last bite to death by the zombie infection.
+    rotting: f32,
 }
 
 struct Body<'a> {
     now: Now,
     organs: Vec<(Organ, usize)>,
+    /// For each region the next one towards the torso, or -1.
+    inner: &'a [f32],
     wounds: &'a mut [f32],
     damage: &'a mut [f32],
     lasting: &'a mut [f32],
@@ -122,7 +141,11 @@ impl Body<'_> {
                 count += 1.0;
             }
         }
-        if count > 0.0 { sum / count } else { 0.0 }
+        if count > 0.0 {
+            sum / count
+        } else {
+            0.0
+        }
     }
 
     /// Magic and medicine from Minecraft: a little of everything.
@@ -130,7 +153,7 @@ impl Body<'_> {
         self.v[TRAUMA] = (self.v[TRAUMA] - amount).max(0.0);
         self.v[BLOOD] = (self.v[BLOOD] - amount * 0.5).max(0.0);
         for own in self.wounds.chunks_exact_mut(CHANNELS) {
-            for (channel, value) in own.iter_mut().enumerate().filter(|(c, _)| *c < CROOKED) {
+            for (channel, value) in own.iter_mut().enumerate().filter(|(c, _)| *c < CROOKED || *c == BITE) {
                 *value = (*value - amount * if channel == BLEED { 2.0 } else { 1.0 }).max(0.0);
             }
         }
@@ -159,10 +182,14 @@ impl Body<'_> {
         let pressed = if self.now.pressing { 0.5 } else { 1.0 };
         let closes = if self.now.pressing { CLOSES_PRESSED } else { CLOSES };
 
-        let (mut loss, mut ache) = (0.0, 0.0);
+        self.spread();
+        let v = &mut *self.v;
+        let (mut loss, mut ache, mut fever) = (0.0, 0.6 * v[FOOD] + 0.3 * v[VENOM], 0.6 * v[VENOM]);
         for own in self.wounds.chunks_exact_mut(CHANNELS) {
             let lost = own[LOST] > 0.0;
-            loss += own[BLEED] * pressed * if lost { STUMP_LOSS } else { WOUND_LOSS };
+            // Whatever sticks in a wound also plugs it.
+            let plug = if own[STUCK] >= 1.0 { 0.3 } else { 1.0 };
+            loss += own[BLEED] * pressed * plug * if lost { STUMP_LOSS } else { WOUND_LOSS };
             ache += own[BLEED] * if lost { 1.2 } else { 0.1 };
             if own[BLEED] > 0.0 {
                 own[BLEED] = (own[BLEED] - CLOT * (closes - own[BLEED]).max(0.0) * STEP).max(0.0);
@@ -173,13 +200,29 @@ impl Body<'_> {
             if lost {
                 continue;
             }
-            ache += 0.08 * own[0] + 0.2 * own[1].max(own[2]) + 0.4 * own[3] + 0.2 * own[MUSCLE] + if own[BONE] >= 0.5 { 0.5 * own[BONE] } else { 0.0 };
+            let open = OPEN.iter().map(|&c| own[c]).fold(0.0, f32::max);
+            let germs = own[INFECTION];
+            own[INFECTION] = (germs
+                + germs * (GERMS_GROW * open.max(0.7 * own[STUCK]) - GERMS_FOUGHT * fed * rested.min(2.0)) * (1.0 - germs) * STEP)
+                .clamp(0.0, 0.999);
+            if own[INFECTION] < 0.005 {
+                own[INFECTION] = 0.0;
+            }
+            fever = fever.max(own[INFECTION]).max(0.7 * own[WITHER]);
+            own[MUSCLE] = own[MUSCLE].max(0.8 * own[ROT]).max(0.9 * own[WITHER]);
+            ache += 0.5 * germs + 0.4 * own[ROT] + 0.5 * own[WITHER] + 0.4 * own[STUCK];
+            ache += 0.08 * own[0]
+                + 0.2 * own[1].max(own[2]).max(own[BITE])
+                + 0.4 * own[3]
+                + 0.2 * own[MUSCLE]
+                + if own[BONE] >= 0.5 { 0.5 * own[BONE] } else { 0.0 };
             if own[BONE] >= 1.0 {
                 // Without a splint a broken bone sets crooked.
                 own[CROOKED] = own[CROOKED].max(0.5);
             }
-            if own[BLEED] < 0.05 {
-                for (channel, rate) in [(0, 0.003), (1, 0.002), (2, 0.002), (3, 0.001), (MUSCLE, 0.0015), (BONE, 0.0006)] {
+            if own[BLEED] < 0.05 && own[STUCK] == 0.0 {
+                let heal = heal * (1.0 - 2.0 * own[INFECTION]).max(0.0) * (1.0 - own[ROT].max(own[WITHER]));
+                for (channel, rate) in [(0, 0.003), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, 0.0006)] {
                     own[channel] = (own[channel] - rate * heal).max(0.0);
                 }
             }
@@ -190,6 +233,13 @@ impl Body<'_> {
                 continue;
             }
             let damage = &mut self.damage[i];
+            // Poison wears out what filters the blood; dead flesh takes its organs along.
+            if *organ == Organ::Filter {
+                *damage = (*damage + 0.003 * self.v[VENOM] * STEP).min(1.0);
+            }
+            if self.wounds[region * CHANNELS + WITHER] > 0.8 {
+                *damage = (*damage + 0.002 * STEP).min(1.0);
+            }
             loss += *damage * organ.loss() * if *organ == Organ::Artery { pressed } else { 1.0 };
             ache += *damage * if *organ == Organ::Artery { 0.1 } else { 0.4 };
             self.lasting[i] = self.lasting[i].max(organ.lasting(*damage));
@@ -211,6 +261,7 @@ impl Body<'_> {
         let heart = self.average(Organ::Heart);
         let lungs = self.average(Organ::Lung);
         let neck = self.average(Organ::NeckSpine);
+        let filter = self.average(Organ::Filter);
         let v = &mut *self.v;
         let pressure = (1.0 - 1.5 * (v[BLOOD] - 0.08).max(0.0)).clamp(0.0, 1.0) * (1.0 - 0.95 * heart);
         let breath = if self.now.no_air { 0.0 } else { (1.0 - 0.95 * lungs) * if neck >= 0.7 { 0.5 } else { 1.0 } };
@@ -222,15 +273,34 @@ impl Body<'_> {
         let pain = 1.0 - (-ache).exp();
         let before = v[PAIN];
         toward(&mut v[PAIN], pain, 0.5, 0.05);
-        v[TRAUMA] = (v[TRAUMA] - 0.004 * heal).max(0.0);
+        let illness = v[ZOMBIE] * 0.8;
+        toward(&mut v[FEVER], fever.max(illness).min(1.0), 0.02, 0.01);
+        // Blood poisoning and strong venom wear the body out until nothing is left.
+        let worn = 0.0025 * (v[FEVER] - 0.6).max(0.0) * f32::from(fever > 0.6) + 0.004 * (v[VENOM] - 0.7).max(0.0);
+        v[TRAUMA] = if worn > 0.0 { (v[TRAUMA] + worn * STEP).min(1.0) } else { (v[TRAUMA] - 0.004 * heal).max(0.0) };
 
         if person {
-            let work = 1.0 + 0.5 * self.now.effort;
+            let work = (1.0 + 0.5 * self.now.effort) * if v[ZOMBIE] > 0.0 { 1.6 } else { 1.0 };
             let slow = if self.now.rest > 0 { 0.5 } else { 1.0 };
             for (need, seconds) in [(PROTEIN, 7200.0), (CARBS, 2400.0), (VITAMINS, 10800.0), (WATER, 1800.0)] {
                 v[need] = (v[need] + STEP / seconds * work * slow).min(1.0);
             }
             v[SLEEP] = (v[SLEEP] + STEP * [1.0 / 3600.0, -1.0 / 1600.0, -1.0 / 400.0][self.now.rest.min(2) as usize]).clamp(0.0, 1.0);
+
+            let cleans = (0.4 + 0.6 * (1.0 - v[WATER])) * if self.now.rest > 0 { 2.0 } else { 1.0 };
+            v[WATER] = (v[WATER] + 0.001 * v[FOOD] * STEP).min(1.0);
+            v[NAUSEA] = (v[NAUSEA] + (0.025 * v[VENOM] + 0.03 * v[FOOD] - 0.004) * STEP).max(0.0);
+            v[VENOM] = (v[VENOM] - 0.0012 * cleans * (1.0 - 0.8 * filter) * STEP).max(0.0);
+            v[FOOD] = (v[FOOD] - 0.0015 * cleans * STEP).max(0.0);
+            if v[NAUSEA] >= 1.0 {
+                v[NAUSEA] = 0.0;
+                v[FOOD] = (v[FOOD] - 0.15).max(0.0);
+                v[WATER] = (v[WATER] + 0.08).min(1.0);
+                v[CARBS] = (v[CARBS] + 0.05).min(1.0);
+            }
+            if v[VENOM] >= 0.95 {
+                v[OUT] = v[OUT].max(3.0);
+            }
 
             v[OUT] = (v[OUT] - STEP).max(0.0);
             if v[BLOOD] >= FAINT_BLOOD || v[OXYGEN] >= FAINT_OXYGEN {
@@ -244,7 +314,10 @@ impl Body<'_> {
             }
             v[CONCUSSION] = brain;
         }
-        v[PULSE] = 70.0 * (1.0 + 1.6 * v[BLOOD] + 0.5 * v[PAIN] + 0.35 * self.now.effort) * (1.0 - 0.6 * heart) * if self.now.rest > 0 { 0.85 } else { 1.0 };
+        v[PULSE] = 70.0
+            * (1.0 + 1.6 * v[BLOOD] + 0.5 * v[PAIN] + 0.35 * self.now.effort + 0.3 * v[FEVER])
+            * (1.0 - 0.6 * heart)
+            * if self.now.rest > 0 { 0.85 } else { 1.0 };
         v[PRESSURE] = 93.0 * pressure;
 
         // A starving brain dies.
@@ -258,7 +331,54 @@ impl Body<'_> {
         }
     }
 
-    /// 0 alive, 1 bled out, 2 brain or heart gone, 3 no air.
+    /// The zombie infection and dead flesh creep from region to region, towards the torso.
+    fn spread(&mut self) {
+        let v = &mut *self.v;
+        let regions = self.inner.len();
+        let next = |r: usize| usize::try_from(self.inner[r] as i32).ok().filter(|&n| n < regions);
+        let mut torso = 0.0f32;
+        let mut any = false;
+        for r in 0..regions {
+            let at = r * CHANNELS;
+            let (rot, dead) = (self.wounds[at + ROT], self.wounds[at + WITHER]);
+            any |= rot > 0.0;
+            if next(r).is_none() {
+                torso = torso.max(rot);
+            }
+            if rot > 0.0 && v[ZOMBIE] >= ROT_SHOWS {
+                self.wounds[at + ROT] = (rot + 3.0 / self.now.rotting * STEP).min(1.0);
+            }
+            if dead > 0.0 {
+                let rate = if dead >= WITHER_SPREADS { 0.002 } else { -0.001 };
+                self.wounds[at + WITHER] = (dead + rate * STEP).clamp(0.0, 1.0);
+            }
+            if let Some(n) = next(r).filter(|n| self.wounds[n * CHANNELS + LOST] == 0.0) {
+                let near = &mut self.wounds[n * CHANNELS..][..CHANNELS];
+                if rot >= 0.5 && v[ZOMBIE] >= ROT_SHOWS {
+                    near[ROT] = near[ROT].max(0.02);
+                }
+                if dead >= 0.6 {
+                    near[WITHER] = near[WITHER].max(WITHER_SPREADS);
+                }
+            }
+        }
+        if v[ZOMBIE] > 0.0 {
+            // With the last infected limb gone, so is the infection.
+            let after = v[ZOMBIE] + STEP / self.now.rotting;
+            v[ZOMBIE] = if !any {
+                0.0
+            } else if torso < 0.3 {
+                after.min(ROT_WAITS)
+            } else {
+                after.min(1.0)
+            };
+            if !any {
+                v[BITES] = 0.0;
+            }
+        }
+    }
+
+    /// 0 alive, 1 bled out, 2 brain or heart gone, 3 no air, 4 blood poisoning, 5 zombie infection.
     fn death(&self) -> u32 {
         if self.average(Organ::Brain) >= DEAD_BRAIN {
             return if self.v[OXYGEN] > 0.7 { 3 } else { 2 };
@@ -266,10 +386,18 @@ impl Body<'_> {
         if self.now.kind == 2 {
             return 0;
         }
-        if self.v[BLOOD] >= DEAD_BLOOD {
+        if self.v[ZOMBIE] >= 1.0 {
+            5
+        } else if self.v[TRAUMA] >= 1.0 {
+            4
+        } else if self.v[BLOOD] >= DEAD_BLOOD {
             1
         } else if self.v[OXYGEN] >= DEAD_OXYGEN {
-            if self.average(Organ::Heart) > 0.5 { 2 } else { 3 }
+            if self.average(Organ::Heart) > 0.5 {
+                2
+            } else {
+                3
+            }
         } else {
             0
         }
@@ -278,15 +406,19 @@ impl Body<'_> {
     /// Health points this body has left, as a share.
     fn condition(&self) -> f32 {
         let worst = (self.average(Organ::Brain) / DEAD_BRAIN).max(self.v[TRAUMA]);
-        let worst = if self.now.kind == 2 { worst } else { worst.max(self.v[BLOOD] / DEAD_BLOOD).max(self.v[OXYGEN] / DEAD_OXYGEN) };
+        let worst = if self.now.kind == 2 {
+            worst
+        } else {
+            worst.max(self.v[BLOOD] / DEAD_BLOOD).max(self.v[OXYGEN] / DEAD_OXYGEN).max((self.v[ZOMBIE] - ROT_WAITS) / (1.0 - ROT_WAITS))
+        };
         (1.0 - worst).clamp(0.0, 1.0)
     }
 }
 
 /// Input: per body: length of this record, seconds, kind (0 animal, 1 person, 2 undead), effort,
 /// rest, pressing, healing speed, healed and harmed by others (shares of all health), no air,
-/// protein, carbs, vitamins and water taken in, regions, organs; then per organ its role and
-/// region; then the wounds, the organs' damage, their lasting damage and the vitals.
+/// protein, carbs, vitamins and water taken in, regions, organs, seconds the zombie infection
+/// takes; then per organ its role and region; per region the next one towards the torso or -1; then the wounds, the organs' damage, their lasting damage and the vitals.
 /// Output: per body the same values again, then the condition from 0 to 1 and the cause of death.
 pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let mut jobs = vec![];
@@ -296,33 +428,53 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
         let (record, more) = rest.split_at_checked(length)?;
         let (head, data) = record.split_at_checked(HEADER)?;
         let (regions, organs) = (head[14] as usize, head[15] as usize);
-        let (roles, old) = data.split_at_checked(organs.checked_mul(2)?)?;
+        let (roles, more_data) = data.split_at_checked(organs.checked_mul(2)?)?;
+        let (inner, old) = more_data.split_at_checked(regions)?;
         let size = regions * CHANNELS + organs * 2 + VITALS;
-        if old.len() != size || roles.chunks_exact(2).any(|r| r[1] as usize >= regions) || !head[1..14].iter().all(|f| f.is_finite()) {
+        if old.len() != size
+            || roles.chunks_exact(2).any(|r| r[1] as usize >= regions)
+            || !head[1..14].iter().all(|f| f.is_finite())
+            || head[16].is_nan()
+            || head[16] <= 0.0
+        {
             return None;
         }
         let (own, left) = std::mem::take(&mut room).split_at_mut_checked(size + 2)?;
         own[..size].copy_from_slice(old);
-        jobs.push((head, roles, own));
+        jobs.push((head, roles, inner, own));
         (rest, room) = (more, left);
         written += size + 2;
     }
-    let work = |(head, roles, own): (&[f32], &[f32], &mut [f32])| {
+    let work = |(head, roles, inner, own): (&[f32], &[f32], &[f32], &mut [f32])| {
         let (regions, organs) = (head[14] as usize, head[15] as usize);
         let (state, result) = own.split_at_mut(own.len() - 2);
         let (wounds, more) = state.split_at_mut(regions * CHANNELS);
         let (damage, more) = more.split_at_mut(organs);
         let (lasting, v) = more.split_at_mut(organs);
         let mut body = Body {
-            now: Now { kind: head[2] as u32, effort: head[3], rest: head[4] as u32, pressing: head[5] > 0.0, speed: head[6].max(0.0), no_air: head[9] > 0.0 },
+            now: Now {
+                kind: head[2] as u32,
+                effort: head[3],
+                rest: head[4] as u32,
+                pressing: head[5] > 0.0,
+                speed: head[6].max(0.0),
+                no_air: head[9] > 0.0,
+                rotting: head[16],
+            },
             organs: roles.chunks_exact(2).map(|r| (Organ::from(r[0]), r[1] as usize)).collect(),
-            wounds, damage, lasting, v,
+            inner,
+            wounds,
+            damage,
+            lasting,
+            v,
         };
         if head[7] > 0.0 {
             body.mend(head[7]);
         }
         // Never kills by itself: Minecraft's own damage does that.
-        body.v[TRAUMA] = (body.v[TRAUMA] + head[8].max(0.0)).min(0.97);
+        // Harm Minecraft took itself never kills here; sickness still may.
+        let worn = body.v[TRAUMA];
+        body.v[TRAUMA] = (worn + head[8].max(0.0)).min(worn.max(0.97));
         for (need, eaten) in [PROTEIN, CARBS, VITAMINS, WATER].into_iter().zip(&head[10..14]) {
             body.v[need] = (body.v[need] - eaten.max(0.0)).max(0.0);
         }
@@ -337,7 +489,11 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
         (result[0], result[1]) = (body.condition(), body.death() as f32);
     };
     // Below this, handing the work out costs more than doing it.
-    if jobs.len() < 64 { jobs.into_iter().for_each(work) } else { jobs.into_par_iter().for_each(work) }
+    if jobs.len() < 64 {
+        jobs.into_iter().for_each(work)
+    } else {
+        jobs.into_par_iter().for_each(work)
+    }
     Some(written)
 }
 
@@ -369,8 +525,27 @@ mod tests {
             Person { state, rest: 0.0, pressing: 0.0, condition: 1.0, death: 0 }
         }
         fn record(&self, seconds: f32) -> Vec<f32> {
-            let mut r = vec![0.0, seconds, 1.0, 0.0, self.rest, self.pressing, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, REGIONS as f32, ORGANS as f32];
+            let mut r = vec![
+                0.0,
+                seconds,
+                1.0,
+                0.0,
+                self.rest,
+                self.pressing,
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                REGIONS as f32,
+                ORGANS as f32,
+                2400.0,
+            ];
             r.extend(ROLES);
+            r.extend([-1.0, 0.0]);
             r.extend(&self.state);
             r[0] = r.len() as f32;
             r
@@ -464,6 +639,60 @@ mod tests {
         assert!(hungry.0 > fed.0 && hungry.1 > fed.1);
         assert!(floor.0 < fed.0 && bed.0 < floor.0);
         assert!((0.8 - bed.0) > 4.0 * (0.8 - fed.0));
+    }
+
+    const THIGH: usize = CHANNELS;
+
+    #[test]
+    fn dirty_wounds_fester_unless_they_heal() {
+        let mut bad = Person::with(&[(1, 1.0), (INFECTION, 0.1), (V + PROTEIN, 1.0), (V + VITAMINS, 1.0)]);
+        let ill = bad.until(|p| p.state[V + FEVER] > 0.5);
+        let dead = ill + bad.until(|p| p.death > 0);
+        println!("infection: fever after {ill} s, dead after {dead} s");
+        assert!((120..1800).contains(&ill) && bad.death == 4 && dead > ill + 300);
+        let mut small = Person::with(&[(1, 0.4), (INFECTION, 0.05)]);
+        small.rest = 2.0;
+        small.live(900.0);
+        assert!(small.state[INFECTION] == 0.0 && small.state[1] == 0.0 && small.condition > 0.99);
+        // Nothing heals around an arrow.
+        let mut stuck = Person::with(&[(2, 0.5), (STUCK, 1.0)]);
+        stuck.live(300.0);
+        assert!(stuck.state[2] == 0.5 && stuck.state[V + PAIN] > 0.2);
+    }
+
+    #[test]
+    fn the_zombie_infection_climbs_to_the_torso_and_kills() {
+        let bitten = Person::with(&[(THIGH + ROT, 0.01), (V + ZOMBIE, 0.01), (V + BITES, 3.0)]);
+        let mut p = bitten.clone();
+        let shows = p.until(|p| p.state[THIGH + ROT] > 0.1);
+        let torso = shows + p.until(|p| p.state[ROT] > 0.1);
+        let dead = torso + p.until(|p| p.death > 0);
+        println!("zombie: shows after {shows} s, torso after {torso} s, dead after {dead} s");
+        assert!(p.death == 5 && shows > 300 && torso > shows + 200 && (2000..4500).contains(&dead));
+        let mut cut = bitten;
+        cut.live(600.0);
+        cut.state[THIGH..THIGH + CHANNELS].fill(0.0);
+        cut.state[THIGH + LOST] = 1.0;
+        cut.live(1.0);
+        assert!(cut.state[V + ZOMBIE] == 0.0 && cut.state[V + BITES] == 0.0);
+    }
+
+    #[test]
+    fn poison_hurts_the_liver_and_makes_sick() {
+        let mut p = Person::with(&[(V + VENOM, 0.8)]);
+        let mut vomits = 0;
+        for _ in 0..600 {
+            let before = p.state[V + NAUSEA];
+            p.live(1.0);
+            vomits += u32::from(p.state[V + NAUSEA] < before - 0.5);
+        }
+        assert!(p.death == 0 && vomits > 1 && p.state[LIVER] > 0.1 && p.state[V + VENOM] < 0.5, "{vomits} {}", p.state[LIVER]);
+        let mut wither = Person::with(&[(THIGH + WITHER, 0.2)]);
+        let up = wither.until(|p| p.state[WITHER] > 0.0);
+        assert!(up < 600 && wither.until(|p| p.death > 0) < 3000);
+        let mut scratch = Person::with(&[(THIGH + WITHER, 0.1)]);
+        scratch.live(200.0);
+        assert_eq!(scratch.state[THIGH + WITHER], 0.0);
     }
 
     #[test]
