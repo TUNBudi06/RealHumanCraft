@@ -1,0 +1,89 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+version = mod_version
+group = mod_group_id
+base { archivesName = mod_id }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+    runs {
+        client {
+            client()
+            // Set by DevLauncher for --screenshot and --self-test.
+            ['screenshot', 'selftest'].each { name ->
+                def path = providers.gradleProperty("rhc.$name").getOrNull()
+                if (path) systemProperty "rhc.$name", path
+            }
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('run/gametest') // Own folder, so it can run next to the client.
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+    }
+    mods {
+        "${mod_id}" { sourceSet(sourceSets.main) }
+    }
+}
+
+// --- Rust library -----------------------------------------------------------
+// Builds for the machine running Gradle. Libraries built on other machines go in
+// native/prebuilt/<platform>/ and are bundled as they are.
+def os = System.getProperty('os.name').toLowerCase()
+def osName = os.contains('win') ? 'windows' : os.contains('mac') ? 'macos' : 'linux'
+def arch = System.getProperty('os.arch') in ['aarch64', 'arm64'] ? 'arm64' : 'x64'
+def nativeFile = [windows: 'rhc_native.dll', macos: 'librhc_native.dylib', linux: 'librhc_native.so'][osName]
+def cargoOut = layout.buildDirectory.dir('cargo')
+
+def cargoArgs = { String verb ->
+    ['cargo', verb, '--release', '--locked', '--manifest-path', file('native/Cargo.toml').path, '--target-dir', cargoOut.get().asFile.path]
+}
+
+def cargoBuild = tasks.register('cargoBuild', Exec) {
+    inputs.files('native/Cargo.toml', 'native/Cargo.lock')
+    inputs.dir('native/src')
+    outputs.file(cargoOut.map { it.file("release/$nativeFile") })
+    commandLine cargoArgs('build')
+}
+def cargoTest = tasks.register('cargoTest', Exec) { commandLine cargoArgs('test') }
+tasks.named('check') { dependsOn cargoTest }
+
+def bundleNatives = tasks.register('bundleNatives', Sync) {
+    from(cargoBuild) { into "natives/$osName-$arch" }
+    from('native/prebuilt') { into 'natives' }
+    into layout.buildDirectory.dir('generated/natives')
+}
+
+// --- Mod metadata -----------------------------------------------------------
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var props = [minecraft_version_range: minecraft_version_range, neo_version: neo_version,
+                 loader_version_range: loader_version_range, mod_id: mod_id, mod_name: mod_name,
+                 mod_license: mod_license, mod_version: mod_version]
+    inputs.properties props
+    expand props
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+sourceSets.main.resources.srcDir bundleNatives
+sourceSets.main.resources.exclude '**/*.bbmodel'
+neoForge.ideSyncTask generateModMetadata
+
+tasks.named('jar') {
+    // One fixed name: Craft Anything needs exactly one jar in build/libs.
+    archiveVersion = ''
+    manifest.attributes 'Main-Class': 'io.github.realhumancraft.DevLauncher'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

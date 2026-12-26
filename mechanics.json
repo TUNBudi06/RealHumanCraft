@@ -1,0 +1,8 @@
+{"version": 1, "values": [
+  {"name": "player mass", "group": "body", "value": 70, "unit": "kg", "estimated": true},
+  {"name": "hitbox density", "group": "body", "value": 108, "unit": "kg/m3", "estimated": true},
+  {"name": "walk speed", "group": "movement", "value": 4.317, "unit": "m/s", "source": "Minecraft 1.21.1, measured by the self-test"},
+  {"name": "jump height", "group": "movement", "value": 1.25, "unit": "blocks", "source": "Minecraft 1.21.1, measured by the self-test"},
+  {"name": "simulation rate", "group": "engine", "value": 20, "unit": "ticks/s", "source": "Minecraft 1.21.1"},
+  {"name": "engine info panel", "group": "controls", "value": "F7", "estimated": true}
+]}

@@ -1,0 +1,57 @@
+package io.github.realhumancraft;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
+import java.util.Locale;
+
+/** Loads the Rust library that ships in the jar and calls into it. */
+final class NativeEngine {
+    static final String PLATFORM;
+    private static final String FILE;
+
+    static {
+        String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
+        String arch = System.getProperty("os.arch");
+        String cpu = arch.equals("aarch64") || arch.equals("arm64") ? "arm64"
+                : arch.equals("amd64") || arch.equals("x86_64") ? "x64" : arch;
+        if (os.contains("win")) {
+            PLATFORM = "windows-" + cpu;
+            FILE = "rhc_native.dll";
+        } else if (os.contains("mac")) {
+            PLATFORM = "macos-" + cpu;
+            FILE = "librhc_native.dylib";
+        } else {
+            PLATFORM = "linux-" + cpu;
+            FILE = "librhc_native.so";
+        }
+    }
+
+    /** Extracts the library under {@code gameDir} and loads it. */
+    static void load(Path gameDir) throws IOException {
+        byte[] bytes;
+        try (InputStream in = NativeEngine.class.getResourceAsStream("/natives/" + PLATFORM + "/" + FILE)) {
+            if (in == null) throw new IOException("no library for " + PLATFORM + " in this jar");
+            bytes = in.readAllBytes();
+        }
+        // The hash in the folder name keeps an update from overwriting a library another game has open.
+        Path dir = gameDir.resolve("realhumancraft/natives/" + Integer.toHexString(Arrays.hashCode(bytes)));
+        Path file = dir.resolve(FILE);
+        if (!Files.exists(file) || !Arrays.equals(Files.readAllBytes(file), bytes)) {
+            Files.createDirectories(dir);
+            Path tmp = Files.createTempFile(dir, "rhc", ".tmp");
+            Files.write(tmp, bytes);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+        System.load(file.toAbsolutePath().toString());
+    }
+
+    /** Returns {@code count}, or a negative error code. */
+    static native int step(ByteBuffer input, ByteBuffer output, int count);
+
+    private NativeEngine() {}
+}

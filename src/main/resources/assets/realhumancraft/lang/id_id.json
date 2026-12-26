@@ -1,0 +1,13 @@
+{
+  "key.categories.realhumancraft": "RealHumanCraft",
+  "key.realhumancraft.panel": "Panel info mesin",
+  "realhumancraft.engine.rust": "Rust",
+  "realhumancraft.engine.java": "Java (cadangan)",
+  "realhumancraft.panel.title": "RealHumanCraft - tahap 1",
+  "realhumancraft.panel.body": "Tubuhmu: %s kg, %s m/dtk, momentum %s kg m/dtk",
+  "realhumancraft.status.engine": "Mesin hitung: %s (%s)",
+  "realhumancraft.status.error": "Rust tidak aktif: %s",
+  "realhumancraft.status.batch": "%s tubuh dihitung, %s mikrodetik per tick",
+  "realhumancraft.status.tick": "Rata-rata tick server: %s milidetik (batas 50)",
+  "realhumancraft.bench": "%s tubuh: Rust %s mikrodetik, Java %s mikrodetik"
+}

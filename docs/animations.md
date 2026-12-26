@@ -1,0 +1,270 @@
+# Daftar animasi
+
+Aturan: fitur tanpa baris "jadi" atau "dites" di sini belum boleh dianggap selesai.
+Status: `belum`, `jadi`, `dites`. Kalau FPP dan TPP berbeda, ditulis terpisah, misal `TPP jadi`.
+Durasi dalam detik adalah **perkiraan awal**, disetel lagi saat animasinya dibuat. "Loop" berarti terus berulang selama kondisinya ada.
+Kolom T = tahap saat animasi pertama kali dibutuhkan.
+
+## Gerak dan postur
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Jalan normal | FPP + TPP | Jalan, tubuh sehat | loop | ya | 7 | belum |
+| Pincang kiri | FPP + TPP | Kaki kiri luka | loop | ya | 7 | belum |
+| Pincang kanan | FPP + TPP | Kaki kanan luka | loop | ya | 7 | belum |
+| Nyeret kaki | FPP + TPP | Kaki patah | loop | ya | 7 | belum |
+| Bungkuk pegang perut | FPP + TPP | Luka perut | loop | ya | 7 | belum |
+| Lengan lemas kiri/kanan | FPP + TPP | Lengan patah atau lumpuh | loop | ya | 7 | belum |
+| Lompat satu kaki | FPP + TPP | Satu kaki hilang tanpa kruk | loop | ya | 7 | belum |
+| Jalan pakai kruk | FPP + TPP | Memegang kruk | loop | ya | 7 | belum |
+| Jalan dengan prostetik kaki | FPP + TPP | Memakai kaki palsu | loop | ya | 7 | belum |
+| Merangkak pakai tangan | FPP + TPP | Kedua kaki hilang | loop | ya | 7 | belum |
+| Merangkak kaki diseret | FPP + TPP | Lumpuh pinggang ke bawah | loop | ya | 7 | belum |
+| Merangkak tanpa tangan | FPP + TPP | Lengan dan kaki hilang | loop | ya | 7 | belum |
+| Guling | FPP + TPP | Lengan dan kaki hilang, ke samping | loop | ya | 7 | belum |
+| Naik tangga/blok sesuai kondisi | FPP + TPP | Beda tinggi pijakan | loop | ya | 7 | belum |
+| Serang dan mining satu lengan | FPP + TPP | Klik kiri, satu lengan hilang | 0.5 | ya | 7 | belum |
+| Tendang | FPP + TPP | Klik kiri, kedua lengan hilang | 0.6 | tidak | 7 | belum |
+| Dorong pakai badan | FPP + TPP | Klik kanan, kedua lengan hilang | 0.6 | tidak | 7 | belum |
+| Jalan masa pemulihan | FPP + TPP | Setelah operasi kaki | loop | ya | 7 | belum |
+
+## Reaksi dan kondisi tubuh
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Kena hit: kepala | FPP + TPP | Hit di kepala | 0.4 | ya | 3 | belum |
+| Kena hit: dada | FPP + TPP | Hit di dada | 0.4 | ya | 3 | belum |
+| Kena hit: perut | FPP + TPP | Hit di perut | 0.4 | ya | 3 | belum |
+| Kena hit: lengan kiri | FPP + TPP | Hit di lengan kiri | 0.4 | ya | 3 | belum |
+| Kena hit: lengan kanan | FPP + TPP | Hit di lengan kanan | 0.4 | ya | 3 | belum |
+| Kena hit: kaki kiri | FPP + TPP | Hit di kaki kiri | 0.4 | ya | 3 | belum |
+| Kena hit: kaki kanan | FPP + TPP | Hit di kaki kanan | 0.4 | ya | 3 | belum |
+| Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.2 | tidak | 3 | belum |
+| Terbakar, menepuk api | FPP + TPP | Kena api atau lava | loop | ya | 3 | belum |
+| Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.0 | tidak | 3 | belum |
+| Anggota tubuh putus | FPP + TPP | Dismemberment | 1.0 | tidak | 4 | belum |
+| Sempoyongan | FPP + TPP | Darah rendah | loop | ya | 4 | belum |
+| Berlutut lemas | FPP + TPP | Darah sangat rendah | loop | ya | 4 | belum |
+| Jatuh pingsan | FPP + TPP | Darah, oksigen, atau nyeri lewat ambang | 1.5 | tidak | 4 | belum |
+| Terbaring pingsan | FPP + TPP | Selama pingsan | loop | tidak | 4 | belum |
+| Bangun dari pingsan | FPP + TPP | Kondisi membaik atau adrenalin | 2.5 | tidak | 4 | belum |
+| Transisi mati ke ragdoll | FPP + TPP | Mati | 0.2 | tidak | 2 | belum |
+| Ragdoll ke bangun | TPP | Pingsan selesai | 1.0 | tidak | 4 | belum |
+| Batuk darah | FPP + TPP | Paru luka | 1.5 | ya | 4 | belum |
+| Sesak napas | FPP + TPP | Oksigen rendah | loop | ya | 4 | belum |
+| Gemetar shock | FPP + TPP | Shock | loop | ya | 4 | belum |
+| Gemetar demam | FPP + TPP | Infeksi | loop | ya | 5 | belum |
+| Gemetar kurang tidur | FPP + TPP | Kurang tidur | loop | ya | 4 | belum |
+| Pegang luka | FPP + TPP | Luka aktif, tangan kosong | loop | ya | 4 | belum |
+| Tangan berdarah | FPP | Luka lengan atau menyentuh luka | loop | ya | 5 | belum |
+| Overdosis, napas lambat | FPP + TPP | Pereda nyeri berlebihan | loop | tidak | 6 | belum |
+| Bagian mati rasa karena torniket | FPP + TPP | Torniket terlalu lama | loop | ya | 6 | belum |
+
+## Makan, minum, tidur
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Makan saat luka | FPP + TPP | Pakai makanan | 1.6 | ya | 4 | belum |
+| Makan satu tangan | FPP + TPP | Pakai makanan, lengan cedera | 2.2 | ya | 4 | belum |
+| Minum saat luka | FPP + TPP | Pakai minuman | 1.6 | ya | 4 | belum |
+| Minum satu tangan | FPP + TPP | Pakai minuman, lengan cedera | 2.2 | ya | 4 | belum |
+| Berbaring dengan luka/cacat | FPP + TPP | Tidur di kasur | 2.0 | ya | 4 | belum |
+| Berbaring di lantai | FPP + TPP | Tidur tanpa kasur | 2.0 | ya | 4 | belum |
+| Bangun tidur dengan luka/cacat | FPP + TPP | Selesai tidur | 2.0 | tidak | 4 | belum |
+
+## Luka di skin (perubahan visual)
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Luka segar menetes | FPP + TPP | Luka baru | loop | tidak | 5 | belum |
+| Luka tertutup | FPP + TPP | Pendarahan berhenti | transisi | tidak | 5 | belum |
+| Keropeng | FPP + TPP | Sembuh sebagian | transisi | tidak | 5 | belum |
+| Bekas luka terbentuk | FPP + TPP | Sembuh | transisi | tidak | 5 | belum |
+| Darah mengalir ikut gravitasi | FPP + TPP | Lubang luka aktif | loop | tidak | 5 | belum |
+| Infeksi luka membengkak | FPP + TPP | Luka kotor | transisi | tidak | 5 | belum |
+
+## Proyektil menancap
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Tertancap: kepala | FPP + TPP | Proyektil kena kepala | 0.6 | tidak | 5 | belum |
+| Tertancap: dada | FPP + TPP | Proyektil kena dada | 0.6 | tidak | 5 | belum |
+| Tertancap: perut | FPP + TPP | Proyektil kena perut | 0.6 | tidak | 5 | belum |
+| Tertancap: lengan | FPP + TPP | Proyektil kena lengan | 0.6 | tidak | 5 | belum |
+| Tertancap: kaki | FPP + TPP | Proyektil kena kaki | 0.6 | tidak | 5 | belum |
+| Pegang panah yang menancap | FPP + TPP | Tangan kosong, ada proyektil | loop | ya | 5 | belum |
+| Cabut paksa | FPP + TPP | Aksi cabut | 1.0 | tidak | 5 | belum |
+| Cabut paksa, batang patah | FPP + TPP | Gagal saat cabut paksa | 1.0 | tidak | 5 | belum |
+| Cabut pakai alat | FPP + TPP | Pakai tang atau medkit | 4.0 | ya | 5 | belum |
+| Patahkan batang | FPP + TPP | Aksi patahkan | 1.2 | tidak | 5 | belum |
+| Cabutkan dari pemain lain | FPP + TPP | Klik kanan pemain lain | 4.0 | ya | 5 | belum |
+| Cabut dari ragdoll | FPP + TPP | Klik kanan mayat | 1.5 | ya | 5 | belum |
+| Ragdoll kena panah lagi | TPP | Mayat ditembak | 0.4 | tidak | 5 | belum |
+
+## Zombie
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Diterkam | FPP + TPP | Zombie menerkam | 0.8 | tidak | 5 | belum |
+| Digigit: leher | FPP + TPP | Gigitan di leher | 0.8 | tidak | 5 | belum |
+| Digigit: badan | FPP + TPP | Gigitan di badan | 0.8 | tidak | 5 | belum |
+| Digigit: lengan | FPP + TPP | Gigitan di lengan | 0.8 | tidak | 5 | belum |
+| Digigit: kaki | FPP + TPP | Gigitan di kaki | 0.8 | tidak | 5 | belum |
+| Dicengkeram | FPP + TPP | Ditahan zombie | loop | tidak | 5 | belum |
+| Melepaskan diri | FPP + TPP | Tekan tombol berulang | sampai lepas | tidak | 5 | belum |
+| Dicabik sampai putus | FPP + TPP | Dikerumuni saat jatuh atau pingsan | 3.0 | tidak | 5 | belum |
+| Pembusukan tahap 1: demam | FPP + TPP | Infeksi zombie berjalan | loop | tidak | 5 | belum |
+| Pembusukan tahap 2: kulit menghitam | FPP + TPP | Infeksi zombie berjalan | loop | tidak | 5 | belum |
+| Pembusukan tahap 3: bagian membusuk | FPP + TPP | Infeksi zombie berjalan | loop | tidak | 5 | belum |
+| Pembusukan tahap 4: hilang kendali sesaat | FPP + TPP | Infeksi zombie berjalan | loop | tidak | 5 | belum |
+| Pembusukan tahap 5: mati | FPP + TPP | Infeksi zombie berjalan | loop | tidak | 5 | belum |
+| Zombie merobek mayat | TPP | Zombie menemukan mayat | 2.0 | ya | 5 | belum |
+| Zombie makan mayat | TPP | Setelah merobek | loop | ya | 5 | belum |
+| Gerombolan mengerumuni | TPP | Event gerombolan | loop | ya | 5 | belum |
+| Bangkit jadi zombie | FPP + TPP | Mati terinfeksi, opsi aktif | 4.0 | tidak | 5 | belum |
+| Disembuhkan jadi manusia | FPP + TPP | Dilemahkan lalu diberi penawar | 5.0 | tidak | 5 | belum |
+| Potong lengan sendiri | FPP + TPP | Golok, kapak, atau gergaji | 5.0 | ya | 5 | belum |
+| Potong kaki sendiri | FPP + TPP | Golok, kapak, atau gergaji | 5.0 | ya | 5 | belum |
+
+## Racun
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Muntah | FPP + TPP | Mual berat | 2.0 | tidak | 5 | belum |
+| Memegang perut sakit | FPP + TPP | Keracunan makanan | loop | ya | 5 | belum |
+| Sempoyongan pusing | FPP + TPP | Racun di darah | loop | ya | 5 | belum |
+| Minum penawar | FPP + TPP | Pakai penawar | 1.6 | ya | 5 | belum |
+| Makan arang aktif | FPP + TPP | Pakai arang aktif | 1.6 | ya | 5 | belum |
+| Jaringan wither menyebar | FPP + TPP | Terkena wither | loop | tidak | 5 | belum |
+
+## Item medis ke diri sendiri
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Perban / kasa: buka lalu balut | FPP + TPP | Tahan klik kanan | 3.0 | ya | 6 | belum |
+| Torniket: pasang lalu kencangkan | FPP + TPP | Tahan klik kanan | 3.5 | ya | 6 | belum |
+| Bidai: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
+| Kotak P3K: buka, bersihkan, balut | FPP + TPP | Tahan klik kanan | 7.0 | ya | 6 | belum |
+| Antiseptik: oles | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | belum |
+| Tang / alat cabut | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
+| Kit jahit: jahit luka | FPP + TPP | Tahan klik kanan | 6.0 | ya | 6 | belum |
+| Pereda nyeri: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | belum |
+| Adrenalin: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | belum |
+| Antibiotik: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
+| Obat penawar zombie | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | belum |
+| Imunosupresan: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
+| Kantong darah / infus: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
+| Medkit bedah: perbaiki organ | FPP + TPP | Tahan klik kanan | 15.0 | ya | 6 | belum |
+| Prostetik: pasang dan lepas | FPP + TPP | Tahan klik kanan | 5.0 | ya | 6 | belum |
+| Kruk: ambil dan simpan | FPP + TPP | Ganti ke/dari kruk | 0.8 | ya | 6 | belum |
+
+## Item medis ke pemain lain
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Perban / kasa: buka lalu balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.0 | ya | 6 | belum |
+| Torniket: pasang lalu kencangkan (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.5 | ya | 6 | belum |
+| Bidai: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
+| Kotak P3K: buka, bersihkan, balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 7.0 | ya | 6 | belum |
+| Antiseptik: oles (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | belum |
+| Tang / alat cabut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
+| Kit jahit: jahit luka (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 6.0 | ya | 6 | belum |
+| Pereda nyeri: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | belum |
+| Adrenalin: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | belum |
+| Antibiotik: minum (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 1.6 | ya | 6 | belum |
+| Obat penawar zombie (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | belum |
+| Imunosupresan: minum (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 1.6 | ya | 6 | belum |
+| Kantong darah / infus: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
+| Medkit bedah: perbaiki organ (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 15.0 | ya | 6 | belum |
+| Prostetik: pasang dan lepas (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 5.0 | ya | 6 | belum |
+
+## Operasi dan transplantasi
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Ambil anggota tubuh dari mayat | FPP + TPP | Gergaji bedah pada mayat | 8.0 | ya | 6 | belum |
+| Sterilkan di alat kecil | FPP + TPP | Alat sterilisasi | 4.0 | ya | 6 | belum |
+| Sterilkan di autoclave | FPP + TPP | Klik kanan autoclave | 2.0 | ya | 6 | belum |
+| Simpan / ambil di pendingin | FPP + TPP | Klik kanan pendingin | 1.0 | ya | 6 | belum |
+| Baringkan pasien di meja operasi | FPP + TPP | Klik kanan meja | 2.0 | ya | 6 | belum |
+| Baringkan pasien di lantai atau kasur | FPP + TPP | Tanpa meja | 2.0 | ya | 6 | belum |
+| Operasi: bius | FPP + TPP | Langkah operasi | 3.0 | ya | 6 | belum |
+| Operasi: buka sayatan | FPP + TPP | Langkah operasi | 5.0 | ya | 6 | belum |
+| Operasi: potong jaringan rusak | FPP + TPP | Langkah operasi | 6.0 | ya | 6 | belum |
+| Operasi: sambung tulang | FPP + TPP | Langkah operasi | 8.0 | ya | 6 | belum |
+| Operasi: sambung otot | FPP + TPP | Langkah operasi | 8.0 | ya | 6 | belum |
+| Operasi: perbaiki organ | FPP + TPP | Langkah operasi | 10.0 | ya | 6 | belum |
+| Operasi: jahit penutup | FPP + TPP | Langkah operasi | 6.0 | ya | 6 | belum |
+| Operasi diri sendiri | FPP + TPP | Tanpa dokter, tiap langkah | 1.5x lebih lama | ya | 6 | belum |
+| Reaksi pasien tanpa bius | FPP + TPP | Langkah tanpa bius | loop | tidak | 6 | belum |
+| Pingsan di tengah operasi | FPP + TPP | Shock saat operasi | 1.5 | tidak | 6 | belum |
+| Bangun setelah operasi | FPP + TPP | Operasi selesai | 4.0 | tidak | 6 | belum |
+
+## Tampilan lengan dan kamera
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Lengan hilang | FPP | Lengan diamputasi | loop | ya | 4 | belum |
+| Lengan prostetik | FPP | Memakai lengan palsu | loop | ya | 6 | belum |
+| Lengan donor | FPP | Transplantasi | loop | ya | 6 | belum |
+| Head bob pincang | FPP | Pincang | loop | ya | 9 | belum |
+| Head bob merangkak | FPP | Merangkak | loop | ya | 9 | belum |
+| Head bob kruk | FPP | Pakai kruk | loop | ya | 9 | belum |
+| Aim gemetar | FPP | Darah rendah, shock, nyeri | loop | ya | 9 | belum |
+| Kamera shake kena hit | FPP | Kena hit | 0.3 | ya | 9 | belum |
+| Blur dan tunnel vision | FPP | Darah rendah | loop | tidak | 9 | belum |
+| Warna pudar | FPP | Darah rendah | loop | tidak | 9 | belum |
+| Pandangan berkedip hitam | FPP | Hampir pingsan | loop | tidak | 9 | belum |
+| Kamera jatuh pingsan | FPP | Pingsan | 1.5 | tidak | 9 | belum |
+| Kamera bangun | FPP | Sadar | 2.5 | tidak | 9 | belum |
+| Kamera miring saat jatuh | FPP | Jatuh | 0.8 | tidak | 9 | belum |
+| Pandangan sempit sebelah | FPP | Buta satu mata | loop | tidak | 9 | belum |
+| Efek telinga berdenging | FPP | Ledakan | 6.0 | tidak | 9 | belum |
+| Pusing demam / overdosis | FPP | Demam atau overdosis | loop | tidak | 9 | belum |
+| Mual dan pandangan berbayang | FPP | Racun | loop | tidak | 9 | belum |
+| Pandangan kehijauan | FPP | Infeksi zombie tahap 4 | loop | tidak | 9 | belum |
+| Panel organ buka / tutup | FPP | Tombol HUD | 0.2 | ya | 9 | belum |
+| Ikon HUD berdenyut | FPP | Kondisi baru atau memburuk | 0.5 | tidak | 9 | belum |
+
+## Gore
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Semburan arteri | FPP + TPP | Arteri terbuka | loop | tidak | 10 | belum |
+| Tetesan luka kecil | FPP + TPP | Luka kecil | loop | tidak | 10 | belum |
+| Noda memudar di blok | FPP + TPP | Darah kena blok | 60 | tidak | 10 | belum |
+| Jejak darah merangkak | FPP + TPP | Merangkak saat berdarah | loop | tidak | 10 | belum |
+| Potongan tubuh terlempar | TPP | Dismemberment | ragdoll | tidak | 10 | belum |
+
+## Jagal hewan
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Angkat bangkai | FPP + TPP | Klik kanan bangkai | 1.5 | ya | 11 | belum |
+| Bawa bangkai | FPP + TPP | Selama membawa | loop | ya | 11 | belum |
+| Taruh bangkai | FPP + TPP | Klik kanan lantai | 1.0 | ya | 11 | belum |
+| Gantung bangkai | FPP + TPP | Klik kanan kait atau meja jagal | 2.5 | ya | 11 | belum |
+| Keluarkan darah | FPP + TPP | Pisau + ember | 4.0 | ya | 11 | belum |
+| Kuliti | FPP + TPP | Pisau jagal | 6.0 | ya | 11 | belum |
+| Ambil jeroan | FPP + TPP | Pisau jagal, tiap organ | 2.0 | ya | 11 | belum |
+| Potong sapi: has dalam | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong sapi: iga | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong sapi: sengkel | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong sapi: paha | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong sapi: brisket | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong sapi: buntut | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong babi: perut | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong babi: iga | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong babi: paha | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong ayam: dada | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong ayam: paha | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong ayam: sayap | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong ayam: ceker | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong bagian: domba | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong bagian: kelinci | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong bagian: kuda | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Potong bagian: kambing | FPP + TPP | Golok atau pisau | 2.5 | ya | 11 | belum |
+| Gergaji tulang | FPP + TPP | Gergaji tulang | 4.0 | ya | 11 | belum |
+| Bangkai bergoyang | TPP | Tiap tahap jagal | 0.8 | tidak | 11 | belum |
+| Bagian bangkai hilang | TPP | Setelah bagian diambil | 0.2 | tidak | 11 | belum |
+
