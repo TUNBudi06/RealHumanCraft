@@ -33,7 +33,7 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
             Codec.FLOAT.fieldOf("depth").forGetter(Stuck::depth), Codec.BOOL.fieldOf("whole").forGetter(Stuck::whole),
             Codec.BOOL.fieldOf("returns").forGetter(Stuck::returns)).apply(i, Stuck::new));
     static final AttachmentType<List<Stuck>> STUCK = AttachmentType.<List<Stuck>>builder(() -> List.of())
-            .serialize(CODEC.listOf()).sync(ByteBufCodecs.fromCodecWithRegistries(CODEC.listOf())).build();
+            .serialize(Save.numbered(CODEC.listOf())).sync(ByteBufCodecs.fromCodecWithRegistries(CODEC.listOf())).build();
     /** An iron golem in a siege would otherwise carry hundreds. */
     private static final int MOST = 24;
 

@@ -305,7 +305,8 @@ final class BodySimCommand {
         if (!(target instanceof LivingEntity victim)) return 0;
         var lines = Injuries.describe(Injuries.of(victim));
         if (lines.isEmpty()) say(source, "body.healthy", victim.getDisplayName());
-        lines.addAll(0, Vitals.describe(victim));
+        lines.addAll(0, Vitals.describe(Injuries.of(victim), victim instanceof Player));
+        if (victim instanceof Player p) Exam.of(p);
         for (Component line : lines) source.sendSuccess(() -> line, false);
         return lines.size();
     }
@@ -315,6 +316,7 @@ final class BodySimCommand {
         victim.removeData(Injuries.STATE);
         victim.removeData(Marks.MARKS);
         victim.removeData(Stuck.STUCK);
+        victim.removeData(Exam.LAST);
         if (victim instanceof Player) victim.removeEffect(MobEffects.CONFUSION);
         victim.setHealth(victim.getMaxHealth());
         say(source, "body.healthy", victim.getDisplayName());

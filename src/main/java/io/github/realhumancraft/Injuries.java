@@ -76,7 +76,7 @@ final class Injuries {
      * and gone when a player respawns.
      */
     static final AttachmentType<Map<String, Float>> STATE = AttachmentType.<Map<String, Float>>builder(() -> Map.of())
-            .serialize(Codec.unboundedMap(Codec.STRING, Codec.FLOAT))
+            .serialize(Save.numbered(Codec.unboundedMap(Codec.STRING, Codec.FLOAT)))
             .sync(ByteBufCodecs.<ByteBuf, String, Float, Map<String, Float>>map(HashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.FLOAT))
             .build();
 

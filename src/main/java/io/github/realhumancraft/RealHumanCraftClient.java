@@ -27,6 +27,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
@@ -56,9 +57,13 @@ public final class RealHumanCraftClient {
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+            e.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, Injuries.id("feelings"), (g, delta) -> Feelings.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
+        NeoForge.EVENT_BUS.addListener((RenderGuiLayerEvent.Pre e) -> {
+            if (e.getName().equals(VanillaGuiLayers.PLAYER_HEALTH)) e.setCanceled(true);
+        });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
@@ -107,6 +112,7 @@ public final class RealHumanCraftClient {
         Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));
         Reactions.tick(Minecraft.getInstance());
         Senses.tick(Minecraft.getInstance());
+        Feelings.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());
         Skin.tick(Minecraft.getInstance());
     }
@@ -170,10 +176,9 @@ public final class RealHumanCraftClient {
             lines.add(text(Ragdolls.cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
         }
 
-        lines.addAll(Vitals.describe(mc.player));
-        var wounds = Injuries.describe(Injuries.of(mc.player));
-        if (wounds.isEmpty()) lines.add(text("body.healthy", mc.player.getDisplayName()));
-        lines.addAll(wounds);
+        lines.add(text("feel"));
+        lines.addAll(Feelings.lines(mc.player));
+        lines.addAll(Exam.lines(mc.player));
 
         int width = lines.stream().mapToInt(mc.font::width).max().orElse(0);
         g.fill(4, 4, 12 + width, 10 + lines.size() * 11, 0xA0000000);

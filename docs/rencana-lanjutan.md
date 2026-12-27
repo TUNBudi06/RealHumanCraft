@@ -1,6 +1,6 @@
 # Rencana fitur lanjutan
 
-Status: **urutan disetujui**. Langkah A1 selesai, berikutnya A2.
+Status: **urutan disetujui**. Langkah A1 dan A2 selesai, berikutnya A3.
 
 ## Posisi sekarang
 
@@ -41,7 +41,7 @@ Tahap lama 8 dan 9 (semua animasi, kamera, suara, HUD) tidak lagi jadi tahap sen
 | Langkah | Isi | Cara mencobanya |
 |---|---|---|
 | **A1 selesai** | Kode Rust dipecah jadi beberapa crate tanpa mengubah perilaku, `docs/arsitektur-rust.md`, tes yang sengaja bikin error | `/bodysim panic`: game tetap jalan, muncul pesan singkat |
-| A2 | Nomor versi data dan migrasi dunia lama, hati merah diganti, info tubuh cuma yang terasa | Buka dunia lama; lukanya harus sama |
+| **A2 selesai** | Nomor versi data dan migrasi dunia lama, hati merah diganti, info tubuh cuma yang terasa | Buka dunia lama; lukanya harus sama |
 | A3 | Slot pergelangan dan tiga tingkat jam | Pakai jam, lihat detak jantung |
 | A4 | Jenis tubuh: tulang, logam, api, lendir, mayat hidup | `/bodysim hit` ke skeleton, golem, blaze, slime, zombie |
 | A5 | Kiriman data cuma perubahan, batas umur data, perintah bersih-bersih | `/bodysim net`, `/bodysim data` |

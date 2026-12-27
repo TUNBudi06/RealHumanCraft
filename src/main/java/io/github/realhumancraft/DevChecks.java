@@ -203,7 +203,7 @@ final class DevChecks {
                 mc.player.setXRot(outside ? 20 : 10);
             }
             play(mc, scene, n);
-            RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye");
+            RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
             if (outside && scene.name.equals("leg_lost")) {
                 // Crawling towards the camera would put it inside the body.
                 mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
@@ -278,6 +278,7 @@ final class DevChecks {
                 boolean organ = state.keySet().stream().anyMatch(k -> !k.contains("."));
                 step("layers", state.getOrDefault("chest.hole", 0f) > 0 && state.getOrDefault("chest.muscle", 0f) > 0 && state.getOrDefault("chest.bone", 0f) > 0,
                         "stab in the chest" + (organ ? " reached an organ: " : " passed between the organs: ") + state + ", %.1f us per hit, panel shows %d lines".formatted(Injuries.micros, RealHumanCraftClient.linesDrawn));
+                step("feelings", Feelings.sore >= 1 && Feelings.lines(player).size() >= 1, "instead of hearts, the figure shows %d sore parts".formatted(Feelings.sore));
                 player.connection.sendCommand("bodysim status");
                 player.connection.sendCommand("bodysim embed arrow left_arm");
             }
@@ -347,6 +348,7 @@ final class DevChecks {
             new Scene("stuck_mobs", 20, "summon zombie ~-1 ~ ~3 {NoAI:1b,Tags:[\"m\"],Rotation:[180f,0f]}", "summon cow ~1.5 ~ ~3.5 {NoAI:1b,Tags:[\"m\"],Rotation:[120f,0f]}",
                     "bodysim embed arrow chest @e[tag=m,type=zombie,limit=1]", "bodysim embed trident belly @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow left_thigh @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow chest @e[tag=m,type=cow,limit=1]"),
             new Scene("stuck_dead", 40, "kill @e[tag=m]"),
+            new Scene("hud_hurt", 20, "bodysim hit left_forearm cut 5", "bodysim hit right_shin blunt 3", "bodysim hit chest burn 6", "bodysim amputate right_forearm", "bodysim embed arrow left_thigh"),
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */

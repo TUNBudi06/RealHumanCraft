@@ -44,7 +44,7 @@ final class Marks {
     }
 
     static final AttachmentType<List<Mark>> MARKS = AttachmentType.<List<Mark>>builder(() -> List.of())
-            .serialize(Mark.CODEC.listOf()).sync(ByteBufCodecs.fromCodec(Mark.CODEC.listOf())).build();
+            .serialize(Save.numbered(Mark.CODEC.listOf())).sync(ByteBufCodecs.fromCodec(Mark.CODEC.listOf())).build();
 
     /** Tells clients which piece of a player's skin each region covers. */
     record Layout(List<Area> areas) implements CustomPacketPayload {

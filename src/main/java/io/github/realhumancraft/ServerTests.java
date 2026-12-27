@@ -13,6 +13,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -335,6 +336,40 @@ public final class ServerTests {
         var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
         cow.addEffect(new MobEffectInstance(MobEffects.POISON, 900));
         test.assertTrue(cow.hasEffect(MobEffects.POISON), "animals keep Minecraft's poison");
+        test.succeed();
+    }
+
+    /** Worlds from before the data had a version, and worlds that never had this mod. */
+    @GameTest(template = "empty")
+    public static void oldWorldsOpenUnchanged(GameTestHelper test) throws Exception {
+        // As stage 5 saved it.
+        String mark = "{region:\"chest\",part:1,kind:1,spot:[0.5d,0.7d,1.0d],size:0.4f,peak:0.0f,seed:77}";
+        String arrow = "{item:{id:\"minecraft:arrow\",count:1},region:\"left_thigh\",point:[0.1d,0.5d,0.1d],way:[0.0d,0.0d,-1.0d],depth:0.1f,whole:1b,returns:1b}";
+        var old = TagParser.parseTag("{\"neoforge:attachments\":{\"realhumancraft:injuries\":{\"left_forearm.lost\":1.0f,\"left_thigh.stuck\":1.0f,\"vital.blood\":0.1f},"
+                + "\"realhumancraft:marks\":[" + mark + "],\"realhumancraft:stuck\":[" + arrow + "]}}");
+        var player = person(test);
+        var fresh = player.saveWithoutId(new CompoundTag());
+        fresh.merge(old);
+        player.load(fresh);
+        var state = Injuries.of(player);
+        test.assertTrue(state.equals(Map.of("left_forearm.lost", 1f, "left_thigh.stuck", 1f, "vital.blood", 0.1f)), "old wounds: " + state);
+        test.assertTrue(Marks.of(player).size() == 1 && Marks.of(player).getFirst().seed() == 77 && Stuck.of(player).size() == 1, "old scars or arrows are gone");
+        var now = player.saveWithoutId(new CompoundTag()).getCompound("neoforge:attachments").getCompound("realhumancraft:injuries");
+        test.assertTrue(now.getInt("version") == Save.VERSION && now.getCompound("data").size() == 3, "saved without a version: " + now);
+
+        var vanilla = person(test);
+        vanilla.setHealth(12);
+        vanilla.getFoodData().setFoodLevel(8);
+        // Past the mod's own handler, as if it had been there before the mod was.
+        vanilla.getActiveEffectsMap().put(MobEffects.POISON, new MobEffectInstance(MobEffects.POISON, 600));
+        Vitals.moveIn(vanilla);
+        Vitals.live(List.of(vanilla), 0, 0, Vitals.NOTHING);
+        test.assertTrue(Math.abs(Vitals.get(vanilla, "vital.hurt") - 0.4f) < 0.02f && Math.abs(vanilla.getHealth() - 12) < 0.5f, "health points: " + vanilla.getHealth() + Injuries.of(vanilla));
+        test.assertTrue(Math.abs(Vitals.get(vanilla, "vital.carbs") - 0.6f) < 0.01f && Vitals.get(vanilla, "vital.venom") > 0.3f && !vanilla.hasEffect(MobEffects.POISON), "hunger and poison: " + Injuries.of(vanilla));
+        // Only once.
+        vanilla.getFoodData().setFoodLevel(0);
+        Vitals.moveIn(vanilla);
+        test.assertTrue(Vitals.get(vanilla, "vital.carbs") < 0.7f, "moved in twice");
         test.succeed();
     }
 

@@ -342,23 +342,41 @@ final class Vitals {
         if (down(player) != player.getBbHeight() < 0.7f * player.getScale()) player.refreshDimensions();
     }
 
-    /** Lines for the panel and the commands. */
-    static List<Component> describe(LivingEntity body) {
-        List<Component> lines = new ArrayList<>();
-        if (!Injuries.of(body).containsKey("vital.pulse")) return lines;
-        lines.add(Component.translatable("realhumancraft.vitals", left(body, "blood"), Math.round(get(body, "vital.pressure")),
-                Math.round(get(body, "vital.pulse")), left(body, "oxygen"), 100 - left(body, "pain")));
-        if (!(body instanceof Player)) return lines;
-        lines.add(Component.translatable("realhumancraft.needs", left(body, "protein"), left(body, "carbs"), left(body, "vitamins"), left(body, "water"), left(body, "sleep")));
-        if (get(body, "vital.fever") + sick(body) + get(body, "vital.zombie") > 0.05f) {
-            lines.add(Component.translatable("realhumancraft.illness", 100 - left(body, "fever"), 100 - left(body, "venom"), 100 - left(body, "food"), 100 - left(body, "zombie")));
+    /**
+     * The first time a player from a world without this mod joins: Minecraft's hunger and running poison move into the
+     * body. Missing health points follow by themselves in the next round.
+     */
+    static void moveIn(ServerPlayer player) {
+        if (player.hasData(Injuries.STATE)) return;
+        float hunger = 1 - player.getFoodData().getFoodLevel() / 20f;
+        Map<String, Float> state = new HashMap<>();
+        if (hunger > 0) for (String need : new String[] {"protein", "carbs"}) state.put("vital." + need, hunger);
+        player.setData(Injuries.STATE, state);
+        for (var effect : List.copyOf(player.getActiveEffects())) {
+            var poison = effect.getEffect().getData(Poison.EFFECTS);
+            if (poison == null) continue;
+            player.removeEffect(effect.getEffect());
+            Poison.take(player, poison, effect.isInfiniteDuration() ? 60 : effect.getDuration() / 20f * (effect.getAmplifier() + 1));
         }
-        if (out(body)) lines.add(Component.translatable("realhumancraft.unconscious", Math.round(get(body, "vital.out"))));
+    }
+
+    /** Everything there is to know, for examinations and the commands. */
+    static List<Component> describe(Map<String, Float> state, boolean person) {
+        List<Component> lines = new ArrayList<>();
+        if (!state.containsKey("vital.pulse")) return lines;
+        lines.add(Component.translatable("realhumancraft.vitals", left(state, "blood"), Math.round(state.getOrDefault("vital.pressure", 0f)),
+                Math.round(state.get("vital.pulse")), left(state, "oxygen"), 100 - left(state, "pain")));
+        if (!person) return lines;
+        lines.add(Component.translatable("realhumancraft.needs", left(state, "protein"), left(state, "carbs"), left(state, "vitamins"), left(state, "water"), left(state, "sleep")));
+        if (List.of("fever", "venom", "food", "zombie").stream().anyMatch(v -> state.getOrDefault("vital." + v, 0f) > 0.05f)) {
+            lines.add(Component.translatable("realhumancraft.illness", 100 - left(state, "fever"), 100 - left(state, "venom"), 100 - left(state, "food"), 100 - left(state, "zombie")));
+        }
+        if (state.containsKey("vital.out")) lines.add(Component.translatable("realhumancraft.unconscious", Math.round(state.get("vital.out"))));
         return lines;
     }
 
-    private static int left(LivingEntity body, String vital) {
-        return Math.round((1 - get(body, "vital." + vital)) * 100);
+    private static int left(Map<String, Float> state, String vital) {
+        return Math.round((1 - state.getOrDefault("vital." + vital, 0f)) * 100);
     }
 
     private Vitals() {}
