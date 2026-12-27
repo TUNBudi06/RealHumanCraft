@@ -1,20 +1,10 @@
 # Rencana fitur lanjutan
 
-Status: **Tahap A selesai** (A1 sampai A10). Urutan sesudahnya diganti oleh permintaan lanjutan 3. **Tahap 1 selesai**, tahap 2 menunggu persetujuanmu.
+Status: pondasi (tahap A) dan **tahap 1 selesai**. Tahap 2 menunggu persetujuanmu.
 
 ## Urutan yang berlaku sekarang
 
-Fokusnya villager, ragdoll, dan pengobatan yang realistis. Fitur lain mendukung ketiganya. Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
-
-| Tahap | Isi | Status |
-|---|---|---|
-| **1** | Animasi dasar: gerakan tidak kaku, item medis, luka dan darah | selesai, lihat `docs/tahap-1-animasi.md` |
-| 2 | Optimasi dan multithreading | menunggu persetujuanmu |
-| 3 | Ragdoll, gore, pertarungan | belum |
-| 4 | Fitur kecil | belum |
-| 5 | AI villager (rancangannya kutunjukkan dulu) | belum |
-| 6 | Desa | belum |
-| 7 | Batas pemakaian komputer | dijaga di semua tahap |
+Semua prompt sudah digabung di **`docs/prompt-gabungan.md`**: urutan kerja, aturan kalau ada yang bertabrakan, dan seluruh isi permintaanmu per topik. Urutan di sana masih usulan sampai kamu setujui. Hasil tahap 1 ada di `docs/tahap-1-animasi.md`.
 
 Ditunda dari tahap 1: ekspresi muka, badan penuh di FPP setiap saat, golongan darah, bidai, tourniquet, dan operasi.
 
@@ -92,7 +82,7 @@ Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya.
 
 | Hal | Jawaban |
 |---|---|
-| Urutan tahap | A sampai F dulu disetujui, lalu diganti urutan 1 sampai 7 di atas |
+| Urutan tahap | A sampai F dulu disetujui, lalu diganti lanjutan 3 dan 4. Gabungannya di `docs/prompt-gabungan.md` |
 | Cacat setelah respawn | Tetap ada. Bisa dimatikan di Aturan dunia. Dunia lama menyimpan setelan lamanya |
 | Blockbench, TextureCraft, PhotoCraft, SoundCraft | Boleh dipakai |
 | `memmap2`, `rkyv`, `half` (A6), `cudarc` (A10), `cpal`, `opus`, `chacha20poly1305` (F) | Boleh dipakai |
