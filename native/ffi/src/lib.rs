@@ -1,15 +1,19 @@
 //! The only entry points Java may call. See NativeEngine.java for what each buffer holds.
 
+mod bench;
+mod later;
 mod memory;
 mod panics;
 
 use jni::objects::{JByteBuffer, JClass, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring};
 use jni::JNIEnv;
+use later::{Answer, Batches};
 use panics::{guarded, Part, PANICKED};
 use rhc_cache::Shelves;
 use rhc_core::bodies;
 use rhc_gpu::schedule::{Cuda, Game, Mode};
+use rhc_pace::{budget::Governor, crew, machine};
 use rhc_ragdoll::world;
 use rhc_wounds::{hit, skin, studio::Studio};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -20,6 +24,9 @@ static SHELVES: LazyLock<Mutex<Shelves>> = LazyLock::new(Mutex::default);
 static STUDIO: LazyLock<Mutex<Studio>> = LazyLock::new(Mutex::default);
 static BLOOD: Mutex<rhc_blood::Blood> = Mutex::new(rhc_blood::Blood::new());
 static CROWD: LazyLock<Mutex<rhc_motion::Crowd>> = LazyLock::new(Mutex::default);
+static BATCHES: LazyLock<Mutex<Batches>> = LazyLock::new(Mutex::default);
+/// The client's and the server's.
+static GOVERNORS: [Mutex<Governor>; 2] = [const { Mutex::new(Governor::new()) }; 2];
 static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
 
 fn world() -> MutexGuard<'static, world::World> {
@@ -28,6 +35,10 @@ fn world() -> MutexGuard<'static, world::World> {
 
 fn studio() -> MutexGuard<'static, Studio> {
     STUDIO.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn batches() -> MutexGuard<'static, Batches> {
+    BATCHES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn shelves() -> MutexGuard<'static, Shelves> {
@@ -105,6 +116,117 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLive(
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         rhc_physiology::tick(input, output)?.try_into().ok()
+    })
+}
+
+/// The same for bodies nobody is near, behind everything urgent. Returns a number to fetch the result with.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLater(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    room: jint,
+) -> jint {
+    guarded(Part::Vitals, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?.to_vec();
+        Some(batches().start(input, room.try_into().ok()?))
+    })
+}
+
+/// Returns the floats written, 0 while they are not ready.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesTake(
+    env: JNIEnv,
+    _: JClass,
+    number: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Vitals, || match batches().take(number)? {
+        Answer::NotYet => Some(0),
+        Answer::Done(code, result) => {
+            if code > 0 {
+                floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..result.len())?.copy_from_slice(&result);
+            }
+            Some(code)
+        }
+    })
+}
+
+/// The world is closed: nobody will ask for its bodies any more.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesForget(_: JNIEnv, _: JClass) {
+    batches().clear();
+}
+
+/// How much detail there is time for on one side, 0 the client and 1 the server; see rhc_pace::budget for the
+/// numbers. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_budgetTick(
+    env: JNIEnv,
+    _: JClass,
+    side: jint,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Budget, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
+        let mut governor = GOVERNORS.get(usize::try_from(side).ok()?)?.lock().unwrap_or_else(PoisonError::into_inner);
+        governor.tick(input, machine::memory().map(|m| m.1), output)?.try_into().ok()
+    })
+}
+
+/// A new world begins with all its detail.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_budgetReset(_: JNIEnv, _: JClass, side: jint) {
+    if let Some(governor) = usize::try_from(side).ok().and_then(|i| GOVERNORS.get(i)) {
+        *governor.lock().unwrap_or_else(PoisonError::into_inner) = Governor::new();
+    }
+}
+
+/// Sets the number of worker threads; 0 leaves it to Rust.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_workers(_: JNIEnv, _: JClass, count: jint) {
+    let _ = catch_unwind(|| crew::resize(count.max(0) as usize));
+}
+
+/// What the computer is made of: cores, threads, our workers, megabytes of memory in all and free, degrees of the
+/// processor (not a number where nobody tells) and how often Rust asked for memory. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_device(env: JNIEnv, _: JClass, output: JByteBuffer, room: jint) -> jint {
+    guarded(Part::Budget, || {
+        let ((cores, threads), (all, free)) = (machine::cores(), machine::memory().unwrap_or((f32::NAN, f32::NAN)));
+        let heat = machine::heat().unwrap_or(f32::NAN);
+        // Only differences of this one matter, so it may start over.
+        let asked = (memory::count() % (1 << 24)) as f32;
+        let facts = [cores as f32, threads as f32, crew::workers() as f32, all, free, heat, asked];
+        floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..facts.len())?.copy_from_slice(&facts);
+        facts.len().try_into().ok()
+    })
+}
+
+/// The name of the widest vector instructions of the processor.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_vectors(env: JNIEnv, _: JClass) -> jstring {
+    text(&env, machine::vectors().into())
+}
+
+/// Measures every system for about a second; see bench::all. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_deviceBench(
+    env: JNIEnv,
+    _: JClass,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Budget, || {
+        let results = bench::all();
+        floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..results.len())?.copy_from_slice(&results);
+        results.len().try_into().ok()
     })
 }
 
@@ -219,9 +341,9 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinTick(
     mode: jint,
     percent: jint,
     busy: jboolean,
-    on_integrated: jboolean,
+    drawing: jint,
 ) -> jint {
-    let game = Game { busy: busy != 0, on_integrated: on_integrated != 0 };
+    let game = Game::read(f32::from(busy), drawing as f32);
     guarded(Part::Skin, || {
         studio().tick(Mode::read(mode as f32, percent as f32), game);
         Some(0)
@@ -324,21 +446,33 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsSpeed(
 }
 
 /// For each card: its state (0 unused, 1 opening, 2 ready, 3 failed), its part of the ragdolls from 0 to 1, the
-/// milliseconds of its last work, bytes in use on it, the seconds it has worked in all and 1 if it last worked through
-/// CUDA; then the pictures cards painted. Returns the floats written.
+/// milliseconds of its last work, bytes in use on it, the seconds it has worked in all, 1 if it last worked through
+/// CUDA, degrees, and the share of time others keep it busy; then the pictures cards painted. The last two are looked up
+/// for the next call. `drawing` is the card that draws the game, or -1. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLoad(
     env: JNIEnv,
     _: JClass,
+    drawing: jint,
     output: JByteBuffer,
     room: jint,
 ) -> jint {
     guarded(Part::Ragdolls, || {
+        crew::later(move || rhc_gpu::known_cards().iter().enumerate().for_each(|(i, card)| card.check(i as jint == drawing)));
         let loads: Vec<[f32; 3]> = world().load().collect();
         let mut all = vec![];
         for (i, card) in rhc_gpu::known_cards().iter().enumerate() {
             let [share, millis, cuda] = loads.get(i).copied().unwrap_or_default();
-            all.extend([f32::from(card.state()), share, millis, card.memory() as f32, card.worked().as_secs_f32(), cuda]);
+            all.extend([
+                f32::from(card.state()),
+                share,
+                millis,
+                card.memory() as f32,
+                card.worked().as_secs_f32(),
+                cuda,
+                card.heat(),
+                card.busy(),
+            ]);
         }
         all.push(studio().on_cards as f32);
         floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..all.len())?.copy_from_slice(&all);

@@ -9,22 +9,22 @@ use crate::vitals::*;
 
 impl Body<'_> {
     pub(crate) fn live_with_organs(&mut self, care: &Care, toll: &mut Toll) {
-        for (i, (organ, region)) in self.organs.iter().enumerate() {
+        for (i, (organ, region)) in self.organs().enumerate() {
             if self.wounds[region * CHANNELS + LOST] > 0.0 {
                 self.damage[i] = 0.0;
                 continue;
             }
             let damage = &mut self.damage[i];
             // Poison wears out what filters the blood; dead flesh takes its organs along.
-            if *organ == Organ::Filter {
+            if organ == Organ::Filter {
                 *damage = (*damage + 0.003 * self.v[VENOM] * STEP).min(1.0);
             }
             if self.wounds[region * CHANNELS + WITHER] > 0.8 {
                 *damage = (*damage + 0.002 * STEP).min(1.0);
             }
             let own = &self.wounds[region * CHANNELS..][..CHANNELS];
-            toll.loss += *damage * organ.loss() * if *organ == Organ::Artery { care.pressed * let_through(own[BANDAGE]) } else { 1.0 };
-            toll.ache += *damage * if *organ == Organ::Artery { 0.1 } else { 0.4 };
+            toll.loss += *damage * organ.loss() * if organ == Organ::Artery { care.pressed * let_through(own[BANDAGE]) } else { 1.0 };
+            toll.ache += *damage * if organ == Organ::Artery { 0.1 } else { 0.4 };
             self.lasting[i] = self.lasting[i].max(organ.lasting(*damage));
             // A torn artery needs help; a scratched one closes.
             let rate = match organ {

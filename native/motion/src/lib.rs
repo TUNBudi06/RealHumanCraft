@@ -12,6 +12,7 @@ mod work;
 
 use mover::Mover;
 pub use pose::POSE;
+use rhc_pace::wide::wide;
 use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
@@ -30,10 +31,12 @@ impl Crowd {
     pub fn tick(&mut self, input: &[f32], output: &mut [f32]) -> Option<usize> {
         let count = input.len() / INPUT;
         let output = output.get_mut(..count * OUTPUT)?;
-        for (i, o) in input.chunks_exact(INPUT).zip(output.chunks_exact_mut(OUTPUT)) {
-            let id = i[0] as i32;
-            self.movers.entry(id).or_insert_with(|| Mover::new(id)).tick(i, o);
-        }
+        wide(|| {
+            for (i, o) in input.chunks_exact(INPUT).zip(output.chunks_exact_mut(OUTPUT)) {
+                let id = i[0] as i32;
+                self.movers.entry(id).or_insert_with(|| Mover::new(id)).tick(i, o);
+            }
+        });
         self.movers.retain(|_, m| std::mem::take(&mut m.seen));
         Some(output.len())
     }
@@ -49,6 +52,20 @@ impl Crowd {
 
     pub fn clear(&mut self) {
         self.movers.clear();
+    }
+}
+
+/// People who walk, to find out how fast this computer is: each call moves all of them by one tick.
+pub fn rehearse(count: usize) -> impl FnMut() {
+    let mut crowd = Crowd::default();
+    let mut input = vec![0.0; count * INPUT];
+    let mut output = vec![0.0; count * OUTPUT];
+    move || {
+        for (id, body) in input.chunks_exact_mut(INPUT).enumerate() {
+            (body[0], body[1], body[2], body[20]) = (id as f32, 1.0, 0.2, 1.0);
+            (body[6], body[7]) = ((body[6] + 0.6) % 100.0, 0.8);
+        }
+        std::hint::black_box(crowd.tick(&input, &mut output));
     }
 }
 

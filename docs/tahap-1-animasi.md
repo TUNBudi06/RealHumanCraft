@@ -1,6 +1,6 @@
 # Tahap 1 lanjutan: animasi dasar, item medis, darah
 
-Tahap pertama dari urutan baru di `docs/rencana-lanjutan.md`. Tahap 2 (optimasi dan multithreading) menunggu persetujuanmu.
+Tahap pertama dari urutan baru di `docs/rencana-lanjutan.md`. Lanjutannya: `docs/tahap-2-optimasi.md`.
 
 ## Yang selesai
 

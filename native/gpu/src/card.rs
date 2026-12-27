@@ -1,18 +1,21 @@
 //! Finds the cards and hands them work.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed};
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::device::{wait, Device};
+use crate::health::{self, UNKNOWN};
 use crate::{Program, Task};
 
 pub const NEW: u8 = 0;
 const OPENING: u8 = 1;
 pub const READY: u8 = 2;
 pub const FAILED: u8 = 3;
+/// A card without work for so long is closed, which gives its memory back and lets it sleep.
+const IDLE: Duration = Duration::from_secs(60);
 
 /// Bytes our buffers may take on a card with its own memory.
 static LIMIT: AtomicU64 = AtomicU64::new(512 << 20);
@@ -33,11 +36,23 @@ pub struct Card {
     memory: AtomicU64,
     /// Nanoseconds it has worked for us since the start.
     worked: AtomicU64,
+    /// Degrees and the share of time others keep it busy, as the bits of an f32.
+    heat: AtomicU32,
+    busy: AtomicU32,
+    watch: Mutex<Watch>,
     orders: Mutex<Option<Sender<Order>>>,
     /// Reached through CUDA instead of the adapter, for this program.
     cuda: Option<&'static Program>,
     /// The same card through CUDA, once somebody asked for it.
     twin: OnceLock<Option<Box<Card>>>,
+}
+
+/// The last look at the health of a card.
+#[derive(Default)]
+struct Watch {
+    last: Option<Instant>,
+    worked: Duration,
+    idle: Option<f32>,
 }
 
 /// An opened card, however it is reached.
@@ -102,8 +117,48 @@ fn find() -> Vec<Card> {
 
 impl Card {
     fn new(name: String, integrated: bool, adapter: wgpu::Adapter) -> Card {
-        let (state, memory, worked) = (AtomicU8::new(NEW), AtomicU64::new(0), AtomicU64::new(0));
-        Card { name, integrated, adapter, state, memory, worked, orders: Mutex::new(None), cuda: None, twin: OnceLock::new() }
+        Card {
+            name,
+            integrated,
+            adapter,
+            state: AtomicU8::new(NEW),
+            memory: AtomicU64::new(0),
+            worked: AtomicU64::new(0),
+            heat: AtomicU32::new(UNKNOWN.heat.to_bits()),
+            busy: AtomicU32::new(UNKNOWN.busy.to_bits()),
+            watch: Mutex::default(),
+            orders: Mutex::new(None),
+            cuda: None,
+            twin: OnceLock::new(),
+        }
+    }
+
+    /// Asks the driver how the card is doing; can take milliseconds. Only for cards that are awake anyway, because we
+    /// or the game (`drawing`) use them.
+    pub fn check(&self, drawing: bool) {
+        let mut watch = self.watch.lock().unwrap_or_else(PoisonError::into_inner);
+        let (now, worked) = (Instant::now(), self.worked());
+        let awake = drawing || self.state() == READY || self.twin().is_some_and(|t| t.state() == READY);
+        let seconds = watch.last.map_or(1.0, |t| (now - t).as_secs_f32()).max(0.1);
+        let mut look = if awake { health::look(&self.adapter.get_info().device_pci_bus_id, &mut watch.idle, seconds) } else { UNKNOWN };
+        if !awake {
+            watch.idle = None;
+        }
+        // Our own work must not drive our own work away.
+        look.busy = (look.busy - (worked - watch.worked).as_secs_f32() / seconds).max(if look.busy.is_nan() { f32::NAN } else { 0.0 });
+        (watch.last, watch.worked) = (Some(now), worked);
+        self.heat.store(look.heat.to_bits(), Relaxed);
+        self.busy.store(look.busy.to_bits(), Relaxed);
+    }
+
+    /// Degrees Celsius at the last check; not a number when the driver doesn't tell.
+    pub fn heat(&self) -> f32 {
+        f32::from_bits(self.heat.load(Relaxed))
+    }
+
+    /// Share of the time in which others kept it busy at the last check, or not a number.
+    pub fn busy(&self) -> f32 {
+        f32::from_bits(self.busy.load(Relaxed))
     }
 
     /// An NVIDIA card once more, but reached through CUDA. It only opens where the driver is new enough.
@@ -185,7 +240,16 @@ impl Card {
         let end = catch_unwind(AssertUnwindSafe(|| {
             let mut device = self.device()?;
             self.state.store(READY, Relaxed);
-            while let Ok((task, reply)) = orders.recv() {
+            loop {
+                let (task, reply) = match orders.recv_timeout(IDLE) {
+                    Ok(order) => order,
+                    Err(RecvTimeoutError::Timeout) => {
+                        // Orders that come in now find nobody and go elsewhere.
+                        self.close();
+                        return Some(());
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return Some(()),
+                };
                 let start = Instant::now();
                 let result = device.run(&task)?;
                 let spent = start.elapsed();
@@ -194,7 +258,6 @@ impl Card {
                 // Nobody waits any more after a tidy-up.
                 let _ = reply.send(Outcome::Done(result, spent.as_secs_f32()));
             }
-            Some(())
         }));
         self.fail();
         if matches!(end, Ok(Some(()))) {

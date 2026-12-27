@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dependencies]
 rhc_core.workspace = true
-rayon.workspace = true
+rhc_pace.workspace = true
 
 [lints]
 workspace = true

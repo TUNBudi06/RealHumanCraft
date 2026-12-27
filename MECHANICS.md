@@ -29,6 +29,9 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Lama reaksi kena hit / ledakan / jatuh keras | 0,4 / 1,2 / 1,0 detik | perkiraan |
 | Pandangan / tangan ikut reaksi | 50% / 60% dari gerakan badan | perkiraan, supaya tidak pusing |
 | Panel info | F7 | pilihan kami |
+| FPS yang dijaga | 60 | dari permintaanmu, bisa diubah |
+| Batas tick server | 40 md | pilihan kami |
+| Detail turun / kembali setelah | 2 / 8 detik | pilihan kami |
 | Berbaring di lantai | Z | pilihan kami |
 | Pingsan / mati karena darah hilang | 38% / 50% | perkiraan |
 | Pingsan / mati karena kurang oksigen | kurang 60% / 90% | perkiraan |

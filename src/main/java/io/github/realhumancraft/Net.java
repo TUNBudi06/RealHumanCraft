@@ -191,7 +191,7 @@ final class Net {
 
     private static void publish(Body body, int level) {
         var state = Injuries.of(body.entity);
-        boolean due = state != body.from[level] && (level != FAR || (ticks + body.entity.getId()) % FAR_EVERY == 0), looked = false;
+        boolean due = state != body.from[level] && (level != FAR || (ticks + body.entity.getId()) % Cost.NETWORK.pick(FAR_EVERY, 60, 80, 120) == 0), looked = false;
         // One new watcher brings the shared record up to date, so the others must hear of it too.
         for (var w : body.watchers.entrySet()) due |= w.getValue() != level && levelFor(w.getKey(), body.entity) == level;
         if (!due) return;

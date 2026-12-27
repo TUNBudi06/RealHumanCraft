@@ -3,14 +3,13 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use rayon::prelude::*;
-
 use crate::gpu::{self, Flight};
 use crate::rig;
 use crate::solver::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, TICK};
 use rhc_core::math::{v, V3};
-use rhc_gpu::schedule::{balance, shares, Cuda, Game, Mode, Race, Worth};
+use rhc_gpu::schedule::{balance, shares, Cuda, Game, Mode, Race, View, Worth};
 use rhc_gpu::{cards, known_cards, Card, Outcome};
+use rhc_pace::{crew, wide::wide};
 
 /// Awake ragdolls from which "automatic" uses a graphics card, and all of them. See docs/tahap-a.md.
 const WORTH: Worth = Worth { one: 12, all: 600 };
@@ -23,11 +22,20 @@ const SLEEP_AFTER: u32 = 12;
 const CREEP: u32 = 15;
 const STOP: u32 = 40;
 const SETTLE: f32 = 0.5;
+/// Steps per tick close to the player, further away and far away, and the blocks where each of the last two begins.
+const STEPS: [u32; 3] = [8, 5, 3];
+const FAR: [f32; 2] = [24.0, 48.0];
+/// How much nearer the far away begins for each level of detail.
+const DETAIL: [f32; 4] = [1.0, 0.7, 0.45, 0.25];
+/// Ragdolls from which more than one core is worth waking.
+const SHARED_FROM: usize = 4;
 
 pub struct Ragdoll {
     pub id: u32,
     pub bodies: Vec<Body>,
     pub states: Vec<State>,
+    /// Room for the next tick, so that no tick needs new memory.
+    next: Vec<State>,
     pub links: Vec<Link>,
     pub boxes: Vec<Aabb>,
     pub substeps: u32,
@@ -76,9 +84,11 @@ impl Ragdoll {
     }
 
     fn advance(&mut self) {
-        let mut next = self.states.clone();
-        step(&self.bodies, &mut next, &self.links, &self.boxes, self.substeps, self.water);
+        let mut next = std::mem::take(&mut self.next);
+        next.clone_from(&self.states);
+        wide(|| step(&self.bodies, &mut next, &self.links, &self.boxes, self.substeps, self.water));
         self.accept(&next);
+        self.next = next;
     }
 
     /// The space whose blocks matter for the next tick.
@@ -169,6 +179,7 @@ impl World {
             id: self.last_id,
             bodies: rig.bodies,
             states: rig.states,
+            next: vec![],
             links: rig.links,
             boxes: vec![],
             substeps: 8,
@@ -188,16 +199,16 @@ impl World {
         self.lanes.iter_mut().for_each(|l| l.flight = None);
     }
 
-    /// Input: mode, percent for the discrete card, busy, 1 if the integrated card draws the game, then per
+    /// Input: mode, percent for the discrete card, busy, the card that draws the game or -1, level of detail, then per
     /// ragdoll: id, distance, water, box count (-1: unchanged), boxes.
     /// Output: microseconds, cards that got work (one bit each), ragdolls, then per ragdoll: id, asleep, reach,
     /// bodies, places. Returns the floats written.
     pub fn tick(&mut self, input: &[f32], out: &mut [f32]) -> Option<usize> {
         let start = Instant::now();
-        let (head, rest) = input.split_at_checked(4)?;
-        self.read(rest)?;
+        let (head, rest) = input.split_at_checked(5)?;
+        self.read(rest, DETAIL[(head[4] as usize).min(DETAIL.len() - 1)])?;
         self.collect();
-        let used = self.hand_out(Mode::read(head[0], head[1]), Game { busy: head[2] != 0.0, on_integrated: head[3] != 0.0 }, known_cards());
+        let used = self.hand_out(Mode::read(head[0], head[1]), Game::read(head[2], head[3]), known_cards());
 
         *out.get_mut(1)? = used as f32;
         *out.get_mut(2)? = self.ragdolls.len() as f32;
@@ -255,9 +266,8 @@ impl World {
         self.lanes.resize_with(cards.len(), Lane::new);
         let away: HashSet<u32> = self.lanes.iter().filter_map(|l| l.flight.as_ref()).flat_map(|f| f.ids.iter().map(|i| i.0)).collect();
         let awake = self.ragdolls.iter().filter(|r| !r.asleep()).count();
-        let integrated: Vec<bool> = cards.iter().map(|c| c.integrated).collect();
-        let speeds: Vec<f32> = self.lanes.iter().map(|l| l.speed).collect();
-        let mut parts = shares(mode, game, awake, WORTH, &integrated, &speeds);
+        let views: Vec<View> = cards.iter().zip(&self.lanes).map(|(c, l)| View::of(c, l.speed)).collect();
+        let mut parts = shares(mode, game, awake, WORTH, &views);
         for ((part, lane), card) in parts.iter_mut().zip(&self.lanes).zip(cards) {
             if *part > 0.0 && (lane.cool_down > 0 || !card.ready()) {
                 *part = 0.0;
@@ -298,7 +308,7 @@ impl World {
         self.lanes.iter().map(|l| [l.share, l.seconds * 1000.0, f32::from(u8::from(l.cuda))])
     }
 
-    fn read(&mut self, mut input: &[f32]) -> Option<()> {
+    fn read(&mut self, mut input: &[f32], detail: f32) -> Option<()> {
         while !input.is_empty() {
             let (head, rest) = input.split_at_checked(4)?;
             input = rest;
@@ -312,13 +322,7 @@ impl World {
             };
             let Some(r) = self.ragdolls.iter_mut().find(|r| r.id == head[0] as u32) else { continue };
             // Far away nobody sees the difference.
-            r.substeps = if head[1] < 24.0 {
-                8
-            } else if head[1] < 48.0 {
-                5
-            } else {
-                3
-            };
+            r.substeps = STEPS[FAR.iter().filter(|f| head[1] >= **f * detail).count()];
             r.water = head[2];
             if let Some(boxes) = boxes {
                 let mut fresh: Vec<Aabb> =
@@ -338,12 +342,9 @@ impl World {
 }
 
 fn step_on_cpu(ragdolls: &mut [Ragdoll], mine: impl Fn(&Ragdoll) -> bool) {
-    let mut awake: Vec<&mut Ragdoll> = ragdolls.iter_mut().filter(|r| !r.asleep() && mine(r)).collect();
-    if awake.len() < 4 {
-        awake.iter_mut().for_each(|r| r.advance());
-    } else {
-        awake.par_iter_mut().for_each(|r| r.advance());
-    }
+    let mut awake: Vec<&mut Ragdoll> = Vec::with_capacity(ragdolls.len());
+    awake.extend(ragdolls.iter_mut().filter(|r| !r.asleep() && mine(r)));
+    crew::together(&mut awake, SHARED_FROM, |r| r.advance());
 }
 
 fn write_places(states: &[State], out: &mut [f32]) {
@@ -362,13 +363,11 @@ pub fn bench() -> Vec<f32> {
     const ROUNDS: usize = 20;
     let mut out = vec![];
     for count in BENCH_COUNTS {
-        let mut crowd: Vec<Ragdoll> = (0..count).map(sample).collect();
-        step_on_cpu(&mut crowd, |_| true);
+        let crowd: Vec<Ragdoll> = (0..count).map(sample).collect();
+        let mut tick = rehearse(count);
+        tick();
         let start = Instant::now();
-        for _ in 0..ROUNDS {
-            step_on_cpu(&mut crowd, |_| true);
-            crowd.iter_mut().for_each(|r| (r.still, r.slow) = (0, 0));
-        }
+        (0..ROUNDS).for_each(|_| tick());
         out.push(count as f32);
         out.push(start.elapsed().as_secs_f32() * 1000.0 / ROUNDS as f32);
         let all: Vec<&Ragdoll> = crowd.iter().collect();
@@ -381,6 +380,15 @@ pub fn bench() -> Vec<f32> {
         out.extend(time(&all, &cuda, ROUNDS));
     }
     out
+}
+
+/// Falling people on the CPU, to find out how fast it is: each call moves all of them by one tick.
+pub fn rehearse(count: usize) -> impl FnMut() {
+    let mut crowd: Vec<Ragdoll> = (0..count).map(sample).collect();
+    move || {
+        step_on_cpu(&mut crowd, |_| true);
+        crowd.iter_mut().for_each(|r| (r.still, r.slow) = (0, 0));
+    }
 }
 
 /// Milliseconds until a card has moved 1000 ragdolls by one tick; not a number when it can't.
@@ -478,6 +486,7 @@ fn sample(i: usize) -> Ragdoll {
         id: i as u32 + 1,
         bodies: rig.bodies,
         states: rig.states,
+        next: vec![],
         links: rig.links,
         boxes,
         substeps: 8,
@@ -538,7 +547,7 @@ mod tests {
         // The first ones die without any push, near and far from the player.
         for i in 0..90 {
             let mut r = sample(0);
-            r.substeps = [8, 5, 3][i % 3];
+            r.substeps = STEPS[i % 3];
             for b in &mut r.bodies[2..] {
                 b.half = b.half.times(v(0.5, 1.0, 0.5));
                 b.radius = b.half.len();
@@ -628,13 +637,22 @@ mod tests {
         assert!(rig::build(&data).is_none(), "not a number");
         let mut w = World::new();
         let mut out = [0.0; 64];
-        assert!(w.tick(&[3.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0], &mut out).is_none(), "boxes missing");
-        assert_eq!(w.tick(&[3.0, 0.0, 0.0, 0.0], &mut out), Some(3));
+        assert!(w.tick(&[3.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 5.0], &mut out).is_none(), "boxes missing");
+        assert_eq!(w.tick(&[3.0, 0.0, 0.0, -1.0, 0.0], &mut out), Some(3));
     }
 
     #[test]
     fn floor_becomes_one_box() {
         assert_eq!(sample(0).boxes.len(), 2);
+    }
+
+    #[test]
+    fn less_detail_begins_nearer() {
+        let mut w = World { ragdolls: vec![sample(0)], ..World::new() };
+        for (level, distance, steps) in [(0.0, 20.0, 8), (0.0, 30.0, 5), (0.0, 48.0, 3), (3.0, 5.0, 8), (3.0, 20.0, 3), (9.0, 20.0, 3)] {
+            w.tick(&[3.0, 0.0, 0.0, -1.0, level, 1.0, distance, -1e9, -1.0], &mut [0.0; 99]).unwrap();
+            assert_eq!(w.ragdolls[0].substeps, steps, "level {level} at {distance}");
+        }
     }
 
     fn every_way() -> Vec<&'static Card> {
@@ -657,6 +675,20 @@ mod tests {
         }
         for card in every_way() {
             println!("{}: {} KB", card.name, card.memory() / 1024);
+        }
+    }
+
+    /// Not a check: microseconds for one ragdoll on the floor, with and without wide instructions.
+    #[test]
+    #[ignore]
+    fn print_speed() {
+        for narrow in [false, true, false, true] {
+            rhc_pace::wide::set_narrow(narrow);
+            let mut tick = rehearse(1);
+            (0..200).for_each(|_| tick());
+            let start = Instant::now();
+            (0..5000).for_each(|_| tick());
+            println!("narrow {narrow}: {:.1} us", start.elapsed().as_secs_f32() * 200.0);
         }
     }
 
@@ -693,7 +725,7 @@ mod tests {
     #[test]
     fn cuda_gets_only_heavy_work() {
         let Some(at) = cards().iter().position(|c| c.open() && c.with_cuda(&gpu::PROGRAM).is_some_and(|t| t.open())) else { return };
-        let game = Game { busy: false, on_integrated: !cards()[at].integrated };
+        let game = Game { busy: false, drawing: cards().iter().position(|c| c.integrated) };
         for (wish, count, wanted) in [(Cuda::Auto, 80, 2), (Cuda::Always, 80, 1), (Cuda::Never, 80, 1), (Cuda::Auto, 40, 1)] {
             let mut w = World { ragdolls: (0..count).map(sample).collect(), cuda: (wish, 50), ..World::new() };
             let mut ways = HashSet::new();
@@ -714,7 +746,7 @@ mod tests {
     /// Every ragdoll must move in every tick, whichever way the work is divided.
     #[test]
     fn cards_and_cpu_share_one_crowd() {
-        let game = Game { busy: false, on_integrated: false };
+        let game = Game::default();
         cards().iter().for_each(|c| assert!(c.open(), "{} did not open", c.name));
         for mode in [Mode::Split(0.5), Mode::Split(0.0), Mode::Discrete, Mode::Integrated, Mode::Cpu] {
             let mut w = World { ragdolls: (0..50).map(sample).collect(), ..World::new() };

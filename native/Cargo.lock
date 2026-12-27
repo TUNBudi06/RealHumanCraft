@@ -844,6 +844,7 @@ name = "rhc_motion"
 version = "0.1.0"
 dependencies = [
  "rhc_core",
+ "rhc_pace",
 ]
 
 [[package]]
@@ -856,35 +857,43 @@ dependencies = [
  "rhc_core",
  "rhc_gpu",
  "rhc_motion",
+ "rhc_pace",
  "rhc_physiology",
  "rhc_ragdoll",
  "rhc_wounds",
 ]
 
 [[package]]
-name = "rhc_physiology"
+name = "rhc_pace"
 version = "0.1.0"
 dependencies = [
  "rayon",
+]
+
+[[package]]
+name = "rhc_physiology"
+version = "0.1.0"
+dependencies = [
  "rhc_core",
+ "rhc_pace",
 ]
 
 [[package]]
 name = "rhc_ragdoll"
 version = "0.1.0"
 dependencies = [
- "rayon",
  "rhc_core",
  "rhc_gpu",
+ "rhc_pace",
 ]
 
 [[package]]
 name = "rhc_wounds"
 version = "0.1.0"
 dependencies = [
- "rayon",
  "rhc_core",
  "rhc_gpu",
+ "rhc_pace",
 ]
 
 [[package]]

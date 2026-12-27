@@ -37,6 +37,8 @@ public final class Skin {
     private static final int SIZE = 128;
     /** Ticks until the picture of someone out of sight is dropped. */
     private static final int FORGET = 200;
+    /** Blocks from which a skin is painted less often. */
+    private static final int FAR = 24;
     private static final Vector3f DOWN = new Vector3f(0, -1, 0);
 
     static List<Marks.Layout.Area> areas = List.of();
@@ -72,6 +74,7 @@ public final class Skin {
 
     /** The picture for a player, or null for a whole and clean skin. */
     private static Picture picture(AbstractClientPlayer player) {
+        if (!ClientConfig.SKIN.get()) return null;
         var state = Injuries.of(player);
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
@@ -82,7 +85,9 @@ public final class Skin {
         }
         int now = player.tickCount;
         picture.seen = now;
-        if (Math.abs(now - picture.when) < ClientConfig.skinTicks() || !Engine.Part.SKIN.ready()) return picture;
+        // From far away nobody sees that a wound changed a second ago.
+        int every = ClientConfig.skinTicks() * (player.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > FAR * FAR ? 4 : 1);
+        if (Math.abs(now - picture.when) < every || !Engine.Part.SKIN.ready()) return picture;
         boolean turned = false;
         for (int i = 0; i < 6; i++) turned |= picture.pulls[i].dot(picture.painted[i]) < 0.95f;
         if (picture.state != state || picture.marks != marks || turned && Vitals.bleeding(player)) {
@@ -128,7 +133,7 @@ public final class Skin {
     private static void collect() {
         if (PICTURES.isEmpty() || !Engine.Part.SKIN.ready()) return;
         var game = Ragdolls.game();
-        int result = NativeEngine.skinTick(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy(), game.onIntegrated());
+        int result = NativeEngine.skinTick(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy(), game.drawing());
         for (var picture : PICTURES.values()) {
             if (result < 0) picture.state = null;
             if (!picture.waiting || result < 0) continue;

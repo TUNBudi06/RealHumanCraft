@@ -38,8 +38,13 @@ public final class Ragdolls {
     static int used;
     static double micros;
 
-    private static final ByteBuffer LOAD = Engine.buffer(64);
+    /** Numbers per card from graphicsLoad. */
+    private static final int CARD = 8, LOAD_ROOM = 256;
+    private static final ByteBuffer LOAD = Engine.buffer(LOAD_ROOM);
     private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(4096);
+    /** Used again in every tick, so that Java has less to clean up. */
+    private static final FloatArrayList INPUT = new FloatArrayList();
+    private static float[] spare = {};
 
     public static Ragdoll of(Entity entity) {
         return BY_ENTITY.get(entity);
@@ -48,22 +53,29 @@ public final class Ragdolls {
     /**
      * What the game itself asks of the graphics cards.
      *
-     * @param onIntegrated the integrated card draws the picture
+     * @param drawing the card that draws the picture, or -1
      */
-    record Game(boolean busy, boolean onIntegrated) {}
+    record Game(boolean busy, int drawing) {}
 
     static Game game() {
-        return new Game(Shaders.active() || Minecraft.getInstance().getFps() < 40, Hardware.INTEGRATED);
+        return new Game(Shaders.active() || Minecraft.getInstance().getFps() < 40, Hardware.drawing());
     }
 
-    /** What the panel shows about one card. */
-    record Load(int state, double share, double millis, double megabytes, double busy, boolean cuda) {}
+    /**
+     * What the panel shows about one card.
+     *
+     * @param busy share of the last second it worked for this mod
+     * @param others the same for everyone else, or not a number
+     * @param heat degrees Celsius, or not a number
+     */
+    record Load(int state, double share, double millis, double megabytes, double busy, boolean cuda, float heat, float others) {}
 
     static List<Load> loads = List.of();
     /** Pictures of wounds painted on a graphics card. */
     static int painted;
     private static double[] worked = {};
     private static long asked;
+    private static boolean warned;
 
     /** Asks the cards how they are doing, once a second. */
     private static void measure() {
@@ -71,14 +83,18 @@ public final class Ragdolls {
         double seconds = (System.nanoTime() - asked) / 1e9;
         asked = System.nanoTime();
         NativeEngine.graphicsLimit(ClientConfig.VIDEO_MEMORY.get() * 1024L * 1024, ClientConfig.CUDA.get().ordinal(), ClientConfig.CUDA_FROM.get());
-        int room = cards.length * 6 + 1;
-        if (NativeEngine.graphicsLoad(LOAD, 64) != room) return;
+        if (!warned && Hardware.wrongCard()) RealHumanCraft.LOG.warn("The game is drawn by {}, although this computer has a stronger card. On Linux, start it with prime-run or with "
+                + "__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia (AMD: DRI_PRIME=1)", Hardware.RENDERER);
+        warned = true;
+        int room = cards.length * CARD + 1;
+        if (NativeEngine.graphicsLoad(Hardware.drawing(), LOAD, LOAD_ROOM) != room) return;
         if (worked.length != cards.length) worked = new double[cards.length];
         List<Load> now = new ArrayList<>();
         for (int i = 0; i < cards.length; i++) {
-            int at = i * 24;
+            int at = i * CARD * 4;
             double all = LOAD.getFloat(at + 16);
-            now.add(new Load((int) LOAD.getFloat(at), LOAD.getFloat(at + 4), LOAD.getFloat(at + 8), LOAD.getFloat(at + 12) / (1 << 20), (all - worked[i]) / seconds, LOAD.getFloat(at + 20) > 0));
+            now.add(new Load((int) LOAD.getFloat(at), LOAD.getFloat(at + 4), LOAD.getFloat(at + 8), LOAD.getFloat(at + 12) / (1 << 20), (all - worked[i]) / seconds, LOAD.getFloat(at + 20) > 0,
+                    LOAD.getFloat(at + 24), LOAD.getFloat(at + 28)));
             worked[i] = all;
         }
         loads = List.copyOf(now);
@@ -186,7 +202,9 @@ public final class Ragdolls {
 
         Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
         var game = game();
-        var input = FloatArrayList.of(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy ? 1 : 0, game.onIntegrated ? 1 : 0);
+        var input = INPUT;
+        input.clear();
+        input.addAll(FloatArrayList.of(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy ? 1 : 0, game.drawing, Cost.RAGDOLLS.level));
         int room = 3;
         for (var r : ALL) {
             input.add(r.id);
@@ -205,8 +223,9 @@ public final class Ragdolls {
             clear();
             return;
         }
-        float[] result = new float[written];
-        out.asFloatBuffer().get(result);
+        if (spare.length < written) spare = new float[written * 2];
+        float[] result = spare;
+        out.asFloatBuffer().get(result, 0, written);
         micros += (result[0] - micros) * 0.1;
         used = (int) result[1];
         int at = 3;

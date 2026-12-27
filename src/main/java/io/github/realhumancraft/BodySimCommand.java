@@ -26,6 +26,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -39,13 +40,17 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.Vec3;
 
-/** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
+/** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
- * | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu. */
+ * | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
                 .then(literal("status").executes(c -> status(c.getSource())))
+                .then(literal("costs").executes(c -> {
+                    costs(c.getSource().getServer()).forEach(line -> c.getSource().sendSuccess(() -> line, false));
+                    return 1;
+                }))
                 .then(literal("bench").executes(c -> bench(c.getSource())))
                 .then(literal("ragdoll").then(argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
                         .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
@@ -121,6 +126,14 @@ final class BodySimCommand {
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
+    }
+
+    /** What every system on the server costs. */
+    static List<Component> costs(MinecraftServer server) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("realhumancraft.costs.server", num(server.getAverageTickTimeNanos() / 1e6), DeviceConfig.TICK_LIMIT.get(), num(RealHumanCraft.tickMicros / 1000), Cost.detail(Cost.Side.SERVER.level)));
+        for (var c : Cost.values()) if (c.side == Cost.Side.SERVER) lines.add(c.line());
+        return lines;
     }
 
     private static int memory(CommandSourceStack source) {

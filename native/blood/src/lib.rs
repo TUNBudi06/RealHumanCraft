@@ -95,6 +95,26 @@ impl Blood {
     }
 }
 
+/// People who bleed onto a floor, to find out how fast this computer is: each call is one tick for all of them.
+pub fn rehearse(count: usize) -> impl FnMut() {
+    let (mut blood, mut hits) = (Blood::new(), Vec::<f32>::new());
+    let mut output = vec![0.0; 1 + 1 + 2000 * (DROP_OUT + STAIN_OUT)];
+    move || {
+        let mut input = vec![1.0, 600.0, count as f32, 0.0, (hits.len() / HIT) as f32, 0.0];
+        for i in 0..count {
+            let at = [(i % 6) as f32 * 2.0, 1.0, (i / 6) as f32 * 2.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0];
+            input.push(i as f32);
+            input.extend(at);
+            input.extend([0.6, 0.3, 0.0, 0.0, 0.0, 0.0, 0.1, 72.0, 1.0, 0.0]);
+        }
+        input.append(&mut hits);
+        std::hint::black_box(blood.tick(&input, &mut output));
+        for (i, d) in blood.drops.all().iter().enumerate().filter(|(_, d)| d.at.y <= 0.0) {
+            hits.extend([i as f32, d.at.x, 0.0, d.at.z, 1.0]);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -37,7 +37,7 @@ public final class Blood {
     /** Must match the numbers in native/blood/src/lib.rs and drops.rs. */
     private static final int DROP = 8, STAIN = 11, ROOM = 16384;
     /** How far away blood still falls, and how far away it is drawn. */
-    private static final double NEAR = 40, SEEN = 56;
+    private static final int NEAR = 40, SEEN = 56;
     /** Most bodies that bleed at once. */
     private static final int BODIES = 24;
     /** Shares of a stain that go away per second in rain, and in water. */
@@ -178,11 +178,12 @@ public final class Blood {
         }
         var input = FloatArrayList.of(much, ClientConfig.stains(), 0, SPLASHES.size(), HITS.size() / 5f, 0);
         List<LivingEntity> bodies = new ArrayList<>();
-        for (var e : mc.level.entitiesForRendering()) if (e instanceof LivingEntity l && Ragdolls.of(l) == null && l.distanceToSqr(eyes) < NEAR * NEAR) bodies.add(l);
-        for (var r : Ragdolls.ALL) if (r.position().distanceToSqr(eyes) < NEAR * NEAR) bodies.add(r.entity);
+        int near = Cost.BLOOD.pick(NEAR, 28, 20, 14), most = Cost.BLOOD.pick(BODIES, 16, 10, 6);
+        for (var e : mc.level.entitiesForRendering()) if (e instanceof LivingEntity l && Ragdolls.of(l) == null && l.distanceToSqr(eyes) < near * near) bodies.add(l);
+        for (var r : Ragdolls.ALL) if (r.position().distanceToSqr(eyes) < near * near) bodies.add(r.entity);
         int wounds = 0, bleeding = 0;
         for (var body : bodies) {
-            int count = bleeding < BODIES ? wounds(body, input) : 0;
+            int count = bleeding < most ? wounds(body, input) : 0;
             wounds += count;
             if (count > 0) bleeding++;
         }
@@ -331,11 +332,12 @@ public final class Blood {
         var type = RenderType.entityShadow(PICTURE);
         var out = buffers.getBuffer(type);
         var eyes = camera.getPosition().subtract(origin).toVector3f();
+        int seen = Cost.DRAW_BLOOD.pick(SEEN, 44, 32, 24);
         pose.pushPose();
         pose.translate(-eyes.x, -eyes.y, -eyes.z);
         var last = pose.last();
         for (var s : STAINS.values()) {
-            if (s.at.distanceSquared(eyes) > SEEN * SEEN) continue;
+            if (s.at.distanceSquared(eyes) > seen * seen) continue;
             int color = shade(s.color, s.dry, s.light, (0.93f - 0.2f * s.dry) * (1 - s.faded));
             for (float[] p : s.pieces) for (int i = 0; i < 20; i += 5) corner(out, last, p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], color);
         }

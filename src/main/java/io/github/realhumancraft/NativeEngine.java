@@ -59,11 +59,35 @@ final class NativeEngine {
     /** Time passing for many bodies; the buffers are described at tick() in native/src/vitals.rs. Returns the floats written. */
     static native int bodiesLive(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** The same behind everything urgent. Returns a number above 0 to fetch the result with. */
+    static native int bodiesLater(ByteBuffer input, int used, int room);
+
+    /** Returns the floats written, or 0 while they are not ready. */
+    static native int bodiesTake(int number, ByteBuffer output, int room);
+
+    static native void bodiesForget();
+
+    /** How much detail there is time for on one side; the numbers are described in native/pace/src/budget.rs. */
+    static native int budgetTick(int side, ByteBuffer input, int used, ByteBuffer output, int room);
+
+    static native void budgetReset(int side);
+
+    /** Sets the number of worker threads; 0 leaves it to Rust. */
+    static native void workers(int count);
+
+    /** What this computer is made of; see {@link Device.Facts}. */
+    static native int device(ByteBuffer output, int room);
+
+    static native String vectors();
+
+    /** Microseconds per system, with the widest vector instructions and without. Takes about a second. */
+    static native int deviceBench(ByteBuffer output, int room);
+
     /** Notes the wounds of one player for painting; described at plan() in native/wounds/src/skin.rs. */
     static native int skinAdd(int id, ByteBuffer input, int used);
 
     /** Paints what was noted, away from this thread. */
-    static native int skinTick(int mode, int percent, boolean busy, boolean onIntegrated);
+    static native int skinTick(int mode, int percent, boolean busy, int drawing);
 
     /** Returns the pixels written, 0 while the picture is not ready. */
     static native int skinTake(int id, ByteBuffer output, int room);
@@ -83,8 +107,8 @@ final class NativeEngine {
     /** Milliseconds one card needs for a tick of 1000 ragdolls, or a negative code. Takes a moment. */
     static native float graphicsSpeed(int card);
 
-    /** Six floats for each card and one for all; described at graphicsLoad() in native/ffi/src/lib.rs. */
-    static native int graphicsLoad(ByteBuffer output, int room);
+    /** Eight floats for each card and one for all; described at graphicsLoad() in native/ffi/src/lib.rs. {@code drawing} is the card that draws the game, or -1. */
+    static native int graphicsLoad(int drawing, ByteBuffer output, int room);
 
     static native int ragdollBench(ByteBuffer output, int room);
 

@@ -5,7 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-rayon.workspace = true
+rhc_pace.workspace = true
 rhc_core.workspace = true
 rhc_gpu.workspace = true
 

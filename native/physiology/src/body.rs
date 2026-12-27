@@ -27,7 +27,8 @@ pub(crate) struct Now {
 
 pub(crate) struct Body<'a> {
     pub(crate) now: Now,
-    pub(crate) organs: Vec<(Organ, usize)>,
+    /// Per organ its role and region, as Java sent them.
+    pub(crate) roles: &'a [f32],
     /// For each region the next one towards the torso, or -1.
     pub(crate) inner: &'a [f32],
     /// For each region its share of the weight.
@@ -61,12 +62,17 @@ pub(crate) struct Toll {
     pub(crate) fever: f32,
 }
 
-impl Body<'_> {
+impl<'a> Body<'a> {
+    /// Every organ and the region it is in.
+    pub(crate) fn organs(&self) -> impl Iterator<Item = (Organ, usize)> + 'a {
+        self.roles.chunks_exact(2).map(|r| (Organ::from(r[0]), r[1] as usize))
+    }
+
     /// Average damage of all organs of a kind; 0 when the body has none.
     pub(crate) fn average(&self, wanted: Organ) -> f32 {
         let (mut sum, mut count) = (0.0, 0.0);
-        for ((organ, _), damage) in self.organs.iter().zip(self.damage.iter()) {
-            if *organ == wanted {
+        for ((organ, _), damage) in self.organs().zip(self.damage.iter()) {
+            if organ == wanted {
                 sum += damage;
                 count += 1.0;
             }

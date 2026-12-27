@@ -1,10 +1,12 @@
 //! Every graphics card of this computer, each with a thread and a queue of its own, so they work at the same time.
-//! `card` finds and opens them, `device` runs programs on one, and `schedule` divides work between them. Every failure here just means "do it elsewhere".
+//! `card` finds and opens them, `device` runs programs on one, `health` asks
+//! how warm and busy they are, and `schedule` divides work between them. Every failure here just means "do it elsewhere".
 
 mod card;
 #[cfg(feature = "cuda")]
 mod cuda;
 mod device;
+mod health;
 pub mod schedule;
 
 pub use card::{cards, known_cards, set_limit, Card, Outcome, Ticket, FAILED, NEW, READY};

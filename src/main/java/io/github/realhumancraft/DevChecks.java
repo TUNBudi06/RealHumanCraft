@@ -238,7 +238,7 @@ final class DevChecks {
             if (n == PAUSE + scene.ticks || early) {
                 Files.createDirectories(POSES);
                 if (scene.name.startsWith("crowd")) {
-                    RealHumanCraft.LOG.info("{}: {} FPS on {}, {} stains and {} drops {} us, {} ragdolls {} ms, motion {} us, mod on the server {} us, Java {} MB, Rust {} KB", scene.name, mc.getFps(), Hardware.RENDERER, Blood.STAINS.size(), Blood.drops, (int) Blood.micros,
+                    RealHumanCraft.LOG.info("{}: {} FPS on {}, detail {}, server tick {} ms, {} stains and {} drops {} us, {} ragdolls {} ms, motion {} us, mod on the server {} us, Java {} MB, Rust {} KB", scene.name, mc.getFps(), Hardware.RENDERER, Cost.Side.CLIENT.level, BodySimCommand.num(mc.getSingleplayerServer().getAverageTickTimeNanos() / 1e6), Blood.STAINS.size(), Blood.drops, (int) Blood.micros,
                             Ragdolls.ALL.size(), Ragdolls.micros / 1000, (int) Motion.micros, (int) RealHumanCraft.tickMicros,
                             (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, NativeEngine.memory(0) >> 10);
                 }
@@ -268,7 +268,7 @@ final class DevChecks {
     private static final Set<String> PLAYED = new HashSet<>(), VIEWED = new HashSet<>();
 
     /** Causes every reaction by command, then burns, stabs and heals the player. */
-    private static void wounds(Minecraft mc, int n) {
+    private static void wounds(Minecraft mc, int n) throws Exception {
         var player = mc.player;
         var names = new ArrayList<>(REACTIONS.keySet());
         int i = n / REACTION_TICKS, last = names.size() * REACTION_TICKS;
@@ -310,6 +310,16 @@ final class DevChecks {
                 step("feelings", Feelings.sore >= 1 && Feelings.lines(player).size() >= 1, "instead of hearts, the figure shows %d sore parts".formatted(Feelings.sore));
                 player.connection.sendCommand("bodysim status");
                 player.connection.sendCommand("bodysim embed arrow left_arm");
+            }
+            // The body's page of the panel has been looked at; now what everything costs.
+            case 70 -> RealHumanCraftClient.turnPage();
+            case 75 -> {
+                photograph(mc, "performance");
+                step("performance", RealHumanCraftClient.linesDrawn >= Cost.values().length + 5 && Device.profile != null && Cost.WEIGHT.micros > 0 && Cost.POSES.micros > 0 && Engine.Part.BUDGET.ready(),
+                        "%d lines, detail %d of the client and %d of the server, profile %s".formatted(RealHumanCraftClient.linesDrawn, Cost.Side.CLIENT.level, Cost.Side.SERVER.level, Device.profile));
+                RealHumanCraftClient.turnPage();
+                step("panel pages", !RealHumanCraftClient.panelOpen, "the key shows the body, the costs, then nothing");
+                RealHumanCraftClient.turnPage();
             }
             case 76 -> step("skin and arrows", Skin.shows(player) && Embedded.placed(player),
                     "%d wounds, painted on the skin: %s, in %.0f us; %d arrow in the arm, shown: %s".formatted(Marks.of(player).size(), Skin.shows(player), Skin.micros, Stuck.of(player).size(), Embedded.placed(player)));
@@ -734,6 +744,8 @@ final class DevChecks {
             if (r.age > 40 && r.lowest() < -0.1 - (r.origin.y - Math.floor(r.origin.y))) TROUBLE.add(kind + " sank to " + r.lowest());
         }
         worstMicros = Math.max(worstMicros, Ragdolls.micros);
+        // All of them must lie there in the end, however busy this computer is with other things.
+        DeviceConfig.ADAPTIVE.set(age >= LIFE - 1);
         // A third of the creatures on the CPU, then on all graphics cards at once, then on the slowest.
         var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.SPLIT, ClientConfig.Compute.INTEGRATED_GPU);
         if (age < LIFE - 1) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));

@@ -1,6 +1,6 @@
 //! Turns the model parts Java found, plus the skeleton file's wishes, into a ragdoll.
 
-use crate::solver::{inv_inertia, Body, Link, State, MAX_BODIES};
+use crate::solver::{ease, turned, Body, Link, State, MAX_BODIES};
 use rhc_core::math::{v, Quat, V3};
 
 /// Floats before the parts; must match Ragdoll.java.
@@ -384,7 +384,7 @@ fn hit(rig: &mut Rig, mass: f32, data: &[f32]) {
             let b = &rig.bodies[i];
             let s = &mut rig.states[i];
             s.vel = s.vel + (force * (0.5 * b.inv_mass)).shorten(9.0);
-            s.spin = s.spin + inv_inertia(b, s.rot, r.cross(force * 0.5)).shorten(12.0);
+            s.spin = s.spin + turned(ease(b), s.rot, r.cross(force * 0.5)).shorten(12.0);
             for s in &mut rig.states {
                 s.vel = s.vel + force * (0.5 / mass);
             }

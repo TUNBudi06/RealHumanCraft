@@ -71,6 +71,7 @@ public final class ServerTests {
                 case RAGDOLLS -> NativeEngine.ragdollTick(in, 5, out, 64);
                 case MOTION -> NativeEngine.motionTick(in, Motion.INPUT, out, Motion.OUTPUT);
                 case BLOOD -> NativeEngine.bloodTick(in, 5, out, 64);
+                case BUDGET -> NativeEngine.device(out, 64);
                 case CACHE -> NativeEngine.cacheRead(0, "minecraft:cow", in, 0);
             };
             test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);
@@ -82,6 +83,46 @@ public final class ServerTests {
         Engine.report(told::add);
         Engine.Part.BODIES.rest(0);
         test.assertTrue(told.size() == 1 && Engine.Part.BODIES.ready(), "players heard " + told);
+        test.succeed();
+    }
+
+    /** Far bodies live beside the server: the result comes later, and never undoes what happened meanwhile. */
+    @GameTest(template = "empty", batch = "alone3")
+    public static void farBodiesLiveInTheBackground(GameTestHelper test) throws Exception {
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+        Map<String, Float> cut = Map.of("chest.cut", 0.5f, "chest.bleed", 0.4f);
+        cow.setData(Injuries.STATE, new HashMap<>(cut));
+        for (int i = 0; i < 100 && Injuries.of(cow).equals(cut); i++, Thread.sleep(5)) Vitals.liveFar(List.of(cow), 1);
+        test.assertTrue(Vitals.get(cow, "vital.blood") > 0, "nothing arrived: " + Injuries.of(cow));
+        Vitals.liveFar(List.of(cow), 1);
+        Map<String, Float> healed = new HashMap<>(Map.of("chest.bruise", 0.3f));
+        cow.setData(Injuries.STATE, healed);
+        for (int i = 0; i < 20; i++, Thread.sleep(5)) Vitals.liveFar(List.of(), 1);
+        test.assertTrue(Injuries.of(cow) == healed, "an old result came over a new wound: " + Injuries.of(cow));
+        test.assertTrue(Engine.Part.VITALS.ready(), "Rust gave up");
+        test.succeed();
+    }
+
+    /** A slow game loses detail, a quick one keeps it, and a new world begins with all of it. */
+    @GameTest(template = "empty")
+    public static void detailFollowsTheLoad(GameTestHelper test) {
+        var side = Cost.Side.CLIENT;
+        side.reset();
+        for (int i = 0; i < 4; i++) {
+            side.pictures = 30;
+            side.look(1, 60, 0, 33, 0, 0);
+        }
+        test.assertTrue(side.level == 2 && Cost.MOTION.pick(40, 28, 20, 12) == 20, "after 4 slow seconds the level is " + side.level);
+        side.reset();
+        for (int i = 0; i < 4; i++) {
+            side.pictures = 200;
+            Cost.BLOOD.since(System.nanoTime() - 5_000_000);
+            side.look(1, 60, 0, 4, 0, 0);
+        }
+        test.assertTrue(side.level == 0 && Cost.BLOOD.level == 2 && Cost.MOTION.level == 0, "only blood took too long, but the levels are " + side.level + ", " + Cost.BLOOD.level + ", " + Cost.MOTION.level);
+        side.reset();
+        test.assertTrue(Cost.BLOOD.level == 0, "a new world must begin with every detail");
+        test.assertTrue(Device.facts().cores() > 0 && Device.facts().workers() > 0, "the server must know its processor");
         test.succeed();
     }
 

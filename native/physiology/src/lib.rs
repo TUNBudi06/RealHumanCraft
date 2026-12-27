@@ -15,9 +15,8 @@ mod vitals;
 mod wounds;
 
 use body::{Body, Now};
-use organ::Organ;
-use rayon::prelude::*;
 use rhc_core::wound::CHANNELS;
+use rhc_pace::crew;
 use tuning::STEP;
 use vitals::*;
 
@@ -25,6 +24,8 @@ use vitals::*;
 const HEADER: usize = 17;
 /// Floats behind the state of each body in the output.
 const RESULT: usize = 3;
+/// Bodies from which handing the work out costs less than doing it alone.
+const SHARED_FROM: usize = 64;
 
 /// One body's head, roles, inner, loads and own state in the output.
 type Job<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32], &'a mut [f32]);
@@ -60,56 +61,73 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
         (rest, room) = (more, left);
         written += size + RESULT;
     }
-    let work = |(head, roles, inner, loads, own): Job| {
-        let (regions, organs) = (head[14] as usize, head[15] as usize);
-        let (state, result) = own.split_at_mut(own.len() - RESULT);
-        let (wounds, more) = state.split_at_mut(regions * CHANNELS);
-        let (damage, more) = more.split_at_mut(organs);
-        let (lasting, v) = more.split_at_mut(organs);
-        let mut body = Body {
-            now: Now {
-                kind: head[2] as u32,
-                effort: head[3],
-                rest: head[4] as u32,
-                pressing: head[5] > 0.0,
-                speed: head[6].max(0.0),
-                no_air: head[9] > 0.0,
-                rotting: head[16],
-            },
-            organs: roles.chunks_exact(2).map(|r| (Organ::from(r[0]), r[1] as usize)).collect(),
-            inner,
-            loads,
-            wounds,
-            damage,
-            lasting,
-            v,
-        };
-        if head[7] > 0.0 {
-            body.mend(head[7]);
-        }
-        // Harm Minecraft took itself never kills here; sickness still may.
-        let worn = body.v[TRAUMA];
-        body.v[TRAUMA] = (worn + head[8].max(0.0)).min(worn.max(0.97));
-        for (need, eaten) in [PROTEIN, CARBS, VITAMINS, WATER].into_iter().zip(&head[10..14]) {
-            body.v[need] = (body.v[need] - eaten.max(0.0)).max(0.0);
-        }
-        let steps = (head[1] / STEP).round().clamp(0.0, 100_000.0) as u32;
-        for _ in 0..steps {
-            body.step();
-            if body.death() > 0 {
-                break;
-            }
-        }
-        body.v[HURT] = 1.0 - body.condition();
-        result.copy_from_slice(&[body.condition(), body.death() as f32, body.limp()]);
-    };
-    // Below this, handing the work out costs more than doing it.
-    if jobs.len() < 64 {
-        jobs.into_iter().for_each(work)
-    } else {
-        jobs.into_par_iter().for_each(work)
-    }
+    crew::together(&mut jobs, SHARED_FROM, live);
     Some(written)
+}
+
+/// Lets time pass for one body.
+fn live((head, roles, inner, loads, own): &mut Job) {
+    let (regions, organs) = (head[14] as usize, head[15] as usize);
+    let (state, result) = own.split_at_mut(own.len() - RESULT);
+    let (wounds, more) = state.split_at_mut(regions * CHANNELS);
+    let (damage, more) = more.split_at_mut(organs);
+    let (lasting, v) = more.split_at_mut(organs);
+    let mut body = Body {
+        now: Now {
+            kind: head[2] as u32,
+            effort: head[3],
+            rest: head[4] as u32,
+            pressing: head[5] > 0.0,
+            speed: head[6].max(0.0),
+            no_air: head[9] > 0.0,
+            rotting: head[16],
+        },
+        roles,
+        inner,
+        loads,
+        wounds,
+        damage,
+        lasting,
+        v,
+    };
+    if head[7] > 0.0 {
+        body.mend(head[7]);
+    }
+    // Harm Minecraft took itself never kills here; sickness still may.
+    let worn = body.v[TRAUMA];
+    body.v[TRAUMA] = (worn + head[8].max(0.0)).min(worn.max(0.97));
+    for (need, eaten) in [PROTEIN, CARBS, VITAMINS, WATER].into_iter().zip(&head[10..14]) {
+        body.v[need] = (body.v[need] - eaten.max(0.0)).max(0.0);
+    }
+    let steps = (head[1] / STEP).round().clamp(0.0, 100_000.0) as u32;
+    for _ in 0..steps {
+        body.step();
+        if body.death() > 0 {
+            break;
+        }
+    }
+    body.v[HURT] = 1.0 - body.condition();
+    result.copy_from_slice(&[body.condition(), body.death() as f32, body.limp()]);
+}
+
+/// Wounded people, to find out how fast this computer is: each call lets half a second pass for all of them.
+pub fn rehearse(count: usize) -> impl FnMut() {
+    const REGIONS: usize = 14;
+    const ORGANS: usize = 20;
+    let mut record = vec![0.0; HEADER];
+    (record[1], record[2], record[6]) = (STEP, 1.0, 1.0);
+    (record[14], record[15], record[16]) = (REGIONS as f32, ORGANS as f32, 2400.0);
+    (0..ORGANS).for_each(|i| record.extend([(1 + i % 10) as f32, (i % REGIONS) as f32]));
+    (0..REGIONS).for_each(|i| record.push(i as f32 - 1.0));
+    record.extend([1.0 / REGIONS as f32; REGIONS]);
+    let size = REGIONS * CHANNELS + ORGANS * 2 + VITALS;
+    record.extend((0..size).map(|i| if i % 7 == 0 { 0.2 } else { 0.0 }));
+    record[0] = record.len() as f32;
+    let input = record.repeat(count);
+    let mut output = vec![0.0; count * (size + RESULT)];
+    move || {
+        std::hint::black_box(tick(&input, &mut output));
+    }
 }
 
 #[cfg(test)]

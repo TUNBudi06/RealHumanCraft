@@ -5,12 +5,13 @@ Semua hitungan mod ada di `native/`. Java cuma menyiapkan data, memanggil Rust s
 ## Crate dan hubungannya
 
 ```
-Java (NativeEngine) ──> ffi ──┬──> physiology ──> core
-                              ├──> wounds ──────> core, gpu
-                              ├──> ragdoll ─────> core, gpu
-                              ├──> motion
+Java (NativeEngine) ──> ffi ──┬──> physiology ──> core, pace
+                              ├──> wounds ──────> core, gpu, pace
+                              ├──> ragdoll ─────> core, gpu, pace
+                              ├──> motion ──────> pace
                               ├──> blood
-                              └──> cache
+                              ├──> cache
+                              └──> pace
 ```
 
 Panah berarti "memakai". `physiology`, `wounds`, `ragdoll`, `motion`, dan `blood` tidak saling kenal, jadi satu bagian bisa diubah tanpa menyentuh yang lain.
@@ -23,9 +24,10 @@ Panah berarti "memakai". `physiology`, `wounds`, `ragdoll`, `motion`, dan `blood
 | `ragdoll` | Tubuh yang jatuh | `rig` menyusun badan, `solver` hitungan CPU, `gpu` dan `ragdoll.wgsl` hitungan GPU, `world` menyimpan semuanya dan membagi kerjanya |
 | `motion` | Gerakan hidup di antara animasi | `mover` satu tubuh, `spring` pegas, `limbs` lutut, siku, dan tangan yang mencari sasaran, `tuning` semua angka |
 | `blood` | Darah di luar tubuh | `drops` darah yang keluar dari luka dan jatuhnya, `stains` noda yang menyatu, melebar, mengering, dan tercuci, `tuning` semua angka |
-| `gpu` | Semua kartu grafis | `card` mencari kartu, tiap kartu punya thread dan antrean sendiri, `device` menjalankan program di satu kartu dan memakai ulang buffernya, `schedule` membagi kerja menurut pilihan pemain dan kecepatan kartu, `cuda` (fitur cargo) menjalankan program yang sama lewat CUDA |
+| `pace` | Prosesor dan pembagian waktu | `machine` mengenali inti, RAM, suhu, dan SIMD; `crew` semua thread pekerja dan satu thread belakang (`later`) untuk yang tidak mendesak; `wide` memilih AVX2 saat jalan; `budget` menentukan tingkat detail tiap sistem; `tuning` semua angka |
+| `gpu` | Semua kartu grafis | `card` mencari kartu, tiap kartu punya thread dan antrean sendiri, `device` menjalankan program di satu kartu dan memakai ulang buffernya, `schedule` membagi kerja ke berapa pun kartu menurut pilihan pemain, kecepatan, suhu, dan kesibukannya, `health` menanyakan suhu dan kesibukan ke driver, `cuda` (fitur cargo) menjalankan program yang sama lewat CUDA |
 | `cache` | Data statis di disk | Menulis file terkompilasi dan membacanya lewat memory-map |
-| `ffi` | Satu-satunya pintu dari Java | `lib` fungsi yang dipanggil Java, `panics` penahan error, `memory` penghitung RAM. Hasilnya file `rhc_native` yang ikut di dalam jar |
+| `ffi` | Satu-satunya pintu dari Java | `lib` fungsi yang dipanggil Java, `panics` penahan error, `memory` penghitung RAM, `later` hasil tubuh jauh yang dihitung di belakang, `bench` pengukur komputer. Hasilnya file `rhc_native` yang ikut di dalam jar |
 
 - **Infeksi dan racun** adalah modul di `physiology`, bukan crate sendiri: keduanya mengubah nilai tubuh yang sama di setiap langkah.
 
@@ -41,11 +43,19 @@ Panah berarti "memakai". `physiology`, `wounds`, `ragdoll`, `motion`, dan `blood
 | Berat tubuh, pukulan, kondisi tubuh | Hitungan cadangan yang lebih sederhana di Java |
 | Luka di kulit | Tidak dilukis, tapi tetap dihitung |
 | Ragdoll | Animasi mati dan pingsan biasa |
+| Pengatur beban | Detail tetap penuh, dibatasi pengaturan pemain saja |
 | Darah di luar tubuh | Partikel debu Minecraft saat kena pukul, tanpa noda |
 
 Kartu grafis yang hilang di tengah jalan bukan panic: ragdoll langsung pindah ke CPU.
 
-Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `cache`, `motion`, atau `blood`.
+Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `cache`, `motion`, `blood`, atau `budget`.
+
+## Thread, SIMD, dan waktu
+
+- Hanya `pace::crew` yang membuat thread hitungan CPU. Jumlahnya inti fisik dikurangi dua, paling banyak delapan, atau angka dari pengaturan. Kerja kecil tetap di thread pemanggil karena membaginya lebih mahal.
+- Yang tidak mendesak (tubuh jauh, lukisan luka di CPU) masuk `crew::later`: satu thread berprioritas rendah. Java mengambil hasilnya di putaran berikutnya. Kalau tubuhnya berubah sementara itu, hasil lama dibuang.
+- `pace::wide` hanya dipakai di ragdoll dan motion. Di fisiologi, darah, dan luka AVX2 sudah diukur dan tidak lebih cepat.
+- Sistem baru: tambah satu baris di `Cost.java` dengan jatah waktunya, bungkus kerjanya dengan `RealHumanCraft.timed`, dan pakai `Cost.X.pick(...)` untuk angka yang boleh turun. Panel performa menampilkannya sendiri. Rust tidak perlu diubah.
 
 ## Aturan menulis
 

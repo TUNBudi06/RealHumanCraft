@@ -16,6 +16,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
@@ -50,6 +51,9 @@ public final class RealHumanCraft {
 
     public RealHumanCraft(IEventBus modBus, ModContainer mod) {
         mod.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
+        mod.registerConfig(ModConfig.Type.COMMON, DeviceConfig.SPEC);
+        modBus.addListener((ModConfigEvent.Loading e) -> applyWorkers(e.getConfig()));
+        modBus.addListener((ModConfigEvent.Reloading e) -> applyWorkers(e.getConfig()));
         modBus.addListener((RegisterDataMapTypesEvent e) -> {
             e.register(Nutrition.MAP);
             e.register(Poison.ITEMS);
@@ -102,10 +106,12 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.begin();
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
             BodyBatch.SERVER.run();
-            Vitals.tick(e.getServer());
-            Actions.tick(e.getServer().getTickCount());
-            e.getServer().getPlayerList().getPlayers().forEach(Watches::tick);
-            Net.tick(e.getServer());
+            Cost.WEIGHT.since(start);
+            timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
+            timed(Cost.ACTIONS, () -> Actions.tick(e.getServer().getTickCount()));
+            timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
+            timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
+            Cost.Side.SERVER.tick(0, 0, e.getServer().getAverageTickTimeNanos() / 1e6, DeviceConfig.TICK_LIMIT.get(), 0);
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
             tickMicros += ((System.nanoTime() - start) / 1000.0 - tickMicros) * 0.05;
         });
@@ -114,7 +120,19 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.begin();
             Actions.clear();
             Net.clear();
+            Vitals.clear();
+            Cost.Side.SERVER.reset();
         });
+    }
+
+    static void timed(Cost cost, Runnable work) {
+        long start = System.nanoTime();
+        work.run();
+        cost.since(start);
+    }
+
+    private static void applyWorkers(ModConfig config) {
+        if (config.getSpec() == DeviceConfig.SPEC && Engine.isRust()) NativeEngine.workers(DeviceConfig.WORKERS.get());
     }
 
     private static void listenForBodies() {

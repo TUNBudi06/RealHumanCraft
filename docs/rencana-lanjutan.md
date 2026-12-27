@@ -1,10 +1,10 @@
 # Rencana fitur lanjutan
 
-Status: pondasi (tahap A) dan **tahap 1 selesai**. Tahap 2 menunggu persetujuanmu.
+Status: pondasi (tahap A) **tahap 1**, dan **tahap 2 selesai** (`docs/tahap-2-optimasi.md`). Tahap 3 menunggu konfirmasimu.
 
 ## Urutan yang berlaku sekarang
 
-Semua prompt sudah digabung di **`docs/prompt-gabungan.md`**: urutan kerja, aturan kalau ada yang bertabrakan, dan seluruh isi permintaanmu per topik. Urutan di sana masih usulan sampai kamu setujui. Hasil tahap 1 ada di `docs/tahap-1-animasi.md`.
+Semua prompt sudah digabung di **`docs/prompt-gabungan.md`**: urutan kerja, aturan kalau ada yang bertabrakan, dan seluruh isi permintaanmu per topik. Hasil tahap 1 ada di `docs/tahap-1-animasi.md`.
 
 Ditunda dari tahap 1: ekspresi muka, badan penuh di FPP setiap saat, golongan darah, bidai, tourniquet, dan operasi.
 

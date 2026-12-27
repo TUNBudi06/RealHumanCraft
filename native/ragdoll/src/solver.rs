@@ -65,10 +65,13 @@ pub struct Link {
 }
 
 /// Advances one ragdoll by one tick. `water` is the height of the water surface.
+#[inline(always)]
 pub fn step(bodies: &[Body], s: &mut [State], links: &[Link], boxes: &[Aabb], substeps: u32, water: f32) {
     let n = bodies.len();
     let h = TICK / substeps as f32;
     let mut prev = [State::default(); MAX_BODIES];
+    let mut ease = [V3::default(); MAX_BODIES];
+    ease.iter_mut().zip(bodies).for_each(|(e, b)| *e = self::ease(b));
     // Direction of the hardest contact and the speed into it before the contact.
     let mut contact = [(V3::default(), 0.0f32); MAX_BODIES];
 
@@ -95,12 +98,12 @@ pub fn step(bodies: &[Body], s: &mut [State], links: &[Link], boxes: &[Aabb], su
         }
         for i in 0..n {
             if bodies[i].parent >= 0 {
-                limit(bodies, s, i, h);
-                joint(bodies, s, i);
+                limit(bodies, &ease, s, i, h);
+                joint(bodies, &ease, s, i);
             }
         }
         for i in 0..n {
-            contact[i] = collide(&bodies[i], &mut s[i], &prev[i], boxes);
+            contact[i] = collide(&bodies[i], ease[i], &mut s[i], &prev[i], boxes);
         }
         for i in 0..n {
             let b = &mut s[i];
@@ -137,28 +140,47 @@ pub fn step(bodies: &[Body], s: &mut [State], links: &[Link], boxes: &[Aabb], su
     }
 }
 
-/// Inverse inertia of a solid box applied to a world-space vector.
+/// How easily a solid box turns around each of its own axes.
 /// Counts thin boxes as 0.2 wide: lighter ones tremble between the floor and their joint.
-pub fn inv_inertia(b: &Body, rot: Quat, r: V3) -> V3 {
+pub(crate) fn ease(b: &Body) -> V3 {
     let half = b.half.max(v(0.1, 0.1, 0.1));
     let sq = half.times(half);
     let k = 3.0 * b.inv_mass;
-    let i = v(k / (sq.y + sq.z), k / (sq.x + sq.z), k / (sq.x + sq.y));
-    rot.turn(rot.conj().turn(r).times(i))
+    v(k / (sq.y + sq.z), k / (sq.x + sq.z), k / (sq.x + sq.y))
 }
 
-fn shove(b: &Body, s: &mut State, r: V3, p: V3) {
-    s.pos = s.pos + p * b.inv_mass;
-    s.rot = s.rot.nudge(inv_inertia(b, s.rot, r.cross(p)));
+/// The turn that a torque in world space gives a body with that ease.
+#[inline(always)]
+pub(crate) fn turned(ease: V3, rot: Quat, torque: V3) -> V3 {
+    rot.turn(rot.conj().turn(torque).times(ease))
 }
 
-/// How easily the point `r` of a body moves along `n`.
-fn give(b: &Body, rot: Quat, r: V3, n: V3) -> f32 {
-    let arm = r.cross(n);
-    b.inv_mass + arm.dot(inv_inertia(b, rot, arm))
+/// What pushing the point `r` of a body along `n` does to it.
+struct Push {
+    n: V3,
+    inv_mass: f32,
+    turn: V3,
+    /// How easily the point gives way.
+    give: f32,
 }
 
-fn joint(bodies: &[Body], s: &mut [State], i: usize) {
+impl Push {
+    #[inline(always)]
+    fn new(b: &Body, ease: V3, rot: Quat, r: V3, n: V3) -> Push {
+        let arm = r.cross(n);
+        let turn = turned(ease, rot, arm);
+        Push { n, inv_mass: b.inv_mass, turn, give: b.inv_mass + arm.dot(turn) }
+    }
+
+    #[inline(always)]
+    fn apply(&self, s: &mut State, force: f32) {
+        s.pos = s.pos + self.n * (force * self.inv_mass);
+        s.rot = s.rot.nudge(self.turn * force);
+    }
+}
+
+#[inline(always)]
+fn joint(bodies: &[Body], ease: &[V3], s: &mut [State], i: usize) {
     let (b, p) = (&bodies[i], bodies[i].parent as usize);
     let rp = s[p].rot.turn(b.on_parent);
     let ri = s[i].rot.turn(b.on_self);
@@ -168,12 +190,14 @@ fn joint(bodies: &[Body], s: &mut [State], i: usize) {
         return;
     }
     let n = gap * (1.0 / len);
-    let force = n * (len / (give(&bodies[p], s[p].rot, rp, n) + give(b, s[i].rot, ri, n)));
-    shove(b, &mut s[i], ri, force);
-    shove(&bodies[p], &mut s[p], rp, -force);
+    let (outer, inner) = (Push::new(b, ease[i], s[i].rot, ri, n), Push::new(&bodies[p], ease[p], s[p].rot, rp, n));
+    let force = len / (inner.give + outer.give);
+    outer.apply(&mut s[i], force);
+    inner.apply(&mut s[p], -force);
 }
 
-fn limit(bodies: &[Body], s: &mut [State], i: usize, h: f32) {
+#[inline(always)]
+fn limit(bodies: &[Body], ease: &[V3], s: &mut [State], i: usize, h: f32) {
     let (b, p) = (&bodies[i], bodies[i].parent as usize);
     let angles = (s[p].rot.conj() * s[i].rot * b.rest.conj()).log();
     let fix = (angles.max(b.lo).min(b.hi) - angles).shorten(60.0 * h);
@@ -182,7 +206,7 @@ fn limit(bodies: &[Body], s: &mut [State], i: usize, h: f32) {
         return;
     }
     let n = s[p].rot.turn(fix * (1.0 / len));
-    let (ip, ii) = (inv_inertia(&bodies[p], s[p].rot, n), inv_inertia(b, s[i].rot, n));
+    let (ip, ii) = (turned(ease[p], s[p].rot, n), turned(ease[i], s[i].rot, n));
     let k = len / (n.dot(ip) + n.dot(ii));
     s[i].rot = s[i].rot.nudge(ii * k);
     s[p].rot = s[p].rot.nudge(-ip * k);
@@ -202,43 +226,95 @@ fn sample(half: V3, k: usize) -> V3 {
     }
 }
 
-fn collide(b: &Body, s: &mut State, prev: &State, boxes: &[Aabb]) -> (V3, f32) {
+/// Farthest that one push moves another point of the same body, in blocks.
+const NEAR: f32 = 0.1;
+/// Points of a box, and lanes that vector instructions fill at once.
+const POINTS: usize = 12;
+const LANES: usize = 16;
+
+/// All points of a box side by side: all x, all y, all z.
+struct Points([[f32; LANES]; 3]);
+
+impl Points {
+    fn of(half: V3) -> Points {
+        let mut all = Points([[0.0; LANES]; 3]);
+        for (axis, lanes) in all.0.iter_mut().enumerate() {
+            lanes[..POINTS].iter_mut().enumerate().for_each(|(k, x)| *x = sample(half, k).array()[axis]);
+        }
+        all
+    }
+
+    /// One bit for each point that is inside a block, or so near that pushing another point may bring it there.
+    /// This is `Quat::turn`, many times at once.
+    #[inline(always)]
+    fn near(&self, s: &State, a: &Aabb) -> u32 {
+        let ([x, y, z], q) = (&self.0, s.rot);
+        let mut least = [0.0; LANES];
+        for k in 0..LANES {
+            let tx = (q.v.y * z[k] - q.v.z * y[k]) * 2.0;
+            let ty = (q.v.z * x[k] - q.v.x * z[k]) * 2.0;
+            let tz = (q.v.x * y[k] - q.v.y * x[k]) * 2.0;
+            let px = s.pos.x + (x[k] + tx * q.w + (q.v.y * tz - q.v.z * ty));
+            let py = s.pos.y + (y[k] + ty * q.w + (q.v.z * tx - q.v.x * tz));
+            let pz = s.pos.z + (z[k] + tz * q.w + (q.v.x * ty - q.v.y * tx));
+            let ix = (px - a.min.x).min(a.max.x - px);
+            let iy = (py - a.min.y).min(a.max.y - py);
+            let iz = (pz - a.min.z).min(a.max.z - pz);
+            least[k] = ix.min(iy).min(iz);
+        }
+        let mut bits = 0;
+        for (k, least) in least[..POINTS].iter().enumerate() {
+            bits |= u32::from(*least > -NEAR) << k;
+        }
+        bits
+    }
+}
+
+#[inline(always)]
+fn collide(b: &Body, ease: V3, s: &mut State, prev: &State, boxes: &[Aabb]) -> (V3, f32) {
     let mut contact = (V3::default(), -1.0);
+    let mut points = None;
     for a in boxes {
         let near = s.pos.max(a.min).min(a.max) - s.pos;
         if near.dot(near) > b.radius * b.radius {
             continue;
         }
-        for k in 0..12 {
-            let local = sample(b.half, k);
-            let r = s.rot.turn(local);
-            let p = s.pos + r;
-            let (low, high) = (p - a.min, a.max - p);
-            let inside = low.min(high);
-            if inside.x <= 0.0 || inside.y <= 0.0 || inside.z <= 0.0 {
-                continue;
-            }
-            let before = prev.pos + prev.rot.turn(local);
-            let (n, depth) = way_out(low, high, before - a.min, a.max - before);
-            let force = n * (depth.min(0.05) / give(b, s.rot, r, n));
-            shove(b, s, r, force);
-
-            let slid = s.pos + s.rot.turn(local) - before;
-            let slid = slid - n * slid.dot(n);
-            let far = slid.len();
-            if far > 1e-6 {
-                let t = slid * (-1.0 / far);
-                let r = s.rot.turn(local);
-                let hold = t * (far.min(FRICTION * depth) / give(b, s.rot, r, t));
-                shove(b, s, r, hold);
-            }
-            let into = (-prev.vel.dot(n)).max(0.0);
-            if into > contact.1 {
-                contact = (n, into);
-            }
+        let points = points.get_or_insert_with(|| Points::of(b.half));
+        let mut near = points.near(s, a);
+        while near != 0 {
+            press(b, ease, s, prev, a, sample(b.half, near.trailing_zeros() as usize), &mut contact);
+            near &= near - 1;
         }
     }
     contact
+}
+
+/// Pushes one point out of a block if it is inside, and holds it back while it slides.
+#[inline(always)]
+fn press(b: &Body, ease: V3, s: &mut State, prev: &State, a: &Aabb, local: V3, contact: &mut (V3, f32)) {
+    let r = s.rot.turn(local);
+    let p = s.pos + r;
+    let (low, high) = (p - a.min, a.max - p);
+    let inside = low.min(high);
+    if inside.x <= 0.0 || inside.y <= 0.0 || inside.z <= 0.0 {
+        return;
+    }
+    let before = prev.pos + prev.rot.turn(local);
+    let (n, depth) = way_out(low, high, before - a.min, a.max - before);
+    let out = Push::new(b, ease, s.rot, r, n);
+    out.apply(s, depth.min(0.05) / out.give);
+
+    let slid = s.pos + s.rot.turn(local) - before;
+    let slid = slid - n * slid.dot(n);
+    let far = slid.len();
+    if far > 1e-6 {
+        let hold = Push::new(b, ease, s.rot, s.rot.turn(local), slid * (-1.0 / far));
+        hold.apply(s, far.min(FRICTION * depth) / hold.give);
+    }
+    let into = (-prev.vel.dot(n)).max(0.0);
+    if into > contact.1 {
+        *contact = (n, into);
+    }
 }
 
 /// The face to leave a block through: the one the point came in by, or else the nearest.

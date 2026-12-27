@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["blood", "cache", "core", "gpu", "wounds", "physiology", "ragdoll", "motion", "ffi"]
+members = ["blood", "cache", "core", "gpu", "pace", "wounds", "physiology", "ragdoll", "motion", "ffi"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,7 @@ rhc_wounds = { path = "wounds" }
 rhc_physiology = { path = "physiology" }
 rhc_ragdoll = { path = "ragdoll" }
 rhc_motion = { path = "motion" }
+rhc_pace = { path = "pace" }
 rayon = "1.12"
 
 [workspace.lints.clippy]

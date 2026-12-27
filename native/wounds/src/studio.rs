@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-use rhc_gpu::schedule::{shares, Game, Mode, Worth};
+use rhc_gpu::schedule::{shares, Game, Mode, View, Worth};
 use rhc_gpu::{append, known_cards, numbers, Card, Outcome, Plain, Program, Task, Ticket};
+use rhc_pace::crew;
 
-use crate::skin::{paint, places, Plan, Stroke, SIZE};
+use crate::skin::{paint, places, plan, Plan, Stroke, SIZE};
 
 static PROGRAM: Program = Program { name: "skin", wgsl: include_str!("skin.wgsl"), ptx: None, work: false };
 /// "Automatic" never sends pictures to a graphics card: bringing them back takes longer than painting them here, even
@@ -55,10 +56,8 @@ impl Studio {
 
     fn hand_out(&mut self, mode: Mode, game: Game, plans: Vec<(i32, Plan)>) {
         let cards = known_cards();
-        let integrated: Vec<bool> = cards.iter().map(|c| c.integrated).collect();
-        // The picture ends up on the card that draws the game, so that one is the best place unless it is busy.
-        let near = Game { on_integrated: game.on_integrated == game.busy, ..game };
-        let parts = shares(mode, near, plans.len(), WORTH, &integrated, &vec![1.0; cards.len()]);
+        let views: Vec<View> = cards.iter().map(|c| View::of(c, 1.0)).collect();
+        let parts = shares(mode, game, plans.len(), WORTH, &views);
         let best = (0..cards.len()).filter(|&i| parts[i] > 0.0).max_by(|&a, &b| parts[a].total_cmp(&parts[b]));
         match best.filter(|&i| cards[i].ready()).and_then(|i| send(&cards[i], &plans)) {
             Some(ticket) => self.away.push(Flight { ticket, plans, late: 0 }),
@@ -68,7 +67,7 @@ impl Studio {
 
     fn paint_here(&mut self, plans: Vec<(i32, Plan)>) {
         let sender = self.cpu.get_or_insert_with(channel).0.clone();
-        rayon::spawn(move || plans.into_iter().for_each(|(id, plan)| sender.send((id, paint(&plan))).unwrap_or_default()));
+        crew::later(move || plans.into_iter().for_each(|(id, plan)| sender.send((id, paint(&plan))).unwrap_or_default()));
     }
 
     fn collect(&mut self) {
@@ -116,26 +115,31 @@ fn send(card: &'static Card, plans: &[(i32, Plan)]) -> Option<Ticket> {
     card.send(Task { program: &PROGRAM, buffers: vec![pictures, strokes, tables, pixels], groups: (plans.len() * SIZE * SIZE / 64) as u32 })
 }
 
+/// A player with some of everything.
+fn wounded(i: usize) -> Plan {
+    let mut input = vec![(i % 2) as f32, 0.7 * (i % 3) as f32 / 2.0];
+    (0..6).for_each(|_| input.extend([0.2, -0.9, 0.1, 1.0]));
+    input.extend([
+        3.0, 4.0, 1.0, 0.5, 0.3, 0.6, 0.0, 0.0, 0.0, 2.0, 0.9, 0.1, 0.0, 0.0, 0.5, 0.0, 0.0, 3.0, 0.6, 0.1, 0.0, 0.0, 0.0, 0.7, 0.5,
+    ]);
+    for m in 0..12 {
+        let n = (m + i) as f32;
+        input.extend([(m % 6) as f32, 0.1 + 0.07 * n % 0.9, 0.2 + 0.11 * n % 0.7, 1.0, (m % 5) as f32, 0.6]);
+        input.extend([[1.0, 0.7, 0.3, 0.0][m % 4], [0.6, 0.0][m % 2], [0.0, 0.5, 0.0][m % 3], 100.0 + n]);
+    }
+    plan(&input).expect("the sample player is valid")
+}
+
+/// Paints one wounded player, to find out how fast this computer is.
+pub fn rehearse() -> impl FnMut() {
+    let plan = wounded(1);
+    move || drop(std::hint::black_box(paint(&plan)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::skin::plan;
     use std::time::Instant;
-
-    /// A player with some of everything.
-    fn wounded(i: usize) -> Plan {
-        let mut input = vec![(i % 2) as f32, 0.7 * (i % 3) as f32 / 2.0];
-        (0..6).for_each(|_| input.extend([0.2, -0.9, 0.1, 1.0]));
-        input.extend([
-            3.0, 4.0, 1.0, 0.5, 0.3, 0.6, 0.0, 0.0, 0.0, 2.0, 0.9, 0.1, 0.0, 0.0, 0.5, 0.0, 0.0, 3.0, 0.6, 0.1, 0.0, 0.0, 0.0, 0.7, 0.5,
-        ]);
-        for m in 0..12 {
-            let n = (m + i) as f32;
-            input.extend([(m % 6) as f32, 0.1 + 0.07 * n % 0.9, 0.2 + 0.11 * n % 0.7, 1.0, (m % 5) as f32, 0.6]);
-            input.extend([[1.0, 0.7, 0.3, 0.0][m % 4], [0.6, 0.0][m % 2], [0.0, 0.5, 0.0][m % 3], 100.0 + n]);
-        }
-        plan(&input).unwrap()
-    }
 
     /// Passes without doing anything on a machine without a graphics card.
     #[test]
@@ -159,7 +163,7 @@ mod tests {
     #[test]
     fn every_picture_comes_back_wherever_it_is_painted() {
         rhc_gpu::cards().iter().for_each(|c| assert!(c.open()));
-        let game = Game { busy: false, on_integrated: false };
+        let game = Game::default();
         for mode in [Mode::Cpu, Mode::Auto, Mode::Integrated, Mode::Discrete, Mode::Split(0.5)] {
             let mut studio = Studio::default();
             (0..70).for_each(|i| studio.add(i, wounded(i as usize)));

@@ -18,6 +18,7 @@ pub enum Part {
     Cache,
     Motion,
     Blood,
+    Budget,
 }
 
 pub const BAD_BUFFER: jint = -1;

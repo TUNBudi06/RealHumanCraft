@@ -22,8 +22,8 @@ impl Body<'_> {
         let v = &mut *self.v;
         if v[OXYGEN] > 0.7 {
             let harm = (v[OXYGEN] - 0.7) * 0.06 * STEP;
-            for ((organ, _), damage) in self.organs.iter().zip(self.damage.iter_mut()) {
-                if *organ == Organ::Brain {
+            for ((organ, _), damage) in self.organs().zip(self.damage.iter_mut()) {
+                if organ == Organ::Brain {
                     *damage = (*damage + harm).min(1.0);
                 }
             }

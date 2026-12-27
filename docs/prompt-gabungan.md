@@ -1,6 +1,6 @@
 # Prompt gabungan RealHumanCraft
 
-Satu dokumen berisi semua permintaanmu: prompt awal, lanjutan 1, lanjutan 3, dan lanjutan 4. Isinya teks aslimu, dikelompokkan per topik. Aku tidak pernah menerima prompt "lanjutan 2".
+Satu dokumen berisi semua permintaanmu: prompt awal, lanjutan 1, lanjutan 3, dan lanjutan 4. Isinya teks aslimu, dikelompokkan per topik. Prompt 2 tidak berdiri sendiri karena sudah kamu gabung ke dalam prompt 3, jadi tidak ada yang kurang.
 
 **Cara membaca**
 - Tiap bagian punya kode asal: `A` prompt awal, `L1`, `L3`, `L4` lanjutan. Contoh: `L4-24` adalah butir 24 di lanjutan 4.
@@ -8,7 +8,7 @@ Satu dokumen berisi semua permintaanmu: prompt awal, lanjutan 1, lanjutan 3, dan
 - Kalau dua teks bertentangan, yang berlaku adalah tabel "Kalau bertabrakan" di bawah. Sisanya: prompt yang lebih baru menang.
 - Kalau beberapa prompt membahas hal yang sama, itu **satu sistem** yang diperluas, bukan sistem kedua.
 
-## Urutan kerja gabungan (usulan, menunggu persetujuanmu)
+## Urutan kerja gabungan (kamu setujui)
 
 Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 
@@ -16,8 +16,8 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 |---|---|---|---|
 | Pondasi | Jembatan Rust, data, dua GPU, jenis tubuh, jam tangan | A-1 sampai A-3, A-9, L1-1 sampai L1-7 | selesai |
 | 1 | Animasi dasar, item medis, luka dan darah | L3-1, L3-2, L3-3 | selesai |
-| 2 | Optimasi dan multithreading | Bab 3 | berikutnya |
-| 3 | Ragdoll dan tubuh: hitbox, armor per bagian, animasi meninggal, ragdoll nyangkut dan berguling, menyeret, pincang dan merangkak, efek kamera, gentayangan | Bab 5 dan 6, A-4 | belum |
+| 2 | Optimasi dan multithreading | Bab 3 | selesai |
+| 3 | Ragdoll dan tubuh: hitbox, armor per bagian, animasi meninggal, ragdoll nyangkut dan berguling, menyeret, pincang dan merangkak, efek kamera, gentayangan | Bab 5 dan 6, A-4 | berikutnya, menunggu konfirmasimu |
 | 4 | Gore dan semua efek 3D: tubuh bersegmen, 28 titik potong, luka dan darah 3D. Tiap jenis efek kamu setujui dulu dari gambar | Bab 7 | belum |
 | 5 | AI mob di Rust, zombie, dan medis zombie | Bab 8 | belum |
 | 6 | Medis: pengobatan per bagian tubuh, item sisanya, bius, transplantasi, racun | Bab 9 | belum |
@@ -74,7 +74,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 
 ## Yang perlu kamu putuskan
 
-Tidak ada yang menghalangi tahap 2.
+Tidak ada yang menghalangi tahap 3.
 
 | Kapan | Pertanyaan | Usulanku |
 |---|---|---|

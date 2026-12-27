@@ -1,6 +1,7 @@
 package io.github.realhumancraft;
 
 import com.mojang.blaze3d.platform.GlUtil;
+import java.util.Arrays;
 import org.lwjgl.opengl.ATIMeminfo;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
@@ -45,6 +46,21 @@ final class Hardware {
             run.start();
         }
         return !(millis > QUICK);
+    }
+
+    /** Which of the cards for calculations draws the game, or -1 when none of them looks like it. */
+    static int drawing() {
+        var cards = Ragdolls.cards;
+        if (cards == null) return -1;
+        // OpenGL and Vulkan call the same card by names that only begin alike.
+        for (int i = 0; i < cards.length; i++) if (RENDERER.contains(cards[i].substring(1).split(" \\(")[0]) && cards[i].startsWith("i") == INTEGRATED) return i;
+        for (int i = 0; i < cards.length; i++) if (cards[i].startsWith("i") == INTEGRATED) return i;
+        return -1;
+    }
+
+    /** The picture comes from the card inside the processor although there is a better one. */
+    static boolean wrongCard() {
+        return INTEGRATED && Ragdolls.cards != null && Arrays.stream(Ragdolls.cards).anyMatch(c -> c.startsWith("d"));
     }
 
     private Hardware() {}

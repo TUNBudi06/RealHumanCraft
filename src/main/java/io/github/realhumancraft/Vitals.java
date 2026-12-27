@@ -168,21 +168,51 @@ final class Vitals {
 
     static void tick(MinecraftServer server) {
         if (server.getTickCount() % EVERY != 0) return;
+        long start = System.nanoTime();
         List<LivingEntity> bodies = new ArrayList<>(server.getPlayerList().getPlayers()), far = new ArrayList<>();
         WOUNDED.keySet().removeIf(e -> e.isRemoved() || !e.isAlive());
-        makeRoom(ServerConfig.BODY_MEMORY.get() * 1024L * 1024);
-        int round = server.getTickCount() / EVERY;
+        // Half as much when the computer itself runs out of memory.
+        makeRoom(ServerConfig.BODY_MEMORY.get() * 1024L * 1024 / Cost.VITALS.pick(1, 1, 2, 2));
+        int round = server.getTickCount() / EVERY, near = Cost.VITALS.pick(Net.FAR_AWAY, 40, 32, 24), every = Cost.VITALS.pick(FAR_ROUNDS, 6, 8, 12);
         for (var e : WOUNDED.keySet()) {
             // Nobody looks at the far ones, so they take longer steps, a part of them each round.
-            if (e.level().getNearestPlayer(e, Net.FAR_AWAY) != null) bodies.add(e);
-            else if ((round + e.getId()) % FAR_ROUNDS == 0) far.add(e);
+            if (e.level().getNearestPlayer(e, near) != null) bodies.add(e);
+            else if ((round + e.getId()) % every == 0) far.add(e);
         }
-        long start = System.nanoTime();
         live(bodies, EVERY / 20f, -1, NOTHING);
-        int near = count;
-        live(far, EVERY / 20f * FAR_ROUNDS, -1, NOTHING);
-        count += near;
+        liveFar(far, EVERY / 20f * every);
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
+    }
+
+    /** Far bodies on their way through Rust, and the number to fetch them with. */
+    private static Batch away;
+    private static int number;
+
+    /** Time passes for them beside the server, and they hear of it a round later. */
+    static void liveFar(List<LivingEntity> far, float seconds) {
+        if (away != null) {
+            int got = Engine.fetch(number, reply(away.room), away.room);
+            if (got == 0) return;
+            if (got == away.room) finish(away);
+            away = null;
+        }
+        var batch = gather(far, seconds, -1, NOTHING);
+        if (batch.jobs.isEmpty()) return;
+        count += batch.jobs.size();
+        number = Engine.later(in, INPUT.size(), batch.room);
+        if (number > 0) {
+            away = batch;
+            return;
+        }
+        Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
+        finish(batch);
+    }
+
+    /** Lets go of the closed world. */
+    static void clear() {
+        away = null;
+        WOUNDED.clear();
+        if (Engine.isRust()) NativeEngine.bodiesForget();
     }
 
     /** Bytes all bodies take in memory, about 16 for each value. */
@@ -203,9 +233,27 @@ final class Vitals {
         }
     }
 
+    private record Job(LivingEntity entity, Anatomy anatomy, Map<String, Float> state) {}
+
+    /** @param room floats Rust will answer with */
+    private record Batch(List<Job> jobs, int room, float seconds) {}
+
     /** Lets {@code seconds} pass. {@code rest} is 0 awake, 1 on the floor, 2 in bed, or -1 to look. */
     static void live(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
-        record Job(LivingEntity entity, Anatomy anatomy, Map<String, Float> state) {}
+        var batch = gather(entities, seconds, rest, meal);
+        count = batch.jobs.size();
+        if (count == 0) return;
+        Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
+        finish(batch);
+    }
+
+    private static ByteBuffer reply(int room) {
+        if (out.capacity() < room * 4) out = Engine.buffer(room * 2);
+        return out;
+    }
+
+    /** Writes everyone into {@link #in} as Rust reads it. */
+    private static Batch gather(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
         List<Job> jobs = new ArrayList<>();
         var input = INPUT;
         input.clear();
@@ -233,19 +281,26 @@ final class Vitals {
             room += anatomy.keys().size() + KEYS.size() + 3;
             jobs.add(new Job(e, anatomy, state));
         }
-        count = jobs.size();
-        if (jobs.isEmpty()) return;
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
-        if (out.capacity() < room * 4) out = Engine.buffer(room * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
-        Engine.live(in, input.size(), out, room);
+        return new Batch(jobs, room, seconds);
+    }
 
+    /** Gives everyone back what Rust left in {@link #out}. */
+    private static void finish(Batch batch) {
+        int room = batch.room;
+        float seconds = batch.seconds;
         // Copied first, because a death may end up here again.
         float[] result = spare.length < room ? new float[room * 2] : spare;
         spare = new float[0];
         out.asFloatBuffer().get(result, 0, room);
         int at = 0;
-        for (var job : jobs) {
+        for (var job : batch.jobs) {
+            // Something happened to it in the meantime, and that must not be undone.
+            if (job.entity.isRemoved() || !job.entity.isAlive() || Injuries.of(job.entity) != job.state) {
+                at += job.anatomy.keys().size() + KEYS.size() + 3;
+                continue;
+            }
             Map<String, Float> after = Injuries.copy(job.state);
             for (var keys : List.of(job.anatomy.keys(), KEYS)) {
                 for (String key : keys) {

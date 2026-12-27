@@ -10,6 +10,7 @@ import java.util.stream.IntStream;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -44,6 +45,8 @@ public final class RealHumanCraftClient {
     private static final KeyMapping PANEL =
             new KeyMapping("key.realhumancraft.panel", InputConstants.KEY_F7, "key.categories.realhumancraft");
     static boolean panelOpen;
+    /** The second page: what everything costs. */
+    static boolean costsShown;
     /** Lines drawn in the last frame; the self-test reads it. */
     static int linesDrawn;
 
@@ -71,10 +74,14 @@ public final class RealHumanCraftClient {
         });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) Motion.picture(e.getPartialTick().getGameTimeDeltaPartialTick(false));
-            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) Motion.drawingWorld = false;
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+                Motion.drawingWorld = false;
+                Cost.Side.CLIENT.pictures++;
+            }
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
-                Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
-                Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
+                float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+                RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
+                RealHumanCraft.timed(Cost.DRAW_RAGDOLLS, () -> Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), partial));
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderNameTagEvent e) -> {
@@ -85,8 +92,15 @@ public final class RealHumanCraftClient {
             Ragdolls.clear();
             Works.clear();
             Blood.clear();
+            Cost.Side.CLIENT.reset();
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")
+                .then(literal("device").executes(c -> device(c.getSource()))
+                        .then(literal("test").executes(c -> {
+                            c.getSource().sendSystemMessage(text("device.testing"));
+                            Device.measure(() -> device(c.getSource()));
+                            return 1;
+                        })))
                 .then(literal("gpu").executes(c -> listCards(c.getSource()))
                         .then(literal("bench").executes(c -> bench(c.getSource()))))));
         Reactions.register();
@@ -117,26 +131,64 @@ public final class RealHumanCraftClient {
     }
 
     private static void tick() {
-        while (PANEL.consumeClick()) panelOpen = !panelOpen;
-        var level = Minecraft.getInstance().level;
+        while (PANEL.consumeClick()) turnPage();
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (mc.getOverlay() == null) Device.ready();
         BodyBatch.CLIENT.begin();
         if (level == null) return;
-        BodyBatch.CLIENT.add(level.entitiesForRendering());
-        BodyBatch.CLIENT.run();
+        RealHumanCraft.timed(Cost.SEEN, () -> {
+            BodyBatch.CLIENT.add(level.entitiesForRendering());
+            BodyBatch.CLIENT.run();
+        });
         ClientConfig.followPreset();
-        ShaderWarning.tick(Minecraft.getInstance());
-        if (Minecraft.getInstance().isPaused()) return;
-        Ragdolls.tick(Minecraft.getInstance());
+        ShaderWarning.tick(mc);
+        if (mc.isPaused()) return;
+        RealHumanCraft.timed(Cost.RAGDOLLS, () -> Ragdolls.tick(mc));
         Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));
         Works.tick(Minecraft.getInstance());
         Reactions.tick(Minecraft.getInstance());
-        Motion.tick(Minecraft.getInstance());
+        RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Senses.tick(Minecraft.getInstance());
         Feelings.tick(Minecraft.getInstance());
         WatchView.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());
-        Skin.tick(Minecraft.getInstance());
-        Blood.tick(Minecraft.getInstance());
+        RealHumanCraft.timed(Cost.SKIN, () -> Skin.tick(mc));
+        RealHumanCraft.timed(Cost.BLOOD, () -> Blood.tick(mc));
+        Cost.Side.CLIENT.tick(ClientConfig.FPS.get(), limiter(mc), mc.getFrameTimeNs() / 1e6, 0, Shaders.tooHeavy() ? 3 : 0);
+    }
+
+    /** Your body, then what everything costs, then nothing. */
+    static void turnPage() {
+        boolean second = panelOpen && !costsShown;
+        panelOpen = !panelOpen || second;
+        costsShown = second;
+    }
+
+    /** Pictures per second the settings hold the game at, or 0. */
+    private static int limiter(Minecraft mc) {
+        int limit = mc.options.framerateLimit().get(), screen = mc.options.enableVsync().get() ? mc.getWindow().getRefreshRate() : 0;
+        if (limit >= Options.UNLIMITED_FRAMERATE_CUTOFF) limit = 0;
+        return limit == 0 || screen == 0 ? Math.max(limit, screen) : Math.min(limit, screen);
+    }
+
+    private static int device(CommandSourceStack source) {
+        Device.lines().forEach(source::sendSystemMessage);
+        Device.measured().forEach(source::sendSystemMessage);
+        return 1;
+    }
+
+    /** What every system costs. The server's part only shows in a world of your own; elsewhere the server has a command for it. */
+    private static List<Component> costs(Minecraft mc) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(text("costs.title"));
+        lines.add(text("costs.client", mc.getFps(), ClientConfig.FPS.get(), BodySimCommand.num(mc.getFrameTimeNs() / 1e6), Cost.detail(Cost.Side.CLIENT.level)));
+        for (var c : Cost.values()) if (c.side == Cost.Side.CLIENT) lines.add(c.line());
+        if (mc.getSingleplayerServer() != null) lines.addAll(BodySimCommand.costs(mc.getSingleplayerServer()));
+        lines.addAll(Device.lines());
+        for (int i = 0; Ragdolls.cards != null && i < Ragdolls.cards.length; i++) lines.add(cardLine(i));
+        if (Hardware.wrongCard()) lines.add(text("gpu.wrong"));
+        return lines;
     }
 
     private static int listCards(CommandSourceStack source) {
@@ -184,9 +236,11 @@ public final class RealHumanCraftClient {
 
     private static Component cardLine(int card) {
         var line = text(Ragdolls.cards[card].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(card));
-        if (Ragdolls.cards[card].startsWith("i") == Hardware.INTEGRATED) line.append(text("gpu.draws"));
+        if (card == Hardware.drawing()) line.append(text("gpu.draws"));
         if (card >= Ragdolls.loads.size()) return line;
         var load = Ragdolls.loads.get(card);
+        if (!Float.isNaN(load.heat())) line.append(text("gpu.heat", Math.round(load.heat())));
+        if (!Float.isNaN(load.others())) line.append(text("gpu.others", Math.round(load.others() * 100)));
         if (load.state() < 2) return line.append(text("gpu.idle"));
         if (load.state() > 2) return line.append(text("gpu.failed"));
         if (load.cuda()) line.append(" (CUDA)");
@@ -203,6 +257,19 @@ public final class RealHumanCraftClient {
         var mc = Minecraft.getInstance();
         if (!panelOpen || mc.options.hideGui || mc.getDebugOverlay().showDebugScreen()) return;
 
+        var lines = costsShown ? costs(mc) : body(mc);
+        var rows = lines.stream().flatMap(line -> mc.font.split(line, g.guiWidth() - 16).stream()).toList();
+        int width = rows.stream().mapToInt(mc.font::width).max().orElse(0);
+        // Small windows get smaller letters rather than half a list.
+        float fit = Math.min(1, g.guiHeight() / (14f + rows.size() * 11));
+        g.pose().pushPose();
+        g.pose().scale(fit, fit, 1);
+        g.fill(4, 4, 12 + width, 10 + rows.size() * 11, 0xA0000000);
+        for (var line : rows) g.drawString(mc.font, line, 8, 8 + linesDrawn++ * 11, 0xFFFFFFFF);
+        g.pose().popPose();
+    }
+
+    private static List<Component> body(Minecraft mc) {
         List<Component> lines = new ArrayList<>();
         lines.add(text("panel.title"));
         lines.add(text("status.engine", BodySimCommand.engineName(), NativeEngine.PLATFORM));
@@ -224,10 +291,7 @@ public final class RealHumanCraftClient {
         lines.add(text("feel"));
         lines.addAll(Feelings.lines(mc.player));
         lines.addAll(Exam.lines(mc.player));
-
-        int width = lines.stream().mapToInt(mc.font::width).max().orElse(0);
-        g.fill(4, 4, 12 + width, 10 + lines.size() * 11, 0xA0000000);
-        for (Component line : lines) g.drawString(mc.font, line, 8, 8 + linesDrawn++ * 11, 0xFFFFFFFF);
+        return lines;
     }
 
     private static MutableComponent text(String key, Object... args) {

@@ -39,7 +39,7 @@ public final class Motion {
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
     /** Nobody sees breathing from further away, in blocks. */
-    private static final double FAR = 40;
+    private static final int FAR = 40;
     /** Middle of a foot beside the middle of the body, and the deepest step it feels for, in blocks. */
     private static final double FOOT = 0.12, DEEP = 0.55;
     private static final float HIP = 12;
@@ -53,6 +53,7 @@ public final class Motion {
 
     private static Map<Integer, Moves> moves = new HashMap<>();
     private static ByteBuffer in = Engine.buffer(1024), out = Engine.buffer(1024);
+    private static final FloatArrayList NUMBERS = new FloatArrayList();
     private static final ByteBuffer POSED = Engine.buffer(POSE);
     static double micros, poseMicros;
     /** Seconds of the world's own clock, which stands still in the pause menu and slows down with it. */
@@ -63,7 +64,7 @@ public final class Motion {
     static boolean drawingWorld;
 
     static void tick(Minecraft mc) {
-        if (!Engine.Part.MOTION.ready()) {
+        if (!Engine.Part.MOTION.ready() || !ClientConfig.MOTION.get()) {
             moves.clear();
             return;
         }
@@ -71,10 +72,12 @@ public final class Motion {
         long start = System.nanoTime();
         Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
         List<LivingEntity> bodies = new ArrayList<>();
+        double far = Math.min(Cost.MOTION.pick(FAR, 28, 20, 12), Cost.POSES.pick(FAR, 28, 20, 12));
         for (var e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity body && e.distanceToSqr(camera) < FAR * FAR && likePerson(mc, body)) bodies.add(body);
+            if (e instanceof LivingEntity body && e.distanceToSqr(camera) < far * far && likePerson(mc, body)) bodies.add(body);
         }
-        var input = new FloatArrayList(bodies.size() * INPUT);
+        var input = NUMBERS;
+        input.clear();
         for (var body : bodies) describe(body, input);
         if (in.capacity() < input.size() * 4) {
             in = Engine.buffer(input.size() * 2);
@@ -280,6 +283,7 @@ public final class Motion {
             PartPoser.bend(part, at.get());
         }
         pose.translate(0, (at.get() - low) / 16, 0);
+        Cost.POSES.since(start);
         poseMicros += ((System.nanoTime() - start) / 1000.0 - poseMicros) * 0.01;
     }
 

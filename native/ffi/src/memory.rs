@@ -5,10 +5,13 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 static NOW: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
+/// How often memory was asked for since the start.
+static COUNT: AtomicUsize = AtomicUsize::new(0);
 
 struct Counting;
 
 fn grew(by: usize) {
+    COUNT.fetch_add(1, Relaxed);
     PEAK.fetch_max(NOW.fetch_add(by, Relaxed) + by, Relaxed);
 }
 
@@ -45,4 +48,8 @@ pub fn now() -> usize {
 
 pub fn peak() -> usize {
     PEAK.load(Relaxed)
+}
+
+pub fn count() -> usize {
+    COUNT.load(Relaxed)
 }

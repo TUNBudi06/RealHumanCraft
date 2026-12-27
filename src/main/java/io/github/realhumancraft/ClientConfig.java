@@ -52,8 +52,8 @@ final class ClientConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Preset> PRESET;
     static final ModConfigSpec.BooleanValue SHADER_WARNING;
-    static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY;
-    static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA;
+    static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY, FPS;
+    static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
     static final ModConfigSpec.EnumValue<Cuda> CUDA;
@@ -63,6 +63,12 @@ final class ClientConfig {
         var b = new ModConfigSpec.Builder();
         b.translation("realhumancraft.configuration.preset");
         PRESET = b.comment("Choosing one sets the number and time of ragdolls, the video memory, stains of blood and how often wounds are painted").defineEnum("preset", Preset.LAPTOP_MEDIUM);
+        b.translation("realhumancraft.configuration.fps");
+        FPS = b.comment("Pictures per second below which this mod shows less detail").defineInRange("fps", 60, 20, 240);
+        b.translation("realhumancraft.configuration.motion");
+        MOTION = b.comment("Everyone breathes, leans and swings between their animations").define("motion", true);
+        b.translation("realhumancraft.configuration.skin");
+        SKIN = b.comment("Wounds are painted onto the skin of players").define("skin", true);
         b.translation("realhumancraft.configuration.shaderWarning");
         SHADER_WARNING = b.comment("Warn when a shader pack is on and the graphics card is not strong enough for it").define("shaderWarning", true);
         b.translation("realhumancraft.configuration.strongMemory");
@@ -119,9 +125,10 @@ final class ClientConfig {
         applied = chosen;
     }
 
-    // With shaders on a weak card nothing gets more than the lightest preset, whatever is set.
+    // With shaders on a weak card nothing gets more than the lightest preset, whatever is set. While the game is slow
+    // everything gets a part of its setting.
     static int ragdolls() {
-        return Shaders.tooHeavy() ? Math.min(MAX.get(), Preset.LAPTOP_LOW.ragdolls) : MAX.get();
+        return Shaders.tooHeavy() ? Math.min(MAX.get(), Preset.LAPTOP_LOW.ragdolls) : Math.max(1, MAX.get() * Math.min(Cost.RAGDOLLS.pick(100, 70, 45, 25), Cost.DRAW_RAGDOLLS.pick(100, 70, 45, 25)) / 100);
     }
 
     static int seconds() {
@@ -129,11 +136,11 @@ final class ClientConfig {
     }
 
     static int skinTicks() {
-        return Shaders.tooHeavy() ? Math.max(SKIN_TICKS.get(), Preset.LAPTOP_LOW.skinTicks) : SKIN_TICKS.get();
+        return Shaders.tooHeavy() ? Math.max(SKIN_TICKS.get(), Preset.LAPTOP_LOW.skinTicks) : SKIN_TICKS.get() * Cost.SKIN.pick(1, 2, 3, 5);
     }
 
     static int stains() {
-        return Shaders.tooHeavy() ? Math.min(STAINS.get(), Preset.LAPTOP_LOW.stains) : STAINS.get();
+        return Shaders.tooHeavy() ? Math.min(STAINS.get(), Preset.LAPTOP_LOW.stains) : STAINS.get() * Cost.BLOOD.pick(100, 60, 35, 15) / 100;
     }
 
     private ClientConfig() {}

@@ -19,7 +19,7 @@ final class Engine {
      * a while with its fallback, and the others go on.
      */
     enum Part {
-        BODIES, HITS, VITALS, SKIN, RAGDOLLS, CACHE, MOTION, BLOOD;
+        BODIES, HITS, VITALS, SKIN, RAGDOLLS, CACHE, MOTION, BLOOD, BUDGET;
 
         private volatile long until = System.nanoTime();
 
@@ -56,6 +56,7 @@ final class Engine {
             NativeEngine.load(gameDir);
             loaded = useRust = true;
             RealHumanCraft.LOG.info("Rust engine loaded for {}", NativeEngine.PLATFORM);
+            Device.log();
         } catch (Exception | LinkageError e) {
             fail(String.valueOf(e.getMessage()));
         }
@@ -100,6 +101,22 @@ final class Engine {
             }
         }
         JavaEngine.live(in, used, out);
+    }
+
+    /** Starts the same for bodies nobody is near. Returns a number to {@link #fetch} the result with, or 0 when it has to be done at once. */
+    static int later(ByteBuffer in, int used, int room) {
+        if (!Part.VITALS.ready()) return 0;
+        int result = NativeEngine.bodiesLater(in, used, room);
+        if (result <= 0) Part.VITALS.failed(result);
+        return Math.max(0, result);
+    }
+
+    /** Returns {@code room} once the result is in {@code out}, 0 while it isn't, or less when it never will be. */
+    static int fetch(int number, ByteBuffer out, int room) {
+        if (!Part.VITALS.ready()) return -1;
+        int result = NativeEngine.bodiesTake(number, out, room);
+        if (result < 0) Part.VITALS.failed(result);
+        return result;
     }
 
     /** Share of a treatment that has arrived after a share {@code time} of its time; without Rust it follows the clock. */
