@@ -31,3 +31,23 @@ Daftar langkahnya ada di `docs/rencana-lanjutan.md`. Tiap langkah punya cara men
 | `/bodysim amputate left_forearm` | Jam jatuh ke tanah |
 
 Belum ada: smartwatch memanggil bantuan lewat radio darurat, karena radionya baru ada di bagian 37.
+
+## A4: jenis tubuh
+
+Tiap jenis tubuh rusak dengan caranya sendiri, dan semuanya bergerak lebih lambat kalau kakinya rusak.
+
+- **Tulang** (skeleton dan sejenisnya): tidak berdarah dan tidak pingsan. Tulang retak, lalu lengan atau kaki yang patah terlempar kalau kena hantaman lagi. Senjatanya jatuh kalau tangannya lepas.
+- **Logam** (iron golem): penyok, bunyi besi, lengan bisa copot. Klik kanan dengan besi batangan memperbaikinya sedikit demi sedikit, termasuk lengan yang copot.
+- **Api** (blaze, breeze): apinya meredup saat terluka lalu menyala lagi. Air menyakitinya empat kali lebih kuat.
+- **Lendir** (slime, magma cube): mengecil saat terluka lalu tumbuh lagi. Tebasan kuat memotong sebagian jadi slime kecil.
+- **Mayat hidup** (zombie dan sejenisnya): tidak merasa sakit, tidak pingsan, darahnya gelap dan kental.
+- Warna darah mengikuti makhluknya, misalnya enderman ungu.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| `/summon skeleton`, pukul lengannya dengan kapak beberapa kali | Pecahan tulang, lengan lepas, busurnya jatuh |
+| `/summon iron_golem`, `/bodysim amputate left_upper_arm @e[type=iron_golem,limit=1]`, lalu klik kanan dengan besi batangan | Lengan pendek, lalu kembali utuh |
+| `/summon blaze` lalu siram dengan air | Meredup dan berasap |
+| `/summon slime ~ ~ ~3 {Size:2}` lalu tebas dengan pedang | Mengecil dan pecahannya jadi slime kecil |
+
+Belum ada: kaki yang putus belum terlihat pada hewan berkaki empat dan villager. Lukanya tetap dihitung.

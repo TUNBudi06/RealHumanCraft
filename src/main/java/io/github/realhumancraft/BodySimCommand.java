@@ -303,7 +303,7 @@ final class BodySimCommand {
 
     private static int body(CommandSourceStack source, Entity target) {
         if (!(target instanceof LivingEntity victim)) return 0;
-        var lines = Injuries.describe(Injuries.of(victim));
+        var lines = Injuries.describe(Injuries.of(victim), Bodies.of(victim));
         if (lines.isEmpty()) say(source, "body.healthy", victim.getDisplayName());
         lines.addAll(0, Vitals.describe(Injuries.of(victim), victim instanceof Player));
         if (victim instanceof Player p) Exam.of(p);

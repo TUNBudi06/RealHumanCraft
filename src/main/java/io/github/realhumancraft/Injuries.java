@@ -108,7 +108,9 @@ final class Injuries {
 
     static void onDamage(LivingDamageEvent.Pre e) {
         var victim = e.getEntity();
-        Kind kind = victim.level().isClientSide || !(e.getNewDamage() > 0) ? null : kind(e.getSource());
+        if (victim.level().isClientSide || !(e.getNewDamage() > 0)) return;
+        if (e.getSource().is(DamageTypes.DROWN)) e.setNewDamage(Bodies.inWater(victim, e.getNewDamage()));
+        Kind kind = kind(e.getSource());
         if (kind == null) return;
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
         if (hit(victim, blow) != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
@@ -202,7 +204,8 @@ final class Injuries {
         LAST_HIT.put(victim, result.region);
         if (victim instanceof Player) Marks.add(victim, anatomy, result, state, after);
         if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
-        if (blow.kind == Kind.SEVER || blow.kind == Kind.BLAST) Stuck.loseWith(victim);
+        if (after.keySet().stream().anyMatch(k -> k.endsWith(".lost"))) Stuck.loseWith(victim);
+        Bodies.afterHit(victim, blow.kind, result, blow.damage * 20 / victim.getMaxHealth());
         if (victim instanceof Player) {
             Watches.afterHit(victim, result.region, blow.damage);
             boolean lostLimb = anatomy.regions().stream().anyMatch(r -> after.containsKey(r + ".lost") && !state.containsKey(r + ".lost"));
@@ -220,6 +223,10 @@ final class Injuries {
 
     /** One line per injured part, for the panel and the commands. */
     static List<Component> describe(Map<String, Float> state) {
+        return describe(state, Bodies.Kind.FLESH);
+    }
+
+    static List<Component> describe(Map<String, Float> state, Bodies.Kind made) {
         List<Component> lines = new ArrayList<>();
         Map<String, MutableComponent> regions = new TreeMap<>();
         // From the skin inwards.
@@ -244,6 +251,7 @@ final class Injuries {
                 return;
             }
             if (layer.equals("bone") && value >= 0.5f) layer = value >= 1 ? "broken" : "cracked";
+            if (layer.equals("bone") && made == Bodies.Kind.METAL) layer = "dented";
             var line = regions.get(key.substring(0, dot));
             if (line == null) regions.put(key.substring(0, dot), line = name(key.substring(0, dot)).append(": "));
             else line.append(", ");

@@ -1,14 +1,18 @@
 //! One body while time passes: its state and the order in which everything happens.
 
-use rhc_core::wound::{BITE, BLEED, CHANNELS, CROOKED};
+use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, LOST, MUSCLE, OPEN, STUCK};
 
 use crate::organ::Organ;
-use crate::tuning::STEP;
+use crate::tuning::{SLIME_GROWS, STEP};
 use crate::vitals::*;
+
+pub(crate) const UNDEAD: u32 = 2;
+pub(crate) const HARD: std::ops::RangeInclusive<u32> = 3..=4;
+const SLIME: u32 = 6;
 
 /// What a body does right now.
 pub(crate) struct Now {
-    /// 0 animal, 1 person, 2 undead.
+    /// 0 animal, 1 person, 2 undead, 3 bone, 4 metal, 5 flame, 6 slime; from 2 on without blood that matters.
     pub(crate) kind: u32,
     /// 0 still, 1 walking, 2 sprinting.
     pub(crate) effort: f32,
@@ -26,6 +30,8 @@ pub(crate) struct Body<'a> {
     pub(crate) organs: Vec<(Organ, usize)>,
     /// For each region the next one towards the torso, or -1.
     pub(crate) inner: &'a [f32],
+    /// For each region its share of the weight.
+    pub(crate) loads: &'a [f32],
     pub(crate) wounds: &'a mut [f32],
     pub(crate) damage: &'a mut [f32],
     pub(crate) lasting: &'a mut [f32],
@@ -85,7 +91,10 @@ impl Body<'_> {
     }
 
     pub(crate) fn step(&mut self) {
-        if self.now.kind == 2 {
+        if self.now.kind >= UNDEAD {
+            if self.now.kind == SLIME {
+                self.wounds.chunks_exact_mut(CHANNELS).for_each(|own| own[MUSCLE] = (own[MUSCLE] - SLIME_GROWS * STEP).max(0.0));
+            }
             return;
         }
         let person = self.now.kind == 1;
@@ -108,6 +117,27 @@ impl Body<'_> {
         }
         self.beat(pressure);
         self.starve_brain();
+    }
+
+    /// Share of its speed that hurt legs cost a body. Only what feels pain also spares a leg that still works.
+    pub(crate) fn limp(&self) -> f32 {
+        let weight: f32 = self.loads.iter().sum();
+        let bad = |own: &[f32]| {
+            let useless = if own[LOST] > 0.0 {
+                1.0
+            } else {
+                (0.8 * own[BONE] * f32::from(own[BONE] >= 0.5)).max(0.7 * own[MUSCLE] * f32::from(own[MUSCLE] >= 0.4))
+            };
+            let sore = OPEN.iter().map(|&c| own[c]).fold(own[STUCK], f32::max) * 0.35;
+            useless.max(if self.now.kind < UNDEAD { sore } else { 0.0 })
+        };
+        let sum: f32 = self.wounds.chunks_exact(CHANNELS).zip(self.loads).map(|(own, load)| bad(own) * load).sum();
+        if weight > 0.0 && self.now.kind != SLIME {
+            // One bad leg already spoils most of the walk.
+            (sum / weight).sqrt().min(1.0) * 0.85
+        } else {
+            0.0
+        }
     }
 
     /// Food, water and sleep decide how fast a body mends.

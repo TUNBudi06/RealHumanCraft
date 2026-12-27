@@ -153,7 +153,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
             if (Vitals.useless(e.getEntity(), e.getHand())
-                    || e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity other && Actions.help(p, other, e.getHand())) e.setCanceled(true);
+                    || e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity other && (Actions.help(p, other, e.getHand()) || Bodies.repair(p, other, e.getHand()))) e.setCanceled(true);
         });
     }
 

@@ -53,3 +53,5 @@ pub(crate) const BITES: usize = 8;
 /// Blows from which a cut or a blast takes off a limb whose bone is broken.
 pub(crate) const CUTS_OFF: f32 = 12.0;
 pub(crate) const BLOWS_OFF: f32 = 14.0;
+/// Blows from which a broken part without flesh comes off.
+pub(crate) const KNOCKS_OFF: f32 = 2.0;

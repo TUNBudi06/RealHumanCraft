@@ -359,7 +359,10 @@ final class DevChecks {
             new Scene("watch_take_off", 14, REACT + "watch_left_off"),
             new Scene("watch_worn", 10, "item replace entity @s weapon.mainhand with realhumancraft:smartwatch", "item replace entity @s weapon.offhand with realhumancraft:watch", WEAR + "watch right", WEAR + "smartwatch left"),
             new Scene("watch_slots", 10, "give @s realhumancraft:digital_watch", WEAR + "watch right", WEAR + "smartwatch left", "inventory"),
-            new Scene("hud_hurt", 20, "bodysim hit left_forearm cut 5", "bodysim hit right_shin blunt 3", "bodysim hit chest burn 6", "bodysim amputate right_forearm", "bodysim embed arrow left_thigh"),
+            new Scene("bodies_whole", 25, "time set 13500", "summon zombie ~-3 ~ ~6 {NoAI:1b,Tags:[\"k\"],Fire:0s,Rotation:[180f,0f]}", "summon skeleton ~-1.6 ~ ~6 {NoAI:1b,Tags:[\"k\"],Fire:0s,Rotation:[180f,0f]}", "summon iron_golem ~0.2 ~ ~6.5 {NoAI:1b,Tags:[\"k\"],Fire:0s,Rotation:[180f,0f]}", "summon blaze ~2 ~ ~6 {NoAI:1b,Tags:[\"k\"],Fire:0s,Rotation:[180f,0f]}", "summon slime ~3.8 ~ ~6.5 {NoAI:1b,Size:2,Tags:[\"k\"],Fire:0s,Rotation:[180f,0f]}"),
+            new Scene("bodies_hurt", 4, "bodysim amputate left_forearm @e[tag=k,type=zombie,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,type=skeleton,limit=1]", "bodysim amputate left_upper_arm @e[tag=k,type=iron_golem,limit=1]", "damage @e[tag=k,type=blaze,limit=1] 15 minecraft:player_attack", "bodysim hit body blunt 12 @e[tag=k,type=slime,limit=1]"),
+            new Scene("bodies_later", 20),
+            new Scene("hud_hurt", 20, "time set 2000", "bodysim hit left_forearm cut 5", "bodysim hit right_shin blunt 3", "bodysim hit chest burn 6", "bodysim amputate right_forearm", "bodysim embed arrow left_thigh"),
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */
@@ -372,7 +375,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = scene.name.equals("get_up") || scene.name.equals("wake");
+        boolean follows = List.of("get_up", "wake", "bodies_later").contains(scene.name);
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
             player.connection.sendCommand("bodysim heal");

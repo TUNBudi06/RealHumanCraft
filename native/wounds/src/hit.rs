@@ -33,6 +33,13 @@ struct Region {
     beyond: Option<usize>,
 }
 
+impl Region {
+    /// Bare bone or metal: nothing in it can bleed.
+    fn dry(&self) -> bool {
+        self.layers[0] == 0.0 && self.layers[1] == 0.0
+    }
+}
+
 struct Organ {
     region: usize,
     bounds: Bounds,
@@ -119,11 +126,12 @@ impl Body<'_> {
     /// Takes a limb off, with everything further out. The stump bleeds.
     fn sever(&mut self, r: usize) {
         let mut next = Some(r).filter(|&r| self.regions[r].limb && !self.lost(r));
+        let dry = self.regions[r].dry();
         while let Some(i) = next {
             let own = &mut self.state[i * CHANNELS..][..CHANNELS];
             own.fill(0.0);
             own[LOST] = 1.0;
-            own[BLEED] = f32::from(i == r);
+            own[BLEED] = f32::from(i == r && !dry);
             for (k, _) in self.organs.iter().enumerate().filter(|(_, o)| o.region == i) {
                 self.state[self.regions.len() * CHANNELS + k] = 0.0;
             }
@@ -233,6 +241,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     }
     let kind = &KINDS[if kind_id == BITES { SEVER } else { kind_id }];
 
+    let was_broken: Vec<bool> = (0..regions).map(|r| body.state[r * CHANNELS + BONE] >= 1.0).collect();
     let mut first = aimed.unwrap_or(any);
     let mut through = false;
     // Where it went in and out, and its way; without a path that is somewhere on the front.
@@ -323,7 +332,9 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 }
             }
             through = kind.through && left > 0.0;
-            if kind_id == CUT && energy >= CUTS_OFF && body.state[first * CHANNELS + BONE] >= 0.5 {
+            // Nothing but the joint holds a bare bone, so once broken the next blow takes it off.
+            let loose = body.regions[first].dry() && was_broken[first] && energy >= KNOCKS_OFF;
+            if loose || kind_id == CUT && energy >= CUTS_OFF && body.state[first * CHANNELS + BONE] >= 0.5 {
                 body.sever(first);
             }
         }
@@ -487,6 +498,24 @@ mod tests {
         assert_eq!(input[0] as usize, CHEST);
         let severed = Blow { kind: SEVER, aimed: LEFT_SHIN as i32, ..Default::default() }.once();
         assert_eq!(of(&severed, LEFT_SHIN, LOST), 1.0);
+    }
+
+    #[test]
+    fn bare_bones_crack_and_come_off_without_blood() {
+        let bones: Vec<f32> = REGIONS.chunks(REGION).flat_map(|r| [&r[..6], &[0.0, 0.0], &r[8..]].concat()).collect();
+        let mut state = vec![0.0; 4 * CHANNELS];
+        let mut blows = 0;
+        while state[LEFT_ARM * CHANNELS + LOST] == 0.0 {
+            let mut input = vec![0.0, 5.0, 0.0, 0.0, 0.6, 1.8, 7.0, LEFT_ARM as f32, f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0];
+            input.extend(&bones);
+            input.extend(&state);
+            let mut out = vec![0.0; RESULT + state.len()];
+            hit(&input, &mut out).unwrap();
+            state.copy_from_slice(&out[RESULT..]);
+            blows += 1;
+            assert!(blows < 20 && state.chunks(CHANNELS).all(|own| own[BLEED] == 0.0 && own[0] == 0.0 && own[MUSCLE] == 0.0));
+        }
+        assert!(blows > 2, "{blows}");
     }
 
     #[test]

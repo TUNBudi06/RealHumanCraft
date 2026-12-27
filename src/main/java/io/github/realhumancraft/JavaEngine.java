@@ -32,6 +32,13 @@ final class JavaEngine {
             return;
         }
         // Bruise, cut, hole, hole, cut, burn, bruise and bite for the kinds in Injuries.Kind; channel 4 is muscle, 6 bleeding.
+        // Skeletons and golems have nothing but the hard part.
+        float hard = in.getFloat((16 + hit * 12 + 8) * 4);
+        if (hard > 0 && in.getFloat((16 + hit * 12 + 6) * 4) == 0) {
+            int at = (RESULT + hit * CHANNELS + 5) * 4;
+            out.putFloat(at, Math.min(1, out.getFloat(at) + in.getFloat(4) * 0.4f / hard));
+            return;
+        }
         int skin = new int[] {0, 1, 2, 2, 1, 3, 0, 1, 9}[(int) in.getFloat(0)];
         for (int channel : skin == 1 || skin == 2 || skin == 9 ? new int[] {skin, 4, 6} : new int[] {skin, 4}) {
             float strength = in.getFloat((16 + hit * 12 + (channel == 4 ? 7 : 6)) * 4);
@@ -48,8 +55,8 @@ final class JavaEngine {
         for (int at = 0, to = 0; at < used; ) {
             int length = (int) in.getFloat(at * 4), regions = (int) in.getFloat((at + 14) * 4), organs = (int) in.getFloat((at + 15) * 4);
             float seconds = in.getFloat((at + 1) * 4);
-            boolean undead = in.getFloat((at + 2) * 4) == 2;
-            int state = at + 17 + organs * 2 + regions, size = at + length - state, v = regions * CHANNELS + organs * 2;
+            boolean undead = in.getFloat((at + 2) * 4) >= 2;
+            int state = at + 17 + organs * 2 + regions * 2, size = at + length - state, v = regions * CHANNELS + organs * 2;
             float[] s = new float[size];
             for (int i = 0; i < size; i++) s[i] = in.getFloat((state + i) * 4);
             float loss = 0;
@@ -70,9 +77,9 @@ final class JavaEngine {
             float condition = Math.clamp(1 - Math.max(s[v] * 2, s[v + 3]), 0, 1);
             s[v + 13] = 1 - condition;
             for (int i = 0; i < size; i++) out.putFloat((to + i) * 4, s[i]);
-            out.putFloat((to + size) * 4, condition).putFloat((to + size + 1) * 4, s[v] >= 0.5f ? 1 : 0);
+            out.putFloat((to + size) * 4, condition).putFloat((to + size + 1) * 4, s[v] >= 0.5f ? 1 : 0).putFloat((to + size + 2) * 4, 0);
             at += length;
-            to += size + 2;
+            to += size + 3;
         }
     }
 

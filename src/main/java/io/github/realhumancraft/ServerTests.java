@@ -23,6 +23,8 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -92,6 +94,8 @@ public final class ServerTests {
             for (String region : anatomy.regions()) {
                 for (var kind : Injuries.Kind.values()) {
                     if (kind == Injuries.Kind.SEVER) continue;
+                    // Bare bones come off after a few blows, and then something else is hit.
+                    if (Vitals.get(victim, region + ".lost") > 0) victim.removeData(Injuries.STATE);
                     var result = Injuries.hit(victim, new Injuries.Blow(kind, 5 * victim.getMaxHealth() / 20, region, null, null));
                     test.assertTrue(result.region().equals(region), type + ": aimed at " + region + ", hit " + result.region());
                     hits++;
@@ -338,6 +342,55 @@ public final class ServerTests {
         var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
         cow.addEffect(new MobEffectInstance(MobEffects.POISON, 900));
         test.assertTrue(cow.hasEffect(MobEffects.POISON), "animals keep Minecraft's poison");
+        test.succeed();
+    }
+
+    /** Bones, iron, fire, slime and rotten flesh each break in their own way. */
+    @GameTest(template = "empty")
+    public static void everyBodyBreaksInItsOwnWay(GameTestHelper test) {
+        var level = test.getLevel();
+        var skeleton = test.spawnWithNoFreeWill(EntityType.SKELETON, 1, 1, 1);
+        var blunt = new Injuries.Blow(Injuries.Kind.BLUNT, 6, "left_forearm", null, null);
+        int blows = 0;
+        while (Vitals.get(skeleton, "left_forearm.lost") == 0 && blows++ < 30) Injuries.hit(skeleton, blunt);
+        test.assertTrue(blows > 2 && blows < 20 && Injuries.of(skeleton).keySet().stream().noneMatch(k -> k.endsWith(".bleed") || k.endsWith(".bruise")), blows + " blows: " + Injuries.of(skeleton));
+        skeleton.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+        Injuries.hit(skeleton, new Injuries.Blow(Injuries.Kind.SEVER, 1, "right_forearm", null, null));
+        test.assertTrue(skeleton.getMainHandItem().isEmpty(), "holds a bow without a hand");
+
+        var golem = test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, 1, 1, 1);
+        Injuries.hit(golem, new Injuries.Blow(Injuries.Kind.BLAST, 40, "chest", null, null));
+        Injuries.hit(golem, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_forearm", null, null));
+        float dent = Vitals.get(golem, "chest.bone");
+        test.assertTrue(dent > 0 && Vitals.get(golem, "left_forearm.bleed") == 0, "no dent, or iron that bleeds: " + Injuries.of(golem));
+        var smith = person(test);
+        smith.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_INGOT, 10));
+        while (Bodies.repair(smith, golem, InteractionHand.MAIN_HAND)) blows++;
+        test.assertTrue(Injuries.describe(Injuries.of(golem)).isEmpty() && smith.getMainHandItem().getCount() < 9, "not repaired: " + Injuries.of(golem));
+
+        var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+        double speed = zombie.getAttributeValue(Attributes.MOVEMENT_SPEED);
+        wound(zombie, "left_shin.cut");
+        Vitals.live(List.of(zombie), 1, 0, Vitals.NOTHING);
+        test.assertTrue(zombie.getAttributeValue(Attributes.MOVEMENT_SPEED) == speed, "the undead feel no pain");
+        wound(zombie, "left_shin.bone");
+        Vitals.live(List.of(zombie), 1, 0, Vitals.NOTHING);
+        test.assertTrue(zombie.getAttributeValue(Attributes.MOVEMENT_SPEED) < speed * 0.6, "walks on a broken leg");
+
+        var slime = test.spawnWithNoFreeWill(EntityType.SLIME, 1, 1, 1);
+        slime.setSize(4, true);
+        Injuries.hit(slime, new Injuries.Blow(Injuries.Kind.CUT, 6, null, null, null));
+        test.assertTrue(slime.getSize() == 2 && level.getEntitiesOfClass(Slime.class, slime.getBoundingBox().inflate(3)).size() == 2, "a sword does not split it: " + slime.getSize());
+        Injuries.hit(slime, new Injuries.Blow(Injuries.Kind.BLUNT, 1.5f, null, null, null));
+        Vitals.live(List.of(slime), 1, 0, Vitals.NOTHING);
+        test.assertTrue(slime.getScale() < 1, "it does not shrink: " + Injuries.of(slime));
+
+        var blaze = test.spawnWithNoFreeWill(EntityType.BLAZE, 1, 1, 1);
+        blaze.hurt(level.damageSources().generic(), 1);
+        Injuries.hit(blaze, new Injuries.Blow(Injuries.Kind.CUT, 6, null, null, null));
+        test.assertTrue(Injuries.of(blaze).isEmpty(), "fire with a wound: " + Injuries.of(blaze));
+        for (var one : List.of(skeleton, golem, zombie, slime, blaze)) one.discard();
+        level.getEntitiesOfClass(Slime.class, slime.getBoundingBox().inflate(3)).forEach(Slime::discard);
         test.succeed();
     }
 

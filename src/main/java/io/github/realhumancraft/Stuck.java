@@ -59,10 +59,7 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
             if (arrow.returns) body.spawnAtLocation(arrow.item.copy(), body.getBbHeight() * 0.5f);
             return;
         }
-        float[] box = anatomy.box(anatomy.regions().indexOf(result.region()));
-        double w = body.getBbWidth(), h = body.getBbHeight();
-        var e = result.entry();
-        var point = new Vec3((box[0] + e.x * (box[3] - box[0])) * w, (box[1] + e.y * (box[4] - box[1])) * h, (box[2] + e.z * (box[5] - box[2])) * w);
+        var point = anatomy.point(anatomy.regions().indexOf(result.region()), result.entry(), body.getBbWidth(), body.getBbHeight());
         List<Stuck> all = new ArrayList<>(of(body));
         all.add(new Stuck(arrow.item, result.region(), point, result.way(), Math.clamp(0.06f + damage * 0.015f, 0.08f, 0.3f), true, arrow.returns));
         if (all.size() > MOST) all.removeFirst();

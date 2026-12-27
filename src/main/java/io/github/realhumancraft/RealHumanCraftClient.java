@@ -85,6 +85,7 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
         NeoForge.EVENT_BUS.addListener(WatchView::onRender);
+        NeoForge.EVENT_BUS.addListener(Limbs::onRender);
         NeoForge.EVENT_BUS.addListener(WatchView::onClick);
         DevChecks.start();
     }

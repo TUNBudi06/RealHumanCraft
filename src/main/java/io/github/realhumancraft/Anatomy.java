@@ -19,6 +19,7 @@ import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * One data/&lt;modid&gt;/anatomy/&lt;entity&gt;.json. The format is described in docs/anatomi.md.
@@ -27,9 +28,13 @@ import net.minecraft.world.entity.LivingEntity;
  * @param roles what each organ does and the region it is in, as native/src/vitals.rs reads them
  * @param shape regions and organs as native/src/anatomy.rs reads them
  * @param inner for each region the next one towards the torso, or -1
+ * @param loads for each region its share of the body's weight; legs have one
+ * @param body  what it is made of, or null to go by Minecraft's own tags
+ * @param blood its colour, {@link #USUAL} or {@link #NONE}
  * @param keys  names of the values in a body's state, in the order Rust uses
  */
-record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, float[] inner, List<String> keys) {
+record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, float[] inner, float[] loads, Bodies.Kind body, int blood, List<String> keys) {
+    static final int USUAL = -1, NONE = -2;
     static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck");
     /** Floats per region in {@link #shape}; must match REGION in native/src/anatomy.rs. */
     private static final int REGION = 12;
@@ -78,6 +83,12 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         return Arrays.copyOfRange(shape, region * REGION, region * REGION + 6);
     }
 
+    /** A place in a region's box, in blocks from the feet. */
+    Vec3 point(int region, Vec3 share, double width, double height) {
+        float[] box = box(region);
+        return new Vec3((box[0] + share.x * (box[3] - box[0])) * width, (box[1] + share.y * (box[4] - box[1])) * height, (box[2] + share.z * (box[5] - box[2])) * width);
+    }
+
     /** From a hand to the upper arm, from there to the chest. */
     private static float[] inner(List<String> names, List<String> parts, FloatArrayList shape) {
         float[] inner = new float[names.size()];
@@ -98,13 +109,17 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
 
     static Anatomy parse(JsonObject json, Function<ResourceLocation, JsonElement> files) {
         Map<String, JsonElement> regions = new LinkedHashMap<>(), organs = new LinkedHashMap<>();
+        // What the template says about blood also holds for those who use it.
+        var words = new JsonObject();
         if (json.has("template")) {
             // A template can't have its own template, so files can't refer to each other in a circle.
             String id = GsonHelper.getAsString(json, "template");
             if (!(files.apply(ResourceLocation.parse(id)) instanceof JsonObject template)) throw new IllegalArgumentException("no such template: " + id);
             read(template, regions, organs);
+            words.asMap().putAll(template.asMap());
         }
         read(json, regions, organs);
+        words.asMap().putAll(json.asMap());
 
         float[] tough = {1, 1, 1, 1};
         if (json.has("toughness")) tough = numbers(json, "toughness", 4);
@@ -147,7 +162,12 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             shape.add(strength(o, "load"));
         }
         keys.addAll(lasting);
-        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), inner, List.copyOf(keys));
+        float[] loads = new float[names.size()];
+        for (int i = 0; i < loads.length; i++) loads[i] = shape.getFloat(i * REGION + 9);
+        String blood = GsonHelper.getAsString(words, "blood", "");
+        return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), inner, loads,
+                words.has("body") ? Bodies.Kind.of(GsonHelper.getAsString(words, "body")) : null,
+                blood.isEmpty() ? USUAL : blood.equals("none") ? NONE : Integer.decode(blood), List.copyOf(keys));
     }
 
     /** The file's own entries replace the template's; null removes one. */

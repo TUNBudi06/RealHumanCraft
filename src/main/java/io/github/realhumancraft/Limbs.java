@@ -5,11 +5,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.IronGolemModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
 
 /** Draws lost arms and legs as stumps, with whatever is worn over them. */
 public final class Limbs {
@@ -37,9 +39,30 @@ public final class Limbs {
         set(length(body, "right_thigh", "right_shin"), model.rightLeg, model.rightPants);
     }
 
+    public static void shorten(HumanoidModel<?> model, LivingEntity body) {
+        set(length(body, "left_upper_arm", "left_forearm"), model.leftArm);
+        set(length(body, "right_upper_arm", "right_forearm"), model.rightArm);
+        set(length(body, "left_thigh", "left_shin"), model.leftLeg);
+        set(length(body, "right_thigh", "right_shin"), model.rightLeg);
+    }
+
+    /** Golems have a model of their own, so their parts are squeezed instead of cut. */
+    static void onRender(RenderLivingEvent.Pre<?, ?> e) {
+        if (!(e.getRenderer().getModel() instanceof IronGolemModel<?> golem)) return;
+        var body = e.getEntity();
+        golem.root().getChild("left_arm").yScale = length(body, "left_upper_arm", "left_forearm") / (float) WHOLE;
+        golem.root().getChild("right_arm").yScale = length(body, "right_upper_arm", "right_forearm") / (float) WHOLE;
+        golem.root().getChild("left_leg").yScale = length(body, "left_thigh", "left_shin") / (float) WHOLE;
+        golem.root().getChild("right_leg").yScale = length(body, "right_thigh", "right_shin") / (float) WHOLE;
+    }
+
+    /** How bright a blaze still burns, 0 to 1. */
+    public static float flame(LivingEntity body) {
+        return Math.clamp(body.getHealth() / body.getMaxHealth(), 0.15f, 1);
+    }
+
     /** Armour takes over the pose of the body under it, and here also what is missing. */
     public static void follow(HumanoidModel<?> body, HumanoidModel<?> worn) {
-        if (!(body instanceof PlayerModel)) return;
         set(length(body.leftArm), worn.leftArm);
         set(length(body.rightArm), worn.rightArm);
         set(length(body.leftLeg), worn.leftLeg);

@@ -3,6 +3,9 @@
 /// Seconds per step; longer times are cut up.
 pub(crate) const STEP: f32 = 0.5;
 
+/// How fast slime grows back, as a share of the whole per second.
+pub(crate) const SLIME_GROWS: f32 = 0.004;
+
 /// Germs multiply in an open wound, and a fed and rested body fights them.
 pub(crate) const GERMS_GROW: f32 = 0.012;
 pub(crate) const GERMS_FOUGHT: f32 = 0.004;

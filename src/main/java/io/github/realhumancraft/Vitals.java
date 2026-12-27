@@ -19,7 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -178,16 +177,17 @@ final class Vitals {
             if (Math.abs(change) < 0.002f) change = 0;
             int resting = rest >= 0 ? rest : e.isSleeping() ? 2 : state.containsKey(REST) ? 1 : 0;
             int start = input.size();
-            input.addAll(FloatArrayList.of(0, seconds, e.getType().is(EntityTypeTags.UNDEAD) ? 2 : person ? 1 : 0,
+            input.addAll(FloatArrayList.of(0, seconds, person ? 1 : Bodies.of(e).number,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
                     Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
                     meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60));
             input.addAll(FloatArrayList.wrap(anatomy.roles()));
             input.addAll(FloatArrayList.wrap(anatomy.inner()));
+            input.addAll(FloatArrayList.wrap(anatomy.loads()));
             for (String key : anatomy.keys()) input.add(state.getOrDefault(key, 0f));
             for (String key : KEYS) input.add(state.getOrDefault(key, 0f));
             input.set(start, input.size() - start);
-            room += anatomy.keys().size() + KEYS.size() + 2;
+            room += anatomy.keys().size() + KEYS.size() + 3;
             jobs.add(new Job(e, anatomy, state));
         }
         count = jobs.size();
@@ -212,8 +212,8 @@ final class Vitals {
             }
             if (job.entity instanceof Player) stain(job.entity, after, seconds);
             Marks.heal(job.entity, after, seconds);
-            apply(job.entity, after, result[at], (int) result[at + 1]);
-            at += 2;
+            apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
+            at += 3;
         }
     }
 
@@ -231,7 +231,7 @@ final class Vitals {
         else after.remove(HANDS);
     }
 
-    private static void apply(LivingEntity body, Map<String, Float> after, float condition, int death) {
+    private static void apply(LivingEntity body, Map<String, Float> after, float condition, int death, float slow) {
         boolean person = body instanceof Player, wasOut = out(body);
         float nausea = get(body, "vital.nausea");
         if (after.containsKey("vital.out")) after.remove(REST);
@@ -246,6 +246,7 @@ final class Vitals {
             if (body.isAlive()) stabilise(body);
             return;
         }
+        if (!person) Bodies.live(body, after, slow);
         if (!person && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")) {
             body.removeData(Injuries.STATE);
             WOUNDED.remove(body);

@@ -23,12 +23,14 @@ use vitals::*;
 
 /// Floats in front of each body; must match Vitals.java.
 const HEADER: usize = 17;
+/// Floats behind the state of each body in the output.
+const RESULT: usize = 3;
 
-/// Input: per body: length of this record, seconds, kind (0 animal, 1 person, 2 undead), effort,
+/// Input: per body: length of this record, seconds, kind (see `Now`), effort,
 /// rest, pressing, healing speed, healed and harmed by others (shares of all health), no air,
 /// protein, carbs, vitamins and water taken in, regions, organs, seconds the zombie infection
-/// takes; then per organ its role and region; per region the next one towards the torso or -1; then the wounds, the organs' damage, their lasting damage and the vitals.
-/// Output: per body the same values again, then the condition from 0 to 1 and the cause of death.
+/// takes; then per organ its role and region; per region the next one towards the torso or -1; per region its share of the weight; then the wounds, the organs' damage, their lasting damage and the vitals.
+/// Output: per body the same values again, then the condition from 0 to 1, the cause of death and how much slower it walks.
 pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let mut jobs = vec![];
     let (mut rest, mut room, mut written) = (input, output, 0);
@@ -39,6 +41,7 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
         let (regions, organs) = (head[14] as usize, head[15] as usize);
         let (roles, more_data) = data.split_at_checked(organs.checked_mul(2)?)?;
         let (inner, old) = more_data.split_at_checked(regions)?;
+        let (loads, old) = old.split_at_checked(regions)?;
         let size = regions * CHANNELS + organs * 2 + VITALS;
         if old.len() != size
             || roles.chunks_exact(2).any(|r| r[1] as usize >= regions)
@@ -48,15 +51,15 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
         {
             return None;
         }
-        let (own, left) = std::mem::take(&mut room).split_at_mut_checked(size + 2)?;
+        let (own, left) = std::mem::take(&mut room).split_at_mut_checked(size + RESULT)?;
         own[..size].copy_from_slice(old);
-        jobs.push((head, roles, inner, own));
+        jobs.push((head, roles, inner, loads, own));
         (rest, room) = (more, left);
-        written += size + 2;
+        written += size + RESULT;
     }
-    let work = |(head, roles, inner, own): (&[f32], &[f32], &[f32], &mut [f32])| {
+    let work = |(head, roles, inner, loads, own): (&[f32], &[f32], &[f32], &[f32], &mut [f32])| {
         let (regions, organs) = (head[14] as usize, head[15] as usize);
-        let (state, result) = own.split_at_mut(own.len() - 2);
+        let (state, result) = own.split_at_mut(own.len() - RESULT);
         let (wounds, more) = state.split_at_mut(regions * CHANNELS);
         let (damage, more) = more.split_at_mut(organs);
         let (lasting, v) = more.split_at_mut(organs);
@@ -72,6 +75,7 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
             },
             organs: roles.chunks_exact(2).map(|r| (Organ::from(r[0]), r[1] as usize)).collect(),
             inner,
+            loads,
             wounds,
             damage,
             lasting,
@@ -94,7 +98,7 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
             }
         }
         body.v[HURT] = 1.0 - body.condition();
-        (result[0], result[1]) = (body.condition(), body.death() as f32);
+        result.copy_from_slice(&[body.condition(), body.death() as f32, body.limp()]);
     };
     // Below this, handing the work out costs more than doing it.
     if jobs.len() < 64 {
@@ -156,13 +160,14 @@ mod tests {
             ];
             r.extend(ROLES);
             r.extend([-1.0, 0.0]);
+            r.extend([0.0, 1.0]);
             r.extend(&self.state);
             r[0] = r.len() as f32;
             r
         }
         fn live(&mut self, seconds: f32) -> &mut Person {
-            let mut out = vec![0.0; SIZE + 2];
-            assert_eq!(tick(&self.record(seconds), &mut out), Some(SIZE + 2));
+            let mut out = vec![0.0; SIZE + RESULT];
+            assert_eq!(tick(&self.record(seconds), &mut out), Some(SIZE + RESULT));
             assert!(out.iter().all(|x| x.is_finite()));
             self.state.copy_from_slice(&out[..SIZE]);
             (self.condition, self.death) = (out[SIZE], out[SIZE + 1] as u32);
@@ -306,18 +311,40 @@ mod tests {
     }
 
     #[test]
+    fn each_kind_of_body_limps_and_mends_in_its_own_way() {
+        let after = |kind: f32, wounds: &[(usize, f32)]| {
+            let mut record = Person::with(wounds).record(60.0);
+            record[2] = kind;
+            let mut out = vec![0.0; SIZE + RESULT];
+            tick(&record, &mut out).unwrap();
+            out
+        };
+        let limp = |kind, wounds: &[(usize, f32)]| after(kind, wounds)[SIZE + 2];
+        let (cut, broken) = ([(THIGH + 1, 0.8), (THIGH + BLEED, 0.8)], [(THIGH + BONE, 1.0)]);
+        assert!(limp(0.0, &cut) > 0.1 && limp(2.0, &cut) == 0.0, "the undead feel no cut");
+        for kind in [0.0, 2.0, 3.0, 4.0] {
+            assert!(limp(kind, &broken) > 0.5, "a broken leg carries nobody");
+        }
+        assert_eq!(limp(3.0, &[(BONE, 1.0)]), 0.0);
+        assert_eq!(after(4.0, &broken)[THIGH + BONE], 1.0, "metal does not heal");
+        assert!(after(3.0, &[(BONE, 1.0), (THIGH + BONE, 1.0)])[SIZE] < 0.3, "a shattered skeleton is nearly gone");
+        let slime = after(6.0, &[(MUSCLE, 0.8)]);
+        assert!(slime[MUSCLE] < 0.7, "slime grows back");
+    }
+
+    #[test]
     fn undead_do_not_bleed_and_bad_input_is_refused() {
         let mut record = Person::with(&[(ARTERY, 1.0), (BLEED, 1.0)]).record(600.0);
         record[2] = 2.0;
-        let mut out = vec![0.0; SIZE + 2];
+        let mut out = vec![0.0; SIZE + RESULT];
         tick(&record, &mut out).unwrap();
-        assert_eq!((out[SIZE], out[SIZE + 1]), (1.0, 0.0));
+        assert_eq!((out[SIZE], out[SIZE + 1], out[SIZE + 2]), (1.0, 0.0, 0.0));
         // Two bodies in one batch keep apart.
         let mut two = Person::with(&[(HEART, 1.0)]).record(60.0);
         two.extend(Person::with(&[]).record(60.0));
-        let mut both = vec![0.0; (SIZE + 2) * 2];
+        let mut both = vec![0.0; (SIZE + RESULT) * 2];
         assert_eq!(tick(&two, &mut both), Some(both.len()));
-        assert!(both[SIZE + 1] == 2.0 && both[2 * SIZE + 3] == 0.0);
+        assert!(both[SIZE + 1] == 2.0 && both[2 * SIZE + RESULT + 1] == 0.0);
         assert_eq!(tick(&two, &mut vec![0.0; SIZE]), None);
         two[0] = 5.0;
         assert_eq!(tick(&two, &mut both), None);

@@ -32,6 +32,8 @@ Yang ditulis di file menang atas template. `null` menghapus.
 | Isian | Arti |
 |---|---|
 | `toughness` | Pengali kekuatan kulit, otot, tulang, organ. `0` berarti tidak punya: tengkorak memakai `[0, 0, 1, 0]` |
+| `body` | Jenis tubuh: `flesh`, `undead`, `bone`, `metal`, `flame`, `slime`. Tanpa isian ini, mob dari tag skeleton jadi `bone` dan mob dari tag undead jadi `undead` |
+| `blood` | Warna darah, misalnya `"0x1f6b3a"`, atau `"none"` kalau tidak berdarah |
 | `regions` | Bagian tubuh |
 | `part` | Kelompok bagian, misalnya `left_forearm` termasuk `left_arm` |
 | `box` | Kotak dari sudut terkecil ke terbesar: kiri-kanan (kiri positif), tinggi (0 kaki, 1 kepala), depan-belakang (depan positif). Satuannya pecahan dari lebar dan tinggi hitbox |
