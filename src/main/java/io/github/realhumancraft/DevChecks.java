@@ -330,8 +330,8 @@ final class DevChecks {
             new Scene("shiver_tired", 24, "bodysim set sleep 5"),
             new Scene("hold_wound", 24, CUT),
             new Scene("limb_lost", 10, ARM_OFF),
-            new Scene("arm_lost", 36, ARM_OFF, CLOSE),
-            new Scene("leg_lost", 36, "item replace entity @s armor.legs with minecraft:iron_leggings", "item replace entity @s armor.chest with minecraft:iron_chestplate", "bodysim amputate left_shin", "bodysim amputate right_upper_arm", CLOSE),
+            new Scene("arm_lost", 24, ARM_OFF, CLOSE),
+            new Scene("leg_lost", 24, "item replace entity @s armor.legs with minecraft:iron_leggings", "item replace entity @s armor.chest with minecraft:iron_chestplate", "bodysim amputate left_shin", "bodysim amputate right_upper_arm", CLOSE),
             new Scene("blind_eye", 14, "bodysim bleed eye_right"),
             new Scene("cough_blood", 9, REACT + "cough_blood"),
             new Scene("eat_hurt", 17, CUT, CLOSE, USE + "minecraft:golden_apple"),
@@ -428,7 +428,7 @@ final class DevChecks {
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */
-    private static final int PAUSE = 10;
+    private static final int PAUSE = POSES == null ? 3 : 10;
     private static final Set<String> SHOWN = new HashSet<>();
     private static double lowest = 9;
 
@@ -532,7 +532,7 @@ final class DevChecks {
     private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote", "treat_body", "treat_arm", "treat_other", "treat_leg");
 
     private static int length(Scene scene) {
-        return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 24 : 6);
+        return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 34 : POSES == null ? 4 : 6);
     }
 
     /** -Prhc.skin=true photographs the wounds instead of the states of the body, and -Prhc.only=a,b just these. */
