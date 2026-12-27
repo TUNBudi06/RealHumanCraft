@@ -173,5 +173,17 @@
   "realhumancraft.subtitle.watch_beep": "Watch beeps",
   "realhumancraft.subtitle.watch_buzz": "Watch buzzes",
   "curios.identifier.wrist": "Wrists",
-  "realhumancraft.layer.dented": "dented"
+  "realhumancraft.layer.dented": "dented",
+  "realhumancraft.net": "%s: %s KB per second now, %s KB in total",
+  "realhumancraft.net.bodies": "Bodies",
+  "realhumancraft.net.skin": "Wounds on the skin",
+  "realhumancraft.net.arrows": "Stuck arrows",
+  "realhumancraft.net.watches": "Watches",
+  "realhumancraft.net.reactions": "Reactions",
+  "realhumancraft.net.deaths": "Deaths",
+  "realhumancraft.net.limit": "Limit per player: %s KB per second. Held back %s times. Bodies followed: %s",
+  "realhumancraft.data": "Body data in loaded worlds: %s players and %s creatures, %s KB before compression",
+  "realhumancraft.data.clean": "%s creatures cleaned. Players keep everything",
+  "realhumancraft.panel.net": "Body data received: %s KB per second",
+  "realhumancraft.configuration.bandwidth": "Bandwidth for bodies (KB per second per player)"
 }

@@ -173,5 +173,17 @@
   "realhumancraft.subtitle.watch_beep": "Jam berbunyi",
   "realhumancraft.subtitle.watch_buzz": "Jam bergetar",
   "curios.identifier.wrist": "Pergelangan",
-  "realhumancraft.layer.dented": "penyok"
+  "realhumancraft.layer.dented": "penyok",
+  "realhumancraft.net": "%s: %s KB per detik sekarang, total %s KB",
+  "realhumancraft.net.bodies": "Tubuh",
+  "realhumancraft.net.skin": "Luka di kulit",
+  "realhumancraft.net.arrows": "Panah menancap",
+  "realhumancraft.net.watches": "Jam tangan",
+  "realhumancraft.net.reactions": "Reaksi",
+  "realhumancraft.net.deaths": "Kematian",
+  "realhumancraft.net.limit": "Batas per pemain: %s KB per detik. Ditunda %s kali. Tubuh yang diikuti: %s",
+  "realhumancraft.data": "Data tubuh di dunia yang dimuat: %s pemain dan %s makhluk, %s KB sebelum dikompresi",
+  "realhumancraft.data.clean": "%s makhluk dibersihkan. Data pemain tidak disentuh",
+  "realhumancraft.panel.net": "Data tubuh diterima: %s KB per detik",
+  "realhumancraft.configuration.bandwidth": "Batas data tubuh (KB per detik per pemain)"
 }

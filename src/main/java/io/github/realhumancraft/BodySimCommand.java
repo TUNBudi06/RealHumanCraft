@@ -42,7 +42,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
- * | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu. */
+ * | net | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -89,6 +89,8 @@ final class BodySimCommand {
                 .then(literal("infect").then(argument("part", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))
                         .executes(c -> infect(c))))
                 .then(literal("clean").executes(c -> clean(c.getSource())))
+                .then(literal("net").executes(c -> net(c.getSource())))
+                .then(literal("data").executes(c -> data(c.getSource())).then(literal("clean").executes(c -> cleanData(c.getSource()))))
                 .then(literal("panic").executes(c -> panic(c, "vitals")).then(argument("part", StringArgumentType.word())
                         .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Engine.Part.values()).map(p -> p.name().toLowerCase(Locale.ROOT)), b))
                         .executes(c -> panic(c, StringArgumentType.getString(c, "part")))))
@@ -119,6 +121,43 @@ final class BodySimCommand {
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
+    }
+
+    /** What bodies cost in the network. */
+    private static int net(CommandSourceStack source) {
+        for (var t : Net.Traffic.values()) {
+            say(source, "net", Component.translatable("realhumancraft.net." + t.name().toLowerCase(Locale.ROOT)), num(t.out / 1024), num(t.sent.sum() / 1024.0));
+        }
+        say(source, "net.limit", ServerConfig.BANDWIDTH.get(), Net.late, Net.bodies());
+        return Net.bodies();
+    }
+
+    /** Everything alive that carries any data of this mod, in all loaded worlds. */
+    private static List<LivingEntity> marked(CommandSourceStack source) {
+        List<LivingEntity> found = new ArrayList<>();
+        for (var level : source.getServer().getAllLevels()) for (var e : level.getAllEntities()) {
+            if (e instanceof LivingEntity l && Save.TYPES.get().stream().anyMatch(l::hasData)) found.add(l);
+        }
+        return found;
+    }
+
+    private static int data(CommandSourceStack source) {
+        var all = marked(source);
+        long players = all.stream().filter(e -> e instanceof Player).count();
+        say(source, "data", players, all.size() - players, num(all.stream().mapToLong(Save::size).sum() / 1024.0));
+        return all.size();
+    }
+
+    /** Creatures that are still ill or bleeding simply become well; people keep everything. */
+    private static int cleanData(CommandSourceStack source) {
+        int cleaned = 0;
+        for (var e : marked(source)) {
+            if (e instanceof Player) continue;
+            Save.TYPES.get().forEach(e::removeData);
+            cleaned++;
+        }
+        say(source, "data.clean", cleaned);
+        return cleaned;
     }
 
     /** Puts a creature three blocks ahead and kills it with an ordinary blow from the player. */

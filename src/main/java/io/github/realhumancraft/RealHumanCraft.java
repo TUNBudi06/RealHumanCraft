@@ -54,6 +54,8 @@ public final class RealHumanCraft {
         modBus.addListener(Things::register);
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
+                .playToClient(Net.Keys.TYPE, Net.Keys.CODEC, (p, c) -> Net.receive(p))
+                .playToClient(Net.Change.TYPE, Net.Change.CODEC, (p, c) -> Net.receive(c.player().level(), p))
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
@@ -83,6 +85,7 @@ public final class RealHumanCraft {
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.getEntity().level().isClientSide) {
+                Net.now(e.getEntity());
                 PacketDistributor.sendToPlayersTrackingEntityAndSelf(e.getEntity(), DeathPayload.of(e.getEntity(), e.getSource()));
             }
         });
@@ -95,12 +98,14 @@ public final class RealHumanCraft {
             Vitals.tick(e.getServer());
             Actions.tick(e.getServer().getTickCount());
             e.getServer().getPlayerList().getPlayers().forEach(Watches::tick);
+            Net.tick(e.getServer());
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
         });
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
             BodyBatch.SERVER.begin();
             Actions.clear();
+            Net.clear();
         });
     }
 
@@ -108,6 +113,13 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
         });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.StartTracking e) -> {
+            if (e.getTarget() instanceof LivingEntity l) Net.onSeen((ServerPlayer) e.getEntity(), l);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.StopTracking e) -> {
+            if (e.getTarget() instanceof LivingEntity l) Net.onLost((ServerPlayer) e.getEntity(), l);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> Net.onSeen((ServerPlayer) e.getEntity(), e.getEntity()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone e) -> {
             if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
             Watches.onClone(e.getOriginal(), e.getEntity());

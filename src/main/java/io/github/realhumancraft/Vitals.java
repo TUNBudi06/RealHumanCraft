@@ -151,6 +151,10 @@ final class Vitals {
         if (!(entity instanceof Player)) WOUNDED.add(entity);
     }
 
+    static Set<LivingEntity> wounded() {
+        return WOUNDED;
+    }
+
     static void tick(MinecraftServer server) {
         if (server.getTickCount() % EVERY != 0) return;
         List<LivingEntity> bodies = new ArrayList<>(server.getPlayerList().getPlayers());

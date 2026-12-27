@@ -484,6 +484,12 @@ final class DevChecks {
                 step("lost limb", kept && crawled, "a severed forearm stays gone after the bleeding stops; crawls without a leg: " + crawled);
                 step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 0.1 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
                         "fell as a ragdoll: %s, eyes at %.2f blocks, could not walk, stood up again with eyes at %.2f".formatted(ragdolled, lowest, eyes));
+                var truth = Injuries.of(mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst());
+                var known = Injuries.of(player);
+                var wrong = Stream.concat(truth.keySet().stream(), known.keySet().stream()).distinct()
+                        .filter(k -> Math.abs(truth.getOrDefault(k, 0f) - known.getOrDefault(k, 0f)) > 0.03f + 0.03f * Math.abs(truth.getOrDefault(k, 0f))).toList();
+                step("network", wrong.isEmpty() && !known.isEmpty(), "%d values arrived as changes only, %.1f KB for all scenes; wrong: %s"
+                        .formatted(known.size(), Net.Traffic.BODIES.received.sum() / 1024.0, wrong));
                 player.connection.sendCommand("bodysim heal");
                 player.connection.sendCommand("bodysim status");
                 player.connection.sendCommand("bodysim body");

@@ -464,4 +464,56 @@ public final class ServerTests {
     }
 
     private ServerTests() {}
+
+    /** One player watches a wounded cow for five seconds: the first look costs something, the rest only its changes. */
+    @GameTest(template = "empty", timeoutTicks = 160)
+    public static void onlyChangesAreSent(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(test.absoluteVec(new Vec3(1, 1, 1)));
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 2);
+        var bytes = new long[2];
+        test.runAfterDelay(20, () -> {
+            bytes[0] = Net.Traffic.BODIES.sent.sum();
+            Injuries.hit(cow, new Injuries.Blow(Injuries.Kind.CUT, 3, "chest", null, null));
+        });
+        // A made-up player never confirms the chunks, so the game would not show them the cow.
+        test.runAfterDelay(22, () -> Net.onSeen(player, cow));
+        test.runAfterDelay(25, () -> {
+            bytes[1] = Net.Traffic.BODIES.sent.sum();
+            test.assertTrue(bytes[1] > bytes[0], "nothing was sent about the wound");
+        });
+        test.runAfterDelay(125, () -> {
+            int full = 0;
+            for (String key : Injuries.of(cow).keySet()) full += key.length() + 5;
+            long later = Net.Traffic.BODIES.sent.sum() - bytes[1];
+            RealHumanCraft.LOG.info("Network: {} bytes for a new wound, {} in the next 5 seconds; sending everything took {}", bytes[1] - bytes[0], later, full * 10);
+            test.assertTrue(later < full * 10 / 2, "changes cost " + later + " bytes, everything " + full * 10);
+            test.assertTrue(Save.size(cow) > 0 && Save.size(cow) < 2048, "a cow's wounds should fit in 2 KB");
+            test.getLevel().getServer().getPlayerList().remove(player);
+            test.succeed();
+        });
+    }
+
+    /** What travels must come out the same: numbers, places on the skin, and what healed. */
+    @GameTest(template = "empty")
+    public static void packedDataSurvives(GameTestHelper test) {
+        var names = List.of("chest.cut", "vital.pulse", "chest.bone");
+        var buf = io.netty.buffer.Unpooled.buffer();
+        for (int i = 0; i < 3; i++) {
+            buf.writeByte(i);
+            buf.writeShort(Float.floatToFloat16(new float[] {0.4f, 71.3f, 0}[i]));
+        }
+        byte[] data = new byte[buf.readableBytes()];
+        buf.readBytes(data);
+        var after = Net.apply(Map.of("chest.bone", 0.5f, "belly.cut", 0.1f), data, names);
+        test.assertTrue(after.size() == 3 && Math.abs(after.get("chest.cut") - 0.4f) < 0.001f && Math.abs(after.get("vital.pulse") - 71.3f) < 0.05f && after.containsKey("belly.cut"), "got " + after);
+        for (String region : List.of("left_shin", "tentacle_7")) {
+            var mark = new Marks.Mark(region, 5, 4, new Vec3(0.2, 0.9, 1), 0.33f, 0.71f, 987654);
+            Marks.Mark.PACKED.encode(buf, mark);
+            var back = Marks.Mark.PACKED.decode(buf);
+            test.assertTrue(back.region().equals(region) && back.part() == 5 && back.kind() == 4 && back.seed() == 987654
+                    && back.spot().distanceTo(mark.spot()) < 0.01 && Math.abs(back.peak() - 0.71f) < 0.01f, "got " + back);
+        }
+        test.succeed();
+    }
 }

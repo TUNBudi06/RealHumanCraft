@@ -8,7 +8,7 @@ final class ServerConfig {
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue HEALING_SPEED;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON;
-    static final ModConfigSpec.IntValue ZOMBIE_MINUTES;
+    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -22,6 +22,8 @@ final class ServerConfig {
         MILK_CURES_POISON = b.comment("Milk takes away all poison, as in Minecraft").define("milkCuresPoison", false);
         b.translation("realhumancraft.configuration.zombieMinutes");
         ZOMBIE_MINUTES = b.comment("Minutes from zombie infection to death").defineInRange("zombieMinutes", 40, 1, 1000);
+        b.translation("realhumancraft.configuration.bandwidth");
+        BANDWIDTH = b.comment("Most kilobytes per second sent to each player about other bodies; near ones go first").defineInRange("bandwidth", 32, 1, 10000);
         SPEC = b.build();
     }
 

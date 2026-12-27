@@ -46,7 +46,7 @@ record Watches(ItemStack left, ItemStack right) {
             ItemStack.OPTIONAL_CODEC.fieldOf("left").forGetter(Watches::left), ItemStack.OPTIONAL_CODEC.fieldOf("right").forGetter(Watches::right)).apply(i, Watches::new));
     private static final StreamCodec<RegistryFriendlyByteBuf, Watches> TO_CLIENT =
             StreamCodec.composite(ItemStack.OPTIONAL_STREAM_CODEC, Watches::left, ItemStack.OPTIONAL_STREAM_CODEC, Watches::right, Watches::new);
-    static final AttachmentType<Watches> WORN = AttachmentType.builder(() -> new Watches(ItemStack.EMPTY, ItemStack.EMPTY)).serialize(Save.numbered(CODEC)).sync(TO_CLIENT).build();
+    static final AttachmentType<Watches> WORN = AttachmentType.builder(() -> new Watches(ItemStack.EMPTY, ItemStack.EMPTY)).serialize(Save.numbered(CODEC)).sync(Net.Traffic.WATCHES.counted(TO_CLIENT)).build();
 
     static final DataComponentType<Integer> STEPS = DataComponentType.<Integer>builder().persistent(Codec.INT).networkSynchronized(ByteBufCodecs.VAR_INT).build();
     /** Which wrist a watch is meant for; only the slots of another mod need it. */

@@ -51,3 +51,21 @@ Tiap jenis tubuh rusak dengan caranya sendiri, dan semuanya bergerak lebih lamba
 | `/summon slime ~ ~ ~3 {Size:2}` lalu tebas dengan pedang | Mengecil dan pecahannya jadi slime kecil |
 
 Belum ada: kaki yang putus belum terlihat pada hewan berkaki empat dan villager. Lukanya tetap dihitung.
+
+## A5: data yang dikirim dan disimpan
+
+- **Hanya perubahan yang dikirim.** Nama seperti `chest.bleed` dikirim sekali saat masuk dunia, setelah itu cukup nomornya. Angkanya setengah ukuran biasa, dan perubahan yang tidak terlihat dilewati. Packet-nya tetap dikompresi Minecraft.
+- **Pemain lain tidak menerima data pribadimu** seperti detak jantung, tekanan darah, dan gizi. Dari jarak lebih dari 48 blok yang dikirim cuma yang kelihatan (luka kulit, bagian putus, pingsan), tiap 2 detik.
+- **Batas per pemain** 32 KB per detik, diatur di Aturan dunia. Tubuhmu sendiri selalu dikirim, yang dekat didahulukan, yang tertunda menyusul.
+- **Luka di kulit** dikirim sebagai sekitar 10 byte per luka (tempat, jenis, ukuran), bukan gambar.
+
+Hasil ukur: satu sapi luka selama 5 detik memakai 279 byte. Kalau semua datanya dikirim utuh tiap kali, 1.790 byte.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| `/bodysim net` | Pemakaian per sistem, batas, dan berapa kali ditunda. Di dunia sendiri hanya baris Tubuh yang terisi, karena sisanya tidak lewat jaringan |
+| F7 | Baris "Data tubuh diterima" |
+| `/bodysim data` | Jumlah pemain dan makhluk yang punya data, dan ukurannya |
+| `/bodysim data clean` | Data semua mob yang dimuat dihapus, pemain tidak disentuh |
+
+Batas umur untuk mayat, riwayat pasien, dan noda darah dibuat bersama fiturnya, karena data itu belum ada.

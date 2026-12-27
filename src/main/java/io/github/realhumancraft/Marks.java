@@ -6,6 +6,7 @@ import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.VarInt;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -20,6 +21,9 @@ final class Marks {
     static final List<String> KINDS = List.of("bruise", "cut", "hole", "burn", "bite");
     /** Parts of a player's skin, in the order of PARTS in native/src/skin.rs. */
     private static final List<String> PARTS = List.of("head", "body", "left_arm", "right_arm", "left_leg", "right_leg");
+    /** Regions of the humanoid template. */
+    private static final List<String> USUAL = List.of("head", "neck", "chest", "belly", "left_upper_arm", "right_upper_arm", "left_forearm",
+            "right_forearm", "left_thigh", "right_thigh", "left_shin", "right_shin");
     private static final int MOST = 48;
 
     /**
@@ -33,6 +37,22 @@ final class Marks {
                 Codec.FLOAT.fieldOf("size").forGetter(Mark::size), Codec.FLOAT.fieldOf("peak").forGetter(Mark::peak),
                 Codec.INT.fieldOf("seed").forGetter(Mark::seed)).apply(i, Mark::new));
 
+        /** About ten bytes: one for each fraction, and the usual regions by number. */
+        static final StreamCodec<ByteBuf, Mark> PACKED = StreamCodec.of((buf, m) -> {
+            int usual = USUAL.indexOf(m.region);
+            buf.writeByte(usual);
+            if (usual < 0) ByteBufCodecs.STRING_UTF8.encode(buf, m.region);
+            buf.writeByte(m.part * KINDS.size() + m.kind);
+            for (double share : new double[] {m.spot.x, m.spot.y, m.spot.z, m.size, m.peak}) buf.writeByte((int) Math.ceil(Math.clamp(share, 0, 1) * 255));
+            VarInt.write(buf, m.seed);
+        }, buf -> {
+            int usual = buf.readByte();
+            String region = usual < 0 ? ByteBufCodecs.STRING_UTF8.decode(buf) : USUAL.get(usual);
+            int what = buf.readByte();
+            var spot = new Vec3(buf.readUnsignedByte() / 255.0, buf.readUnsignedByte() / 255.0, buf.readUnsignedByte() / 255.0);
+            return new Mark(region, what / KINDS.size(), what % KINDS.size(), spot, buf.readUnsignedByte() / 255f, buf.readUnsignedByte() / 255f, VarInt.read(buf));
+        });
+
         String key() {
             return region + "." + KINDS.get(kind);
         }
@@ -44,7 +64,7 @@ final class Marks {
     }
 
     static final AttachmentType<List<Mark>> MARKS = AttachmentType.<List<Mark>>builder(() -> List.of())
-            .serialize(Save.numbered(Mark.CODEC.listOf())).sync(ByteBufCodecs.fromCodec(Mark.CODEC.listOf())).build();
+            .serialize(Save.numbered(Mark.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(Mark.PACKED.apply(ByteBufCodecs.list()))).build();
 
     /** Tells clients which piece of a player's skin each region covers. */
     record Layout(List<Area> areas) implements CustomPacketPayload {

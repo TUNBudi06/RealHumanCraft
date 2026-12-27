@@ -62,8 +62,8 @@ final class Injuries {
     /** Tells clients to play a player's reaction. */
     record Reaction(int entity, String animation) implements CustomPacketPayload {
         static final Type<Reaction> TYPE = new Type<>(id("reaction"));
-        static final StreamCodec<ByteBuf, Reaction> CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, Reaction::new);
+        static final StreamCodec<ByteBuf, Reaction> CODEC = Net.Traffic.REACTIONS.counted(StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, Reaction::new));
 
         @Override
         public Type<Reaction> type() {
@@ -72,12 +72,11 @@ final class Injuries {
     }
 
     /**
-     * Damage by name, 0 to 1, without the healthy ones. Saved with the creature, sent to players near it,
+     * Damage by name, 0 to 1, without the healthy ones. Saved with the creature, sent to players near it by {@link Net},
      * and gone when a player respawns.
      */
     static final AttachmentType<Map<String, Float>> STATE = AttachmentType.<Map<String, Float>>builder(() -> Map.of())
             .serialize(Save.numbered(Codec.unboundedMap(Codec.STRING, Codec.FLOAT)))
-            .sync(ByteBufCodecs.<ByteBuf, String, Float, Map<String, Float>>map(HashMap::new, ByteBufCodecs.STRING_UTF8, ByteBufCodecs.FLOAT))
             .build();
 
     private static final TagKey<DamageType> IS_BLUNT = TagKey.create(Registries.DAMAGE_TYPE, id("blunt"));

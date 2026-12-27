@@ -20,9 +20,9 @@ record DeathPayload(int entity, Vec3 velocity, int kind, Vec3 origin, Vec3 direc
     static final Type<DeathPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "death"));
     private static final StreamCodec<ByteBuf, Vec3> VEC = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, Vec3::x, ByteBufCodecs.DOUBLE, Vec3::y, ByteBufCodecs.DOUBLE, Vec3::z, Vec3::new);
-    static final StreamCodec<ByteBuf, DeathPayload> CODEC = StreamCodec.composite(
+    static final StreamCodec<ByteBuf, DeathPayload> CODEC = Net.Traffic.DEATHS.counted(StreamCodec.composite(
             ByteBufCodecs.VAR_INT, DeathPayload::entity, VEC, DeathPayload::velocity, ByteBufCodecs.VAR_INT, DeathPayload::kind,
-            VEC, DeathPayload::origin, VEC, DeathPayload::direction, ByteBufCodecs.FLOAT, DeathPayload::damage, DeathPayload::new);
+            VEC, DeathPayload::origin, VEC, DeathPayload::direction, ByteBufCodecs.FLOAT, DeathPayload::damage, DeathPayload::new));
 
     /** A death without a blow, such as drowning or falling. */
     static DeathPayload quiet(LivingEntity victim) {

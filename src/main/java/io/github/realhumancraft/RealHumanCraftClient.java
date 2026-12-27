@@ -4,6 +4,7 @@ import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
@@ -182,6 +183,8 @@ public final class RealHumanCraftClient {
         for (int i = 0; Ragdolls.cards != null && i < Ragdolls.cards.length; i++) {
             lines.add(text(Ragdolls.cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
         }
+
+        lines.add(text("panel.net", BodySimCommand.num(Arrays.stream(Net.Traffic.values()).mapToDouble(t -> t.in).sum() / 1024)));
 
         lines.add(text("feel"));
         lines.addAll(Feelings.lines(mc.player));
