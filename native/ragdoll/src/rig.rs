@@ -13,14 +13,52 @@ const SOFT: u32 = 2;
 const LISTED: u32 = 1;
 const RIGID: u32 = 2;
 const LIMITED: u32 = 4;
+/// The bits above say which limb a part is: 1 head, 2 torso, 3 and 4 right and left arm, 5 and 6 right and left leg.
+const ROLE_AT: u32 = 3;
+/// The model draws the lower half of a limb as a part of its own.
+const LOWER: u32 = 64;
 
 /// Joint range, in radians, for parts no skeleton file describes.
 const DEFAULT_LIMIT: f32 = 0.7;
 /// Unlisted parts smaller than this share of the whole body stay stuck to their neighbour.
 const TINY: f32 = 0.015;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Limb {
+    #[default]
+    Other,
+    Head,
+    Torso,
+    Arm,
+    Leg,
+}
+
+/// Which part of a creature a body is, so that muscles know what to do with it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Role {
+    pub limb: Limb,
+    pub left: bool,
+    pub lower: bool,
+}
+
+impl Role {
+    fn read(flags: u32) -> Role {
+        let which = flags >> ROLE_AT & 7;
+        let limb = match which {
+            1 => Limb::Head,
+            2 => Limb::Torso,
+            3 | 4 => Limb::Arm,
+            5 | 6 => Limb::Leg,
+            _ => Limb::Other,
+        };
+        Role { limb, left: which == 4 || which == 6, lower: flags & LOWER != 0 }
+    }
+}
+
 pub struct Rig {
     pub bodies: Vec<Body>,
+    /// Parallel to the bodies.
+    pub roles: Vec<Role>,
     pub states: Vec<State>,
     pub links: Vec<Link>,
     /// The body each part follows. A bent part's lower half is the next body.
@@ -228,7 +266,7 @@ fn jointed(parts: &[Part], root: usize, mass: f32, loose: bool) -> Rig {
         mass * (share / (listed + left)).max(0.01)
     };
 
-    let mut rig = Rig { bodies: vec![], states: vec![], links: vec![], part_body: vec![0; parts.len()] };
+    let mut rig = Rig { bodies: vec![], roles: vec![], states: vec![], links: vec![], part_body: vec![0; parts.len()] };
     let mut slot = vec![NONE; parts.len()];
     let mut placed: Vec<usize> = vec![];
     let mut waiting: Vec<usize> = own.iter().copied().filter(|&i| i != root).collect();
@@ -276,6 +314,28 @@ fn jointed(parts: &[Part], root: usize, mass: f32, loose: bool) -> Rig {
     rig
 }
 
+/// How far a joint goes when no skeleton file says so, as the server's own bodies have none. In radians.
+fn natural(role: Role) -> (V3, V3) {
+    let (lo, hi) = match (role.limb, role.lower) {
+        (Limb::Other, _) => {
+            let any = v(DEFAULT_LIMIT, DEFAULT_LIMIT, DEFAULT_LIMIT);
+            return (-any, any);
+        }
+        (Limb::Head, _) => (v(-30.0, -50.0, -25.0), v(35.0, 50.0, 25.0)),
+        (Limb::Torso, _) => (v(-55.0, -20.0, -15.0), v(15.0, 20.0, 15.0)),
+        (Limb::Arm, false) => (v(-160.0, -50.0, -20.0), v(60.0, 50.0, 110.0)),
+        (Limb::Arm, true) => (v(-140.0, 0.0, 0.0), v(0.0, 0.0, 0.0)),
+        (Limb::Leg, false) => (v(-110.0, -25.0, -10.0), v(30.0, 25.0, 45.0)),
+        (Limb::Leg, true) => (v(0.0, 0.0, 0.0), v(130.0, 0.0, 0.0)),
+    };
+    let rad = std::f32::consts::PI / 180.0;
+    if role.left {
+        (v(lo.x, -hi.y, -hi.z) * rad, v(hi.x, -lo.y, -lo.z) * rad)
+    } else {
+        (lo * rad, hi * rad)
+    }
+}
+
 fn place(rig: &mut Rig, p: &Part, mass: f32, parent: Option<(&Part, usize)>) {
     let mut half = p.half;
     let mut pos = p.pos;
@@ -286,7 +346,16 @@ fn place(rig: &mut Rig, p: &Part, mass: f32, parent: Option<(&Part, usize)>) {
     }
     let mut body =
         Body { half, inv_mass: 1.0 / (if bent { mass * p.bend } else { mass }), parent: -1, radius: half.len(), ..Body::default() };
-    if let Some((pp, slot)) = parent {
+    if let Some((pp, mut slot)) = parent {
+        // What hangs from a part that bends belongs to its nearer half: legs to the hips, arms to the chest.
+        let far = |k: usize| {
+            let (b, s) = (&rig.bodies[k], &rig.states[k]);
+            let local = s.rot.conj().turn(p.pivot - s.pos);
+            (local - local.max(-b.half).min(b.half)).len()
+        };
+        if pp.bend > 0.0 && pp.bend < 1.0 && far(slot + 1) < far(slot) - 1e-4 {
+            slot += 1;
+        }
         let whole = Part { pos, half, ..p.clone() };
         // Some models rotate a part about a point outside it; the joint belongs on the part.
         let near = whole.closest(p.pivot);
@@ -296,13 +365,14 @@ fn place(rig: &mut Rig, p: &Part, mass: f32, parent: Option<(&Part, usize)>) {
         body.on_parent = ps.rot.conj().turn(at - ps.pos);
         body.on_self = p.rot.conj().turn(at - pos);
         body.rest = pp.neutral.conj() * p.neutral;
-        let any = v(DEFAULT_LIMIT, DEFAULT_LIMIT, DEFAULT_LIMIT);
-        (body.lo, body.hi) = if p.flags & LIMITED != 0 { (p.lo, p.hi) } else { (-any, any) };
+        (body.lo, body.hi) = if p.flags & LIMITED != 0 { (p.lo, p.hi) } else { natural(Role::read(p.flags)) };
         // A pose the living creature was in must not snap back at the moment of death.
         let start = (ps.rot.conj() * p.rot * body.rest.conj()).log();
         (body.lo, body.hi) = (body.lo.min(start), body.hi.max(start));
     }
+    let role = Role::read(p.flags);
     rig.bodies.push(body);
+    rig.roles.push(role);
     rig.states.push(State { pos, rot: p.rot, ..State::default() });
 
     if bent {
@@ -318,6 +388,7 @@ fn place(rig: &mut Rig, p: &Part, mass: f32, parent: Option<(&Part, usize)>) {
             hi: p.bend_hi,
             ..Body::default()
         });
+        rig.roles.push(Role { lower: true, ..role });
         rig.states.push(State { pos: pos + p.down * (half.y + lower.y), rot: p.rot, ..State::default() });
     }
 }
@@ -343,12 +414,13 @@ fn around(parts: &[Part], i: usize) -> Part {
 fn soft(p: &Part, mass: f32, parts: usize) -> Rig {
     let size = p.half.x.min(p.half.y).min(p.half.z) * 0.12;
     let m = mass / 8.0;
-    let mut rig = Rig { bodies: vec![], states: vec![], links: vec![], part_body: vec![0; parts] };
+    let mut rig = Rig { bodies: vec![], roles: vec![], states: vec![], links: vec![], part_body: vec![0; parts] };
     for k in 0..8 {
         let sign = |bit: usize| if k & bit != 0 { 1.0 } else { -1.0 };
         let half = v(size, size, size);
         let inner = p.half - half;
         rig.bodies.push(Body { half, inv_mass: 1.0 / m, parent: -1, radius: half.len(), ..Body::default() });
+        rig.roles.push(Role::default());
         rig.states.push(State {
             pos: p.pos + p.rot.turn(v(inner.x * sign(1), inner.y * sign(2), inner.z * sign(4))),
             rot: p.rot,

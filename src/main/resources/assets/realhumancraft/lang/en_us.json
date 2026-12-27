@@ -282,5 +282,14 @@
   "realhumancraft.configuration.skin": "Wounds show on the skin",
   "realhumancraft.configuration.section.realhumancraft.common.toml": "This computer",
   "realhumancraft.configuration.section.realhumancraft.common.toml.title": "RealHumanCraft on this computer",
-  "realhumancraft.detail.fixed": "fixed"
+  "realhumancraft.detail.fixed": "fixed",
+  "key.realhumancraft.carry": "Drag / shoulder / put down a body (Shift: let go)",
+  "realhumancraft.dragging": "Dragging. Press again to lift it on your shoulder, Shift to let go",
+  "realhumancraft.carrying": "Carrying. Press again to put it down, left click to throw it",
+  "realhumancraft.caught": "You caught them",
+  "realhumancraft.tooHeavy": "Too heavy to carry (%s kg)",
+  "realhumancraft.cost.fallen": "Bodies lying around",
+  "realhumancraft.configuration.dyingSeconds": "Seconds in which dying muscles still react",
+  "realhumancraft.configuration.corpseMinutes": "Minutes a corpse stays",
+  "realhumancraft.configuration.corpses": "Most corpses in each dimension"
 }

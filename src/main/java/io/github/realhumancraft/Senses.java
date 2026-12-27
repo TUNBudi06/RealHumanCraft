@@ -20,6 +20,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 public final class Senses {
     static final KeyMapping LIE = new KeyMapping("key.realhumancraft.lie", InputConstants.KEY_Z, "key.categories.realhumancraft");
     static final KeyMapping GRAB = new KeyMapping("key.realhumancraft.grab", InputConstants.KEY_G, "key.categories.realhumancraft");
+    /** Drags a limp body, then takes it on the shoulder, then puts it down. */
+    static final KeyMapping CARRY = new KeyMapping("key.realhumancraft.carry", InputConstants.KEY_V, "key.categories.realhumancraft");
     /** Animations that your legs are too busy for. */
     private static final Set<String> ROOTED = Set.of("wake", "wake_front", "get_up");
     /** Darkness over the whole view, 0 to 1. */
@@ -30,6 +32,7 @@ public final class Senses {
         var player = mc.player;
         while (LIE.consumeClick()) PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(player, Vitals.REST) == 0));
         while (GRAB.consumeClick()) PacketDistributor.sendToServer(new Actions.Grab(player.isShiftKeyDown()));
+        while (CARRY.consumeClick()) PacketDistributor.sendToServer(new Carry.Ask(player.isShiftKeyDown()));
         darkBefore = dark;
         dark += (darkness(player) - dark) * 0.12f;
         // The head turns only so far on a body that lies still.
@@ -119,7 +122,7 @@ public final class Senses {
             input.forwardImpulse = input.leftImpulse = 0;
             input.jumping = input.shiftKeyDown = false;
             player.setSprinting(false);
-        } else if (Vitals.get(player, "vital.oxygen") > 0.25f || Vitals.get(player, "vital.blood") > 0.2f || Vitals.get(player, "vital.carbs") >= 1 || Vitals.crawls(player)) {
+        } else if (Vitals.get(player, "vital.oxygen") > 0.25f || Vitals.get(player, "vital.blood") > 0.2f || Vitals.get(player, "vital.carbs") >= 1 || Vitals.crawls(player) || Carry.by(player) != null) {
             // Just too slow for Minecraft to start a sprint.
             input.forwardImpulse = Math.min(input.forwardImpulse, 0.79f);
             player.setSprinting(false);
@@ -127,6 +130,8 @@ public final class Senses {
     }
 
     static void onUse(InputEvent.InteractionKeyMappingTriggered e) {
+        // Whoever has a body on the shoulder throws it.
+        if (e.isAttack() && Carry.by(Minecraft.getInstance().player) != null) PacketDistributor.sendToServer(new Carry.Ask(true));
         if (e.isPickBlock() || !Vitals.useless(Minecraft.getInstance().player, e.getHand())) return;
         e.setSwingHand(false);
         e.setCanceled(true);

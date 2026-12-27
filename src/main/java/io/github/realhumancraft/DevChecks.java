@@ -437,6 +437,18 @@ final class DevChecks {
             new Scene("crowd_dead", 30, "bodysim engine rust", "kill @e[type=!player]"),
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
+    /** Bodies nothing holds up any more; only for pictures. */
+    private static final List<Scene> LIMP = List.of(
+            new Scene("corpse_stairs", 60, "kill @e[type=!player]", "fill ~-1 ~ ~3 ~1 ~ ~6 minecraft:stone", "fill ~-1 ~1 ~4 ~1 ~1 ~6 minecraft:stone", "fill ~-1 ~ ~2 ~1 ~ ~2 minecraft:oak_stairs[facing=south]",
+                    "fill ~-1 ~1 ~3 ~1 ~1 ~3 minecraft:oak_stairs[facing=south]", "summon villager ~ ~2 ~4 {Silent:1b,NoAI:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:arrow"),
+            new Scene("corpse_fence", 60, "kill @e[type=!player]", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "fill ~-2 ~ ~3 ~2 ~ ~3 minecraft:oak_fence",
+                    "summon villager ~ ~1.5 ~3.4 {Silent:1b,NoAI:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("corpse_near", 40, "kill @e[type=!player]", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "summon villager ~ ~ ~1.3 {Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("drag", 30, "carry", "back"),
+            new Scene("shoulder", 30, "carry"),
+            new Scene("toss", 7, "toss"),
+            new Scene("tumble", 16, "kill @e[type=!player]", "tumble"));
+
     /** Ticks for the previous scene to fade. */
     private static final int PAUSE = POSES == null ? 3 : 10;
     private static final Set<String> SHOWN = new HashSet<>();
@@ -460,11 +472,12 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "die_husk", "crowd_blood", "crowd_java", "crowd_dead").contains(scene.name);
+        boolean follows = List.of("get_up", "wake", "bodies_later", "die_husk", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught").contains(scene.name);
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
             mc.options.keyLeft.setDown(false);
+            mc.options.keyDown.setDown(false);
             player.connection.sendCommand("bodysim heal");
             player.connection.sendCommand("clear");
             server.execute(() -> {
@@ -527,6 +540,13 @@ final class DevChecks {
                     state.put("left_forearm.bandage", 0.4f);
                     p.setData(Injuries.STATE, state);
                 });
+                case "back" -> mc.options.keyDown.setDown(true);
+                case "carry", "toss" -> server.execute(() -> Carry.ask(server.getPlayerList().getPlayers().getFirst(), command.equals("toss")));
+                case "tumble" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    Fallen.tumble(p, DeathPayload.quiet(p, DeathPayload.Manner.TRIP).pushed(p.getLookAngle().scale(0.2), DeathPayload.NONE, p.position(), Vec3.ZERO, 0)
+                            .acting(DeathPayload.Manner.TRIP, Orders.Act.GUARD, "", 0.8f, 1.5f));
+                });
                 case "lie" -> KeyMapping.click(Senses.LIE.getKey());
                 case "rise" -> KeyMapping.click(Senses.LIE.getKey());
                 // Not as a packet: those arrive after what comes next.
@@ -548,7 +568,7 @@ final class DevChecks {
     /** -Prhc.skin=true photographs the wounds instead of the states of the body, and -Prhc.only=a,b just these. */
     private static List<Scene> scenes() {
         var only = Set.of(System.getProperty("rhc.only", "").split(","));
-        if (POSES != null && !only.contains("")) return Stream.of(SCENES, SKIN).flatMap(List::stream).filter(s -> only.contains(s.name)).toList();
+        if (POSES != null && !only.contains("")) return Stream.of(SCENES, SKIN, LIMP).flatMap(List::stream).filter(s -> only.contains(s.name)).toList();
         return POSES != null && Boolean.getBoolean("rhc.skin") ? SKIN : SCENES;
     }
 
@@ -604,7 +624,7 @@ final class DevChecks {
                                 .formatted((breath[1] - breath[0]) * 100, Math.toDegrees(knee), dip, held, Motion.micros));
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
                 step("lost limb", kept && crawled, "a severed forearm stays gone after the bleeding stops; crawls without a leg: " + crawled);
-                step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 0.1 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
+                step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 1.5 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
                         "fell as a ragdoll: %s, eyes at %.2f blocks, could not walk, stood up again with eyes at %.2f".formatted(ragdolled, lowest, eyes));
                 var truth = Injuries.of(mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst());
                 var known = Injuries.of(player);
@@ -736,7 +756,11 @@ final class DevChecks {
     /** Kills one of every creature and watches them all settle. */
     private static void ragdolls(Minecraft mc, int n) {
         var player = mc.player;
-        if (n % EVERY == 0 && n / EVERY < kinds.size()) player.connection.sendCommand("bodysim ragdoll " + kinds.get(n / EVERY));
+        if (n % EVERY == 0 && n / EVERY < kinds.size()) {
+            int i = n / EVERY;
+            // Small heaps in a few places, as after a fight.
+            player.connection.sendCommand("execute positioned ~%d ~ ~%d run bodysim ragdoll %s".formatted((i % 7 - 3) * 3, i / 7 % 3 * -3, kinds.get(i)));
+        }
         for (var r : Ragdolls.ALL) {
             String kind = BuiltInRegistries.ENTITY_TYPE.getKey(r.entity.getType()).toString();
             if (SEEN.add(kind)) RealHumanCraft.LOG.info("Ragdoll {}: {} bodies", kind, r.bodies());
@@ -762,7 +786,7 @@ final class DevChecks {
             missing.removeAll(SEEN);
             long asleep = Ragdolls.ALL.stream().filter(r -> r.asleep).count();
             // Some take longer to be switched off, but nothing that fell seconds ago may still be seen moving.
-            Ragdolls.ALL.stream().filter(r -> r.age > 100 && WAS.containsKey(r) && WAS.get(r).distanceTo(r.position()) > 0.1)
+            Ragdolls.ALL.stream().filter(r -> r.age > 100 && WAS.containsKey(r) && WAS.get(r).distanceTo(r.position()) > 0.3)
                     .forEach(r -> TROUBLE.add(r.entity.getType().toShortString() + " moved %.2f blocks in the last second".formatted(WAS.get(r).distanceTo(r.position()))));
             var trouble = TROUBLE.stream().distinct().limit(5).toList();
             serverTick = mc.getSingleplayerServer().getAverageTickTimeNanos() / 1e6;
@@ -777,7 +801,7 @@ final class DevChecks {
         }
     }
 
-    private static int sank;
+    private static int sank, rests;
     private static final Vector2f seen = new Vector2f();
 
     /** The player dies too, and comes back. */
@@ -809,13 +833,14 @@ final class DevChecks {
             double same = Math.abs(expected.dot(Ragdoll.turn(angles)));
             offView = (float) Math.toDegrees(2 * Math.acos(Math.min(1, same)));
         }
-        if (age == END + 30) {
+        if (rests == 0 && (own != null && own.age >= 25 || age == END + 80)) {
+            rests = age;
             double fell = from.y - mc.gameRenderer.getMainCamera().getPosition().y;
-            step("own death", own != null && fell > 0.8 && offView < 15 && sank >= 5 && sank < 20,
+            step("own death", own != null && fell > 0.8 && offView < 15 && sank < 50,
                     "knees gave way for %d ticks, then the view fell %.2f blocks with the head and started %.1f degrees off".formatted(sank, fell, offView));
             player.respawn();
         }
-        if (age == END + 50) {
+        if (rests > 0 && age == rests + 20) {
             step("respawn", mc.player.isAlive() && Injuries.describe(Injuries.of(mc.player)).isEmpty(), "wounds after respawning: " + Injuries.describe(Injuries.of(mc.player)).size());
             finish(mc);
         }

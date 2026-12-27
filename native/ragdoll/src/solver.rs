@@ -8,7 +8,10 @@ pub const MAX_BODIES: usize = 48;
 pub const TICK: f32 = 0.05;
 /// Between real (9.8) and Minecraft's own (32), so bodies fall believably next to other mobs.
 const GRAVITY: f32 = 18.0;
-const FRICTION: f32 = 0.6;
+/// How rough most blocks are.
+pub const ROUGH: f32 = 0.6;
+/// Clothes and flesh catch on an edge better than on a flat block.
+const EDGE: f32 = 4.0;
 const BOUNCE: f32 = 0.15;
 const MAX_SPEED: f32 = 60.0;
 const MAX_SPIN: f32 = 25.0;
@@ -49,7 +52,8 @@ pub struct State {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Aabb {
     pub min: V3,
-    pub pad0: f32,
+    /// How strongly it holds back what slides on it.
+    pub rough: f32,
     pub max: V3,
     pub pad1: f32,
 }
@@ -285,11 +289,33 @@ fn collide(b: &Body, ease: V3, s: &mut State, prev: &State, boxes: &[Aabb]) -> (
             press(b, ease, s, prev, a, sample(b.half, near.trailing_zeros() as usize), &mut contact);
             near &= near - 1;
         }
+        lean(b, ease, s, prev, a, &mut contact);
     }
     contact
 }
 
-/// Pushes one point out of a block if it is inside, and holds it back while it slides.
+/// A thin rail or the edge of a step passes between the points of a box. What of the block is nearest to the middle of
+/// the box then lies inside it, and the box has to leave that point behind.
+#[inline(always)]
+fn lean(b: &Body, ease: V3, s: &mut State, prev: &State, a: &Aabb, contact: &mut (V3, f32)) {
+    let way = s.pos.max(a.min).min(a.max) - s.pos;
+    let local = s.rot.conj().turn(way);
+    let (x, y, z) = (b.half.x - local.x.abs(), b.half.y - local.y.abs(), b.half.z - local.z.abs());
+    if x <= 0.0 || y <= 0.0 || z <= 0.0 || way.dot(way) < 1e-6 {
+        return;
+    }
+    let (n, depth) = if x <= y && x <= z {
+        (v(-local.x.signum(), 0.0, 0.0), x)
+    } else if y <= z {
+        (v(0.0, -local.y.signum(), 0.0), y)
+    } else {
+        (v(0.0, 0.0, -local.z.signum()), z)
+    };
+    let at = s.rot.turn(n);
+    leave(b, ease, s, prev, local, at, depth, a.rough * EDGE, contact);
+}
+
+/// Pushes one point out of a block if it is inside.
 #[inline(always)]
 fn press(b: &Body, ease: V3, s: &mut State, prev: &State, a: &Aabb, local: V3, contact: &mut (V3, f32)) {
     let r = s.rot.turn(local);
@@ -301,6 +327,14 @@ fn press(b: &Body, ease: V3, s: &mut State, prev: &State, a: &Aabb, local: V3, c
     }
     let before = prev.pos + prev.rot.turn(local);
     let (n, depth) = way_out(low, high, before - a.min, a.max - before);
+    leave(b, ease, s, prev, local, n, depth, a.rough, contact);
+}
+
+/// Pushes a point of a box along `n`, and holds it back while it slides.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn leave(b: &Body, ease: V3, s: &mut State, prev: &State, local: V3, n: V3, depth: f32, rough: f32, contact: &mut (V3, f32)) {
+    let (r, before) = (s.rot.turn(local), prev.pos + prev.rot.turn(local));
     let out = Push::new(b, ease, s.rot, r, n);
     out.apply(s, depth.min(0.05) / out.give);
 
@@ -309,7 +343,7 @@ fn press(b: &Body, ease: V3, s: &mut State, prev: &State, a: &Aabb, local: V3, c
     let far = slid.len();
     if far > 1e-6 {
         let hold = Push::new(b, ease, s.rot, s.rot.turn(local), slid * (-1.0 / far));
-        hold.apply(s, far.min(FRICTION * depth) / hold.give);
+        hold.apply(s, far.min(rough * depth) / hold.give);
     }
     let into = (-prev.vel.dot(n)).max(0.0);
     if into > contact.1 {
@@ -354,13 +388,13 @@ pub fn merge_boxes(boxes: &mut Vec<Aabb>) {
         let (u, w) = ((axis + 1) % 3, (axis + 2) % 3);
         let key = |a: &Aabb| {
             let (lo, hi) = (a.min.array(), a.max.array());
-            [lo[u], hi[u], lo[w], hi[w], lo[axis]]
+            [lo[u], hi[u], lo[w], hi[w], a.rough, lo[axis]]
         };
         boxes.sort_by(|a, b| key(a).partial_cmp(&key(b)).unwrap_or(std::cmp::Ordering::Equal));
         let mut joined: Vec<Aabb> = Vec::with_capacity(boxes.len());
         for b in boxes.drain(..) {
             if let Some(last) = joined.last_mut() {
-                if key(last)[..4] == key(&b)[..4] && b.min.array()[axis] <= last.max.array()[axis] + 1e-4 {
+                if key(last)[..5] == key(&b)[..5] && b.min.array()[axis] <= last.max.array()[axis] + 1e-4 {
                     last.max = last.max.max(b.max);
                     continue;
                 }

@@ -1,7 +1,8 @@
-//! Bodies that fall. `rig` builds one, `solver` moves it on the CPU, `gpu` sends many to a graphics card
-//! with ragdoll.wgsl, and `world` keeps them all and divides the work.
+//! Dead and unconscious bodies as rigid boxes on joints.
 
+mod forces;
 mod gpu;
 mod rig;
 mod solver;
+mod tuning;
 pub mod world;

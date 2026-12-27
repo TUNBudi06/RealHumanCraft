@@ -153,6 +153,13 @@ final class Net {
         if (body != null && body.entity == entity) body.watchers.put(player, UNKNOWN);
     }
 
+    /** To everyone who sees this body, and to itself. */
+    static void tell(LivingEntity body, CustomPacketPayload what) {
+        PacketDistributor.sendToPlayersTrackingEntity(body, what);
+        // Players that other mods or the tests make up have no game behind them.
+        if (body instanceof ServerPlayer p && p.connection != null && p.connection.getConnection().channel() != null && p.connection.hasChannel(what.type())) PacketDistributor.sendToPlayer(p, what);
+    }
+
     static void onLost(ServerPlayer player, LivingEntity entity) {
         var body = BODIES.get(entity.getId());
         if (body != null) body.watchers.remove(player);
@@ -273,7 +280,7 @@ final class Net {
 
     private static Key key(String name) {
         NAMES.add(name);
-        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.REST) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1));
+        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Vitals.REST) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1));
         return new Key(NAMES.size() - 1, PRIVATE.contains(name), visible, name.startsWith("spine") || name.endsWith(".bone") || name.endsWith(".lost"));
     }
 

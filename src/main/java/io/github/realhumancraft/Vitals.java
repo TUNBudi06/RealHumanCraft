@@ -32,7 +32,6 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Blood, breath, needs, healing and slow death. Rust does the sums; this hands over the facts and applies the result. */
 final class Vitals {
@@ -43,6 +42,8 @@ final class Vitals {
             "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused");
     /** Set while someone lies on the floor to rest. */
     static final String REST = "vital.rest";
+    /** Set while someone who is awake has been knocked over. */
+    static final String TUMBLE = "vital.tumble";
     /** Blood on the hands. */
     static final String HANDS = "vital.hands";
     /** Seconds the animation of waking lasts at its usual speed. */
@@ -88,9 +89,14 @@ final class Vitals {
         return get(entity, "vital.out") > 0;
     }
 
-    /** Unconscious, or resting on the floor. */
+    /** Nothing holds this body up: unconscious, knocked over or carried. It lies there as a ragdoll. */
+    static boolean limp(LivingEntity entity) {
+        return out(entity) || get(entity, TUMBLE) > 0;
+    }
+
+    /** Limp, or resting on the floor. */
     static boolean down(LivingEntity entity) {
-        return out(entity) || get(entity, REST) > 0;
+        return limp(entity) || get(entity, REST) > 0;
     }
 
     static boolean armLost(LivingEntity entity, HumanoidArm arm) {
@@ -100,7 +106,7 @@ final class Vitals {
     /** What a hand can't do at all: its owner lies down, or it is gone. */
     static boolean useless(Player player, InteractionHand hand) {
         var arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
-        return down(player) || armLost(player, arm);
+        return down(player) || armLost(player, arm) || Carry.by(player) != null;
     }
 
     /** Legs that carry nobody: one is gone, or the spine is cut. */
@@ -406,7 +412,7 @@ final class Vitals {
     }
 
     static void react(LivingEntity player, String animation, float pace) {
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Injuries.Reaction(player.getId(), animation, pace));
+        Net.tell(player, new Injuries.Reaction(player.getId(), animation, pace));
     }
 
     /** A little faster or slower than last time. */

@@ -6,9 +6,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
-    static final ModConfigSpec.DoubleValue HEALING_SPEED;
+    static final ModConfigSpec.DoubleValue HEALING_SPEED, DYING_SECONDS;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON;
-    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY;
+    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, CORPSE_MINUTES, CORPSES;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -26,6 +26,12 @@ final class ServerConfig {
         BANDWIDTH = b.comment("Most kilobytes per second sent to each player about other bodies; near ones go first").defineInRange("bandwidth", 32, 1, 10000);
         b.translation("realhumancraft.configuration.bodyMemory");
         BODY_MEMORY = b.comment("Most megabytes for the wounds of creatures; the ones hurt longest ago heal at once when there are more").defineInRange("bodyMemory", 16, 1, 1024);
+        b.translation("realhumancraft.configuration.dyingSeconds");
+        DYING_SECONDS = b.comment("Seconds in which dying muscles still react; 0 lets everyone fall like a sack, which costs less").defineInRange("dyingSeconds", 2.5, 0, 20);
+        b.translation("realhumancraft.configuration.corpseMinutes");
+        CORPSE_MINUTES = b.comment("Minutes a corpse stays in the world, where it can be dragged and carried; 0 for as short as in Minecraft").defineInRange("corpseMinutes", 10, 0, 600);
+        b.translation("realhumancraft.configuration.corpses");
+        CORPSES = b.comment("Most corpses in each dimension; the oldest disappear first").defineInRange("corpses", 24, 0, 200);
         SPEC = b.build();
     }
 

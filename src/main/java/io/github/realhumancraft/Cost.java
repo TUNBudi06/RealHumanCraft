@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
  * decides the detail once a second (native/pace). A new system gets a line in here, and the panel shows it.
  */
 enum Cost {
-    WEIGHT(Side.SERVER, 200), VITALS(Side.SERVER, 800), ACTIONS(Side.SERVER, 100), WATCHES(Side.SERVER, 100), NETWORK(Side.SERVER, 400),
+    WEIGHT(Side.SERVER, 200), FALLEN(Side.SERVER, 1000), VITALS(Side.SERVER, 800), ACTIONS(Side.SERVER, 100), WATCHES(Side.SERVER, 100), NETWORK(Side.SERVER, 400),
     SEEN(Side.CLIENT, 200), RAGDOLLS(Side.CLIENT, 1500), MOTION(Side.CLIENT, 500), BLOOD(Side.CLIENT, 1000), SKIN(Side.CLIENT, 300),
     // These draw, so they count per picture.
     POSES(Side.CLIENT, 1000), DRAW_BLOOD(Side.CLIENT, 1000), DRAW_RAGDOLLS(Side.CLIENT, 4000);

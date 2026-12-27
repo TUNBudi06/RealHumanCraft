@@ -93,11 +93,11 @@ final class NativeEngine {
     static native int skinTake(int id, ByteBuffer output, int room);
 
     // Ragdolls; the buffers are described at the functions of the same purpose in native/src/world.rs.
-    static native int ragdollAdd(ByteBuffer input, int used, ByteBuffer output, int room);
+    static native int ragdollAdd(boolean server, ByteBuffer input, int used, ByteBuffer output, int room);
 
-    static native int ragdollTick(ByteBuffer input, int used, ByteBuffer output, int room);
+    static native int ragdollTick(boolean server, ByteBuffer input, int used, ByteBuffer output, int room);
 
-    static native int ragdollRemove(int id);
+    static native int ragdollRemove(boolean server, int id);
 
     static native String graphicsCards();
 

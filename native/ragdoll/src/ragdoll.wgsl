@@ -22,7 +22,7 @@ struct State {
 }
 // Where a body was at the start of a step, and what it hit since.
 struct Before { pos: vec3f, pad0: f32, rot: vec4f, vel: vec3f, pad1: f32, contact: vec4f }
-struct Aabb { lo: vec3f, pad0: f32, hi: vec3f, pad1: f32 }
+struct Aabb { lo: vec3f, rough: f32, hi: vec3f, pad1: f32 }
 struct Link { a: u32, b: u32, rest: f32, compliance: f32 }
 
 @group(0) @binding(0) var<storage, read> heads: array<Head>;
@@ -36,7 +36,7 @@ struct Link { a: u32, b: u32, rest: f32, compliance: f32 }
 const MAX_BODIES = 48u;
 const TICK = 0.05;
 const GRAVITY = 18.0;
-const FRICTION = 0.6;
+const EDGE = 4.0;
 const BOUNCE = 0.15;
 const MAX_SPEED = 60.0;
 const MAX_SPIN = 25.0;
@@ -133,6 +133,23 @@ fn way_out(low: vec3f, high: vec3f, low_before: vec3f, high_before: vec3f) -> ve
     return best;
 }
 
+// Pushes a point of a box out, and holds it back while it slides. Returns the speed it came in with.
+fn leave(i: u32, at: vec3f, exit: vec4f, rough: f32) -> f32 {
+    let n = exit.xyz;
+    let r = turn(s[i].rot, at);
+    let before = prev[i].pos + turn(prev[i].rot, at);
+    shove(i, r, n * (min(exit.w, 0.05) / give(i, r, n)));
+    var slid = s[i].pos + turn(s[i].rot, at) - before;
+    slid -= n * dot(slid, n);
+    let far = length(slid);
+    if (far > 1e-6) {
+        let t = slid / -far;
+        let r2 = turn(s[i].rot, at);
+        shove(i, r2, t * (min(far, rough * exit.w) / give(i, r2, t)));
+    }
+    return max(-dot(prev[i].vel, n), 0.0);
+}
+
 fn collide(i: u32, first: u32, count: u32) -> vec4f {
     var hardest = vec4f(0.0, 0.0, 0.0, -1.0);
     let half = bodies[i].half;
@@ -149,20 +166,21 @@ fn collide(i: u32, first: u32, count: u32) -> vec4f {
             if (min(inside.x, min(inside.y, inside.z)) <= 0.0) { continue; }
             let before = prev[i].pos + turn(prev[i].rot, at);
             let exit = way_out(p - lo, hi - p, before - lo, hi - before);
-            let n = exit.xyz;
-            shove(i, r, n * (min(exit.w, 0.05) / give(i, r, n)));
-
-            var slid = s[i].pos + turn(s[i].rot, at) - before;
-            slid -= n * dot(slid, n);
-            let far = length(slid);
-            if (far > 1e-6) {
-                let t = slid / -far;
-                let r2 = turn(s[i].rot, at);
-                shove(i, r2, t * (min(far, FRICTION * exit.w) / give(i, r2, t)));
-            }
-            let into = max(-dot(prev[i].vel, n), 0.0);
-            if (into > hardest.w) { hardest = vec4f(n, into); }
+            let into = leave(i, at, exit, all_boxes[j].rough);
+            if (into > hardest.w) { hardest = vec4f(exit.xyz, into); }
         }
+        // A thin rail or an edge between those points.
+        let way = min(max(s[i].pos, lo), hi) - s[i].pos;
+        let local = turn(conj(s[i].rot), way);
+        let left = half - abs(local);
+        if (min(left.x, min(left.y, left.z)) <= 0.0 || dot(way, way) < 1e-6) { continue; }
+        let sign = select(vec3f(1.0), vec3f(-1.0), local >= vec3f(0.0));
+        var exit = vec4f(0.0, 0.0, sign.z, left.z);
+        if (left.x <= left.y && left.x <= left.z) { exit = vec4f(sign.x, 0.0, 0.0, left.x); }
+        else if (left.y <= left.z) { exit = vec4f(0.0, sign.y, 0.0, left.y); }
+        exit = vec4f(turn(s[i].rot, exit.xyz), exit.w);
+        let into = leave(i, local, exit, all_boxes[j].rough * EDGE);
+        if (into > hardest.w) { hardest = vec4f(exit.xyz, into); }
     }
     return hardest;
 }

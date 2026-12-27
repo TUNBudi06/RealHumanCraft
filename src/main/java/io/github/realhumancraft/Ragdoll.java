@@ -79,6 +79,15 @@ final class Ragdoll {
     int risen;
     static final int RISING = 20;
     boolean asleep;
+    /** Why it lies there, and the ticks its muscles have worked. */
+    DeathPayload how;
+    int acting;
+    /** Ticks since the entity itself disappeared. */
+    int gone;
+    final Orders orders = new Orders();
+    /** Where the server has it, and the ticks it has been pulled there. */
+    Vec3 goal;
+    int pulled;
     /** Where blocks matter next tick, relative to {@link #origin}. */
     AABB reach;
 
@@ -104,6 +113,7 @@ final class Ragdoll {
     /** Returns null if Rust can't make a body from this creature. */
     static Ragdoll create(LivingEntity entity, DeathPayload death, Vec3 topple, Skeleton skeleton) {
         var r = new Ragdoll(entity);
+        r.how = death;
         var found = findParts(entity, 1);
         var neutral = findNeutral(entity, found);
         int count = Math.max(1, found.parts.size());
@@ -111,7 +121,7 @@ final class Ragdoll {
         var in = new FloatArrayList();
         float width = entity.getBbWidth(), height = entity.getBbHeight();
         in.addAll(FloatArrayList.of(count, width, height, (skeleton.loose() ? 1 : 0) + (skeleton.soft() ? 2 : 0)));
-        add(in, death.velocity());
+        add(in, death.manner() == DeathPayload.Manner.TRIP ? death.velocity().scale(1.15) : death.velocity());
         in.add(death.kind());
         add(in, death.origin().subtract(r.origin));
         add(in, death.direction());
@@ -121,7 +131,7 @@ final class Ragdoll {
         float[] cuts = new float[count];
         if (found.parts.isEmpty()) {
             // Drawn by something other than ModelParts: the whole creature topples as one piece.
-            addPart(in, new Matrix4f(), new Matrix4f(), new Vector3f(-width / 2, 0, -width / 2), new Vector3f(width / 2, height, width / 2), -1, -1, null);
+            addPart(in, new Matrix4f(), new Matrix4f(), new Vector3f(-width / 2, 0, -width / 2), new Vector3f(width / 2, height, width / 2), -1, -1, null, 0);
         }
         for (int i = 0; i < found.parts.size(); i++) {
             var f = found.parts.get(i);
@@ -133,10 +143,10 @@ final class Ragdoll {
             var spec = skeleton.part(name(f.part()));
             int parent = spec == null ? -1 : indexOf(found.parts, spec.parent());
             if (spec != null && spec.bend() != null) cuts[i] = min.y + (max.y - min.y) * spec.bend().at();
-            addPart(in, f.pose(), neutral.get(i), min.div(16), max.div(16), f.ancestor(), parent, spec);
+            addPart(in, f.pose(), neutral.get(i), min.div(16), max.div(16), f.ancestor(), parent, spec, Orders.role(name(f.part())));
         }
 
-        float[] out = Ragdolls.add(in, 1 + count + 48 * 7);
+        float[] out = RagdollWorld.CLIENT.add(in, 1 + count + 48 * 7);
         if (out == null) return null;
         r.id = (int) out[0];
         int bodies = (int) out[1];
@@ -148,10 +158,30 @@ final class Ragdoll {
         r.soft = skeleton.soft();
         r.pose(1);
         r.rootStart = r.rootFrame().invert();
-        for (int i = 0; i < found.parts.size(); i++) r.tie(found.parts.get(i), (int) out[2 + i], cuts[i]);
+        // Clothes bend where the limb under them does.
+        float[] bends = new float[bodies];
+        for (int i = 0; i < count; i++) if (cuts[i] != 0) bends[(int) out[2 + i]] = cuts[i];
+        for (int i = 0; i < found.parts.size(); i++) {
+            int body = (int) out[2 + i];
+            boolean cloth = cuts[i] == 0 && bends[body] != 0 && over(found.parts, i, body, out, cuts);
+            r.tie(found.parts.get(i), body, cloth ? bends[body] : cuts[i]);
+        }
         var head = r.names.get("head");
         if (head != null) r.head = head.pieces.getFirst().body;
         return r;
+    }
+
+    /** Whether a part lies exactly where the bent one with the same body is, as a sleeve does. */
+    private static boolean over(List<PartPoser.Found> parts, int i, int body, float[] out, float[] cuts) {
+        return IntStream.range(0, cuts.length).anyMatch(k -> cuts[k] != 0 && (int) out[2 + k] == body && parts.get(k).pose().equals(parts.get(i).pose(), 1e-3f));
+    }
+
+    /** The body that shows a region of the anatomy, or -1. */
+    int bodyOf(String region) {
+        var slot = names.get(Works.partOf(region));
+        if (slot == null) return -1;
+        var piece = slot.pieces.getFirst();
+        return piece.lower >= 0 && (region.contains("forearm") || region.contains("shin") || region.equals("belly")) ? piece.lower : piece.body;
     }
 
     private void tie(PartPoser.Found f, int body, float cut) {
@@ -258,17 +288,19 @@ final class Ragdoll {
         return -1;
     }
 
-    /** Layout: PART in native/src/rig.rs. */
-    private static void addPart(FloatArrayList in, Matrix4f pose, Matrix4f neutral, Vector3f min, Vector3f max, int ancestor, int parent, Skeleton.Part spec) {
+    /** Layout: PART in native/ragdoll/src/rig.rs. */
+    private static void addPart(FloatArrayList in, Matrix4f pose, Matrix4f neutral, Vector3f min, Vector3f max, int ancestor, int parent, Skeleton.Part spec, int role) {
         for (int c = 0; c < 4; c++) for (int r = 0; r < 3; r++) in.add(pose.get(c, r));
         for (int c = 0; c < 3; c++) for (int r = 0; r < 3; r++) in.add(neutral.get(c, r));
         in.addAll(FloatArrayList.of(min.x, min.y, min.z, max.x, max.y, max.z, ancestor, parent));
         if (spec == null) {
-            in.addAll(FloatArrayList.wrap(new float[15]));
+            in.add(0);
+            in.add(role);
+            in.addAll(FloatArrayList.wrap(new float[13]));
             return;
         }
         in.add(spec.mass());
-        in.add(1 + (spec.rigid() ? 2 : 0) + (spec.limits() != null ? 4 : 0));
+        in.add(1 + (spec.rigid() ? 2 : 0) + (spec.limits() != null ? 4 : 0) + role);
         addLimits(in, spec.limits());
         in.add(spec.bend() == null ? 0 : spec.bend().at());
         addLimits(in, spec.bend() == null ? null : spec.bend().limits());

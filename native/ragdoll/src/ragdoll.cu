@@ -6,7 +6,7 @@
 using uint = unsigned int;
 
 constexpr uint MAX_BODIES = 48;
-constexpr float TICK = 0.05f, GRAVITY = 18.0f, FRICTION = 0.6f, BOUNCE = 0.15f, MAX_SPEED = 60.0f, MAX_SPIN = 25.0f;
+constexpr float TICK = 0.05f, GRAVITY = 18.0f, EDGE = 4.0f, BOUNCE = 0.15f, MAX_SPEED = 60.0f, MAX_SPIN = 25.0f;
 
 struct Head {
     uint body, bodies, box, boxes, link, links, substeps;
@@ -26,7 +26,7 @@ struct State {
     float3 vel; float pad1;
     float3 spin; float pad2;
 };
-struct Aabb { float3 lo; float pad0; float3 hi; float pad1; };
+struct Aabb { float3 lo; float rough; float3 hi; float pad1; };
 struct Link { uint a, b; float rest, compliance; };
 static_assert(sizeof(Head) == 32 && sizeof(Body) == 96 && sizeof(State) == 64 && sizeof(Aabb) == 32 && sizeof(Link) == 16);
 
@@ -139,6 +139,19 @@ struct Ragdoll {
         consider(low.z, low_before.z <= 0.0f ? low.z - 1000.0f : low.z, 0.0f, 0.0f, -1.0f);
         return best;
     }
+    // Pushes a point of a box out, and holds it back while it slides. Returns the speed it came in with.
+    FN float leave(uint i, float3 at, float4 exit, float rough) {
+        float3 n = v3(exit), r = turn(s[i].rot, at), before = prev[i].pos + turn(prev[i].rot, at);
+        shove(i, r, n * (fminf(exit.w, 0.05f) / give(i, r, n)));
+        float3 slid = s[i].pos + turn(s[i].rot, at) - before;
+        slid -= n * dot(slid, n);
+        float far = length(slid);
+        if (far > 1e-6f) {
+            float3 t = slid / -far, r2 = turn(s[i].rot, at);
+            shove(i, r2, t * (fminf(far, rough * exit.w) / give(i, r2, t)));
+        }
+        return fmaxf(-dot(prev[i].vel, n), 0.0f);
+    }
     FN float4 collide(uint i, uint first, uint count) {
         float4 hardest = make_float4(0.0f, 0.0f, 0.0f, -1.0f);
         const Body &b = bodies[i];
@@ -151,18 +164,19 @@ struct Ragdoll {
                 if (fminf(inside.x, fminf(inside.y, inside.z)) <= 0.0f) continue;
                 float3 before = prev[i].pos + turn(prev[i].rot, at);
                 float4 exit = way_out(p - lo, hi - p, before - lo, hi - before);
-                float3 n = v3(exit);
-                shove(i, r, n * (fminf(exit.w, 0.05f) / give(i, r, n)));
-                float3 slid = s[i].pos + turn(s[i].rot, at) - before;
-                slid -= n * dot(slid, n);
-                float far = length(slid);
-                if (far > 1e-6f) {
-                    float3 t = slid / -far, r2 = turn(s[i].rot, at);
-                    shove(i, r2, t * (fminf(far, FRICTION * exit.w) / give(i, r2, t)));
-                }
-                float into = fmaxf(-dot(prev[i].vel, n), 0.0f);
-                if (into > hardest.w) hardest = v4(n, into);
+                float into = leave(i, at, exit, boxes[j].rough);
+                if (into > hardest.w) hardest = v4(v3(exit), into);
             }
+            // A thin rail or an edge between those points.
+            float3 way = least(most(s[i].pos, lo), hi) - s[i].pos, local = turn(conj(s[i].rot), way);
+            float3 left = v3(b.half.x - fabsf(local.x), b.half.y - fabsf(local.y), b.half.z - fabsf(local.z));
+            if (fminf(left.x, fminf(left.y, left.z)) <= 0.0f || dot(way, way) < 1e-6f) continue;
+            float4 exit = make_float4(0.0f, 0.0f, local.z >= 0.0f ? -1.0f : 1.0f, left.z);
+            if (left.x <= left.y && left.x <= left.z) exit = make_float4(local.x >= 0.0f ? -1.0f : 1.0f, 0.0f, 0.0f, left.x);
+            else if (left.y <= left.z) exit = make_float4(0.0f, local.y >= 0.0f ? -1.0f : 1.0f, 0.0f, left.y);
+            exit = v4(turn(s[i].rot, v3(exit)), exit.w);
+            float into = leave(i, local, exit, boxes[j].rough * EDGE);
+            if (into > hardest.w) hardest = v4(v3(exit), into);
         }
         return hardest;
     }

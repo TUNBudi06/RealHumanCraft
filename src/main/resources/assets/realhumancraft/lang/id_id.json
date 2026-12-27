@@ -282,5 +282,14 @@
   "realhumancraft.configuration.skin": "Luka terlihat di kulit",
   "realhumancraft.configuration.section.realhumancraft.common.toml": "Komputer ini",
   "realhumancraft.configuration.section.realhumancraft.common.toml.title": "RealHumanCraft di komputer ini",
-  "realhumancraft.detail.fixed": "tetap"
+  "realhumancraft.detail.fixed": "tetap",
+  "key.realhumancraft.carry": "Seret / panggul / turunkan tubuh (Shift: lepas)",
+  "realhumancraft.dragging": "Menyeret. Tekan lagi untuk memanggul, Shift untuk melepas",
+  "realhumancraft.carrying": "Memanggul. Tekan lagi untuk menurunkan, klik kiri untuk melempar",
+  "realhumancraft.caught": "Kamu menangkapnya",
+  "realhumancraft.tooHeavy": "Terlalu berat untuk dipanggul (%s kg)",
+  "realhumancraft.cost.fallen": "Tubuh yang tergeletak",
+  "realhumancraft.configuration.dyingSeconds": "Lama otot masih bereaksi saat sekarat (detik)",
+  "realhumancraft.configuration.corpseMinutes": "Lama mayat tinggal (menit)",
+  "realhumancraft.configuration.corpses": "Mayat paling banyak per dimensi"
 }

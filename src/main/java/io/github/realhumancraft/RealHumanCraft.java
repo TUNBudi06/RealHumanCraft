@@ -73,6 +73,8 @@ public final class RealHumanCraft {
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
                 .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
+                .playToServer(Carry.Ask.TYPE, Carry.Ask.CODEC, (p, c) -> Carry.ask((ServerPlayer) c.player(), p.toss()))
+                .playToClient(Carry.Told.TYPE, Carry.Told.CODEC, (p, c) -> Carry.receive(c.player().level(), p))
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
@@ -95,8 +97,7 @@ public final class RealHumanCraft {
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.getEntity().level().isClientSide) {
-                Net.now(e.getEntity());
-                PacketDistributor.sendToPlayersTrackingEntityAndSelf(e.getEntity(), DeathPayload.of(e.getEntity(), e.getSource()));
+                Fallen.start(e.getEntity(), Dying.of(e.getEntity(), e.getSource()));
             }
         });
         Engine.init(FMLPaths.GAMEDIR.get());
@@ -107,6 +108,7 @@ public final class RealHumanCraft {
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
             BodyBatch.SERVER.run();
             Cost.WEIGHT.since(start);
+            timed(Cost.FALLEN, () -> Fallen.tick(e.getServer()));
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
             timed(Cost.ACTIONS, () -> Actions.tick(e.getServer().getTickCount()));
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
@@ -119,6 +121,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
             BodyBatch.SERVER.begin();
             Actions.clear();
+            Fallen.clear();
             Net.clear();
             Vitals.clear();
             Cost.Side.SERVER.reset();
@@ -140,7 +143,9 @@ public final class RealHumanCraft {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.StartTracking e) -> {
-            if (e.getTarget() instanceof LivingEntity l) Net.onSeen((ServerPlayer) e.getEntity(), l);
+            if (!(e.getTarget() instanceof LivingEntity l)) return;
+            Net.onSeen((ServerPlayer) e.getEntity(), l);
+            Carry.onSeen((ServerPlayer) e.getEntity(), l);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.StopTracking e) -> {
             if (e.getTarget() instanceof LivingEntity l) Net.onLost((ServerPlayer) e.getEntity(), l);

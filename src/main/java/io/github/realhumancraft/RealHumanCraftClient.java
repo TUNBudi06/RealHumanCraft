@@ -58,6 +58,7 @@ public final class RealHumanCraftClient {
             e.register(PANEL);
             e.register(Senses.LIE);
             e.register(Senses.GRAB);
+            e.register(Senses.CARRY);
             e.register(WatchView.LOOK);
         });
         modBus.addListener(RealHumanCraftClient::addLayers);
@@ -90,6 +91,7 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (!e.getLevel().isClientSide()) return;
             Ragdolls.clear();
+            Carry.clear(true);
             Works.clear();
             Blood.clear();
             Cost.Side.CLIENT.reset();

@@ -68,7 +68,7 @@ public final class ServerTests {
                 case HITS -> NativeEngine.bodyHit(in, 5, out, 64);
                 case VITALS -> NativeEngine.bodiesLive(in, 5, out, 64);
                 case SKIN -> NativeEngine.skinAdd(0, in, 5);
-                case RAGDOLLS -> NativeEngine.ragdollTick(in, 5, out, 64);
+                case RAGDOLLS -> NativeEngine.ragdollTick(true, in, 5, out, 64);
                 case MOTION -> NativeEngine.motionTick(in, Motion.INPUT, out, Motion.OUTPUT);
                 case BLOOD -> NativeEngine.bloodTick(in, 5, out, 64);
                 case BUDGET -> NativeEngine.device(out, 64);
@@ -659,5 +659,115 @@ public final class ServerTests {
             }
             test.succeed();
         });
+    }
+
+    /** A corpse stays, falls to the floor, takes its entity along and comes to rest. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void corpsesFallAndStay(GameTestHelper test) {
+        var level = test.getLevel();
+        var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+        zombie.setPos(zombie.position().add(0, 0.9, 0));
+        double floor = cow.getY();
+        for (var body : List.of(zombie, cow)) body.hurt(level.damageSources().generic(), 1000);
+        test.runAfterDelay(150, () -> {
+            for (var body : List.of(zombie, cow)) {
+                var fallen = Fallen.of(body);
+                test.assertTrue(!body.isRemoved() && fallen != null && fallen.asleep, body + " is gone or never rests");
+                // It may have rolled off the platform of the test, which is one block high.
+                test.assertTrue(body.getY() - floor < 0.9 && body.getY() - floor > -1.1, body.getType() + " lies " + (body.getY() - floor) + " above the floor, " + test.relativeVec(body.position()));
+            }
+            test.assertTrue(Injuries.of(zombie).values().stream().anyMatch(v -> v > 0), "a fall and not a scratch");
+            RealHumanCraft.LOG.info("Two corpses cost {} us per tick; the zombie: {}", (int) Fallen.micros, Injuries.of(zombie));
+            for (var body : List.of(zombie, cow)) body.discard();
+            test.succeed();
+        });
+    }
+
+    /** Someone who is knocked over lies there, can't act, and gets up again by themselves. */
+    @GameTest(template = "empty", timeoutTicks = 260)
+    public static void whoeverIsKnockedOverGetsUpAgain(GameTestHelper test) {
+        var villager = test.spawn(EntityType.VILLAGER, 1, 1, 1);
+        var push = DeathPayload.quiet(villager, DeathPayload.Manner.LIMP).pushed(new Vec3(0, 0.1, 0.15), DeathPayload.NONE, villager.position(), Vec3.ZERO, 0)
+                .acting(DeathPayload.Manner.LIMP, Orders.Act.GUARD, "", 0.8f, 2);
+        test.assertTrue(Fallen.tumble(villager, push) && Vitals.limp(villager) && !Fallen.tumble(villager, push), "could not be knocked over once");
+        test.runAfterDelay(10, () -> test.assertTrue(Vitals.limp(villager) && Fallen.of(villager).id >= 0, "up at once"));
+        test.succeedWhen(() -> {
+            test.assertTrue(!Vitals.limp(villager) && Fallen.of(villager) == null && villager.isAlive(), "still lies there");
+            villager.discard();
+        });
+    }
+
+    /** A body follows the one who drags it, goes up on the shoulder, flies when it is thrown, and a cow is too heavy. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void bodiesCanBeDraggedCarriedAndThrown(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+        Vec3 start = zombie.position();
+        double[] top = new double[2];
+        player.moveTo(start.x, start.y, start.z - 0.9, 0, 30);
+        zombie.hurt(test.getLevel().damageSources().generic(), 1000);
+        test.runAfterDelay(60, () -> {
+            Carry.ask(player, false);
+            test.assertTrue(Carry.by(player) != null && Carry.by(player).body() == zombie && Carry.by(player).mode() == Carry.Mode.DRAG, "nothing in the hands");
+            test.assertTrue(Vitals.useless(player, InteractionHand.MAIN_HAND), "the hands are free");
+        });
+        for (int i = 1; i <= 10; i++) test.runAfterDelay(60 + i * 2, () -> player.setPos(player.position().add(0, 0, -0.1)));
+        test.runAfterDelay(110, () -> {
+            test.assertTrue(zombie.distanceTo(player) < 1.4 && zombie.getZ() < start.z - 0.6, "left behind: " + zombie.position().subtract(start));
+            // Away from the wall of the test.
+            player.setPos(start.add(0, 0, -0.5));
+            Carry.ask(player, false);
+            test.assertTrue(Carry.by(player).mode() == Carry.Mode.SHOULDER, "not on the shoulder");
+        });
+        test.runAfterDelay(150, () -> {
+            top[0] = zombie.getY() - player.getY();
+            test.assertTrue(top[0] > 0.7, "hangs " + top[0] + " above the floor");
+            Carry.ask(player, true);
+        });
+        test.runAfterDelay(158, () -> test.assertTrue(Carry.of(zombie) == null, "still in the hands"));
+        test.runAfterDelay(200, () -> {
+            double far = zombie.position().subtract(player.position()).horizontalDistance();
+            test.assertTrue(far > 1.2 && zombie.getY() < player.getY() + 0.6, "thrown only " + far);
+            zombie.discard();
+            player.server.getPlayerList().remove(player);
+            test.succeed();
+        });
+    }
+
+    /** What kills someone decides how they go down. */
+    @GameTest(template = "empty")
+    public static void everyDeathLooksDifferent(GameTestHelper test) {
+        var sources = test.getLevel().damageSources();
+        var arrow = EntityType.ARROW.create(test.getLevel());
+        for (var c : List.of("head", "chest", "spine", "blast", "drown", "blood", "poison")) {
+            var victim = person(test);
+            arrow.setPos(victim.position().add(0, c.equals("head") ? 1.65 : 1.2, 0.5));
+            arrow.setDeltaMovement(0, 0, -2);
+            if (c.equals("head") || c.equals("chest")) Injuries.hit(victim, new Injuries.Blow(Injuries.Kind.PROJECTILE, 2, c, null, null));
+            if (c.equals("spine")) wound(victim, "spine_waist");
+            if (c.equals("blood")) wound(victim, "left_thigh.bleed");
+            var source = switch (c) {
+                case "head", "chest" -> sources.arrow(arrow, null);
+                case "blast" -> sources.explosion(victim, null);
+                case "drown" -> sources.drown();
+                case "blood", "poison" -> sources.source(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, Injuries.id(c.equals("blood") ? "bled_out" : "blood_poisoning")));
+                default -> sources.generic();
+            };
+            var how = Dying.of(victim, source);
+            var wanted = switch (c) {
+                case "head", "blast", "drown" -> DeathPayload.Manner.LIMP;
+                case "chest" -> DeathPayload.Manner.STAGGER;
+                case "spine" -> DeathPayload.Manner.LEGS;
+                default -> DeathPayload.Manner.KNEEL;
+            };
+            test.assertTrue(how.manner() == wanted, c + " gives " + how);
+            test.assertTrue(!c.equals("drown") || how.act() == Orders.Act.FLAIL && how.drowned(), "drowns calmly");
+            var buf = io.netty.buffer.Unpooled.buffer();
+            DeathPayload.CODEC.encode(buf, how);
+            test.assertTrue(DeathPayload.CODEC.decode(buf).equals(how), "changed on the way: " + how);
+        }
+        test.succeed();
     }
 }

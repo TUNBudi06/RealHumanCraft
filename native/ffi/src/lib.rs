@@ -27,10 +27,11 @@ static CROWD: LazyLock<Mutex<rhc_motion::Crowd>> = LazyLock::new(Mutex::default)
 static BATCHES: LazyLock<Mutex<Batches>> = LazyLock::new(Mutex::default);
 /// The client's and the server's.
 static GOVERNORS: [Mutex<Governor>; 2] = [const { Mutex::new(Governor::new()) }; 2];
-static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
+/// Ragdolls that the client shows, and those by which the server decides where bodies are.
+static WORLDS: [Mutex<world::World>; 2] = [const { Mutex::new(world::World::new()) }; 2];
 
-fn world() -> MutexGuard<'static, world::World> {
-    WORLD.lock().unwrap_or_else(PoisonError::into_inner)
+fn world(server: bool) -> MutexGuard<'static, world::World> {
+    WORLDS[usize::from(server)].lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn studio() -> MutexGuard<'static, Studio> {
@@ -46,10 +47,10 @@ fn shelves() -> MutexGuard<'static, Shelves> {
 }
 
 /// After a panic the ragdolls may be half moved, so they all go.
-fn guarded_world(work: impl FnOnce(&mut world::World) -> Option<jint>) -> jint {
-    let result = guarded(Part::Ragdolls, || work(&mut world()));
+fn guarded_world(server: bool, work: impl FnOnce(&mut world::World) -> Option<jint>) -> jint {
+    let result = guarded(Part::Ragdolls, || work(&mut world(server)));
     if result == PANICKED {
-        world().clear();
+        world(server).clear();
     }
     result
 }
@@ -373,12 +374,13 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinTake(
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollAdd(
     env: JNIEnv,
     _: JClass,
+    server: jboolean,
     input: JByteBuffer,
     used: jint,
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded_world(|world| {
+    guarded_world(server != 0, |world| {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         world.add(input, output)?.try_into().ok()
@@ -390,12 +392,13 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollAdd(
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollTick(
     env: JNIEnv,
     _: JClass,
+    server: jboolean,
     input: JByteBuffer,
     used: jint,
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded_world(|world| {
+    guarded_world(server != 0, |world| {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         world.tick(input, output)?.try_into().ok()
@@ -404,8 +407,8 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollTick(
 
 /// Removes one ragdoll, or all of them for a negative id.
 #[no_mangle]
-pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollRemove(_: JNIEnv, _: JClass, id: jint) -> jint {
-    guarded_world(|world| {
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollRemove(_: JNIEnv, _: JClass, server: jboolean, id: jint) -> jint {
+    guarded_world(server != 0, |world| {
         match u32::try_from(id) {
             Ok(id) => world.remove(id),
             Err(_) => world.clear(),
@@ -435,7 +438,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLimit(
 ) {
     rhc_gpu::set_limit(bytes.max(0) as u64);
     let wish = [Cuda::Auto, Cuda::Always, Cuda::Never].get(cuda as usize).copied().unwrap_or_default();
-    world().cuda = (wish, from.max(1) as usize);
+    world(false).cuda = (wish, from.max(1) as usize);
 }
 
 /// Milliseconds one card needs for a tick of 1000 ragdolls. Takes a moment.
@@ -459,7 +462,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLoad(
 ) -> jint {
     guarded(Part::Ragdolls, || {
         crew::later(move || rhc_gpu::known_cards().iter().enumerate().for_each(|(i, card)| card.check(i as jint == drawing)));
-        let loads: Vec<[f32; 3]> = world().load().collect();
+        let loads: Vec<[f32; 3]> = world(false).load().collect();
         let mut all = vec![];
         for (i, card) in rhc_gpu::known_cards().iter().enumerate() {
             let [share, millis, cuda] = loads.get(i).copied().unwrap_or_default();
