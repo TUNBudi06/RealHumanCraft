@@ -22,13 +22,16 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.BedBlock;
@@ -84,7 +87,7 @@ final class DevChecks {
             return;
         }
         // The death screen may be up during the last check, and another one while in bed.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen)) return;
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen)) return;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -291,8 +294,9 @@ final class DevChecks {
     /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
     private record Scene(String name, int ticks, String... commands) {}
 
-    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest";
+    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ";
     private static final List<Scene> SCENES = List.of(
+            new Scene("watch_left_look", 22, WEAR + "smartwatch left", WEAR + "watch right", "look"),
             new Scene("dizzy", 24, "bodysim set blood 85"),
             new Scene("shiver_shock", 14, "bodysim set blood 75"),
             new Scene("kneel", 24, "bodysim set blood 64"),
@@ -348,6 +352,13 @@ final class DevChecks {
             new Scene("stuck_mobs", 20, "summon zombie ~-1 ~ ~3 {NoAI:1b,Tags:[\"m\"],Rotation:[180f,0f]}", "summon cow ~1.5 ~ ~3.5 {NoAI:1b,Tags:[\"m\"],Rotation:[120f,0f]}",
                     "bodysim embed arrow chest @e[tag=m,type=zombie,limit=1]", "bodysim embed trident belly @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow left_thigh @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow chest @e[tag=m,type=cow,limit=1]"),
             new Scene("stuck_dead", 40, "kill @e[tag=m]"),
+            new Scene("watch_time", 22, WEAR + "watch left", "look"),
+            new Scene("watch_digital", 22, WEAR + "digital_watch right", "look"),
+            new Scene("watch_warns", 14, "bodysim set oxygen 70", WEAR + "smartwatch left", REACT + "watch_left_buzz"),
+            new Scene("watch_put_on", 12, WEAR + "smartwatch left", REACT + "watch_left_on"),
+            new Scene("watch_take_off", 14, REACT + "watch_left_off"),
+            new Scene("watch_worn", 10, "item replace entity @s weapon.mainhand with realhumancraft:smartwatch", "item replace entity @s weapon.offhand with realhumancraft:watch", WEAR + "watch right", WEAR + "smartwatch left"),
+            new Scene("watch_slots", 10, "give @s realhumancraft:digital_watch", WEAR + "watch right", WEAR + "smartwatch left", "inventory"),
             new Scene("hud_hurt", 20, "bodysim hit left_forearm cut 5", "bodysim hit right_shin blunt 3", "bodysim hit chest burn 6", "bodysim amputate right_forearm", "bodysim embed arrow left_thigh"),
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
@@ -369,6 +380,7 @@ final class DevChecks {
             server.execute(() -> {
                 var p = server.getPlayerList().getPlayers().getFirst();
                 if (p.isSleeping()) p.stopSleepInBed(false, true);
+                p.removeData(Watches.WORN);
             });
         }
         if (n != (follows ? 0 : PAUSE)) return;
@@ -378,11 +390,19 @@ final class DevChecks {
                 mc.options.keyUse.setDown(true);
                 continue;
             }
+            if (command.startsWith(WEAR)) {
+                String[] words = command.split(" ");
+                server.execute(() -> Watches.put(server.getPlayerList().getPlayers().getFirst(), words[2].equals("left") ? HumanoidArm.LEFT : HumanoidArm.RIGHT,
+                        new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1])))));
+                continue;
+            }
             if (command.startsWith(REACT)) {
                 server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), command.substring(REACT.length())));
                 continue;
             }
             switch (command) {
+                case "look" -> KeyMapping.click(WatchView.LOOK.getKey());
+                case "inventory" -> mc.setScreen(new InventoryScreen(player));
                 case "snap", "pull" -> server.execute(() -> Actions.grab(server.getPlayerList().getPlayers().getFirst(), command.equals("snap")));
                 case "bed" -> server.execute(() -> {
                     var p = server.getPlayerList().getPlayers().getFirst();
@@ -421,7 +441,7 @@ final class DevChecks {
         return scenes().stream().mapToInt(DevChecks::length).sum();
     }
 
-    private static boolean ragdolled, kept, crawled;
+    private static boolean ragdolled, kept, crawled, watched;
 
     /** Plays every scene, and checks that its animation really ran. */
     private static void life(Minecraft mc, int n) {
@@ -448,7 +468,9 @@ final class DevChecks {
             if (scene.name.equals("arm_lost") && n == length(scene) - 1) {
                 kept = Injuries.of(player).containsKey("left_forearm.lost") && !Vitals.bleeding(player);
             }
+            watched |= WatchView.shown;
             if (scene.name.equals("wake") && n == length(scene) - 1) {
+                step("watch", watched, "looking at a smartwatch shows its face: " + watched);
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
                 if (SHOWN.contains("faint")) SHOWN.add("collapse");
                 var missing = new ArrayList<>(SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList());

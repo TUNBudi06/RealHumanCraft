@@ -204,6 +204,7 @@ final class Injuries {
         if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
         if (blow.kind == Kind.SEVER || blow.kind == Kind.BLAST) Stuck.loseWith(victim);
         if (victim instanceof Player) {
+            Watches.afterHit(victim, result.region, blow.damage);
             boolean lostLimb = anatomy.regions().stream().anyMatch(r -> after.containsKey(r + ".lost") && !state.containsKey(r + ".lost"));
             String animation = lostLimb ? "limb_lost" : switch (blow.kind) {
                 case BLAST -> "stagger";

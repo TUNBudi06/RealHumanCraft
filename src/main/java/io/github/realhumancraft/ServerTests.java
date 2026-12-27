@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -20,6 +21,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -337,6 +339,41 @@ public final class ServerTests {
         cow.addEffect(new MobEffectInstance(MobEffects.POISON, 900));
         test.assertTrue(cow.hasEffect(MobEffects.POISON), "animals keep Minecraft's poison");
         test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void watchesAreWornAndBreak(GameTestHelper test) {
+        var player = person(test);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.SMART));
+        player.setItemInHand(InteractionHand.MAIN_HAND, Things.SMART.use(test.getLevel(), player, InteractionHand.MAIN_HAND).getObject());
+        test.assertTrue(player.getMainHandItem().isEmpty() && Watches.on(player, HumanoidArm.LEFT).is(Things.SMART), "the watch must go on the other wrist");
+
+        if (Watches.ownSlots()) swapWatches(test, player);
+        wound(player, "vital.oxygen");
+        test.assertTrue(Watches.danger(player).equals("oxygen") && Watches.oxygen(player) < 60, "no warning without air");
+        var back = person(test);
+        back.load(player.saveWithoutId(new CompoundTag()));
+        test.assertTrue(ItemStack.matches(Watches.on(back, HumanoidArm.LEFT), Watches.on(player, HumanoidArm.LEFT)), "a relog lost the watch");
+
+        for (int i = 0; i < 8; i++) Watches.afterHit(back, "left_forearm", 5);
+        var watch = Watches.on(back, HumanoidArm.LEFT);
+        test.assertTrue(Watches.broken(watch) && !watch.isEmpty() && !Watches.works(watch, Watches.Kind.TIME), "blows on the wrist must break it, not take it away: " + watch);
+        Injuries.hit(back, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_forearm", null, null));
+        test.assertTrue(Watches.on(back, HumanoidArm.LEFT).isEmpty(), "worn on an arm that is gone");
+        test.assertItemEntityPresent(Things.SMART, new BlockPos(1, 1, 1), 3);
+        test.succeed();
+    }
+
+    /** The places in the inventory: only watches, and what was there comes back. */
+    private static void swapWatches(GameTestHelper test, ServerPlayer player) {
+        player.containerMenu.setCarried(new ItemStack(Items.DIRT));
+        Watches.swap(player, HumanoidArm.RIGHT);
+        test.assertTrue(player.containerMenu.getCarried().is(Items.DIRT) && Watches.on(player, HumanoidArm.RIGHT).isEmpty(), "dirt on the wrist");
+        player.containerMenu.setCarried(new ItemStack(Things.WATCH));
+        Watches.swap(player, HumanoidArm.LEFT);
+        test.assertTrue(player.containerMenu.getCarried().is(Things.SMART) && Watches.on(player, HumanoidArm.LEFT).is(Things.WATCH), "watches did not change places");
+        Watches.swap(player, HumanoidArm.LEFT);
+        player.containerMenu.setCarried(ItemStack.EMPTY);
     }
 
     /** Worlds from before the data had a version, and worlds that never had this mod. */

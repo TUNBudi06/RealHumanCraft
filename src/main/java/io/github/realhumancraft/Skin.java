@@ -24,6 +24,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Vector3f;
@@ -189,6 +190,7 @@ public final class Skin {
         if (!FirstPersonMode.isFirstPersonPass() || !(entity instanceof LocalPlayer player) || !(model instanceof PlayerModel<?> m)) return;
         draw(m, pose, buffers, light, player);
         Embedded.draw(m, pose, buffers, light, player);
+        WatchView.both(m, pose, buffers, light, player);
     }
 
     /** First person: the same wounds, and whatever sticks in the arm. */
@@ -203,6 +205,7 @@ public final class Skin {
             }
         }
         Embedded.draw(player, List.of(new PartPoser.Found(arm, Embedded.poseOf(arm, pose), -1)), pose, buffers, light);
+        WatchView.arm(pose, buffers, light, player, arm, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
     }
 
     private Skin() {}

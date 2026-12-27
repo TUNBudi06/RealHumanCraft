@@ -1,5 +1,5 @@
 """Turns what Blockbench exports into the files the game reads. Run from the app folder, after exporting
-  player_*.bbmodel as Bedrock animation to build/stage5.json, and
+  player_*.bbmodel as Bedrock animation to build/stage5.json and build/stageA.json, and
   the items as Java block models to build/items/<name>.json.
 playerAnimator can't draw Blockbench's smooth curves, so each curve is written out tick by tick."""
 import glob, json, os
@@ -40,14 +40,15 @@ def write(path, data):
 
 assert smooth([(0, (0,)), (1, (2,)), (2, (4,)), (3, (6,))], 1.5, False, 3) == (3,), 'a straight line stays straight'
 fastest = {}
-for name, animation in json.load(open('build/stage5.json'))['animations'].items():
+for name, animation in [a for path in sorted(glob.glob('build/stage?.json')) for a in json.load(open(path))['animations'].items()]:
     baked = bake(animation)
     files = {name: baked, **({name.replace('right', 'left'): mirrored(baked)} if '_right_' in name else {})}
     for n, a in files.items(): write('player_animations/%s.json' % n, {'format_version': '1.8.0', 'animations': {n: a}})
     fastest[name] = max((max(abs(p - q) for p, q in zip(x, y)), b) for b, c in baked['bones'].items() for x, y in zip(list(c['rotation'].values()), list(c['rotation'].values())[1:]))
 for path in glob.glob('build/items/*.json'):
     model = json.load(open(path))
-    model['textures'] = dict.fromkeys([*model['textures'], 'particle'], 'realhumancraft:item/medical')
+    picture = 'watches' if 'watch' in path else 'medical'
+    model['textures'] = dict.fromkeys([*model['textures'], 'particle'], 'realhumancraft:item/' + picture)
     model.pop('groups', None)
     # How it sits in the hand is copied as it is, so a change there needs no new export.
     model['display'] = json.load(open('art-source/' + os.path.basename(path).replace('.json', '.bbmodel')))['display']

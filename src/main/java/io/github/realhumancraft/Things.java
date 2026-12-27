@@ -86,10 +86,15 @@ final class Things {
     static final Item ANTIDOTE = new Medicine(UseAnim.DRINK, body -> Poison.cure(body, 0.1f, 0.6f, 0.1f));
     static final Item CHARCOAL = new Medicine(UseAnim.EAT, body -> Poison.cure(body, 0.7f, 0.15f, 1));
 
+    static final Item WATCH = new Watches.Watch(Watches.Kind.TIME, 60), DIGITAL = new Watches.Watch(Watches.Kind.PULSE, 120), SMART = new Watches.Watch(Watches.Kind.SMART, 90);
+
     static void each(BiConsumer<String, Item> use) {
         use.accept("forceps", FORCEPS);
         use.accept("antidote", ANTIDOTE);
         use.accept("activated_charcoal", CHARCOAL);
+        use.accept("watch", WATCH);
+        use.accept("digital_watch", DIGITAL);
+        use.accept("smartwatch", SMART);
     }
 
     static void register(RegisterEvent e) {

@@ -164,7 +164,7 @@ public final class Reactions {
         // A body from a data pack may have parts without a reaction of their own.
         if (!(PlayerAnimationRegistry.getAnimation(Injuries.id(name)) instanceof KeyframeAnimation data)) return;
         var player = new KeyframeAnimationPlayer(data);
-        if (BOTH_ARMS.contains(name)) {
+        if (BOTH_ARMS.contains(name) || name.startsWith("watch_")) {
             player.setFirstPersonMode(FirstPersonMode.THIRD_PERSON_MODEL).setFirstPersonConfiguration(new FirstPersonConfiguration(true, true, true, true));
         }
         if (fade == 0) layer.setAnimation(player);

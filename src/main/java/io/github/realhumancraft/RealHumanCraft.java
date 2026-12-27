@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -51,11 +52,14 @@ public final class RealHumanCraft {
             e.register(Poison.EFFECTS);
         });
         modBus.addListener(Things::register);
+        modBus.addListener(Watches::register);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
+                .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
+                .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
@@ -65,6 +69,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watches"), () -> Watches.WORN);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
             e.addListener(new Skeletons());
@@ -89,6 +94,7 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.run();
             Vitals.tick(e.getServer());
             Actions.tick(e.getServer().getTickCount());
+            e.getServer().getPlayerList().getPlayers().forEach(Watches::tick);
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
         });
         // Lets go of the closed world's entities.
@@ -104,6 +110,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone e) -> {
             if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
+            Watches.onClone(e.getOriginal(), e.getEntity());
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> Vitals.moveIn((ServerPlayer) e.getEntity()));
         NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {
@@ -122,6 +129,7 @@ public final class RealHumanCraft {
             Poison.onMeal(p, e.getItem());
         });
         NeoForge.EVENT_BUS.addListener(Poison::onEffect);
+        NeoForge.EVENT_BUS.addListener(Watches::onDrops);
         // The night that is skipped still counts for the bodies in the beds.
         NeoForge.EVENT_BUS.addListener((SleepFinishedTimeEvent e) -> {
             if (!(e.getLevel() instanceof ServerLevel level)) return;

@@ -1,0 +1,14 @@
+{
+  "watch_beep": {
+    "sounds": [
+      "realhumancraft:watch_beep"
+    ],
+    "subtitle": "realhumancraft.subtitle.watch_beep"
+  },
+  "watch_buzz": {
+    "sounds": [
+      "realhumancraft:watch_buzz"
+    ],
+    "subtitle": "realhumancraft.subtitle.watch_buzz"
+  }
+}

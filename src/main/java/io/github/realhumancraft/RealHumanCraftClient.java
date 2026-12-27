@@ -53,11 +53,13 @@ public final class RealHumanCraftClient {
             e.register(PANEL);
             e.register(Senses.LIE);
             e.register(Senses.GRAB);
+            e.register(WatchView.LOOK);
         });
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, Injuries.id("feelings"), (g, delta) -> Feelings.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+            e.registerAboveAll(Injuries.id("watch"), (g, delta) -> WatchView.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
@@ -82,6 +84,8 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(Senses::onHand);
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
+        NeoForge.EVENT_BUS.addListener(WatchView::onRender);
+        NeoForge.EVENT_BUS.addListener(WatchView::onClick);
         DevChecks.start();
     }
 
@@ -94,6 +98,7 @@ public final class RealHumanCraftClient {
             // Right on the skin, under armour and everything else.
             ((List) renderer.layers).addFirst(new Skin.Layer(renderer));
             renderer.addLayer(new Embedded.Layer<>(renderer));
+            renderer.addLayer(new WatchView.Layer(renderer));
         }
         for (var type : e.getEntityTypes()) {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) renderer.addLayer(new Embedded.Layer(renderer));
@@ -113,6 +118,7 @@ public final class RealHumanCraftClient {
         Reactions.tick(Minecraft.getInstance());
         Senses.tick(Minecraft.getInstance());
         Feelings.tick(Minecraft.getInstance());
+        WatchView.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());
         Skin.tick(Minecraft.getInstance());
     }

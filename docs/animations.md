@@ -5,7 +5,7 @@ Status: `belum`, `jadi`, `dites`. Kalau FPP dan TPP berbeda, ditulis terpisah, m
 Durasi dalam detik adalah **perkiraan awal**, disetel lagi saat animasinya dibuat. "Loop" berarti terus berulang selama kondisinya ada.
 Kolom T = tahap saat animasi pertama kali dibutuhkan.
 Baris T3 dan T4 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
-Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`).
+Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`), gerakan tahap A di `art-source/player_stageA.bbmodel`.
 
 **Masih kaku atau kurang pas:** "Pegang panah yang menancap" selalu memegang dada, walau panahnya di lengan atau kaki. Tangan baru bisa mencari tempat panahnya setelah gerakan prosedural (langkah A9).
 
@@ -274,3 +274,12 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 | Bangkai bergoyang | TPP | Tiap tahap jagal | 0.8 | tidak | 11 | belum |
 | Bagian bangkai hilang | TPP | Setelah bagian diambil | 0.2 | tidak | 11 | belum |
 
+## Jam tangan (tahap A3)
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Lirik jam (kiri / kanan) | FPP + TPP | Tombol B | 2.8 | ya | A | dites |
+| Jam bergetar (kiri / kanan) | FPP layar jam bergoyang, TPP lengan tersentak | Oksigen atau detak berbahaya | 1.2 | ya | A | dites |
+| Pasang jam (kiri / kanan) | FPP + TPP | Klik kanan dengan jam, atau slot pergelangan | 1.6 | ya | A | dites |
+| Lepas jam (kiri / kanan) | FPP + TPP | Slot pergelangan | 1.3 | ya | A | dites |
+| Jantung berdenyut di layar jam | HUD (AniCraft) | Mengikuti detak jantung | loop | - | A | dites |
