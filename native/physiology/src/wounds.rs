@@ -1,18 +1,22 @@
 //! What each wound does during one step: it bleeds, festers, hurts and closes.
 
-use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, ROT, STUCK, WITHER};
+use rhc_core::wound::{BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, ROT, STUCK, WITHER};
 
 use crate::body::{Body, Care, Toll};
-use crate::tuning::{CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW, STEP, STUMP_LOSS, WOUND_LOSS};
+use crate::tuning::{
+    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_HOLDS, BANDAGE_OLD, BANDAGE_SOAKS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW, STEP,
+    STUMP_LOSS, WOUND_LOSS,
+};
 
 /// How fast each layer heals.
 const HEALS: [(usize, f32); 7] = [(0, 0.003), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, 0.0006)];
 
 impl Body<'_> {
     pub(crate) fn live_with_wounds(&mut self, care: &Care, toll: &mut Toll) {
-        let closes = if self.now.pressing { CLOSES_PRESSED } else { CLOSES };
         for own in self.wounds.chunks_exact_mut(CHANNELS) {
-            bleed(own, care.pressed, closes, toll);
+            let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
+            bleed(own, care.pressed * let_through(own), closes, toll);
+            wear_out(own);
             if own[LOST] > 0.0 {
                 continue;
             }
@@ -31,9 +35,20 @@ impl Body<'_> {
                 own[CROOKED] = own[CROOKED].max(0.5);
             }
             if own[BLEED] < 0.05 && own[STUCK] == 0.0 {
-                close(own, care.heal);
+                close(own, care.heal * (1.0 + BANDAGE_HEALS * own[BANDAGE]));
             }
         }
+    }
+}
+
+/// Share of blood and germs that get past the bandage.
+pub(crate) fn let_through(own: &[f32]) -> f32 {
+    1.0 - BANDAGE_HOLDS * own[BANDAGE]
+}
+
+fn wear_out(own: &mut [f32]) {
+    if own[BANDAGE] > 0.0 {
+        own[BANDAGE] = (own[BANDAGE] - (BANDAGE_SOAKS * own[BLEED] + BANDAGE_AGES) * STEP).max(0.01);
     }
 }
 
@@ -55,7 +70,11 @@ fn fester(own: &mut [f32], care: &Care) {
     let open = OPEN.iter().map(|&c| own[c]).fold(0.0, f32::max);
     let germs = own[INFECTION];
     own[INFECTION] = (germs
-        + germs * (GERMS_GROW * open.max(0.7 * own[STUCK]) - GERMS_FOUGHT * care.fed * care.rested.min(2.0)) * (1.0 - germs) * STEP)
+        + germs
+            * (GERMS_GROW * if own[BANDAGE] > BANDAGE_OLD { let_through(own) } else { 1.0 } * open.max(0.7 * own[STUCK])
+                - GERMS_FOUGHT * care.fed * care.rested.min(2.0) * care.boost)
+            * (1.0 - germs)
+            * STEP)
         .clamp(0.0, 0.999);
     if own[INFECTION] < 0.005 {
         own[INFECTION] = 0.0;

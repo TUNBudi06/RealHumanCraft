@@ -1,19 +1,21 @@
 //! What makes a body look alive between its recorded animations: breath, weight, swing, feet on uneven ground and a
 //! hand that finds its target. Only for the eye; the server never sees any of it.
 
+mod fall;
 mod limbs;
 mod mover;
 mod pose;
 mod spring;
 mod tuning;
+mod weak;
 
 use mover::Mover;
 pub use pose::POSE;
 use std::collections::HashMap;
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 22;
-pub const OUTPUT: usize = 25;
+pub const INPUT: usize = 24;
+pub const OUTPUT: usize = 31;
 
 /// Everyone in view, by the number of their entity.
 #[derive(Default)]
@@ -143,5 +145,41 @@ mod tests {
         assert!(out[29].iter().take(20).all(|x| x.abs() < 0.05), "{:?}", out[29]);
         run(&mut crowd, &body(7.0), 1);
         assert_eq!(crowd.movers.len(), 1);
+    }
+
+    #[test]
+    fn a_fall_starts_with_a_jerk_and_ends_on_giving_knees() {
+        for (kind, most) in [(fall::FAINTS, 24), (2.0, 14)] {
+            let mut crowd = Crowd::default();
+            let mut b = body(9.0);
+            run(&mut crowd, &b, 20);
+            b[22] = kind;
+            let all = run(&mut crowd, &b, 30);
+            let end = all.iter().position(|o| o[29] > 0.0).unwrap();
+            assert!((6..=most).contains(&end), "{kind}: over after {end} ticks");
+            let back = all[..5].iter().map(|o| o[4]).fold(0.0, f32::min);
+            assert!(back < -0.3 && all[..5].iter().any(|o| o[7] < -0.4 && o[28] < -0.8), "head back {back}, hands up, shoulders up");
+            assert!(all[2][19] < 1.0 && all[end][19] > 6.0 && all[end][16] > 1.2 && all[end][18] > 1.2, "no straight fall: {:?}", all[end]);
+            assert!((all[end][16] - all[end][18]).abs() > 0.3, "one knee first");
+            assert!(all.windows(2).all(|w| w[1][19] >= w[0][19] - 0.3), "never up again");
+            b[22] = fall::LIES;
+            assert!(run(&mut crowd, &b, 25)[24][25].abs() < 0.05, "the view lets go");
+        }
+    }
+
+    #[test]
+    fn weakness_sways_and_staggers_as_much_as_there_is_of_it() {
+        let most = |weak: f32, k: usize| {
+            let mut b = body(10.0);
+            (b[23], b[7]) = (weak, 0.5);
+            run(&mut Crowd::default(), &b, 400).iter().map(|o| o[k].abs()).fold(0.0, f32::max)
+        };
+        assert!(most(1.0, 30) > 2.0 * most(0.3, 30) && most(0.0, 30) == 0.0);
+        assert!(most(1.0, 27) > 0.05 && most(1.0, 27) < 0.4, "{}", most(1.0, 27));
+        // A wall is only used now and then.
+        let mut b = body(11.0);
+        (b[16], b[17], b[23]) = (3.0, -7.0, 0.8);
+        let held = run(&mut Crowd::default(), &b, 600).iter().filter(|o| o[20] > 0.5).count();
+        assert!((120..560).contains(&held), "{held}");
     }
 }

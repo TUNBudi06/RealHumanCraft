@@ -69,7 +69,7 @@ public final class ServerTests {
                 case VITALS -> NativeEngine.bodiesLive(in, 5, out, 64);
                 case SKIN -> NativeEngine.skinAdd(0, in, 5);
                 case RAGDOLLS -> NativeEngine.ragdollTick(in, 5, out, 64);
-                case MOTION -> NativeEngine.motionTick(in, 22, out, 25);
+                case MOTION -> NativeEngine.motionTick(in, Motion.INPUT, out, Motion.OUTPUT);
                 case CACHE -> NativeEngine.cacheRead(0, "minecraft:cow", in, 0);
             };
             test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);

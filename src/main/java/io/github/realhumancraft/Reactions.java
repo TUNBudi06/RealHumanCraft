@@ -38,16 +38,16 @@ import org.joml.Vector3f;
 /** Plays the files in assets/realhumancraft/player_animations: on the model others see, and on your own hands and view. */
 public final class Reactions {
     /** These finish before anything else may start. */
-    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "get_up", "pull", "pull_broken", "snap", "vomit");
+    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "wake_front", "get_up", "pull", "pull_broken", "snap", "vomit");
     private static final String BURNING = "burning";
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
     /** These bring the whole body down, so your eyes go exactly where the head goes. */
-    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "get_up", "lie_floor");
+    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor");
     /** Work for the whole body: what it did before stops for as long. */
     static final Set<String> WORK = Set.of("pull", "pull_broken", "snap", "pull_tool", "pull_other", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
-    private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "get_up", "lie_floor",
+    private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
             "pull", "pull_broken", "snap", "pull_tool", "pull_other");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
@@ -118,11 +118,13 @@ public final class Reactions {
                         mouth.z + way.z * far + player.getRandom().nextGaussian() * 0.06, 0, 0, 0);
             }
         }
+        boolean rises = name.equals("wake") || name.equals("get_up");
+        if (name.equals("wake") && Ragdolls.turnTowards(player)) name = "wake_front";
         layer.speed.speed = pace;
         // Reflexes differ in size as well; what has to end at an exact place doesn't.
         layer.additive.strength = LOW.contains(name) || WORK.contains(name) || name.startsWith("watch_") ? 1 : Mth.randomBetween(player.getRandom(), 0.82f, 1.15f);
         // Someone who already lies there gets up from there, without standing first.
-        start(layer, name, name.equals("wake") || name.equals("get_up") ? 0 : 3);
+        start(layer, name, rises ? 0 : 3);
     }
 
     /** Keeps everyone in the pose their condition asks for. */
@@ -142,8 +144,8 @@ public final class Reactions {
 
     /** The most pressing thing a body shows, or "". */
     static String condition(AbstractClientPlayer player) {
-        // A ragdoll already shows how someone lies there.
-        if (!player.isAlive() || player.isSpectator() || Ragdolls.of(player) != null && Vitals.out(player)) return "";
+        // A ragdoll already shows how someone lies there, and Rust how they sink to their knees.
+        if (Vitals.falling(player) || !player.isAlive() || player.isSpectator() || Ragdolls.of(player) != null && Vitals.out(player)) return "";
         if (Vitals.out(player)) return "faint";
         if (Vitals.get(player, Vitals.REST) > 0) return "lie_floor";
         if (player.isSleeping()) return Vitals.injured(player) ? "lie_bed" : "";
@@ -192,6 +194,17 @@ public final class Reactions {
         else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(fade, Ease.OUTQUAD), player, true);
     }
 
+    /** How far a reaction has come, 0 to 1, or -1 when something else goes on. */
+    static float progress(AbstractClientPlayer player, String name, float partial) {
+        return layer(player, REACTION).getAnimation() instanceof KeyframeAnimationPlayer p && p.isActive() && p.getData().getName().startsWith(name)
+                ? Mth.clamp((p.getTick() + partial) / p.getStopTick(), 0, 1) : -1;
+    }
+
+    /** How far the keyframes bend a knee (above 0) or elbow (below 0), in radians. */
+    static float bend(AbstractClientPlayer player, String limb, float partial) {
+        return offset(player, limb, TransformType.BEND, partial).getY();
+    }
+
     /** Name of the running animation, or "". */
     static String playing(AbstractClientPlayer player) {
         String reaction = playing(layer(player, REACTION));
@@ -230,7 +243,7 @@ public final class Reactions {
 
     /** First person: turns {@code angles} (yaw, pitch, roll in degrees) with your body and returns where your eyes are. */
     public static Vec3 view(Entity entity, float partial, Vec3 camera, Vector3f angles) {
-        if (!(entity instanceof AbstractClientPlayer player) || !player.isAlive()) return camera;
+        if (!(entity instanceof AbstractClientPlayer player) || !player.isAlive() && !Vitals.falling(player)) return camera;
         Vec3f head = offset(player, "head", TransformType.ROTATION, partial), body = offset(player, "body", TransformType.ROTATION, partial);
         float drop = offset(player, "body", TransformType.POSITION, partial).getY();
         // Forward is negative here.
@@ -241,10 +254,13 @@ public final class Reactions {
         float[] own = Motion.head(player, partial);
         head = head.add(new Vec3f(0, 0, own[0]));
         drop += own[1];
+        float[] sway = Motion.sway(player, partial);
+        drop += low ? 0 : sway[2] * 2;
         // Minecraft's own setting for people who don't want a shaking view.
         float strength = low ? 1 : VIEW * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
         float turn = (float) Math.toDegrees(strength);
         angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (head.getZ() - body.getZ()) * turn);
+        if (!low) angles.add(0, sway[1] * turn, sway[0] * turn);
         if (!low) return drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
 
         Vec3 feet = player.getPosition(partial);

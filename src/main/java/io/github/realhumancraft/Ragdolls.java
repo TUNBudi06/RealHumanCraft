@@ -95,10 +95,56 @@ public final class Ragdolls {
         search.start();
     }
 
+    /** Who still stands, and what will push them once they fall. */
+    private static final Map<LivingEntity, Sinking> SINKING = new IdentityHashMap<>();
+
+    private static final class Sinking {
+        DeathPayload death;
+        int ticks;
+    }
+    /** A blast or speed above this (blocks per tick) leaves no time for that. */
+    private static final double SWEPT = 0.35;
+    /** Ticks after which the ragdoll starts anyway. */
+    private static final int PATIENCE = 30;
+
     static void onDeath(LivingEntity entity, DeathPayload death) {
         if (!Engine.Part.RAGDOLLS.ready() || of(entity) != null || !ClientConfig.allows(entity.getType())) return;
+        if (death.kind() == DeathPayload.BLAST || death.velocity().length() > SWEPT || !Motion.canCollapse(entity)) {
+            stopSinking(entity);
+            fall(entity, death, Vec3.ZERO);
+            return;
+        }
+        boolean fresh = !SINKING.containsKey(entity);
+        // Someone who is already going down may be killed by something else on the way.
+        SINKING.computeIfAbsent(entity, e -> new Sinking()).death = death;
+        if (!fresh) return;
+        Vitals.FALLING.add(entity);
+        entity.refreshDimensions();
+    }
+
+    private static void stopSinking(LivingEntity entity) {
+        if (SINKING.remove(entity) == null) return;
+        Vitals.FALLING.remove(entity);
+    }
+
+    /** Whoever has no strength left in the legs becomes a ragdoll, with the speed the body has by then. */
+    private static void sink() {
+        for (var entity : List.copyOf(SINKING.keySet())) {
+            // Minecraft would turn it over and paint it red.
+            entity.deathTime = entity.hurtTime = 0;
+            boolean woke = entity.isAlive() && !Vitals.out(entity);
+            if (!woke && !Motion.collapsed(entity) && !entity.isRemoved() && ++SINKING.get(entity).ticks < PATIENCE) continue;
+            var death = SINKING.get(entity).death;
+            var speed = new Vec3(entity.getX() - entity.xo, entity.getY() - entity.yo - Motion.sinking(entity), entity.getZ() - entity.zo);
+            if (!woke) fall(entity, new DeathPayload(death.entity(), speed, death.kind(), death.origin(), death.direction(), death.damage()), Motion.topple(entity));
+            stopSinking(entity);
+            entity.refreshDimensions();
+        }
+    }
+
+    private static void fall(LivingEntity entity, DeathPayload death, Vec3 topple) {
         try {
-            var r = Ragdoll.create(entity, death, Skeletons.of(entity.getType()));
+            var r = Ragdoll.create(entity, death, topple, Skeletons.of(entity.getType()));
             if (r == null) return;
             // The oldest dead one makes room, before someone who only fainted.
             while (ALL.size() >= ClientConfig.ragdolls()) remove(ALL.stream().filter(o -> !o.entity.isAlive()).findFirst().orElse(ALL.getFirst()), true);
@@ -132,11 +178,11 @@ public final class Ragdolls {
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof LivingEntity l && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l instanceof Player && l.isAlive() && Vitals.out(l) && !l.isSleeping())) onDeath(l, DeathPayload.quiet(l));
         }
+        sink();
         for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive());
-        if (ALL.isEmpty() || !Engine.Part.RAGDOLLS.ready()) {
-            clear();
-            return;
-        }
+        if (!Engine.Part.RAGDOLLS.ready()) clear();
+        // Someone may still be on the way down.
+        if (ALL.isEmpty()) return;
 
         Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
         var game = game();
@@ -227,6 +273,7 @@ public final class Ragdolls {
     }
 
     static void clear() {
+        for (var entity : List.copyOf(SINKING.keySet())) stopSinking(entity);
         if (ALL.isEmpty()) return;
         ALL.clear();
         BY_ENTITY.clear();
@@ -243,6 +290,27 @@ public final class Ragdolls {
             r.draw(new PoseStack(), buffers, camera.getPosition(), light, partial, mine);
         }
         buffers.endBatch();
+    }
+
+    /**
+     * Before someone gets up: turns the standing body so that it lies as its ragdoll does. Returns true if that lies on
+     * its belly.
+     */
+    static boolean turnTowards(Player player) {
+        var r = of(player);
+        if (r == null || !Engine.Part.RAGDOLLS.ready()) return false;
+        var front = r.torso(0, 0, -1);
+        var head = r.torso(0, -1, 0);
+        boolean down = front.y < 0;
+        // On the back the feet point where the body will look, on the belly the head does.
+        float yaw = (float) Math.toDegrees(Math.atan2(down ? -head.x : head.x, down ? head.z : -head.z));
+        player.yBodyRot = player.yBodyRotO = yaw;
+        if (player == Minecraft.getInstance().player) {
+            player.setYRot(yaw);
+            player.yRotO = player.yHeadRot = player.yHeadRotO = yaw;
+            player.setXRot(0);
+        }
+        return down;
     }
 
     /** Where your eyes are while you lie there, or {@code camera} when you don't; turns {@code angles} the same way. */

@@ -284,7 +284,7 @@ final class BodySimCommand {
     }
 
     /** What /bodysim set takes; 100 is full. */
-    private static final List<String> SETTABLE = List.of("blood", "oxygen", "protein", "carbs", "vitamins", "water", "sleep");
+    private static final List<String> SETTABLE = List.of("blood", "oxygen", "protein", "carbs", "vitamins", "water", "sleep", "weak", "numb", "adrenaline", "boost");
 
     /** Arteries first, then the skin of every part. */
     private static List<String> bleeders(CommandSourceStack source) {

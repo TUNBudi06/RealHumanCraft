@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -23,6 +24,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
@@ -37,11 +39,14 @@ final class Vitals {
     /** The order matches native/src/vitals.rs. */
     static final List<String> KEYS = List.of("vital.blood", "vital.oxygen", "vital.pain", "vital.trauma", "vital.protein", "vital.carbs",
             "vital.vitamins", "vital.water", "vital.sleep", "vital.out", "vital.concussion", "vital.pulse", "vital.pressure", "vital.hurt",
-            "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites");
+            "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites",
+            "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused");
     /** Set while someone lies on the floor to rest. */
     static final String REST = "vital.rest";
     /** Blood on the hands. */
     static final String HANDS = "vital.hands";
+    /** Seconds the animation of waking lasts at its usual speed. */
+    private static final float WAKING = 4.5f;
     static final Nutrition NOTHING = new Nutrition(0, 0, 0, 0);
 
     /** Ticks between two rounds. */
@@ -115,7 +120,7 @@ final class Vitals {
     /** Anything worse than a bruise. */
     static boolean injured(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
-                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && e.getValue() > 0.1f);
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && e.getValue() > 0.1f);
     }
 
     /** How badly someone wants to vomit and sways, 0 to 1. */
@@ -292,7 +297,8 @@ final class Vitals {
             WOUNDED.remove(body);
         }
         if (body instanceof ServerPlayer player) {
-            if (wasOut && !out(player)) react(player, "wake");
+            // Three to six seconds, by how bad it was.
+            if (wasOut && !out(player)) react(player, "wake", WAKING / (3 + 3 * Math.min(1, get(player, "vital.weak"))) * Mth.lerp(0.5f, 1, pace(player)));
             // Back to nothing at once means that everything came out.
             if (nausea > 0.8f && !out(player) && after.getOrDefault("vital.nausea", 0f) < 0.2f) {
                 react(player, "vomit");
@@ -307,6 +313,7 @@ final class Vitals {
     private static void limit(ServerPlayer player, Map<String, Float> state) {
         float weak = Math.clamp(state.getOrDefault("vital.blood", 0f) * 1.6f + state.getOrDefault("vital.oxygen", 0f) * 0.5f - 0.15f, 0, 0.7f);
         for (String part : new String[] {"left_thigh", "right_thigh", "left_shin", "right_shin"}) weak = Math.max(weak, 0.35f * state.getOrDefault(part + ".stuck", 0f));
+        weak = Math.max(weak, 0.5f * state.getOrDefault("vital.weak", 0f));
         // Cut that high, the spine moves neither legs nor arms.
         if (state.getOrDefault("spine_neck", 0f) >= 0.7f) weak = 0.85f;
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -376,8 +383,17 @@ final class Vitals {
         Marks.keepScars(from, to);
     }
 
+    /** Whoever has just lost consciousness or their life here on the client, and is not on the ground yet. */
+    static final Set<Entity> FALLING = ConcurrentHashMap.newKeySet();
+
+    static boolean falling(LivingEntity body) {
+        return body.level().isClientSide && FALLING.contains(body);
+    }
+
     /** Someone lying down is as low as a swimmer. */
     static EntityDimensions size(LivingEntity body, EntityDimensions normal) {
+        // Minecraft makes the dead tiny at once.
+        if (falling(body)) return body.getType().getDimensions().scale(body.getScale());
         return down(body) ? EntityDimensions.scalable(0.6f, 0.6f).withEyeHeight(0.4f).scale(body.getScale()) : normal;
     }
 
@@ -390,7 +406,7 @@ final class Vitals {
         if (down(player)) player.yBodyRot = player.yBodyRotO;
         var pose = player.getPose();
         if (pose != Pose.STANDING && pose != Pose.CROUCHING) return;
-        if (down(player) != player.getBbHeight() < 0.7f * player.getScale()) player.refreshDimensions();
+        if ((down(player) && !falling(player)) != player.getBbHeight() < 0.7f * player.getScale()) player.refreshDimensions();
     }
 
     /**

@@ -34,7 +34,10 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    private static final int INPUT = 22, OUTPUT = 25, POSE = 43;
+    static final int INPUT = 24, OUTPUT = 31;
+    private static final int POSE = 43;
+    /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
+    private static final double WALL = 0.8, WALL_HIGH = 1.15;
     /** Nobody sees breathing from further away, in blocks. */
     private static final double FAR = 40;
     /** Middle of a foot beside the middle of the body, and the deepest step it feels for, in blocks. */
@@ -89,7 +92,7 @@ public final class Motion {
             out.asFloatBuffer().get(i * OUTPUT, now);
             var last = moves.get(bodies.get(i).getId());
             float hand = input.getFloat(i * INPUT + 16);
-            next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand > 1));
+            next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand % 2 == 0));
         }
         moves = next;
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
@@ -106,8 +109,7 @@ public final class Motion {
         double yaw = Math.toRadians(body.yBodyRot), dx = body.getX() - body.xo, dz = body.getZ() - body.zo;
         var player = body instanceof AbstractClientPlayer p ? p : null;
         String now = player == null ? "" : Reactions.playing(player);
-        boolean upright = body.isAlive() && (body.getPose() == Pose.STANDING || body.getPose() == Pose.CROUCHING) && !body.isPassenger()
-                && !body.isInWater() && Ragdolls.of(body) == null && !(player != null && Reactions.low(player));
+        boolean falls = Vitals.falling(body), upright = (body.isAlive() || falls) && stands(body) && !(player != null && Reactions.low(player));
         boolean aims = body instanceof Zombie || body instanceof Mob mob && mob.isAggressive() || body.isUsingItem() || !now.isEmpty() && !now.equals("arm_lost");
         boolean rightHand = body.getMainArm() == HumanoidArm.RIGHT == (body.swingingArm != InteractionHand.OFF_HAND);
         to.addAll(FloatArrayList.of(body.getId(), upright ? 1 : 0,
@@ -118,12 +120,60 @@ public final class Motion {
         boolean stands = upright && body.onGround() && !body.isBaby() && dx * dx + dz * dz < 1e-4;
         to.add(stands ? ground(body, yaw, -FOOT) : 0);
         to.add(stands ? ground(body, yaw, FOOT) : 0);
-        Vector3f grip = player != null && Reactions.posture(player).equals("hold_stuck") ? Embedded.grip(player) : null;
-        boolean left = grip != null && Reactions.mirrored(player, "hold_stuck");
-        if (grip == null) to.addAll(FloatArrayList.of(0, 0, 0, 0));
-        else to.addAll(FloatArrayList.of(left ? 2 : 1, grip.x + (left ? -5 : 5), grip.y - 2, grip.z));
+        var hand = hand(body, player, yaw);
+        if (hand == null) to.addAll(FloatArrayList.of(0, 0, 0, 0));
+        else to.addAll(FloatArrayList.of(hand.which, hand.at.x + (hand.which % 2 == 0 ? -5 : 5), hand.at.y - 2, hand.at.z));
         to.add(body.onGround() ? 1 : 0);
         to.add(body.isCrouching() ? 1 : 0);
+        to.add(falls ? body.isAlive() ? 1 : 2 : Ragdolls.of(body) != null ? 3 : 0);
+        to.add(body.isAlive() ? Vitals.get(body, "vital.weak") : 0);
+    }
+
+    /** On its own feet, dead or alive. */
+    private static boolean stands(LivingEntity body) {
+        boolean dying = body.getPose() == Pose.DYING && Vitals.falling(body);
+        return (dying || body.getPose() == Pose.STANDING || body.getPose() == Pose.CROUCHING) && !body.isPassenger() && !body.isInWater() && Ragdolls.of(body) == null;
+    }
+
+    /** Whether this body can sink to its knees before it becomes a ragdoll. */
+    static boolean canCollapse(LivingEntity body) {
+        return Engine.Part.MOTION.ready() && moves.containsKey(body.getId()) && body.onGround() && (body.getPose() == Pose.DYING || stands(body)) && !body.isPassenger()
+                && !body.isInWater() && !(body instanceof AbstractClientPlayer p && Reactions.low(p));
+    }
+
+    /** True once nothing holds it up any more. */
+    static boolean collapsed(LivingEntity body) {
+        var o = moves.get(body.getId());
+        return o == null || o.now[29] > 0 || !Engine.Part.MOTION.ready();
+    }
+
+    /** Which hand has to be where: 1 right, 2 left, 3 and 4 the same on a wall; in the pixels of a model at rest. */
+    private record Hand(int which, Vector3f at) {}
+
+    private static Hand hand(LivingEntity body, AbstractClientPlayer player, double yaw) {
+        String wound = Vitals.falling(body) || player != null && Reactions.posture(player).equals("hold_wound") ? Bodies.worstBleeding(body) : null;
+        if (wound != null) {
+            var place = Bodies.place(wound);
+            // An arm can't reach itself.
+            boolean left = place.x > 0 != wound.contains("arm");
+            if (Vitals.armLost(body, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) left = !left;
+            return new Hand(left ? 2 : 1, place);
+        }
+        if (player != null && Reactions.posture(player).equals("hold_stuck")) {
+            var grip = Embedded.grip(player);
+            return grip == null ? null : new Hand(Reactions.mirrored(player, "hold_stuck") ? 2 : 1, grip);
+        }
+        if (Vitals.get(body, "vital.weak") < 0.15f || !stands(body)) return null;
+        for (int side : new int[] {-1, 1}) {
+            var from = new Vec3(body.getX(), body.getY() + WALL_HIGH, body.getZ());
+            var way = new Vec3(Math.cos(yaw) * side * WALL - Math.sin(yaw) * 0.2, 0, Math.sin(yaw) * side * WALL + Math.cos(yaw) * 0.2);
+            var hit = body.level().clip(new ClipContext(from, from.add(way), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, body));
+            if (hit.getType() == HitResult.Type.MISS || Vitals.armLost(body, side < 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT)) continue;
+            float far = (float) from.distanceTo(hit.getLocation()) * 16 / 0.9375f;
+            // The hand has some thickness itself.
+            return new Hand(side < 0 ? 3 : 4, new Vector3f(side * (far - 1.5f), 4, -far * 0.25f));
+        }
+        return null;
     }
 
     /** 1 for an arm that nothing holds up any more. */
@@ -158,8 +208,10 @@ public final class Motion {
         m.head.xRot += lean + o.at(4, partial);
         m.head.yRot += o.at(5, partial);
         m.head.zRot += side + o.at(6, partial);
+        var keyed = body instanceof AbstractClientPlayer p && !Reactions.playing(p).isEmpty() ? p : null;
         for (int i = 0; i < 2; i++) {
             var arm = i == 0 ? m.rightArm : m.leftArm;
+            arm.y += o.at(28, partial);
             arm.xRot = arm.xRot * (1 - o.at(13 + i, partial)) + o.at(7 + i * 3, partial);
             arm.zRot += o.at(8 + i * 3, partial);
             float elbow = o.at(9 + i * 3, partial), hold = o.left == (i == 1) ? o.at(20, partial) : 0;
@@ -169,12 +221,14 @@ public final class Motion {
                 arm.zRot = Mth.lerp(hold, arm.zRot, o.at(22, partial) + m.body.zRot);
                 elbow = Mth.lerp(hold, elbow, o.at(23, partial));
             }
+            // Lying and getting up have knees and elbows of their own.
+            if (keyed != null) elbow -= Reactions.bend(keyed, i == 0 ? "rightArm" : "leftArm", partial);
             PartPoser.bend(arm, -elbow);
             var leg = i == 0 ? m.rightLeg : m.leftLeg;
             leg.x -= HIP * tilt;
             leg.zRot -= tilt;
             leg.xRot += o.at(15 + i * 2, partial);
-            PartPoser.bend(leg, o.at(16 + i * 2, partial));
+            PartPoser.bend(leg, o.at(16 + i * 2, partial) + (keyed == null ? 0 : Reactions.bend(keyed, i == 0 ? "rightLeg" : "leftLeg", partial)));
         }
         pose.translate(0, o.at(19, partial) / 16, 0);
         // Shoulders right under the eyes would hide what the hands do.
@@ -251,6 +305,33 @@ public final class Motion {
     static float[] head(LivingEntity body, float partial) {
         var o = moves.get(body.getId());
         return o == null ? new float[2] : new float[] {o.at(3, partial) + o.at(6, partial), -o.at(24, partial) / 16};
+    }
+
+    /** First person: what falling or being weak does to the view: roll and pitch in radians, and how far it sinks in blocks. */
+    static float[] sway(LivingEntity body, float partial) {
+        var o = moves.get(body.getId());
+        return o == null ? new float[3] : new float[] {o.at(27, partial), o.at(26, partial), -o.at(25, partial) / 17};
+    }
+
+    /** Where someone who sinks down leans: how the upper body goes on falling, in blocks per second one block up. */
+    static Vec3 topple(LivingEntity body) {
+        var o = moves.get(body.getId());
+        if (o == null) return Vec3.ZERO;
+        double yaw = Math.toRadians(body.yBodyRot);
+        var way = new Vec3(-Math.sin(yaw) * o.now[2] + Math.cos(yaw) * o.now[3], 0, Math.cos(yaw) * o.now[2] + Math.sin(yaw) * o.now[3]);
+        return way.normalize().scale(1.6 + 0.8 * body.getRandom().nextFloat());
+    }
+
+    /** How fast the hips come down, in blocks per tick. */
+    static float sinking(LivingEntity body) {
+        var o = moves.get(body.getId());
+        return o == null ? 0 : (o.now[19] - o.before[19]) / 17;
+    }
+
+    /** Where someone weak is pushed: below 0 to one side, above to the other. */
+    static float stagger(LivingEntity body) {
+        var o = moves.get(body.getId());
+        return o == null ? 0 : o.now[30];
     }
 
     /** What Rust said about one body in the last tick, or null; for the self-test. */

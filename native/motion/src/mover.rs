@@ -1,9 +1,11 @@
 //! One body that stands, walks, lands and gets tired.
 
+use crate::fall::{Fall, LIES};
 use crate::limbs::{reach, reach_down, stand};
 use crate::pose::Poser;
 use crate::spring::Spring;
 use crate::tuning::*;
+use crate::weak::Weak;
 use std::f32::consts::TAU;
 
 /// The numbers Java sends for one body.
@@ -25,6 +27,12 @@ impl Now<'_> {
     }
     fn crouches(&self) -> bool {
         self.0[21] > 0.0
+    }
+    fn falls(&self) -> f32 {
+        self.0[22]
+    }
+    fn weak(&self) -> f32 {
+        self.0[23].clamp(0.0, 1.0)
     }
 }
 
@@ -59,6 +67,8 @@ pub struct Mover {
     feet: [Spring; 2],
     hold: Spring,
     target: [f32; 3],
+    fall: Option<Fall>,
+    weak: Weak,
 }
 
 impl Mover {
@@ -85,6 +95,8 @@ impl Mover {
         let strength = self.strength.step(input[1], BLEND, 0.0).clamp(0.0, 1.0);
 
         let breath = self.breathe(input[8], v[0]);
+        self.collapse(&now);
+        self.stagger(&now);
         self.shift_weight(&now);
         self.lean(&now, change);
         self.swing_head(&now, change, breath);
@@ -103,9 +115,47 @@ impl Mover {
         }
         self.legs(&now, out);
         out[24] = self.dip.at * strength;
+        self.sway(&now, out);
         out[..20].iter_mut().for_each(|x| *x *= strength);
         self.reach(&now, strength, breath, out);
         self.last = v;
+    }
+
+    fn collapse(&mut self, now: &Now) {
+        if now.falls() == 0.0 {
+            self.fall = None;
+        } else if now.falls() != LIES {
+            if self.fall.is_none() {
+                self.fall = Some(Fall::new(now.falls(), |range| self.between(range)));
+            }
+            if let Some(fall) = &mut self.fall {
+                fall.step(now.0[16]);
+            }
+        }
+    }
+
+    fn stagger(&mut self, now: &Now) {
+        let mut weak = std::mem::take(&mut self.weak);
+        self.dip.speed += weak.step(now.weak(), 1.0 - now.still(), |range| self.between(range));
+        self.weak = weak;
+    }
+
+    /// Weakness and collapse, on top of everything else.
+    fn sway(&mut self, now: &Now, out: &mut [f32]) {
+        let ([forth, side], weak) = (self.weak.sway, now.weak());
+        out[1] += 0.05 * side;
+        out[2] += 0.07 * forth + 0.05 * weak;
+        out[3] += 0.09 * side + 0.05 * self.weak.stagger.at;
+        out[4] += 0.12 * weak + 0.08 * forth;
+        out[6] -= 0.08 * side;
+        out[25..].fill(0.0);
+        if let Some(fall) = &mut self.fall {
+            fall.add_to(out);
+            fall.show(now.falls() == LIES, out);
+        }
+        out[26] += 0.07 * forth;
+        out[27] += 0.11 * side + 0.06 * self.weak.stagger.at;
+        out[30] = 0.5 * side + self.weak.stagger.at;
     }
 
     /// How much wider the chest is than after breathing out.
@@ -201,6 +251,7 @@ impl Mover {
             self.feet[side].step(now.0[14 + side].clamp(-STEP, 0.0) * stands, FOOT, 0.0);
         }
         let low = self.feet[0].at.min(self.feet[1].at);
+        let sink = self.dip.at + self.fall.as_ref().map_or(0.0, Fall::sink);
         // A wide step brings the hips down; the leg that passes under them bends, so nobody floats or bounces.
         let step = if now.on_ground() { STRIDE * amount * (0.25 + 0.75 * phase.cos().powi(2)) } else { 0.0 };
         for side in 0..2 {
@@ -209,20 +260,26 @@ impl Mover {
             let rest = (self.shift.at * -swing).max(0.0) * 4.0;
             let air = if now.on_ground() { 0.0 } else { KNEE_AIR * (1.0 - 0.4 * swing) };
             let walk = amount * (0.12 + KNEE_SWING * (phase.sin() * swing).max(0.0));
-            let extra = walk.max(air).max(rest);
+            let extra = walk.max(air).max(rest) + self.fall.as_ref().map_or(0.0, |f| f.knee(side));
             let stride = swing * phase.cos() * SWING * amount;
             let reach = reach_down(stride * CALM - extra * 0.35, extra);
-            let (hip, knee) = stand(self.dip.at + (self.feet[side].at - low) * PIXELS + (reach + step - LEG).max(0.0));
+            let (hip, knee) = stand(sink + (self.feet[side].at - low) * PIXELS + (reach + step - LEG).max(0.0));
             out[15 + side * 2] = hip - extra * 0.35 - stride * (1.0 - CALM);
             out[16 + side * 2] = knee + extra;
         }
-        out[19] = self.dip.at - low * PIXELS + step;
+        out[19] = sink - low * PIXELS + step;
     }
 
     /// A hand goes to where it is needed, and lets go softly.
     fn reach(&mut self, now: &Now, strength: f32, breath: f32, out: &mut [f32]) {
-        let hand = now.0[16];
-        let hold = self.hold.step(if hand == 0.0 { 0.0 } else { 1.0 }, BLEND, 0.0).clamp(0.0, 1.0);
+        let startled = self.fall.as_ref().is_some_and(Fall::startled);
+        // 3 and 4 are a wall within reach, for whoever needs one; someone who falls lets go of everything.
+        let hand = match now.0[16] {
+            wall if wall > 2.0 && !self.weak.holds => 0.0,
+            _ if self.fall.is_some() && !startled => 0.0,
+            hand => hand,
+        };
+        let hold = self.hold.step(if hand == 0.0 { 0.0 } else { 1.0 }, if startled { REFLEX } else { BLEND }, 0.0).clamp(0.0, 1.0);
         if hand != 0.0 {
             // A hand that already holds on moves over; a free one goes straight there.
             let share = if hold > 0.3 { 0.25 } else { 1.0 };

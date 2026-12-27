@@ -3,13 +3,15 @@
 use crate::body::{toward, Body};
 use crate::organ::Organ;
 use crate::tuning::STEP;
-use crate::vitals::OXYGEN;
+use crate::vitals::{NUMB, OXYGEN};
 
 impl Body<'_> {
     pub(crate) fn breathe(&mut self, pressure: f32) {
         let lungs = self.average(Organ::Lung);
         let neck = self.average(Organ::NeckSpine);
         let breath = if self.now.no_air { 0.0 } else { (1.0 - 0.95 * lungs) * if neck >= 0.7 { 0.5 } else { 1.0 } };
+        // Too much painkiller makes the body forget to breathe.
+        let breath = breath * (1.0 - 0.7 * (self.v[NUMB] - 1.0).clamp(0.0, 1.0));
         let supply = breath * ((pressure - 0.1) * 2.0).clamp(0.0, 1.0);
         let at_rest = (1.0 - supply / 0.6).max(0.0);
         let effort = self.now.effort * 0.3 * (1.0 - supply);

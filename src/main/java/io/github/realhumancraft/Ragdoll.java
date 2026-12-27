@@ -102,7 +102,7 @@ final class Ragdoll {
     }
 
     /** Returns null if Rust can't make a body from this creature. */
-    static Ragdoll create(LivingEntity entity, DeathPayload death, Skeleton skeleton) {
+    static Ragdoll create(LivingEntity entity, DeathPayload death, Vec3 topple, Skeleton skeleton) {
         var r = new Ragdoll(entity);
         var found = findParts(entity, 1);
         var neutral = findNeutral(entity, found);
@@ -117,6 +117,7 @@ final class Ragdoll {
         add(in, death.direction());
         in.add(death.damage());
         in.add(indexOf(found.parts, skeleton.root()));
+        add(in, topple);
         float[] cuts = new float[count];
         if (found.parts.isEmpty()) {
             // Drawn by something other than ModelParts: the whole creature topples as one piece.
@@ -429,6 +430,13 @@ final class Ragdoll {
     static Quaternionf turn(Vector3f angles) {
         float rad = (float) (Math.PI / 180);
         return new Quaternionf().rotationYXZ((180 - angles.x) * rad, -angles.y * rad, -angles.z * rad);
+    }
+
+    /** A direction of the torso's model, in the world. */
+    Vector3f torso(float x, float y, float z) {
+        var body = names.get("body");
+        pose(1);
+        return body == null ? new Vector3f(0, 1, 0) : new Matrix4f(frame[body.pieces.getFirst().body]).mul(body.pieces.getFirst().offset).transformDirection(new Vector3f(x, y, z)).normalize();
     }
 
     /** Eye position, and yaw, pitch and roll in degrees; null without a head. */

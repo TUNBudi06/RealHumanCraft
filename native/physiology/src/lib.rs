@@ -176,6 +176,19 @@ mod tests {
             (self.condition, self.death) = (out[SIZE], out[SIZE + 1] as u32);
             self
         }
+        fn run_until_faint(&mut self) -> u32 {
+            for s in 0..200 {
+                let mut out = vec![0.0; SIZE + RESULT];
+                let mut record = self.record(1.0);
+                record[3] = 2.0;
+                tick(&record, &mut out).unwrap();
+                self.state.copy_from_slice(&out[..SIZE]);
+                if self.state[V + OUT] > 0.0 {
+                    return s;
+                }
+            }
+            200
+        }
         /// Seconds until `done`, or 9999.
         fn until(&mut self, done: impl Fn(&Person) -> bool) -> u32 {
             for s in 0..9999 {
@@ -333,6 +346,43 @@ mod tests {
         assert!(after(3.0, &[(BONE, 1.0), (THIGH + BONE, 1.0)])[SIZE] < 0.3, "a shattered skeleton is nearly gone");
         let slime = after(6.0, &[(MUSCLE, 0.8)]);
         assert!(slime[MUSCLE] < 0.7, "slime grows back");
+    }
+
+    #[test]
+    fn whoever_comes_round_is_weak_as_long_as_their_blood_says() {
+        let weak = |blood: f32| {
+            let mut p = Person::with(&[(V + OUT, 1.0), (V + BLOOD, blood)]);
+            p.until(|p| p.state[V + OUT] == 0.0);
+            let start = p.state[V + WEAK];
+            (start, p.until(|p| p.state[V + WEAK] <= 0.351), p)
+        };
+        let ((little, short, healthy), (much, long, mut pale)) = (weak(0.0), weak(0.36));
+        assert!(little < much && short < long && (1..12).contains(&short) && (25..70).contains(&long), "{little} {short}, {much} {long}");
+        assert!(healthy.clone().until(|p| p.state[V + WEAK] == 0.0) < 12);
+        // Forced to run, they fall again.
+        let again = pale.run_until_faint();
+        assert!((3..20).contains(&again), "{again}");
+    }
+
+    #[test]
+    fn bandages_and_medicine_help_and_too_much_harms() {
+        let bleeding = [(BLEED, 1.0), (1, 1.0), (INFECTION, 0.1)];
+        let mut open = Person::with(&bleeding);
+        let mut wrapped = Person::with(&[&bleeding[..], &[(BANDAGE, 1.0)]].concat());
+        open.live(120.0);
+        wrapped.live(120.0);
+        assert!(wrapped.state[V + BLOOD] < 0.5 * open.state[V + BLOOD] && wrapped.state[INFECTION] < open.state[INFECTION]);
+        assert!(wrapped.state[BANDAGE] < 0.95 && wrapped.state[BANDAGE] > 0.0, "it soaks: {}", wrapped.state[BANDAGE]);
+
+        let broken = |numb: f32| Person::with(&[(BONE, 1.0), (MUSCLE, 1.0), (V + NUMB, numb)]).live(30.0).clone();
+        assert!(broken(1.0).state[V + PAIN] < 0.4 * broken(0.0).state[V + PAIN]);
+        assert!(broken(2.0).state[V + OXYGEN] > 0.2 && broken(1.0).state[V + OXYGEN] < 0.05);
+
+        let mut out = Person::with(&[(V + OUT, 40.0), (V + ADRENALINE, 1.0)]);
+        assert!(out.until(|p| p.state[V + OUT] == 0.0) < 8 && out.state[V + PULSE] > 90.0);
+
+        let after = |bag: usize| Person::with(&[(V + BLOOD, 0.35), (V + bag, 0.3)]).live(100.0).state[V + BLOOD];
+        assert!(after(TRANSFUSED) < 0.05 && (0.08..0.13).contains(&after(SALINE)), "{} {}", after(TRANSFUSED), after(SALINE));
     }
 
     #[test]

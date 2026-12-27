@@ -4,7 +4,7 @@ use crate::solver::{inv_inertia, Body, Link, State, MAX_BODIES};
 use rhc_core::math::{v, Quat, V3};
 
 /// Floats before the parts; must match Ragdoll.java.
-pub const HEADER: usize = 16;
+pub const HEADER: usize = 19;
 /// Floats per part.
 pub const PART: usize = 44;
 
@@ -149,6 +149,11 @@ pub fn build(data: &[f32]) -> Option<Rig> {
         for s in &mut rig.states {
             s.vel = s.vel + (s.pos - middle).shorten(1.0) * 1.5;
         }
+    }
+    // Someone whose knees gave way goes on tipping over: the higher a part, the faster.
+    let topple = V3::from(&data[16..]);
+    for s in &mut rig.states {
+        s.vel = s.vel + topple * s.pos.y.clamp(0.0, 3.0);
     }
     hit(&mut rig, mass, data);
     Some(rig)

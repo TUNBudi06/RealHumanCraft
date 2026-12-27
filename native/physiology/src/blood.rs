@@ -4,8 +4,9 @@ use rhc_core::wound::{CHANNELS, LOST, WITHER};
 
 use crate::body::{Body, Care, Toll};
 use crate::organ::Organ;
-use crate::tuning::STEP;
+use crate::tuning::{DRIPS, SALINE_LEAVES, STEP};
 use crate::vitals::*;
+use crate::wounds::let_through;
 
 impl Body<'_> {
     pub(crate) fn live_with_organs(&mut self, care: &Care, toll: &mut Toll) {
@@ -22,7 +23,8 @@ impl Body<'_> {
             if self.wounds[region * CHANNELS + WITHER] > 0.8 {
                 *damage = (*damage + 0.002 * STEP).min(1.0);
             }
-            toll.loss += *damage * organ.loss() * if *organ == Organ::Artery { care.pressed } else { 1.0 };
+            let own = &self.wounds[region * CHANNELS..][..CHANNELS];
+            toll.loss += *damage * organ.loss() * if *organ == Organ::Artery { care.pressed * let_through(own) } else { 1.0 };
             toll.ache += *damage * if *organ == Organ::Artery { 0.1 } else { 0.4 };
             self.lasting[i] = self.lasting[i].max(organ.lasting(*damage));
             // A torn artery needs help; a scratched one closes.
@@ -43,16 +45,30 @@ impl Body<'_> {
         }
     }
 
+    /// What hangs beside the bed runs into the arm.
+    pub(crate) fn drip(&mut self) {
+        let v = &mut *self.v;
+        for (bag, least) in [(SALINE, SALINE_LEAVES), (TRANSFUSED, 0.0)] {
+            let flows = v[bag].min(DRIPS * STEP);
+            v[bag] -= flows;
+            if v[BLOOD] > least {
+                v[BLOOD] = (v[BLOOD] - flows).max(least);
+            }
+        }
+    }
+
     /// 1 is normal.
     pub(crate) fn pressure(&self) -> f32 {
-        (1.0 - 1.5 * (self.v[BLOOD] - 0.08).max(0.0)).clamp(0.0, 1.0) * (1.0 - 0.95 * self.average(Organ::Heart))
+        (1.0 - 1.5 * (self.v[BLOOD] - 0.08).max(0.0)).clamp(0.0, 1.0)
+            * (1.0 - 0.95 * self.average(Organ::Heart))
+            * (1.0 + 0.25 * self.v[ADRENALINE])
     }
 
     pub(crate) fn beat(&mut self, pressure: f32) {
         let heart = self.average(Organ::Heart);
         let v = &mut *self.v;
         v[PULSE] = 70.0
-            * (1.0 + 1.6 * v[BLOOD] + 0.5 * v[PAIN] + 0.35 * self.now.effort + 0.3 * v[FEVER])
+            * (1.0 + 1.6 * v[BLOOD] + 0.5 * v[PAIN] + 0.35 * self.now.effort + 0.3 * v[FEVER] + 0.6 * v[ADRENALINE])
             * (1.0 - 0.6 * heart)
             * if self.now.rest > 0 { 0.85 } else { 1.0 };
         v[PRESSURE] = 93.0 * pressure;

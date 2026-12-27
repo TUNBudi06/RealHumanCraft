@@ -169,5 +169,32 @@ final class Bodies {
         return true;
     }
 
+    /** The region that loses the most blood, or null. */
+    static String worstBleeding(LivingEntity body) {
+        String worst = null;
+        float most = 0.05f;
+        for (var e : Injuries.of(body).entrySet()) {
+            if (e.getValue() <= most || !e.getKey().endsWith(".bleed")) continue;
+            most = e.getValue();
+            worst = e.getKey().substring(0, e.getKey().length() - ".bleed".length());
+        }
+        return worst;
+    }
+
+    /** The front of a region of a person, in the pixels of a model at rest: x to the left, y down, z to the back. */
+    static Vector3f place(String region) {
+        float side = region.startsWith("left_") ? 1 : -1;
+        if (region.contains("upper_arm")) return new Vector3f(side * 6.5f, 3.5f, -2.5f);
+        if (region.contains("arm")) return new Vector3f(side * 6, 8, -2.5f);
+        if (region.contains("thigh")) return new Vector3f(side * 3, 14, -2.5f);
+        if (region.contains("shin")) return new Vector3f(side * 3, 18, -2.5f);
+        return switch (region) {
+            case "head" -> new Vector3f(-2, -4, -4.5f);
+            case "neck" -> new Vector3f(-1, 0, -3);
+            case "chest" -> new Vector3f(1, 4, -2.8f);
+            default -> new Vector3f(0, 9.5f, -2.8f);
+        };
+    }
+
     private Bodies() {}
 }

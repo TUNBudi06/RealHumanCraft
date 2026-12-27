@@ -48,6 +48,8 @@ pub(crate) struct Care {
     pub(crate) fed: f32,
     pub(crate) rested: f32,
     pub(crate) heal: f32,
+    /// How much better than usual the body fights germs.
+    pub(crate) boost: f32,
     /// Share of the bleeding that gets past a pressing hand.
     pub(crate) pressed: f32,
 }
@@ -105,6 +107,8 @@ impl Body<'_> {
         self.live_with_wounds(&care, &mut toll);
         self.live_with_organs(&care, &mut toll);
         self.lose_blood(&care, toll.loss);
+        self.drip();
+        self.wear_off();
         let pressure = self.pressure();
         self.breathe(pressure);
         let pain_before = self.v[PAIN];
@@ -149,6 +153,12 @@ impl Body<'_> {
             1 => 2.0,
             _ => 6.0,
         };
-        Care { fed, rested, heal: self.now.speed * fed * rested * STEP, pressed: if self.now.pressing { 0.5 } else { 1.0 } }
+        Care {
+            fed,
+            rested,
+            heal: self.now.speed * fed * rested * (1.0 + v[BOOST]) * STEP,
+            boost: 1.0 + 2.0 * v[BOOST],
+            pressed: if self.now.pressing { 0.5 } else { 1.0 },
+        }
     }
 }

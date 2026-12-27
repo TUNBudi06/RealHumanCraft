@@ -84,7 +84,8 @@ final class Net {
     private static final int WRAPPING = 24;
     /** Nobody but the owner has any use for these. */
     private static final List<String> PRIVATE = List.of("vital.protein", "vital.carbs", "vital.vitamins", "vital.water", "vital.pulse",
-            "vital.pressure", "vital.hurt", "vital.bites", "vital.trauma", "vital.zombie");
+            "vital.pressure", "vital.hurt", "vital.bites", "vital.trauma", "vital.zombie",
+            "vital.numb", "vital.boost", "vital.saline", "vital.transfused");
 
     /** How each key travels. Exact ones decide about rules that both sides must agree on. */
     private record Key(int number, boolean mine, boolean visible, boolean exact) {}

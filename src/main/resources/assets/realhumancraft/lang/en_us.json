@@ -120,6 +120,7 @@
   "realhumancraft.layer.rot": "rotting",
   "realhumancraft.layer.wither": "withered",
   "realhumancraft.layer.stuck": "something stuck in it",
+  "realhumancraft.layer.bandage": "bandaged",
   "realhumancraft.configuration.scarsFade": "Scars fade",
   "realhumancraft.configuration.milkCuresPoison": "Milk cures poison",
   "realhumancraft.configuration.zombieMinutes": "Minutes from zombie infection to death",

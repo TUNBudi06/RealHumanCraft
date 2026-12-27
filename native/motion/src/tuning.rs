@@ -78,3 +78,22 @@ pub const FOLLOW_HEAD: (f32, f32) = (6.5, 0.6);
 pub const FOLLOW_TORSO: (f32, f32) = (8.0, 0.7);
 pub const FOLLOW_ARM: (f32, f32) = (5.5, 0.55);
 pub const FOLLOW_STEP: f32 = 0.005;
+
+/// Seconds of the start before a fall, and from there until the ragdoll takes over, for fainting and for dying.
+pub const STARTLE: (f32, f32) = (0.17, 0.25);
+pub const FAINTING: (f32, f32) = (0.5, 0.85);
+pub const DYING: (f32, f32) = (0.2, 0.38);
+/// A reflex is stiff and swings past; what nothing holds any more swings slowly.
+pub const REFLEX: (f32, f32) = (24.0, 0.5);
+pub const LIMP: (f32, f32) = (8.0, 0.5);
+/// How far the knees let the hips down before the ragdoll, in pixels, and how fast the body sways.
+pub const COLLAPSE: f32 = 7.0;
+pub const SWAY: f32 = 7.0;
+
+/// Seconds between two steps to the side of someone weak, how hard they are, and how far a knee gives way.
+pub const STAGGERS: (f32, f32) = (1.2, 3.5);
+pub const STAGGER: f32 = 5.0;
+pub const KNEE_GIVES: f32 = 42.0;
+/// Seconds a hand holds on to a wall, and stays away from it.
+pub const HOLDS_WALL: (f32, f32) = (2.0, 5.0);
+pub const LETS_GO: (f32, f32) = (0.8, 2.5);

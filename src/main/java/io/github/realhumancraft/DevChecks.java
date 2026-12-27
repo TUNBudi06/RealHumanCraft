@@ -45,6 +45,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /** Drives a real world for --screenshot and --self-test, then closes the game. Inactive in normal play. */
@@ -333,8 +334,8 @@ final class DevChecks {
             new Scene("get_up", 20, "rise"),
             // Without Rust there is no ragdoll, so the keyframes show it.
             new Scene("collapse", 34, "bodysim engine java", "bodysim faint 4"),
-            new Scene("faint", 40, "bodysim engine rust", "bodysim faint 2.5"),
-            new Scene("wake", 34));
+            new Scene("faint", 44, "bodysim engine rust", "bodysim faint 3"),
+            new Scene("wake", 110));
     /** Only for pictures: wounds and what sticks in them. */
     private static final List<Scene> SKIN = List.of(
             new Scene("wounds_fresh", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit left_thigh pierce 3", "bodysim hit belly burn 4"),
@@ -358,6 +359,9 @@ final class DevChecks {
             new Scene("stuck_right_arm", 6, REACT + "stuck_right_arm"),
             new Scene("stuck_left_leg", 6, REACT + "stuck_left_leg"),
             new Scene("eat_charcoal", 8, USE + "realhumancraft:activated_charcoal"),
+            new Scene("husk", 12, "time set 2000", "summon husk ~1.3 ~ ~-0.3 {Silent:1b,attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}],Tags:[\"d\"],Rotation:[0f,0f]}"),
+            new Scene("die_husk", 40, "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("weak_wall", 60, "time set 2000", "kill @e[tag=d]", "execute align xyz run fill ~-1 ~ ~-9 ~-1 ~2 ~14 minecraft:oak_planks", "bodysim set weak 30", "forward"),
             new Scene("vomit", 12, REACT + "vomit"),
             new Scene("stuck_mobs", 20, "summon zombie ~-1 ~ ~3 {NoAI:1b,Tags:[\"m\"],Rotation:[180f,0f]}", "summon cow ~1.5 ~ ~3.5 {NoAI:1b,Tags:[\"m\"],Rotation:[120f,0f]}",
                     "bodysim embed arrow chest @e[tag=m,type=zombie,limit=1]", "bodysim embed trident belly @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow left_thigh @e[tag=m,type=zombie,limit=1]", "bodysim embed arrow chest @e[tag=m,type=cow,limit=1]"),
@@ -399,7 +403,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_java", "crowd_dead").contains(scene.name);
+        boolean follows = List.of("get_up", "wake", "bodies_later", "die_husk", "crowd_java", "crowd_dead").contains(scene.name);
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
@@ -431,6 +435,7 @@ final class DevChecks {
             }
             switch (command) {
                 case "look" -> KeyMapping.click(WatchView.LOOK.getKey());
+                case "forward" -> mc.options.keyUp.setDown(true);
                 case "walk", "run" -> {
                     mc.options.keyUp.setDown(true);
                     // Turns the body away from the camera a little.
@@ -470,7 +475,7 @@ final class DevChecks {
     private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote");
 
     private static int length(Scene scene) {
-        return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 30 : 6);
+        return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 24 : 6);
     }
 
     /** -Prhc.skin=true photographs the wounds instead of the states of the body, and -Prhc.only=a,b just these. */
@@ -498,7 +503,7 @@ final class DevChecks {
             SHOWN.add(Reactions.playing(player));
             SHOWN.add(Reactions.posture(player));
             double eyes = mc.gameRenderer.getMainCamera().getPosition().y - player.getY();
-            if (scene.name.equals("faint") && n > PAUSE + 25 && n < PAUSE + 45) {
+            if (scene.name.equals("faint") && n > PAUSE + 30 && n < PAUSE + 45) {
                 lowest = Math.min(lowest, eyes);
                 ragdolled |= Ragdolls.of(player) != null && player.getBbHeight() < 0.7f;
                 // Nobody walks while unconscious.
@@ -698,6 +703,9 @@ final class DevChecks {
         }
     }
 
+    private static int sank;
+    private static final Vector2f seen = new Vector2f();
+
     /** The player dies too, and comes back. */
     private static void death(Minecraft mc) throws Exception {
         var player = mc.player;
@@ -708,16 +716,22 @@ final class DevChecks {
             player.connection.sendCommand("damage @s 1000 minecraft:generic");
         }
         var own = Ragdolls.of(player);
+        if (own == null && Vitals.falling(player)) {
+            sank++;
+            float[] sway = Motion.sway(player, 1);
+            seen.set((float) Math.toDegrees(sway[0]), (float) Math.toDegrees(sway[1]));
+        }
         if (own != null && own.age <= 1) {
             // Right after death the head must still look where the player looked, the right way up.
             var angles = new Vector3f();
             own.headView(0, angles);
-            offView = Math.abs(Mth.wrapDegrees(angles.x - player.getYRot())) + Math.abs(angles.y - player.getXRot()) + Math.abs(Mth.wrapDegrees(angles.z));
+            // The view follows the head only in part while the knees give way, so some of it is new now.
+            offView = Math.abs(Mth.wrapDegrees(angles.x - player.getYRot())) + Math.abs(Mth.wrapDegrees(angles.y - seen.y)) / 2 + Math.abs(Mth.wrapDegrees(angles.z - seen.x)) / 2;
         }
         if (age == END + 30) {
             double fell = from.y - mc.gameRenderer.getMainCamera().getPosition().y;
-            step("own death", own != null && fell > 0.8 && offView < 15,
-                    "the view fell %.2f blocks with the head and started %.1f degrees off".formatted(fell, offView));
+            step("own death", own != null && fell > 0.8 && offView < 15 && sank >= 5 && sank < 20,
+                    "knees gave way for %d ticks, then the view fell %.2f blocks with the head and started %.1f degrees off".formatted(sank, fell, offView));
             player.respawn();
         }
         if (age == END + 50) {

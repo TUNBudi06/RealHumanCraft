@@ -21,7 +21,7 @@ public final class Senses {
     static final KeyMapping LIE = new KeyMapping("key.realhumancraft.lie", InputConstants.KEY_Z, "key.categories.realhumancraft");
     static final KeyMapping GRAB = new KeyMapping("key.realhumancraft.grab", InputConstants.KEY_G, "key.categories.realhumancraft");
     /** Animations that your legs are too busy for. */
-    private static final Set<String> ROOTED = Set.of("wake", "get_up");
+    private static final Set<String> ROOTED = Set.of("wake", "wake_front", "get_up");
     /** Darkness over the whole view, 0 to 1. */
     static float dark;
     private static float darkBefore;
@@ -52,6 +52,8 @@ public final class Senses {
         var mc = Minecraft.getInstance();
         if (mc.player == null || !mc.options.getCameraType().isFirstPerson()) return;
         int w = g.guiWidth(), h = g.guiHeight();
+        float waking = Reactions.progress(mc.player, "wake", partial);
+        if (waking >= 0) wake(mc, g, w, h, waking);
         float now = Mth.lerp(partial, darkBefore, dark);
         if (now > 0.01f) {
             g.fill(0, 0, w, h, black(now * now));
@@ -68,6 +70,25 @@ public final class Senses {
             if (left > 0 && right > 0) a = 0.97f;
             if (a > 0) g.fill(w * i / 32, 0, w * (i + 1) / 32, h, black(a));
         }
+    }
+
+    /** The eyes open and fall shut a few times, and only then see clearly. */
+    private static void wake(Minecraft mc, GuiGraphics g, int w, int h, float progress) {
+        float blur = 9 * (1 - progress / 0.75f), t = progress * 8;
+        var effect = mc.gameRenderer.blurEffect;
+        if (blur >= 1 && effect != null) {
+            g.flush();
+            effect.setUniform("Radius", blur);
+            effect.process(0);
+            mc.getMainRenderTarget().bindWrite(false);
+        }
+        int lid = (int) (h * 0.52f * Mth.clamp(1 - t * 0.3f + 0.5f * Mth.cos(t * 4.2f), 0, 1));
+        if (lid == 0) return;
+        g.fill(0, 0, w, lid, black(1));
+        g.fill(0, h - lid, w, h, black(1));
+        // Lashes have no sharp edge.
+        g.fillGradient(0, lid, w, lid + h / 12, black(1), 0);
+        g.fillGradient(0, h - lid - h / 12, w, h - lid, 0, black(1));
     }
 
     private static float blind(Minecraft mc, String eye) {
@@ -92,6 +113,8 @@ public final class Senses {
         var input = e.getInput();
         boolean tries = input.jumping || input.forwardImpulse != 0 || input.leftImpulse != 0;
         if (tries && !Vitals.out(player) && Vitals.get(player, Vitals.REST) > 0) PacketDistributor.sendToServer(new Vitals.LieDown(false));
+        // Someone weak doesn't always go where they want to.
+        if (tries && Vitals.get(player, "vital.weak") > 0.1f && !Vitals.down(player)) input.leftImpulse += Mth.clamp(Motion.stagger(player), -0.8f, 0.8f);
         if (Vitals.down(player) || ROOTED.contains(Reactions.playing(player))) {
             input.forwardImpulse = input.leftImpulse = 0;
             input.jumping = input.shiftKeyDown = false;
