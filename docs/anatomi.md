@@ -54,6 +54,20 @@ Isi `data/realhumancraft/data_maps/item/nutrition.json` bisa ditambah dari datap
 
 Makanan yang tidak terdaftar dapat gizi perkiraan dari nilai lapar Minecraft.
 
+## Armor
+
+Tiap armor cuma melindungi bagian yang ditutupinya: helm kepala dan leher; baju dada, perut, dan lengan atas; celana perut dan paha; sepatu betis. Kekuatannya dibaca dari angka armornya sendiri, juga armor dari mod lain. Untuk mengaturnya lebih rinci, buat `data/realhumancraft/data_maps/item/armor.json`:
+
+```json
+{"values": {"contoh:rompi": {"points": 16, "toughness": 2, "sharp": 1.5, "blunt": 0.6, "covers": ["chest", "belly"]}}}
+```
+
+| Isian | Arti |
+|---|---|
+| `points`, `toughness` | Kekuatan seolah armor itu menutup seluruh tubuh, 0 sampai 30. Kosong: dari barangnya |
+| `sharp`, `blunt` | Pengali untuk serangan tajam dan tumpul |
+| `covers` | Bagian yang ditutupi. Kosong: yang biasa untuk slotnya |
+
 ## Jenis serangan
 
 Mod lain ikut lewat tag: `realhumancraft:blunt` dan `realhumancraft:pierce` untuk jenis damage, `realhumancraft:cuts` dan `realhumancraft:pierces` untuk senjata, `realhumancraft:bites` untuk mob yang menggigit.

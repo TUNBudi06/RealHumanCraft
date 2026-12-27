@@ -664,7 +664,7 @@ final class DevChecks {
     }
 
     private static int stains;
-    private static boolean ragdolled, kept, crawled, watched;
+    private static boolean ragdolled, kept, hopped, watched;
 
     /** Plays every scene, and checks that its animation really ran. */
     private static void life(Minecraft mc, int n) {
@@ -686,7 +686,7 @@ final class DevChecks {
             } else {
                 mc.options.keyUp.setDown(false);
             }
-            if (scene.name.equals("leg_lost") && n == length(scene) - 1) crawled = player.getPose() == Pose.SWIMMING;
+            if (scene.name.equals("leg_lost") && n == length(scene) - 1) hopped = Gait.of(player).way() == Gait.Way.HOP && player.getPose() != Pose.SWIMMING;
             if (scene.name.equals("faint") && n == PAUSE) from = player.position();
             if (scene.name.equals("arm_lost") && n == length(scene) - 1) {
                 kept = Injuries.of(player).containsKey("left_forearm.lost") && !Vitals.bleeding(player);
@@ -710,7 +710,7 @@ final class DevChecks {
                         "chest grew by %.1f %%, knee bent %.0f degrees while walking, body sank %.1f pixels on landing, hand on the arrow: %s; %.0f us per tick"
                                 .formatted((breath[1] - breath[0]) * 100, Math.toDegrees(knee), dip, held, Motion.micros));
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
-                step("lost limb", kept && crawled, "a severed forearm stays gone after the bleeding stops; crawls without a leg: " + crawled);
+                step("lost limb", kept && hopped, "a severed forearm stays gone after the bleeding stops; hops on one leg: " + hopped);
                 step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 1.5 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
                         "fell as a ragdoll: %s, eyes at %.2f blocks, could not walk, stood up again with eyes at %.2f".formatted(ragdolled, lowest, eyes));
                 var truth = Injuries.of(mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst());
@@ -873,7 +873,9 @@ final class DevChecks {
             missing.removeAll(SEEN);
             long asleep = Ragdolls.ALL.stream().filter(r -> r.asleep).count();
             // Some take longer to be switched off, but nothing that fell seconds ago may still be seen moving.
-            Ragdolls.ALL.stream().filter(r -> r.age > 100 && WAS.containsKey(r) && WAS.get(r).distanceTo(r.position()) > 0.3)
+            var fresh = Ragdolls.ALL.stream().filter(r -> r.age <= 100).map(Ragdoll::position).toList();
+            // Neither may a heap, unless something fell on it since.
+            Ragdolls.ALL.stream().filter(r -> r.age > 100 && fresh.stream().noneMatch(p -> p.distanceTo(r.position()) < 3) && WAS.containsKey(r) && WAS.get(r).distanceTo(r.position()) > 0.3)
                     .forEach(r -> TROUBLE.add(r.entity.getType().toShortString() + " moved %.2f blocks in the last second".formatted(WAS.get(r).distanceTo(r.position()))));
             var trouble = TROUBLE.stream().distinct().limit(5).toList();
             serverTick = mc.getSingleplayerServer().getAverageTickTimeNanos() / 1e6;

@@ -19,16 +19,17 @@ Panah berarti "memakai". `physiology`, `wounds`, `ragdoll`, `motion`, dan `blood
 | Crate | Tugas | Isi |
 |---|---|---|
 | `core` | Yang dipakai bersama | `math` vektor dan putaran, `bodies` berat dan gerak tubuh, `wound` daftar jenis kerusakan dan darah yang keluar dari tiap luka |
-| `wounds` | Akibat satu pukulan, dan lukanya di kulit | `hit` lapisan dan organ yang kena, `kinds` sifat tiap jenis pukulan, `bounds` ukuran bagian tubuh, `skin` menyusun sapuan kuas dan melukis di CPU, `skin.wgsl` melukis di GPU, `studio` mengatur antreannya |
-| `physiology` | Yang terjadi pada tubuh seiring waktu | `body` urutan satu langkah, lalu satu file per hal: `wounds`, `blood`, `oxygen`, `mind`, `needs`, `poison`, `infection`, `death`. `organ` daftar organ, `vitals` urutan nilai tubuh, `tuning` semua angka setelan |
-| `ragdoll` | Tubuh yang jatuh | `rig` menyusun badan, `solver` hitungan CPU, `gpu` dan `ragdoll.wgsl` hitungan GPU, `world` menyimpan semuanya dan membagi kerjanya |
-| `motion` | Gerakan hidup di antara animasi | `mover` satu tubuh, `spring` pegas, `limbs` lutut, siku, dan tangan yang mencari sasaran, `tuning` semua angka |
+| `wounds` | Akibat satu pukulan, dan lukanya di kulit | `stance` letak tiap bagian tubuh menurut posenya, `hit` lapisan dan organ yang kena, `armor` yang ditahan armor, `kinds` sifat tiap jenis pukulan, `bounds` ukuran bagian tubuh, `skin` menyusun sapuan kuas (luka, noda, robekan, perban) dan melukis di CPU, `skin.wgsl` melukis di GPU, `studio` mengatur antreannya |
+| `physiology` | Yang terjadi pada tubuh seiring waktu | `body` urutan satu langkah, lalu satu file per hal: `wounds`, `blood`, `oxygen`, `mind`, `needs`, `poison`, `infection`, `habit` (adrenalin dan latihan), `death`. `organ` daftar organ, `vitals` urutan nilai tubuh, `tuning` semua angka setelan |
+| `ragdoll` | Tubuh yang jatuh, di server dan di client | `rig` menyusun badan, `forces` otot yang sekarat, tangan yang memegang, air, dan tertimbun, `solver` hitungan CPU, `gpu` dan `ragdoll.wgsl` hitungan GPU, `world` menyimpan semuanya dan membagi kerjanya |
+| `motion` | Gerakan hidup di antara animasi | `mover` satu tubuh, `spring` pegas, `limbs` lutut, siku, dan tangan yang mencari sasaran, `gait` seberapa cepat, tinggi, dan kuat dengan anggota yang tersisa, `hobble` pincang, melompat, kruk, dan merangkak, `fall` cara ambruk, `weak` sempoyongan, `work` tangan yang bekerja, `pose` ganti pose yang halus, `tuning` semua angka |
 | `blood` | Darah di luar tubuh | `drops` darah yang keluar dari luka dan jatuhnya, `stains` noda yang menyatu, melebar, mengering, dan tercuci, `tuning` semua angka |
 | `pace` | Prosesor dan pembagian waktu | `machine` mengenali inti, RAM, suhu, dan SIMD; `crew` semua thread pekerja dan satu thread belakang (`later`) untuk yang tidak mendesak; `wide` memilih AVX2 saat jalan; `budget` menentukan tingkat detail tiap sistem; `tuning` semua angka |
 | `gpu` | Semua kartu grafis | `card` mencari kartu, tiap kartu punya thread dan antrean sendiri, `device` menjalankan program di satu kartu dan memakai ulang buffernya, `schedule` membagi kerja ke berapa pun kartu menurut pilihan pemain, kecepatan, suhu, dan kesibukannya, `health` menanyakan suhu dan kesibukan ke driver, `cuda` (fitur cargo) menjalankan program yang sama lewat CUDA |
 | `cache` | Data statis di disk | Menulis file terkompilasi dan membacanya lewat memory-map |
 | `ffi` | Satu-satunya pintu dari Java | `lib` fungsi yang dipanggil Java, `panics` penahan error, `memory` penghitung RAM, `later` hasil tubuh jauh yang dihitung di belakang, `bench` pengukur komputer. Hasilnya file `rhc_native` yang ikut di dalam jar |
 
+- **Ragdoll dihitung dua kali:** server menentukan di mana tubuhnya berakhir dan apa yang dibentur, client menampilkan ragdollnya sendiri yang ditarik ke tempat yang sama.
 - **Infeksi dan racun** adalah modul di `physiology`, bukan crate sendiri: keduanya mengubah nilai tubuh yang sama di setiap langkah.
 
 ## Kalau Rust error
@@ -61,6 +62,6 @@ Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `ca
 
 - Satu sistem satu modul, fungsi pendek, dan komentar pembuka yang menjelaskan isi file.
 - Angka setelan ditaruh di file setelan. Tubuh sudah semua di `tuning.rs`. Di `wounds` dan `ragdoll` angkanya masih di bagian atas tiap file dan sebagian di dalam fungsi; dipindah bertahap waktu bagian itu disentuh.
-- `ragdoll.wgsl`, `ragdoll.cu`, dan `solver.rs` harus diubah bersama (cara membuat ulang `ragdoll.ptx` ada di baris pertama `ragdoll.cu`), begitu juga `bodies.rs` dan `JavaEngine.java`. Ada tes yang membandingkan hitungan CPU dan GPU ragdoll.
+- `ragdoll.wgsl`, `ragdoll.cu`, dan `solver.rs` harus diubah bersama (cara membuat ulang `ragdoll.ptx` ada di baris pertama `ragdoll.cu`), begitu juga `skin.rs` dan `skin.wgsl`, `bodies.rs` dan `JavaEngine.java`, `vitals.rs` dan `Vitals.KEYS`. Ada tes yang membandingkan hitungan CPU dan GPU ragdoll.
 - Sebelum disimpan, dari folder `native`: `cargo fmt`, `cargo clippy --all-targets`, dan `cargo test`, semuanya tanpa peringatan.
 - Program GPU tidak boleh menyimpan larik besar di variabel sendiri: kartu memesannya untuk semua thread sekaligus, ratusan MB. Pakai buffer kerja (`Program.work`).

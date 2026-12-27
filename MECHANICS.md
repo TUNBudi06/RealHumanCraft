@@ -77,3 +77,23 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Noda hilang di hujan / air | sekitar 40 / 4 detik | perkiraan |
 | Noda paling banyak | 600, dan 64 per chunk; bisa diatur | perkiraan |
 | Dorongan terguling saat lemas | 3-3,8 m/dtk di ketinggian satu blok, ke samping | perkiraan |
+| Mayat tinggal di dunia | 10 menit, paling banyak 24 per dimensi; bisa diatur | perkiraan |
+| Lama otot masih bereaksi saat sekarat | 2,5 detik, bisa diatur | perkiraan |
+| Kaku mayat: mulai / penuh / lemas lagi | 1 / 4 / 20-25 menit | perkiraan |
+| Tubuh paling berat yang bisa dipanggul | 90 kg | perkiraan |
+| Terjatuh karena kaki kena saat lari / pukulan / ledakan | mulai 1,5 / 5 / 4 damage | perkiraan |
+| Tersandung mayat / barang saat lari | 30% / 3%; lebih sering saat gelap atau panik | perkiraan |
+| Pincang | sampai 85% lebih lambat menurut lukanya | perkiraan |
+| Satu kaki / dengan kruk | 42% / 62% dari kecepatan biasa | perkiraan |
+| Merangkak: dua lengan / satu / tanpa lengan | 18% / 10% / 5% dari kecepatan biasa | perkiraan |
+| Tangan yang bukan tangan utama | 55% terampil, terlatih dalam sekitar 20 menit kerja | perkiraan |
+| Tendang / dorong tanpa lengan | 2,5 / 0,5 damage | perkiraan |
+| Bagian armor: helm / baju / celana / sepatu | 15% / 40% / 30% / 15% dari satu set penuh | perkiraan |
+| Pasang helm / baju / celana / sepatu | 1,5 / 3,2 / 2,8 / 2,4 detik; melepas 60%-nya | perkiraan |
+| Adrenalin | menahan 75% nyeri, paling lama 60 detik, pulih dalam 10 menit | perkiraan |
+| Terlatih / turun lagi | sekitar 30 menit latihan / 4 jam tanpa latihan | perkiraan |
+| Untung terlatih | lari 8% lebih cepat dan 25% lebih hemat; pukulan dan menambang 15% lebih kuat; beban 30% lebih ringan | perkiraan |
+| Gentayangan | 5 menit, sampai 12 blok dari mayat; lamanya bisa diatur | perkiraan |
+| CPR | 8,5 detik; tidak bisa kalau otak hancur 95% atau tubuh terbakar 65% | perkiraan |
+| Memeriksa dengan stetoskop | 5,5 detik | perkiraan |
+| Mencuci di kuali / menjahit robekan | 4,5 detik, satu tingkat air / 5,5 detik, satu benang | perkiraan |

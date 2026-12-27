@@ -1,6 +1,6 @@
 # Tahap 2: optimasi dan multithreading
 
-Isi bab 3 di `docs/prompt-gabungan.md`. Tahap 3 baru dimulai setelah kamu konfirmasi.
+Isi bab 3 di `docs/prompt-gabungan.md`. Lanjutannya: `docs/tahap-3-ragdoll-tubuh.md`.
 
 ## Yang selesai
 

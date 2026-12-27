@@ -13,7 +13,9 @@ Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`), ger
 - Kantong infus menembus sedikit punggung tangan yang mengangkatnya.
 - Membantu pemain pingsan yang tergeletak belum pernah dites dengan dua orang.
 - Tangan hanya mengikuti letak panah. "Pegang luka" masih selalu ke perut.
-- Naik blok sambil berjalan belum menyesuaikan kaki; baru saat berdiri (langkah tahap 7).
+- Saat memasang armor, bagian yang dipasang tidak terlihat di tangan; ia muncul di badan di akhir gerakan.
+- Orang tanpa lengan dan kaki mendorong badan ke depan, tidak berguling ke samping.
+- CPR ke pemain sungguhan baru dites di tes server; gambarnya diambil dengan villager.
 
 Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mati. Lengan hilang di TPP terlihat sebagai lengan yang terpotong.
 
@@ -72,24 +74,56 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Jalan normal | FPP + TPP | Jalan, tubuh sehat | loop | ya | 7 | belum |
-| Pincang kiri | FPP + TPP | Kaki kiri luka | loop | ya | 7 | belum |
-| Pincang kanan | FPP + TPP | Kaki kanan luka | loop | ya | 7 | belum |
-| Nyeret kaki | FPP + TPP | Kaki patah | loop | ya | 7 | belum |
-| Bungkuk pegang perut | FPP + TPP | Luka perut | loop | ya | 7 | belum |
-| Lengan lemas kiri/kanan | FPP + TPP | Lengan patah atau lumpuh | loop | ya | 7 | TPP dites (A9) |
-| Lompat satu kaki | FPP + TPP | Satu kaki hilang tanpa kruk | loop | ya | 7 | belum |
-| Jalan pakai kruk | FPP + TPP | Memegang kruk | loop | ya | 7 | belum |
+| Jalan normal | FPP + TPP | Jalan, tubuh sehat | loop | ya | 7 | dites (prosedural) |
+| Pincang kiri | FPP + TPP | Kaki kiri luka | loop | ya | 7 | dites |
+| Pincang kanan | FPP + TPP | Kaki kanan luka | loop | ya | 7 | dites |
+| Nyeret kaki | FPP + TPP | Kaki patah | loop | ya | 7 | dites |
+| Bungkuk pegang perut | FPP + TPP | Luka perut | loop | ya | 7 | jadi, lewat Pegang luka |
+| Lengan lemas kiri/kanan | FPP + TPP | Lengan patah atau lumpuh | loop | ya | 7 | dites |
+| Lompat satu kaki | FPP + TPP | Satu kaki hilang tanpa kruk | loop | ya | 7 | dites |
+| Jalan pakai kruk | FPP + TPP | Memegang kruk | loop | ya | 7 | dites |
 | Jalan dengan prostetik kaki | FPP + TPP | Memakai kaki palsu | loop | ya | 7 | belum |
-| Merangkak pakai tangan | FPP + TPP | Kedua kaki hilang | loop | ya | 7 | belum |
-| Merangkak kaki diseret | FPP + TPP | Lumpuh pinggang ke bawah | loop | ya | 7 | belum |
-| Merangkak tanpa tangan | FPP + TPP | Lengan dan kaki hilang | loop | ya | 7 | belum |
-| Guling | FPP + TPP | Lengan dan kaki hilang, ke samping | loop | ya | 7 | belum |
-| Naik tangga/blok sesuai kondisi | FPP + TPP | Beda tinggi pijakan | loop | ya | 7 | belum |
-| Serang dan mining satu lengan | FPP + TPP | Klik kiri, satu lengan hilang | 0.5 | ya | 7 | belum |
-| Tendang | FPP + TPP | Klik kiri, kedua lengan hilang | 0.6 | tidak | 7 | belum |
-| Dorong pakai badan | FPP + TPP | Klik kanan, kedua lengan hilang | 0.6 | tidak | 7 | belum |
+| Merangkak pakai tangan | FPP + TPP | Kedua kaki hilang | loop | ya | 7 | dites |
+| Merangkak kaki diseret | FPP + TPP | Lumpuh pinggang ke bawah | loop | ya | 7 | dites |
+| Merangkak tanpa tangan | FPP + TPP | Lengan dan kaki hilang | loop | ya | 7 | dites |
+| Guling | FPP + TPP | Lengan dan kaki hilang, ke samping | loop | ya | 7 | jadi: mendorong badan, tidak berguling |
+| Naik tangga/blok sesuai kondisi | FPP + TPP | Beda tinggi pijakan | loop | ya | 7 | dites |
+| Serang dan mining satu lengan | FPP + TPP | Klik kiri, satu lengan hilang | 0.5 | ya | 7 | dites |
+| Tendang | FPP + TPP | Klik kiri, kedua lengan hilang | 0.6 | tidak | 7 | dites |
+| Dorong pakai badan | FPP + TPP | Klik kanan, kedua lengan hilang | 0.6 | tidak | 7 | dites |
 | Jalan masa pemulihan | FPP + TPP | Setelah operasi kaki | loop | ya | 7 | belum |
+
+## Ragdoll dan tubuh (tahap 3)
+
+Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-source/player_stage3.bbmodel`).
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Berlutut lalu ambruk (prosedural) | FPP + TPP | Mati atau pingsan karena darah habis | 1.8-2.1 | tidak | 3 | dites |
+| Terhuyung mundur (prosedural) | FPP + TPP | Kena hantaman di dada | 1.0-1.2 | tidak | 3 | dites |
+| Kaki mendadak lemas (prosedural) | FPP + TPP | Tulang belakang putus | 0.3 | tidak | 3 | dites |
+| Memegang luka, meringkuk, kejang, meronta (ragdoll) | FPP + TPP | Sekarat menurut sebabnya | sampai 2.5 | tidak | 3 | dites |
+| Terjatuh dan bangun lagi (ragdoll) | FPP + TPP | Kaki kena saat lari, pukulan keras, ledakan, tersandung | 0.7-8 | tidak | 3 | dites |
+| Terlempar dari kendaraan, jatuh dari kasur (ragdoll) | FPP + TPP | Tabrakan, demam atau mimpi buruk | 0.7-8 | tidak | 3 | jadi |
+| Menyeret tubuh | FPP + TPP | V di dekat tubuh yang lemas | loop | ya | 3 | dites |
+| Memanggul tubuh | FPP + TPP | V sekali lagi | loop | ya | 3 | dites |
+| Melempar tubuh | FPP + TPP | V memanggul, lalu klik kiri | 0.7 | tidak | 3 | dites |
+| Menangkap orang yang jatuh | FPP + TPP | V tepat setelah ia ambruk | 1.7 | ya | 3 | dites |
+| Berenang sambil menarik korban | FPP + TPP | V di air | loop | ya | 3 | dites |
+| Hantaman tertahan armor | FPP + TPP | Kena di bagian yang berarmor | 0.4 | ya | 3 | dites |
+| Perisai menahan hantaman berat (kiri / kanan) | FPP + TPP | Menangkis pukulan keras | 0.5 | ya | 3 | dites |
+| Memeriksa dengan stetoskop (prosedural) | FPP + TPP | Klik kanan orang atau mayat | 5.5 | ya | 3 | dites |
+| Arwah keluar dari tubuh | FPP + TPP | Memilih Gentayangan | 2 | tidak | 3 | dites |
+| Arwah melayang | FPP + TPP | Selama gentayangan | loop | ya | 3 | dites |
+| Arwah kembali ke tubuh | FPP + TPP | Dihidupkan lagi | 1.3 | tidak | 3 | dites |
+| Bangun setelah dihidupkan, memegang dada | FPP + TPP | Setelah berdiri lagi | 4.0 | ya | 3 | dites |
+| CPR | FPP + TPP | Jongkok, klik kanan mayat, tangan kosong | 8.5 | ya | 3 | dites (villager) |
+| Pasang helm / baju / celana / sepatu | FPP + TPP | Armor masuk slot | 1.5 / 3.2 / 2.8 / 2.4 | tidak | 3 | dites |
+| Lepas helm / baju / celana / sepatu | FPP + TPP | Armor keluar slot | 60% dari memasang | tidak | 3 | jadi, gerakannya sama |
+| Mencuci pakaian di kuali | FPP + TPP | Tangan kosong, klik kanan kuali berisi air | 4.5 | ya | 3 | dites |
+| Menjahit robekan | FPP + TPP | Klik kanan dengan benang | 5.5 | ya | 3 | dites |
+| Uap napas ikut irama dada (prosedural) | FPP + TPP | Selama bernapas, jelas di tempat dingin | loop | - | 3 | dites |
+| Kaku mayat (ragdoll) | TPP | Mayat berumur 1-25 menit | - | - | 3 | dites (tes server) |
 
 ## Reaksi dan kondisi tubuh
 
@@ -270,21 +304,21 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 | Lengan hilang | FPP | Lengan diamputasi | loop | ya | 4 | dites |
 | Lengan prostetik | FPP | Memakai lengan palsu | loop | ya | 6 | belum |
 | Lengan donor | FPP | Transplantasi | loop | ya | 6 | belum |
-| Head bob pincang | FPP | Pincang | loop | ya | 9 | belum |
-| Head bob merangkak | FPP | Merangkak | loop | ya | 9 | belum |
-| Head bob kruk | FPP | Pakai kruk | loop | ya | 9 | belum |
-| Aim gemetar | FPP | Darah rendah, shock, nyeri | loop | ya | 9 | belum |
-| Kamera shake kena hit | FPP | Kena hit | 0.3 | ya | 9 | belum |
-| Blur dan tunnel vision | FPP | Darah rendah | loop | tidak | 9 | belum |
-| Warna pudar | FPP | Darah rendah | loop | tidak | 9 | belum |
-| Pandangan berkedip hitam | FPP | Hampir pingsan | loop | tidak | 9 | belum |
-| Kamera jatuh pingsan | FPP | Pingsan | 1.5 | tidak | 9 | belum |
-| Kamera bangun | FPP | Sadar | 2.5 | tidak | 9 | belum |
-| Kamera miring saat jatuh | FPP | Jatuh | 0.8 | tidak | 9 | belum |
-| Pandangan sempit sebelah | FPP | Buta satu mata | loop | tidak | 9 | belum |
-| Efek telinga berdenging | FPP | Ledakan | 6.0 | tidak | 9 | belum |
-| Pusing demam / overdosis | FPP | Demam atau overdosis | loop | tidak | 9 | belum |
-| Mual dan pandangan berbayang | FPP | Racun | loop | tidak | 9 | belum |
+| Head bob pincang | FPP | Pincang | loop | ya | 9 | dites |
+| Head bob merangkak | FPP | Merangkak | loop | ya | 9 | dites |
+| Head bob kruk | FPP | Pakai kruk | loop | ya | 9 | dites |
+| Aim gemetar | FPP | Darah rendah, shock, nyeri | loop | ya | 9 | dites |
+| Kamera shake kena hit | FPP | Kena hit | 0.3 | ya | 9 | dites |
+| Blur dan tunnel vision | FPP | Darah rendah | loop | tidak | 9 | dites |
+| Warna pudar | FPP | Darah rendah | loop | tidak | 9 | dites |
+| Pandangan berkedip hitam | FPP | Hampir pingsan | loop | tidak | 9 | dites |
+| Kamera jatuh pingsan | FPP | Pingsan | 1.5 | tidak | 9 | dites |
+| Kamera bangun | FPP | Sadar | 2.5 | tidak | 9 | dites |
+| Kamera miring saat jatuh | FPP | Jatuh | 0.8 | tidak | 9 | dites |
+| Pandangan sempit sebelah | FPP | Buta satu mata | loop | tidak | 9 | dites |
+| Efek telinga berdenging | FPP | Ledakan | 6.0 | tidak | 9 | dites |
+| Pusing demam / overdosis | FPP | Demam atau overdosis | loop | tidak | 9 | demam dites, overdosis tahap 6 |
+| Mual dan pandangan berbayang | FPP | Racun | loop | tidak | 9 | dites |
 | Pandangan kehijauan | FPP | Infeksi zombie tahap 4 | loop | tidak | 9 | belum |
 | Panel organ buka / tutup | FPP | Tombol HUD | 0.2 | ya | 9 | belum |
 | Ikon HUD berdenyut | FPP | Kondisi baru atau memburuk | 0.5 | tidak | 9 | belum |

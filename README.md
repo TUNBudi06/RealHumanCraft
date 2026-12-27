@@ -4,7 +4,7 @@ Mod Minecraft (NeoForge 1.21.1) dengan simulasi tubuh manusia: ragdoll untuk sem
 
 *A Minecraft mod (NeoForge 1.21.1) that simulates the human body. The heavy work runs in a Rust library.*
 
-**Status:** pondasi, animasi dasar, dan optimasi selesai, masih dikembangkan. Library Rust baru tersedia untuk Linux x64; di sistem lain mod memakai cadangan Java yang lebih sederhana, tanpa ragdoll.
+**Status:** pondasi, animasi dasar, optimasi, ragdoll, dan gerak tubuh selesai, masih dikembangkan. Library Rust baru tersedia untuk Linux x64; di sistem lain mod memakai cadangan Java yang lebih sederhana, tanpa ragdoll.
 
 ## Membangun
 
@@ -18,7 +18,7 @@ Hasilnya satu file jar di `build/libs`. Taruh di folder `mods` bersama NeoForge 
 
 ## Mencoba
 
-`/bodysim` berisi semua perintah tes, F7 menampilkan panel info. Cara mencoba tiap fitur ada di [docs/tahap-2-optimasi.md](docs/tahap-2-optimasi.md), [docs/tahap-1-animasi.md](docs/tahap-1-animasi.md) dan [docs/tahap-a.md](docs/tahap-a.md), daftar animasi di [docs/animations.md](docs/animations.md), dan rencana berikutnya di [docs/prompt-gabungan.md](docs/prompt-gabungan.md).
+`/bodysim` berisi semua perintah tes, F7 menampilkan panel info. Cara mencoba tiap fitur ada di [docs/tahap-3-ragdoll-tubuh.md](docs/tahap-3-ragdoll-tubuh.md), [docs/tahap-2-optimasi.md](docs/tahap-2-optimasi.md), [docs/tahap-1-animasi.md](docs/tahap-1-animasi.md) dan [docs/tahap-a.md](docs/tahap-a.md), daftar animasi di [docs/animations.md](docs/animations.md), dan rencana berikutnya di [docs/prompt-gabungan.md](docs/prompt-gabungan.md).
 
 ## Lisensi
 
