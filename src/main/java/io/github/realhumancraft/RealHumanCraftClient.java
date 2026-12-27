@@ -115,6 +115,8 @@ public final class RealHumanCraftClient {
         if (level == null) return;
         BodyBatch.CLIENT.add(level.entitiesForRendering());
         BodyBatch.CLIENT.run();
+        ClientConfig.followPreset();
+        ShaderWarning.tick(Minecraft.getInstance());
         if (Minecraft.getInstance().isPaused()) return;
         Ragdolls.tick(Minecraft.getInstance());
         Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));

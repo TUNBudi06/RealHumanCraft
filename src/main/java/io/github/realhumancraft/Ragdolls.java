@@ -101,7 +101,7 @@ public final class Ragdolls {
             var r = Ragdoll.create(entity, death, Skeletons.of(entity.getType()));
             if (r == null) return;
             // The oldest dead one makes room, before someone who only fainted.
-            while (ALL.size() >= ClientConfig.MAX.get()) remove(ALL.stream().filter(o -> !o.entity.isAlive()).findFirst().orElse(ALL.getFirst()), true);
+            while (ALL.size() >= ClientConfig.ragdolls()) remove(ALL.stream().filter(o -> !o.entity.isAlive()).findFirst().orElse(ALL.getFirst()), true);
             ALL.add(r);
             BY_ENTITY.put(entity, r);
         } catch (RuntimeException e) {
@@ -182,7 +182,7 @@ public final class Ragdolls {
         }
         if (r.entity instanceof EnderDragon) return r.entity.isRemoved();
         // Your own view hangs on it until you respawn.
-        return r.entity != mc.player && r.age > ClientConfig.SECONDS.get() * 20;
+        return r.entity != mc.player && r.age > ClientConfig.seconds() * 20;
     }
 
     private static int addBoxes(Level level, Ragdoll r, FloatArrayList input) {

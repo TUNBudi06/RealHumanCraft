@@ -343,6 +343,12 @@ pub fn bench() -> Vec<f32> {
     out
 }
 
+/// Milliseconds until a card has moved 1000 ragdolls by one tick; not a number when it can't.
+pub fn speed(card: &'static Card) -> f32 {
+    let crowd: Vec<Ragdoll> = (0..1000).map(sample).collect();
+    time(&crowd.iter().collect::<Vec<_>>(), if card.open() { std::slice::from_ref(&card) } else { &[] }, 5)[1]
+}
+
 /// Average ms until everything was sent, and until everything was back.
 fn time(crowd: &[&Ragdoll], cards: &[&'static Card], rounds: usize) -> [f32; 2] {
     let mut speeds = vec![1.0 / cards.len() as f32; cards.len()];

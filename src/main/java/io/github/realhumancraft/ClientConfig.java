@@ -19,7 +19,29 @@ final class ClientConfig {
         }
     }
 
+    /** A set of values for all settings that cost frames or memory. */
+    enum Preset implements TranslatableEnum {
+        LAPTOP_LOW(12, 10, 128, 12), LAPTOP_MEDIUM(40, 30, 512, 5), STRONG_PC(150, 90, 1024, 2);
+
+        final int ragdolls, seconds, videoMemory, skinTicks;
+
+        Preset(int ragdolls, int seconds, int videoMemory, int skinTicks) {
+            this.ragdolls = ragdolls;
+            this.seconds = seconds;
+            this.videoMemory = videoMemory;
+            this.skinTicks = skinTicks;
+        }
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.preset." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     static final ModConfigSpec SPEC;
+    static final ModConfigSpec.EnumValue<Preset> PRESET;
+    static final ModConfigSpec.BooleanValue SHADER_WARNING;
+    static final ModConfigSpec.IntValue SKIN_TICKS, STRONG_MEMORY;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
@@ -27,6 +49,12 @@ final class ClientConfig {
 
     static {
         var b = new ModConfigSpec.Builder();
+        b.translation("realhumancraft.configuration.preset");
+        PRESET = b.comment("Choosing one sets the number and time of ragdolls, the video memory and how often wounds are painted").defineEnum("preset", Preset.LAPTOP_MEDIUM);
+        b.translation("realhumancraft.configuration.shaderWarning");
+        SHADER_WARNING = b.comment("Warn when a shader pack is on and the graphics card is not strong enough for it").define("shaderWarning", true);
+        b.translation("realhumancraft.configuration.strongMemory");
+        STRONG_MEMORY = b.comment("Megabytes of video memory from which a graphics card may count as strong").defineInRange("strongMemory", 6000, 0, 100000);
         b.translation("realhumancraft.configuration.ragdolls");
         RAGDOLLS = b.comment("Dead creatures fall as ragdolls").define("ragdolls", true);
         b.translation("realhumancraft.configuration.headCamera");
@@ -41,6 +69,8 @@ final class ClientConfig {
         SPLIT = b.comment("Percent of the work for the discrete card when compute is SPLIT").defineInRange("split", 70, 0, 100);
         b.translation("realhumancraft.configuration.videoMemory");
         VIDEO_MEMORY = b.comment("Most megabytes this mod uses on a graphics card with its own memory; beyond that the other card or the CPU works").defineInRange("videoMemory", 512, 0, 8192);
+        b.translation("realhumancraft.configuration.skinTicks");
+        SKIN_TICKS = b.comment("Ticks between two paintings of one player's wounds").defineInRange("skinTicks", 5, 1, 100);
         b.translation("realhumancraft.configuration.exceptMobs");
         EXCEPT = b.comment("Creatures without ragdoll, such as minecraft:cow").defineListAllowEmpty("exceptMobs", List.of(), () -> "", String.class::isInstance);
         b.translation("realhumancraft.configuration.onlyMobs");
@@ -51,6 +81,34 @@ final class ClientConfig {
     static boolean allows(EntityType<?> type) {
         String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
         return RAGDOLLS.get() && !EXCEPT.get().contains(id) && (ONLY.get().isEmpty() || ONLY.get().contains(id));
+    }
+
+    private static Preset applied;
+
+    /** Writes the values of a preset once, right after someone chose it; they can be changed one by one afterwards. */
+    static void followPreset() {
+        var chosen = PRESET.get();
+        if (applied != null && chosen != applied) {
+            MAX.set(chosen.ragdolls);
+            SECONDS.set(chosen.seconds);
+            VIDEO_MEMORY.set(chosen.videoMemory);
+            SKIN_TICKS.set(chosen.skinTicks);
+            SPEC.save();
+        }
+        applied = chosen;
+    }
+
+    // With shaders on a weak card nothing gets more than the lightest preset, whatever is set.
+    static int ragdolls() {
+        return Shaders.tooHeavy() ? Math.min(MAX.get(), Preset.LAPTOP_LOW.ragdolls) : MAX.get();
+    }
+
+    static int seconds() {
+        return Shaders.tooHeavy() ? Math.min(SECONDS.get(), Preset.LAPTOP_LOW.seconds) : SECONDS.get();
+    }
+
+    static int skinTicks() {
+        return Shaders.tooHeavy() ? Math.max(SKIN_TICKS.get(), Preset.LAPTOP_LOW.skinTicks) : SKIN_TICKS.get();
     }
 
     private ClientConfig() {}

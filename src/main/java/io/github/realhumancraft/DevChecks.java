@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.InBedChatScreen;
@@ -87,7 +88,7 @@ final class DevChecks {
             return;
         }
         // The death screen may be up during the last check, and another one while in bed.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen)) return;
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof ShaderWarning)) return;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -498,6 +499,14 @@ final class DevChecks {
         }
     }
 
+    private static boolean weak;
+
+    private static void photograph(Minecraft mc, String name) throws Exception {
+        try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            image.writeToFile(TEST.resolveSibling(name + ".png"));
+        }
+    }
+
     /** Ticks 20-60 walk, 80-110 jump, then the panel, both engines and the command. */
     private static void test(Minecraft mc) throws Exception {
         var player = mc.player;
@@ -536,6 +545,30 @@ final class DevChecks {
                 player.connection.sendCommand("bodysim engine rust");
                 player.connection.sendCommand("bodysim bench");
                 player.connection.sendCommand("bodysim status");
+            }
+            case 140 -> {
+                // A real shader pack is not installed, so the self-test only pretends.
+                Shaders.pretended = true;
+                ClientConfig.PRESET.set(ClientConfig.Preset.STRONG_PC);
+            }
+            case 145 -> {
+                weak = ClientConfig.MAX.get() == 150 && ClientConfig.ragdolls() == 12;
+                if (mc.screen instanceof ShaderWarning w) ((Button) w.children().get(3)).onPress();
+            }
+            case 148 -> {
+                // "Keep" changes nothing, and the question does not come back by itself.
+                weak &= mc.screen == null && Shaders.active() && ClientConfig.SHADER_WARNING.get();
+                ShaderWarning.forget();
+            }
+            case 150 -> {
+                photograph(mc, "shader_warning");
+                if (mc.screen instanceof ShaderWarning w) ((Button) w.children().get(2)).onPress();
+            }
+            case 155 -> {
+                RealHumanCraft.LOG.info("1000 ragdolls on the last card: {} ms", NativeEngine.graphicsSpeed(Ragdolls.cards.length - 1));
+                step("presets and shaders", weak && !Shaders.active() && mc.screen == null && ClientConfig.ragdolls() == 150,
+                        "%s with %d MB is strong: %s; the warning came, kept the shaders, then switched them off: %s".formatted(Hardware.RENDERER, Hardware.MEMORY, Hardware.strong(), !Shaders.active()));
+                ClientConfig.PRESET.set(ClientConfig.Preset.LAPTOP_MEDIUM);
             }
             case 170 -> {
                 kinds = BuiltInRegistries.ENTITY_TYPE.stream()

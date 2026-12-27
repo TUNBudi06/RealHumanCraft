@@ -4,7 +4,7 @@ mod memory;
 mod panics;
 
 use jni::objects::{JByteBuffer, JClass, JString};
-use jni::sys::{jboolean, jint, jlong, jstring};
+use jni::sys::{jboolean, jfloat, jint, jlong, jstring};
 use jni::JNIEnv;
 use panics::{guarded, Part, PANICKED};
 use rhc_cache::Shelves;
@@ -12,7 +12,7 @@ use rhc_core::bodies;
 use rhc_gpu::schedule::{Game, Mode};
 use rhc_ragdoll::world;
 use rhc_wounds::{hit, skin, studio::Studio};
-use std::panic::catch_unwind;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
@@ -217,6 +217,13 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsCards(
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLimit(_: JNIEnv, _: JClass, bytes: jlong) {
     rhc_gpu::set_limit(bytes.max(0) as u64);
+}
+
+/// Milliseconds one card needs for a tick of 1000 ragdolls. Takes a moment.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsSpeed(_: JNIEnv, _: JClass, card: jint) -> jfloat {
+    let card = usize::try_from(card).ok().and_then(|i| rhc_gpu::known_cards().get(i));
+    card.and_then(|c| catch_unwind(AssertUnwindSafe(|| world::speed(c))).ok()).unwrap_or(f32::NAN)
 }
 
 /// For each card: its state (0 unused, 1 opening, 2 ready, 3 failed), its part of the ragdolls from 0 to 1, the

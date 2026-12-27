@@ -80,6 +80,9 @@ final class NativeEngine {
     /** Most bytes on a card with its own memory. */
     static native void graphicsLimit(long bytes);
 
+    /** Milliseconds one card needs for a tick of 1000 ragdolls, or a negative code. Takes a moment. */
+    static native float graphicsSpeed(int card);
+
     /** Five floats for each card and one for all; described at graphicsLoad() in native/ffi/src/lib.rs. */
     static native int graphicsLoad(ByteBuffer output, int room);
 

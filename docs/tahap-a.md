@@ -116,3 +116,26 @@ Melukis luka di GPU kalah karena hasilnya harus dikirim balik. Mode otomatis mel
 | `/bodysim gpu` atau F7 | Dua kartu dengan bagian kerja, waktu, kesibukan, dan memorinya |
 | `/bodysim gpu bench` | Tabel seperti di atas untuk laptopmu |
 | Setelan mod, Tempat hitung: Dua kartu, lalu bunuh 10 mob | Dua kartu tampil bekerja di F7 |
+
+## A8: preset dan peringatan shader
+
+- **Tiga preset** di setelan mod: Laptop ringan, Laptop sedang (bawaan), dan PC kuat. Preset mengatur jumlah ragdoll, lama ragdoll, batas memori video, dan seberapa sering luka dilukis ulang.
+
+| Preset | Ragdoll | Detik | Memori video | Luka dilukis tiap |
+|---|---|---|---|---|
+| Laptop ringan | 12 | 10 | 128 MB | 12 tick |
+| Laptop sedang | 40 | 30 | 512 MB | 5 tick |
+| PC kuat | 150 | 90 | 1.024 MB | 2 tick |
+
+- **Peringatan shader**: kalau shader pack menyala dan kartu yang menggambar game kurang kuat, muncul layar dengan tiga pilihan: matikan shader, tetap pakai, atau jangan tampilkan lagi. Tampil sekali tiap game dibuka.
+- **Kartu disebut kuat** kalau memorinya minimal 6.000 MB (bisa diatur) dan lulus tes kecepatan singkat. RTX 2050 4 GB dan Intel di laptop ini terhitung tidak kuat.
+- Selama shader menyala di kartu yang tidak kuat, efek mod otomatis lebih ringan.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| Setelan mod, Preset: PC kuat | Batas ragdoll dan memori video ikut berubah |
+| Nyalakan shader pack | Layar peringatan tampil dengan nama kartumu |
+
+**Belum dites dengan shader pack sungguhan**, karena kamu minta jangan pakai shader. Tesnya memakai status shader yang dipalsukan.
+
+**Tips FPS:** di laptop ini Linux menggambar Minecraft dengan kartu Intel, bukan RTX 2050. Supaya RTX dipakai, isi "Wrapper command" di launcher dengan `prime-run`, atau pasang variabel `__NV_PRIME_RENDER_OFFLOAD=1` dan `__GLX_VENDOR_LIBRARY_NAME=nvidia`.

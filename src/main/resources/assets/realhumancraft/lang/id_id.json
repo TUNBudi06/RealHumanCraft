@@ -199,5 +199,17 @@
   "realhumancraft.gpu.load": ": %s%% ragdoll, %s ms per tick, sibuk %s%%, %s MB",
   "realhumancraft.gpu.together": "berdua",
   "realhumancraft.configuration.split": "Bagian untuk kartu diskret (persen)",
-  "realhumancraft.configuration.videoMemory": "Memori video untuk mod ini (MB)"
+  "realhumancraft.configuration.videoMemory": "Memori video untuk mod ini (MB)",
+  "realhumancraft.preset.laptop_low": "Laptop rendah",
+  "realhumancraft.preset.laptop_medium": "Laptop sedang",
+  "realhumancraft.preset.strong_pc": "PC kuat",
+  "realhumancraft.configuration.preset": "Preset",
+  "realhumancraft.configuration.shaderWarning": "Peringatkan shader yang berat",
+  "realhumancraft.configuration.strongMemory": "Kartu kuat mulai dari (MB)",
+  "realhumancraft.configuration.skinTicks": "Tick di antara dua lukisan luka",
+  "realhumancraft.shaders.title": "Shader pack ini berat untuk komputermu",
+  "realhumancraft.shaders.why": "Game digambar oleh %s. Bersama RealHumanCraft, shader pack akan membuatnya lambat. Kalau tetap dipakai, ragdoll dan luka memakai setelan paling ringan selama shader menyala.",
+  "realhumancraft.shaders.off": "Matikan shader",
+  "realhumancraft.shaders.keep": "Tetap pakai",
+  "realhumancraft.shaders.never": "Jangan tampilkan lagi"
 }

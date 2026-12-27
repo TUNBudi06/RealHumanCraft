@@ -33,8 +33,8 @@ import org.joml.Vector3f;
 public final class Skin {
     /** Pixels along each side; must match SIZE in native/src/skin.rs. */
     private static final int SIZE = 128;
-    /** Ticks between two paintings of one player at least, and until the picture of someone out of sight is dropped. */
-    private static final int EVERY = 5, FORGET = 200;
+    /** Ticks until the picture of someone out of sight is dropped. */
+    private static final int FORGET = 200;
     private static final Vector3f DOWN = new Vector3f(0, -1, 0);
 
     static List<Marks.Layout.Area> areas = List.of();
@@ -51,7 +51,7 @@ public final class Skin {
         /** Which way is down for each part of the skin, in its own space. */
         final Vector3f[] pulls = new Vector3f[6], painted = new Vector3f[6];
         Object state, marks;
-        int when = -EVERY, seen;
+        int when = -FORGET, seen;
         boolean blank = true, waiting;
         final int number = ++last;
 
@@ -77,7 +77,7 @@ public final class Skin {
         }
         int now = player.tickCount;
         picture.seen = now;
-        if (Math.abs(now - picture.when) < EVERY || !Engine.Part.SKIN.ready()) return picture;
+        if (Math.abs(now - picture.when) < ClientConfig.skinTicks() || !Engine.Part.SKIN.ready()) return picture;
         boolean turned = false;
         for (int i = 0; i < 6; i++) turned |= picture.pulls[i].dot(picture.painted[i]) < 0.95f;
         if (picture.state != state || picture.marks != marks || turned && Vitals.bleeding(player)) {

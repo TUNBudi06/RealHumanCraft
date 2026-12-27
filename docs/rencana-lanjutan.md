@@ -1,6 +1,6 @@
 # Rencana fitur lanjutan
 
-Status: **urutan disetujui**. Langkah A1 sampai A7 selesai, berikutnya A8.
+Status: **urutan disetujui**. Langkah A1 sampai A8 selesai, berikutnya A9.
 
 ## Posisi sekarang
 

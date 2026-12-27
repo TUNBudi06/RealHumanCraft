@@ -199,5 +199,17 @@
   "realhumancraft.gpu.load": ": %s%% of the ragdolls, %s ms per tick, %s%% busy, %s MB",
   "realhumancraft.gpu.together": "both together",
   "realhumancraft.configuration.split": "Share for the discrete card (percent)",
-  "realhumancraft.configuration.videoMemory": "Video memory for this mod (MB)"
+  "realhumancraft.configuration.videoMemory": "Video memory for this mod (MB)",
+  "realhumancraft.preset.laptop_low": "Low laptop",
+  "realhumancraft.preset.laptop_medium": "Medium laptop",
+  "realhumancraft.preset.strong_pc": "Strong PC",
+  "realhumancraft.configuration.preset": "Preset",
+  "realhumancraft.configuration.shaderWarning": "Warn about heavy shaders",
+  "realhumancraft.configuration.strongMemory": "Strong card from (MB)",
+  "realhumancraft.configuration.skinTicks": "Ticks between wound paintings",
+  "realhumancraft.shaders.title": "This shader pack is heavy for your computer",
+  "realhumancraft.shaders.why": "The game is drawn by %s. Together with RealHumanCraft a shader pack will make it slow. If you keep it, ragdolls and wounds switch to the lightest settings while it is on.",
+  "realhumancraft.shaders.off": "Switch shaders off",
+  "realhumancraft.shaders.keep": "Keep them",
+  "realhumancraft.shaders.never": "Keep them, don't show again"
 }
