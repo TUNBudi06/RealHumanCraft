@@ -1,0 +1,236 @@
+//! One body that stands, walks, lands and gets tired.
+
+use crate::limbs::{reach, reach_down, stand};
+use crate::spring::Spring;
+use crate::tuning::*;
+use std::f32::consts::TAU;
+
+/// The numbers Java sends for one body.
+struct Now<'a>(&'a [f32]);
+
+impl Now<'_> {
+    fn velocity(&self) -> [f32; 3] {
+        [self.0[2], self.0[3], self.0[4]]
+    }
+    fn gait(&self) -> (f32, f32) {
+        (self.0[6] * GAIT, self.0[7].clamp(0.0, 1.0))
+    }
+    /// 1 while someone stands, 0 while they walk.
+    fn still(&self) -> f32 {
+        1.0 - (self.0[7] * 5.0).clamp(0.0, 1.0)
+    }
+    fn on_ground(&self) -> bool {
+        self.0[20] > 0.0
+    }
+    fn crouches(&self) -> bool {
+        self.0[21] > 0.0
+    }
+}
+
+#[derive(Default)]
+struct Arm {
+    pitch: Spring,
+    roll: Spring,
+    elbow: Spring,
+}
+
+#[derive(Default)]
+pub struct Mover {
+    pub seen: bool,
+    random: u32,
+    /// Everyone breathes and moves a little differently.
+    pace: f32,
+    breath: f32,
+    exertion: f32,
+    until_shift: f32,
+    tilt: f32,
+    look: f32,
+    last: [f32; 3],
+    strength: Spring,
+    shift: Spring,
+    lean: [Spring; 2],
+    head: [Spring; 3],
+    arms: [Arm; 2],
+    dip: Spring,
+    /// The fastest it fell since it left the ground.
+    fell: f32,
+    feet: [Spring; 2],
+    hold: Spring,
+    target: [f32; 3],
+}
+
+impl Mover {
+    pub fn new(id: i32) -> Self {
+        let mut m = Mover { random: (id as u32).wrapping_mul(2_654_435_761) | 1, ..Default::default() };
+        m.pace = m.between((0.88, 1.12));
+        m.breath = m.between((0.0, 1.0));
+        m
+    }
+
+    fn between(&mut self, (from, to): (f32, f32)) -> f32 {
+        self.random ^= self.random << 13;
+        self.random ^= self.random >> 17;
+        self.random ^= self.random << 5;
+        from + (to - from) * (self.random >> 8) as f32 / (1 << 24) as f32
+    }
+
+    pub fn tick(&mut self, input: &[f32], out: &mut [f32]) {
+        self.seen = true;
+        let now = Now(input);
+        let v = now.velocity();
+        // Someone who was teleported didn't really move that fast.
+        let change: [f32; 3] = std::array::from_fn(|k| (v[k] - self.last[k]).clamp(-0.6, 0.6));
+        let strength = self.strength.step(input[1], BLEND, 0.0).clamp(0.0, 1.0);
+
+        let breath = self.breathe(input[8], v[0]);
+        self.shift_weight(&now);
+        self.lean(&now, change);
+        self.swing_head(&now, change, breath);
+        self.swing_arms(&now, change, breath);
+        self.land(&now);
+
+        out[0] = breath;
+        out[1] = self.shift.at;
+        (out[2], out[3]) = (self.lean[0].at, self.lean[1].at);
+        for k in 0..3 {
+            out[4 + k] = self.head[k].at;
+        }
+        for (side, arm) in self.arms.iter().enumerate() {
+            (out[7 + side * 3], out[8 + side * 3], out[9 + side * 3]) = (arm.pitch.at, arm.roll.at, arm.elbow.at);
+            out[13 + side] = input[10 + side];
+        }
+        self.legs(&now, out);
+        out[24] = self.dip.at * strength;
+        out[..20].iter_mut().for_each(|x| *x *= strength);
+        self.reach(&now, strength, breath, out);
+        self.last = v;
+    }
+
+    /// How much wider the chest is than after breathing out.
+    fn breathe(&mut self, lack: f32, speed: f32) -> f32 {
+        let running = ((speed - RUNNING.0) / (RUNNING.1 - RUNNING.0)).clamp(0.0, 1.0);
+        let seconds = if running > self.exertion { TIRING } else { RESTING };
+        self.exertion += (running - self.exertion) / (seconds * TICKS) * 2.0;
+        let effort = self.exertion.max(lack).clamp(0.0, 1.0);
+        self.breath = (self.breath + (BREATHS.0 + (BREATHS.1 - BREATHS.0) * effort) * self.pace / TICKS).fract();
+        // In is faster than out, with a short rest at the end.
+        let part = if self.breath < 0.4 { self.breath / 0.8 } else { 0.5 + (self.breath - 0.4) / 0.9 };
+        let depth = CHEST.0 + (CHEST.1 - CHEST.0) * effort;
+        depth * (0.5 - 0.5 * (part.min(1.0) * TAU).cos())
+    }
+
+    /// Nobody stands on both legs for long.
+    fn shift_weight(&mut self, now: &Now) {
+        let weak = now.0[9].clamp(0.0, 1.0);
+        self.until_shift -= 1.0 / TICKS;
+        if self.until_shift <= 0.0 {
+            self.until_shift = self.between(SHIFT_EVERY) / (1.0 + weak);
+            let side = if self.tilt > 0.0 { -1.0 } else { 1.0 };
+            self.tilt = side * self.between(SHIFT_TILT) * (1.0 + weak);
+            self.look = self.between((-0.06, 0.06));
+        }
+        let stands = if now.on_ground() && !now.crouches() { now.still() } else { 0.0 };
+        self.shift.step(self.tilt * stands, SHIFT, 0.0);
+    }
+
+    /// Into the run and into the curve; the other way when it stops.
+    fn lean(&mut self, now: &Now, change: [f32; 3]) {
+        let v = now.velocity();
+        let forward = v[0] * LEAN_SPEED + change[0] * LEAN_CHANGE;
+        let side = change[1] * LEAN_CHANGE - v[0] * now.0[5].clamp(-0.4, 0.4) * LEAN_TURN;
+        self.lean[0].step(forward.clamp(-LEAN_MOST, LEAN_MOST), TORSO, 0.0);
+        self.lean[1].step(side.clamp(-LEAN_MOST, LEAN_MOST), TORSO, 0.0);
+    }
+
+    fn swing_head(&mut self, now: &Now, change: [f32; 3], breath: f32) {
+        let weak = now.0[9].clamp(0.0, 1.0);
+        let landing = if now.on_ground() { change[2].max(0.0) } else { 0.0 };
+        // The eyes stay on their target while the body leans.
+        let level = -0.5 * self.lean[0].at - breath * 0.7;
+        self.head[0].step(level + 0.22 * weak, HEAD, (landing * 1.5 - change[0]) * HEAD_LAG);
+        self.head[1].step(self.look * now.still(), SHIFT, 0.0);
+        self.head[2].step(-0.5 * self.lean[1].at - 0.4 * self.shift.at, HEAD, -change[1] * HEAD_LAG);
+        for (k, most) in [0.5, 0.2, 0.3].into_iter().enumerate() {
+            self.head[k].within(most);
+        }
+    }
+
+    /// Right arm first. Outward is +z for the right arm and -z for the left one.
+    fn swing_arms(&mut self, now: &Now, change: [f32; 3], breath: f32) {
+        let (phase, amount) = now.gait();
+        let spin = now.0[5].clamp(-0.5, 0.5).abs();
+        let run = ((now.0[2] - RUNNING.0) / (RUNNING.1 - RUNNING.0)).clamp(0.0, 1.0);
+        for (side, arm) in self.arms.iter_mut().enumerate() {
+            let out = if side == 0 { 1.0 } else { -1.0 };
+            let (limp, busy) = (now.0[10 + side].clamp(0.0, 1.0), now.0[12 + side].clamp(0.0, 1.0));
+            let free = 1.0 - busy;
+            let spring = (ARM.0 + (LIMP_ARM.0 - ARM.0) * limp, ARM.1 + (LIMP_ARM.1 - ARM.1) * limp);
+            let loose = (0.35 + 0.65 * limp) * free;
+            // Every step gives a limp arm another push.
+            let step = limp * amount * (phase * 2.0).sin() * 6.0;
+            arm.pitch.step(0.0, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
+            arm.roll.step(out * breath * 0.8, spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
+            arm.pitch.within(1.2);
+            arm.roll.within(0.8);
+            let forward = out * phase.cos();
+            let bent = ELBOW_REST + amount * (ELBOW_RUN * (0.4 + run) + 0.25 * forward);
+            arm.elbow.step(bent * free * (1.0 - 0.7 * limp), ARM, 0.0);
+        }
+    }
+
+    fn land(&mut self, now: &Now) {
+        if !now.on_ground() {
+            self.fell = self.fell.max(-now.velocity()[2]);
+        } else {
+            let fell = std::mem::take(&mut self.fell);
+            if fell > 0.2 {
+                self.dip.speed += fell.min(1.5) * LANDING;
+            }
+        }
+        self.dip.step(0.0, DIP, 0.0);
+        self.dip.at = self.dip.at.clamp(0.0, DEEPEST);
+    }
+
+    /// Hip and knee of both legs, and how far the whole body sinks.
+    fn legs(&mut self, now: &Now, out: &mut [f32]) {
+        let (phase, amount) = now.gait();
+        let stands = if now.on_ground() && !now.crouches() { now.still() } else { 0.0 };
+        for side in 0..2 {
+            self.feet[side].step(now.0[14 + side].clamp(-STEP, 0.0) * stands, FOOT, 0.0);
+        }
+        let low = self.feet[0].at.min(self.feet[1].at);
+        // A wide step brings the hips down; the leg that passes under them bends, so nobody floats or bounces.
+        let step = if now.on_ground() { STRIDE * amount * (0.25 + 0.75 * phase.cos().powi(2)) } else { 0.0 };
+        for side in 0..2 {
+            let swing = if side == 0 { 1.0 } else { -1.0 };
+            // The leg without weight on it is a little loose.
+            let rest = (self.shift.at * -swing).max(0.0) * 4.0;
+            let air = if now.on_ground() { 0.0 } else { KNEE_AIR * (1.0 - 0.4 * swing) };
+            let walk = amount * (0.12 + KNEE_SWING * (phase.sin() * swing).max(0.0));
+            let extra = walk.max(air).max(rest);
+            let stride = swing * phase.cos() * SWING * amount;
+            let reach = reach_down(stride * CALM - extra * 0.35, extra);
+            let (hip, knee) = stand(self.dip.at + (self.feet[side].at - low) * PIXELS + (reach + step - LEG).max(0.0));
+            out[15 + side * 2] = hip - extra * 0.35 - stride * (1.0 - CALM);
+            out[16 + side * 2] = knee + extra;
+        }
+        out[19] = self.dip.at - low * PIXELS + step;
+    }
+
+    /// A hand goes to where it is needed, and lets go softly.
+    fn reach(&mut self, now: &Now, strength: f32, breath: f32, out: &mut [f32]) {
+        let hand = now.0[16];
+        let hold = self.hold.step(if hand == 0.0 { 0.0 } else { 1.0 }, BLEND, 0.0).clamp(0.0, 1.0);
+        if hand != 0.0 {
+            // A hand that already holds on moves over; a free one goes straight there.
+            let share = if hold > 0.3 { 0.25 } else { 1.0 };
+            for (at, to) in self.target.iter_mut().zip(&now.0[17..20]) {
+                *at += (to - *at) * share;
+            }
+        }
+        let [x, y, z] = self.target;
+        // It rises and falls with the chest under it.
+        (out[21], out[22], out[23]) = reach([x, y - breath * 4.0, z - breath * 10.0]);
+        out[20] = hold * strength;
+    }
+}

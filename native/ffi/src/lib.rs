@@ -18,6 +18,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 static SHELVES: LazyLock<Mutex<Shelves>> = LazyLock::new(Mutex::default);
 static STUDIO: LazyLock<Mutex<Studio>> = LazyLock::new(Mutex::default);
+static CROWD: LazyLock<Mutex<rhc_motion::Crowd>> = LazyLock::new(Mutex::default);
 static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
 
 fn world() -> MutexGuard<'static, world::World> {
@@ -104,6 +105,28 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLive(
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         rhc_physiology::tick(input, output)?.try_into().ok()
     })
+}
+
+/// Moves everyone in view one tick ahead. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionTick(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    let crowd = || CROWD.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = guarded(Part::Motion, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
+        crowd().tick(input, output)?.try_into().ok()
+    });
+    if result == PANICKED {
+        crowd().clear();
+    }
+    result
 }
 
 /// Notes the wounds of one player for painting; see rhc_wounds::skin::plan.

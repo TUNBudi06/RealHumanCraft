@@ -27,6 +27,9 @@ final class Embedded {
     /** How far Minecraft draws a tip in front of a projectile's own position. */
     private static final float TIP = 0.225f;
 
+    /** Pixels of the shaft between the skin and the hand that holds it. */
+    private static final float GRIP = 3;
+
     private record Key(int entity, Vec3 point, Vec3 way) {
         static Key of(Entity body, Stuck s) {
             return new Key(body.getId(), s.point(), s.way());
@@ -131,6 +134,17 @@ final class Embedded {
                 break;
             }
         }
+    }
+
+    /** Where a hand takes hold of the shaft of the last one, in the pixels of a model that stands at rest, or null. */
+    static Vector3f grip(LivingEntity body) {
+        for (var s : Stuck.of(body).reversed()) {
+            var spot = SPOTS.get(Key.of(body, s));
+            if (!s.whole() || spot == null) continue;
+            var rest = spot.part.getInitialPose();
+            return new Vector3f(0, 0, -GRIP).rotate(spot.turn).add(rest.x, rest.y, rest.z).add(spot.at.x * 16, spot.at.y * 16, spot.at.z * 16);
+        }
+        return null;
     }
 
     /** True if every one in this body has its place; for the self-test. */

@@ -17,6 +17,11 @@ public final class PartPoser {
         String rhc$name();
 
         void rhc$name(String name);
+
+        /** Angle of the knee (above 0) or elbow (below 0) in radians. */
+        float rhc$bend();
+
+        void rhc$bend(float angle);
     }
 
     /** A drawn part, its pose and the index of the drawn part it hangs from (-1: none). */
@@ -31,6 +36,31 @@ public final class PartPoser {
 
     private static Capture capture;
     private static Ragdoll ragdoll;
+
+    /** Pixels from the shoulder to the elbow, and from the hip to the knee. */
+    private static final float ELBOW = 4, KNEE = 6;
+    /** The part this class is drawing right now looks after its bend itself. */
+    private static boolean placing;
+
+    static void bend(ModelPart limb, float angle) {
+        // Too little to see, and unbent limbs are drawn faster.
+        ((Named) (Object) limb).rhc$bend(Math.abs(angle) < 0.02f ? 0 : angle);
+    }
+
+    private static float bendOf(ModelPart limb) {
+        return ((Named) (Object) limb).rhc$bend();
+    }
+
+    private static float joint(float bend) {
+        return bend < 0 ? ELBOW : KNEE;
+    }
+
+    /** From a limb's upper half to the lower one. */
+    private static void bendAt(float bend, PoseStack.Pose pose) {
+        float at = joint(bend) / 16;
+        pose.pose().translate(0, at, 0).rotateX(bend).translate(0, -at, 0);
+        pose.normal().rotateX(bend);
+    }
 
     /** True while this class draws instead of ModelPart. Only ever set on the render thread. */
     public static boolean busy() {
@@ -62,9 +92,14 @@ public final class PartPoser {
         }
     }
 
-    /** On a ragdoll's bent limb, moves {@code pose} to the half that {@code y} is on. */
+    /** On a bent limb, moves {@code pose} to the half that {@code y} is on. */
     static void bend(ModelPart part, float y, PoseStack.Pose pose) {
-        Ragdoll.Piece piece = ragdoll == null ? null : ragdoll.piece(part, false);
+        if (ragdoll == null) {
+            float bend = bendOf(part);
+            if (bend != 0 && y > joint(bend)) bendAt(bend, pose);
+            return;
+        }
+        Ragdoll.Piece piece = ragdoll.piece(part, false);
         if (piece != null) ragdoll.place(piece, y > piece.cut(), pose);
     }
 
@@ -78,14 +113,22 @@ public final class PartPoser {
     }
 
     public static void attach(ModelPart part, PoseStack pose) {
-        Ragdoll.Piece piece = ragdoll == null ? null : ragdoll.piece(part, false);
+        if (placing) return;
+        if (ragdoll == null) {
+            float bend = bendOf(part);
+            if (bend != 0) bendAt(bend, pose.last());
+            return;
+        }
+        Ragdoll.Piece piece = ragdoll.piece(part, false);
         if (piece != null) ragdoll.place(piece, true, pose.last());
     }
 
     public static void render(ModelPart part, PoseStack pose, VertexConsumer out, int light, int overlay, int color) {
         if (!part.visible || part.cubes.isEmpty() && part.children.isEmpty()) return;
         pose.pushPose();
+        placing = true;
         part.translateAndRotate(pose);
+        placing = false;
         boolean draws = !part.skipDraw && !part.cubes.isEmpty();
         if (capture != null) {
             int above = capture.ancestor;
@@ -96,6 +139,16 @@ public final class PartPoser {
             }
             for (ModelPart child : part.children.values()) render(child, pose, out, light, overlay, color);
             capture.ancestor = above;
+        } else if (ragdoll == null) {
+            if (draws) {
+                float bend = bendOf(part);
+                var upper = pose.last();
+                pose.pushPose();
+                bendAt(bend, pose.last());
+                drawHalves(part, joint(bend), upper, pose.last(), out, light, overlay, color);
+                pose.popPose();
+            }
+            for (ModelPart child : part.children.values()) child.render(pose, out, light, overlay, color);
         } else {
             Ragdoll.Piece piece = ragdoll.piece(part, true);
             if (piece != null) ragdoll.place(piece, false, pose.last());
@@ -134,9 +187,13 @@ public final class PartPoser {
         pose.pushPose();
         var lower = pose.last();
         ragdoll.place(piece, true, lower);
-        drawHalf(part, piece.cut(), false, upper, lower, out, light, overlay, color);
-        drawHalf(part, piece.cut(), true, lower, upper, out, light, overlay, color);
+        drawHalves(part, piece.cut(), upper, lower, out, light, overlay, color);
         pose.popPose();
+    }
+
+    private static void drawHalves(ModelPart part, float cut, PoseStack.Pose upper, PoseStack.Pose lower, VertexConsumer out, int light, int overlay, int color) {
+        drawHalf(part, cut, false, upper, lower, out, light, overlay, color);
+        drawHalf(part, cut, true, lower, upper, out, light, overlay, color);
     }
 
     private static void drawHalf(ModelPart part, float cut, boolean lower, PoseStack.Pose pose, PoseStack.Pose other, VertexConsumer out, int light, int overlay, int color) {

@@ -186,6 +186,7 @@
   "realhumancraft.data.clean": "%s makhluk dibersihkan. Data pemain tidak disentuh",
   "realhumancraft.panel.net": "Data tubuh diterima: %s KB per detik",
   "realhumancraft.configuration.bandwidth": "Batas data tubuh (KB per detik per pemain)",
+  "realhumancraft.part.motion": "gerakan tubuh",
   "realhumancraft.part.cache": "Cache data",
   "realhumancraft.memory.java": "Minecraft dan semua mod: %s MB dari %s MB",
   "realhumancraft.memory.rust": "Rust: %s MB sekarang, paling banyak %s MB",

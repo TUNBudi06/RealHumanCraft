@@ -364,6 +364,16 @@ final class DevChecks {
             new Scene("bodies_hurt", 4, "bodysim amputate left_forearm @e[tag=k,type=zombie,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,type=skeleton,limit=1]", "bodysim amputate left_upper_arm @e[tag=k,type=iron_golem,limit=1]", "damage @e[tag=k,type=blaze,limit=1] 15 minecraft:player_attack", "bodysim hit body blunt 12 @e[tag=k,type=slime,limit=1]"),
             new Scene("bodies_later", 20),
             new Scene("hud_hurt", 20, "time set 2000", "bodysim hit left_forearm cut 5", "bodysim hit right_shin blunt 3", "bodysim hit chest burn 6", "bodysim amputate right_forearm", "bodysim embed arrow left_thigh"),
+            new Scene("walk", 14, "time set 2000", "kill @e[type=!player]", "walk"),
+            new Scene("run", 30, "run"),
+            new Scene("land", 12, "tp @s ~ ~2.4 ~"),
+            new Scene("hold_arm", 20, "bodysim embed arrow right_upper_arm", CLOSE),
+            new Scene("hold_leg", 20, "bodysim embed arrow left_thigh", CLOSE),
+            new Scene("hold_belly", 20, "bodysim embed arrow belly", CLOSE),
+            new Scene("limp_arm", 12, "bodysim hit left_upper_arm blunt 14", CLOSE, "walk"),
+            new Scene("mobs_stairs", 30, "time set 13500", "fill ~-3 ~ ~5 ~-3 ~ ~5 minecraft:smooth_stone_slab", "fill ~ ~ ~5 ~ ~ ~5 minecraft:smooth_stone_slab",
+                    "execute align xyz run summon zombie ~-2 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}", "execute align xyz run summon husk ~1 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}"),
+            new Scene("stairs", 25, "time set 2000", "kill @e[tag=m]", "fill ~-9 ~ ~-9 ~9 ~ ~9 minecraft:air", "execute align xyz run setblock ~-1 ~ ~ minecraft:smooth_stone_slab", "execute align xyz run tp @s ~ ~0.5 ~0.5"),
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */
@@ -379,6 +389,8 @@ final class DevChecks {
         boolean follows = List.of("get_up", "wake", "bodies_later").contains(scene.name);
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
+            mc.options.keyUp.setDown(false);
+            mc.options.keyLeft.setDown(false);
             player.connection.sendCommand("bodysim heal");
             player.connection.sendCommand("clear");
             server.execute(() -> {
@@ -406,6 +418,12 @@ final class DevChecks {
             }
             switch (command) {
                 case "look" -> KeyMapping.click(WatchView.LOOK.getKey());
+                case "walk", "run" -> {
+                    mc.options.keyUp.setDown(true);
+                    // Turns the body away from the camera a little.
+                    mc.options.keyLeft.setDown(true);
+                    player.setSprinting(command.equals("run"));
+                }
                 case "inventory" -> mc.setScreen(new InventoryScreen(player));
                 case "snap", "pull" -> server.execute(() -> Actions.grab(server.getPlayerList().getPlayers().getFirst(), command.equals("snap")));
                 case "bed" -> server.execute(() -> {
@@ -473,6 +491,8 @@ final class DevChecks {
                 kept = Injuries.of(player).containsKey("left_forearm.lost") && !Vitals.bleeding(player);
             }
             watched |= WatchView.shown;
+            var moves = Motion.of(player);
+            held |= scene.name.equals("hold_stuck") && moves != null && moves[20] > 0.3f;
             if (scene.name.equals("wake") && n == length(scene) - 1) {
                 step("watch", watched, "looking at a smartwatch shows its face: " + watched);
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
@@ -481,6 +501,9 @@ final class DevChecks {
                 var noFile = Stream.of(Reactions.WORK.stream(), PARTS.stream().map(p -> "stuck_" + p), Stream.of("eat_charcoal")).flatMap(all -> all)
                         .filter(a -> PlayerAnimationRegistry.getAnimation(Injuries.id(a)) == null).toList();
                 missing.addAll(noFile);
+                step("motion", breath[1] - breath[0] > 0.01 && knee > 0.5 && dip > 0.3 && held,
+                        "chest grew by %.1f %%, knee bent %.0f degrees while walking, body sank %.1f pixels on landing, hand on the arrow: %s; %.0f us per tick"
+                                .formatted((breath[1] - breath[0]) * 100, Math.toDegrees(knee), dip, held, Motion.micros));
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
                 step("lost limb", kept && crawled, "a severed forearm stays gone after the bleeding stops; crawls without a leg: " + crawled);
                 step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 0.1 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
@@ -499,7 +522,9 @@ final class DevChecks {
         }
     }
 
-    private static boolean weak;
+    private static boolean weak, held;
+    private static final float[] breath = {9, 0};
+    private static float knee, dip;
 
     private static void photograph(Minecraft mc, String name) throws Exception {
         try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
@@ -511,6 +536,13 @@ final class DevChecks {
     private static void test(Minecraft mc) throws Exception {
         var player = mc.player;
         var body = BodyBatch.CLIENT.read(player);
+        var moves = Motion.of(player);
+        if (moves != null && age > 20 && age < 112) {
+            breath[0] = Math.min(breath[0], moves[0]);
+            breath[1] = Math.max(breath[1], moves[0]);
+            knee = Math.max(knee, moves[16]);
+            dip = Math.max(dip, moves[24]);
+        }
         if (body != null) peakSpeed = Math.max(peakSpeed, body.speed());
         switch (age) {
             case 20 -> {

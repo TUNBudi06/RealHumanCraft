@@ -14,6 +14,7 @@ rhc_gpu.workspace = true
 rhc_wounds.workspace = true
 rhc_physiology.workspace = true
 rhc_ragdoll.workspace = true
+rhc_motion.workspace = true
 jni = { version = "0.21", default-features = false }
 
 [lints]

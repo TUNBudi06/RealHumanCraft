@@ -7,9 +7,29 @@ Kolom T = tahap saat animasi pertama kali dibutuhkan.
 Baris T3 dan T4 berlaku untuk pemain: file gerakannya ada di `src/main/resources/assets/realhumancraft/player_animations/`, dan FPP memakai file yang sama dengan TPP. Mob masih memakai reaksi kena hit bawaan Minecraft.
 Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`), gerakan tahap A di `art-source/player_stageA.bbmodel`.
 
-**Masih kaku atau kurang pas:** "Pegang panah yang menancap" selalu memegang dada, walau panahnya di lengan atau kaki. Tangan baru bisa mencari tempat panahnya setelah gerakan prosedural (langkah A9).
+**Masih kaku atau kurang pas:**
+- Panah di betis tidak bisa dijangkau tangan, jadi tangannya hanya menunjuk ke sana.
+- FPP saat memegang panah di perut atau kaki: tangannya di luar layar, yang terlihat ujung bahu.
+- Tangan hanya mengikuti letak panah. "Pegang luka" masih selalu ke perut.
+- Naik blok sambil berjalan belum menyesuaikan kaki; baru saat berdiri (langkah tahap 7).
 
 Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mati. Lengan hilang di TPP terlihat sebagai lengan yang terpotong.
+
+## Gerakan prosedural (dihitung Rust, crate `motion`)
+
+Ditambahkan di atas semua animasi lain, untuk pemain dan mob berbentuk manusia (zombie, skeleton, piglin, dan sejenisnya).
+
+| Nama | FPP/TPP | Pemicu | Status |
+|---|---|---|---|
+| Napas, lebih cepat setelah lari atau kurang oksigen | FPP + TPP | Selalu | dites |
+| Pindah berat badan dan lirikan kecil, acak per orang | TPP | Berdiri diam | dites |
+| Badan condong saat lari, berhenti, dan belok | FPP + TPP | Bergerak | dites |
+| Kepala dan lengan tertinggal lalu berayun | FPP + TPP | Gerakan mendadak | dites |
+| Lengan lemas menggantung dan berayun | TPP | Lengan patah atau ototnya robek | dites |
+| Siku dan lutut menekuk, langkah menapak tanah | TPP | Jalan, lari, lompat | dites |
+| Lutut meredam pendaratan | FPP + TPP | Mendarat | dites |
+| Kaki menapak beda tinggi | TPP | Berdiri di tepi slab atau tangga | dites |
+| Tangan memegang panah di tempatnya | FPP + TPP | Panah menancap, tangan kosong | dites |
 
 ## Gerak dan postur
 
@@ -20,7 +40,7 @@ Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mat
 | Pincang kanan | FPP + TPP | Kaki kanan luka | loop | ya | 7 | belum |
 | Nyeret kaki | FPP + TPP | Kaki patah | loop | ya | 7 | belum |
 | Bungkuk pegang perut | FPP + TPP | Luka perut | loop | ya | 7 | belum |
-| Lengan lemas kiri/kanan | FPP + TPP | Lengan patah atau lumpuh | loop | ya | 7 | belum |
+| Lengan lemas kiri/kanan | FPP + TPP | Lengan patah atau lumpuh | loop | ya | 7 | TPP dites (A9) |
 | Lompat satu kaki | FPP + TPP | Satu kaki hilang tanpa kruk | loop | ya | 7 | belum |
 | Jalan pakai kruk | FPP + TPP | Memegang kruk | loop | ya | 7 | belum |
 | Jalan dengan prostetik kaki | FPP + TPP | Memakai kaki palsu | loop | ya | 7 | belum |

@@ -151,7 +151,7 @@ public final class Reactions {
         return Vitals.armLost(player, HumanoidArm.LEFT) || Vitals.armLost(player, HumanoidArm.RIGHT) ? "arm_lost" : "";
     }
 
-    private static boolean mirrored(AbstractClientPlayer player, String name) {
+    static boolean mirrored(AbstractClientPlayer player, String name) {
         if (name.equals("arm_lost")) return !Vitals.armLost(player, HumanoidArm.RIGHT);
         // The other hand has to reach an arrow in the right arm.
         if (name.equals("hold_stuck")) return !Vitals.armLost(player, HumanoidArm.LEFT)
@@ -175,6 +175,11 @@ public final class Reactions {
     static String playing(AbstractClientPlayer player) {
         String reaction = playing(layer(player, REACTION));
         return reaction.isEmpty() ? playing(layer(player, CONDITION)) : reaction;
+    }
+
+    /** The whole body goes down, legs included. */
+    static boolean low(AbstractClientPlayer player) {
+        return LOW.contains(playing(layer(player, REACTION))) || LOW.contains(playing(layer(player, CONDITION)));
     }
 
     /** What the body is doing under any reaction. */
@@ -211,7 +216,10 @@ public final class Reactions {
         double lean = -body.getX();
         // Minecraft puts your eyes in the bed itself.
         if (player.isSleeping()) return lean == 0 ? camera : camera.add(0, TO_EYES * Math.sin(lean), 0);
-        boolean low = LOW.contains(playing(layer(player, REACTION))) || LOW.contains(playing(layer(player, CONDITION)));
+        boolean low = low(player);
+        float[] own = Motion.head(player, partial);
+        head = head.add(new Vec3f(0, 0, own[0]));
+        drop += own[1];
         // Minecraft's own setting for people who don't want a shaking view.
         float strength = low ? 1 : VIEW * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
         float turn = (float) Math.toDegrees(strength);
@@ -230,6 +238,8 @@ public final class Reactions {
     /** First person: the hand follows the same arm movement that others see. */
     static void moveHand(AbstractClientPlayer player, PoseStack pose, boolean right, float partial) {
         Vec3f arm = offset(player, right ? "rightArm" : "leftArm", TransformType.ROTATION, partial);
+        float[] own = Motion.arm(player, right, partial);
+        arm = arm.add(new Vec3f(own[0], 0, own[1]));
         if (arm.getX() == 0 && arm.getY() == 0 && arm.getZ() == 0) return;
         float x = right ? 0.4f : -0.4f;
         boolean eats = player.isUsingItem() && right == ((player.getUsedItemHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT));

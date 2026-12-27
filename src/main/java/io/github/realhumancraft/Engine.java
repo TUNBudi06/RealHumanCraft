@@ -19,7 +19,7 @@ final class Engine {
      * a while with its fallback, and the others go on.
      */
     enum Part {
-        BODIES, HITS, VITALS, SKIN, RAGDOLLS, CACHE;
+        BODIES, HITS, VITALS, SKIN, RAGDOLLS, CACHE, MOTION;
 
         private volatile long until = System.nanoTime();
 

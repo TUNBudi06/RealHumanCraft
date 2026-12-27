@@ -18,6 +18,19 @@ abstract class ModelPartMixin implements PartPoser.Named {
     @Unique
     private String rhc$name = "";
 
+    @Unique
+    private float rhc$bend;
+
+    @Override
+    public float rhc$bend() {
+        return rhc$bend;
+    }
+
+    @Override
+    public void rhc$bend(float angle) {
+        rhc$bend = angle;
+    }
+
     @Override
     public String rhc$name() {
         return rhc$name;
@@ -35,7 +48,7 @@ abstract class ModelPartMixin implements PartPoser.Named {
 
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"), cancellable = true)
     private void rhc$render(PoseStack pose, VertexConsumer out, int light, int overlay, int color, CallbackInfo ci) {
-        if (PartPoser.busy()) {
+        if (PartPoser.busy() || rhc$bend != 0) {
             PartPoser.render((ModelPart) (Object) this, pose, out, light, overlay, color);
             ci.cancel();
         }
@@ -44,6 +57,12 @@ abstract class ModelPartMixin implements PartPoser.Named {
     /** Held items and hats ask the part where it is. */
     @Inject(method = "translateAndRotate", at = @At("TAIL"))
     private void rhc$place(PoseStack pose, CallbackInfo ci) {
-        if (PartPoser.busy()) PartPoser.attach((ModelPart) (Object) this, pose);
+        PartPoser.attach((ModelPart) (Object) this, pose);
+    }
+
+    /** Sleeves and armour bend with the limb under them. */
+    @Inject(method = "copyFrom", at = @At("TAIL"))
+    private void rhc$bendAlong(ModelPart from, CallbackInfo ci) {
+        rhc$bend = ((PartPoser.Named) (Object) from).rhc$bend();
     }
 }

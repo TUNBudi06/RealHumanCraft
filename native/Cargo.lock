@@ -813,6 +813,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rhc_motion"
+version = "0.1.0"
+
+[[package]]
 name = "rhc_native"
 version = "0.1.0"
 dependencies = [
@@ -820,6 +824,7 @@ dependencies = [
  "rhc_cache",
  "rhc_core",
  "rhc_gpu",
+ "rhc_motion",
  "rhc_physiology",
  "rhc_ragdoll",
  "rhc_wounds",

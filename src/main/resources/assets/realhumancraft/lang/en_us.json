@@ -186,6 +186,7 @@
   "realhumancraft.data.clean": "%s creatures cleaned. Players keep everything",
   "realhumancraft.panel.net": "Body data received: %s KB per second",
   "realhumancraft.configuration.bandwidth": "Bandwidth for bodies (KB per second per player)",
+  "realhumancraft.part.motion": "movement",
   "realhumancraft.part.cache": "Data cache",
   "realhumancraft.memory.java": "Minecraft and all mods: %s MB used of %s MB",
   "realhumancraft.memory.rust": "Rust: %s MB now, %s MB at most",

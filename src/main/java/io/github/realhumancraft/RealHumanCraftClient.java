@@ -121,6 +121,7 @@ public final class RealHumanCraftClient {
         Ragdolls.tick(Minecraft.getInstance());
         Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));
         Reactions.tick(Minecraft.getInstance());
+        Motion.tick(Minecraft.getInstance());
         Senses.tick(Minecraft.getInstance());
         Feelings.tick(Minecraft.getInstance());
         WatchView.tick(Minecraft.getInstance());

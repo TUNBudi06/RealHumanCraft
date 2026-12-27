@@ -11,7 +11,7 @@ Java (NativeEngine) ──> ffi ──┬──> physiology ──> core
                               └──> cache
 ```
 
-Panah berarti "memakai". `physiology`, `wounds`, dan `ragdoll` tidak saling kenal, jadi satu bagian bisa diubah tanpa menyentuh yang lain.
+Panah berarti "memakai". `physiology`, `wounds`, `ragdoll`, dan `motion` tidak saling kenal, jadi satu bagian bisa diubah tanpa menyentuh yang lain.
 
 | Crate | Tugas | Isi |
 |---|---|---|
@@ -19,6 +19,7 @@ Panah berarti "memakai". `physiology`, `wounds`, dan `ragdoll` tidak saling kena
 | `wounds` | Akibat satu pukulan, dan lukanya di kulit | `hit` lapisan dan organ yang kena, `kinds` sifat tiap jenis pukulan, `bounds` ukuran bagian tubuh, `skin` menyusun sapuan kuas dan melukis di CPU, `skin.wgsl` melukis di GPU, `studio` mengatur antreannya |
 | `physiology` | Yang terjadi pada tubuh seiring waktu | `body` urutan satu langkah, lalu satu file per hal: `wounds`, `blood`, `oxygen`, `mind`, `needs`, `poison`, `infection`, `death`. `organ` daftar organ, `vitals` urutan nilai tubuh, `tuning` semua angka setelan |
 | `ragdoll` | Tubuh yang jatuh | `rig` menyusun badan, `solver` hitungan CPU, `gpu` dan `ragdoll.wgsl` hitungan GPU, `world` menyimpan semuanya dan membagi kerjanya |
+| `motion` | Gerakan hidup di antara animasi | `mover` satu tubuh, `spring` pegas, `limbs` lutut, siku, dan tangan yang mencari sasaran, `tuning` semua angka |
 | `gpu` | Semua kartu grafis | `card` mencari kartu, tiap kartu punya thread dan antrean sendiri, `device` menjalankan program di satu kartu dan memakai ulang buffernya, `schedule` membagi kerja menurut pilihan pemain dan kecepatan kartu |
 | `cache` | Data statis di disk | Menulis file terkompilasi dan membacanya lewat memory-map |
 | `ffi` | Satu-satunya pintu dari Java | `lib` fungsi yang dipanggil Java, `panics` penahan error, `memory` penghitung RAM. Hasilnya file `rhc_native` yang ikut di dalam jar |
@@ -40,7 +41,7 @@ Panah berarti "memakai". `physiology`, `wounds`, dan `ragdoll` tidak saling kena
 
 Kartu grafis yang hilang di tengah jalan bukan panic: ragdoll langsung pindah ke CPU.
 
-Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, atau `ragdolls`.
+Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `cache`, atau `motion`.
 
 ## Aturan menulis
 

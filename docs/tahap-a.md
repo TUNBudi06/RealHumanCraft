@@ -139,3 +139,18 @@ Melukis luka di GPU kalah karena hasilnya harus dikirim balik. Mode otomatis mel
 **Belum dites dengan shader pack sungguhan**, karena kamu minta jangan pakai shader. Tesnya memakai status shader yang dipalsukan.
 
 **Tips FPS:** di laptop ini Linux menggambar Minecraft dengan kartu Intel, bukan RTX 2050. Supaya RTX dipakai, isi "Wrapper command" di launcher dengan `prime-run`, atau pasang variabel `__NV_PRIME_RENDER_OFFLOAD=1` dan `__GLX_VENDOR_LIBRARY_NAME=nvidia`.
+
+## A9: gerakan yang hidup
+
+Crate Rust `motion` menghitung gerakan kecil untuk semua yang berbentuk manusia, di atas animasi yang sudah ada: napas, pindah berat badan, ayunan kepala dan lengan, siku dan lutut, pijakan kaki, dan tangan yang mencari panah. Daftarnya ada di `animations.md`. Biayanya 0,06 sampai 0,1 md per tick di komputer pemain, server tidak ikut menghitung.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| Berdiri diam, lihat dari F5 | Dada naik turun, sesekali pindah tumpuan |
+| Lari lalu berhenti mendadak | Badan condong lalu kembali, lengan masih berayun, napas cepat |
+| Lompat | Lutut menekuk saat mendarat |
+| Berdiri di tepi slab | Satu kaki di atas, satu di bawah |
+| `/bodysim embed arrow left_thigh`, tangan kosong | Tangan memegang panah di paha. Ganti `chest`, `belly`, atau `right_upper_arm` |
+| `/bodysim hit left_upper_arm blunt 14`, lalu jalan | Lengan kiri menggantung lemas |
+
+Tangan di FPP dan garis bidik tetap akurat: kamera hanya miring dan turun sedikit, tidak pernah berubah arah naik turun.

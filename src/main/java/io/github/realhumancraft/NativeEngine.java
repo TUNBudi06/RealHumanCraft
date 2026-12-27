@@ -98,6 +98,9 @@ final class NativeEngine {
     /** Returns the length of the page; nothing is copied when that is more than {@code room}. */
     static native int cacheRead(int shelf, String name, ByteBuffer output, int room);
 
+    /** Moves everyone in view one tick ahead; see Motion.describe and native/motion for the numbers. */
+    static native int motionTick(ByteBuffer input, int used, ByteBuffer output, int room);
+
     /** Bytes: 0 held by Rust now, 1 the most ever, 2 compiled data on disk. */
     static native long memory(int what);
 
