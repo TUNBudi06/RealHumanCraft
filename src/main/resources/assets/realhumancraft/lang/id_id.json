@@ -3,7 +3,7 @@
   "key.realhumancraft.panel": "Panel info mesin",
   "realhumancraft.engine.rust": "Rust",
   "realhumancraft.engine.java": "Java (cadangan)",
-  "realhumancraft.panel.title": "RealHumanCraft - tahap A",
+  "realhumancraft.panel.title": "RealHumanCraft - tahap 1: gerakan dan darah",
   "realhumancraft.panel.body": "Tubuhmu: %s kg, %s m/dtk, momentum %s kg m/dtk",
   "realhumancraft.status.engine": "Mesin hitung: %s (%s)",
   "realhumancraft.status.error": "Rust tidak aktif: %s",

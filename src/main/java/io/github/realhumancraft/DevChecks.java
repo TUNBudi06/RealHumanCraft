@@ -47,6 +47,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -215,6 +216,11 @@ final class DevChecks {
             }
             // Whoever gets help would stand in the way of the camera.
             if (outside && (scene.name.equals("treat_other") || scene.name.equals("treat_low"))) mc.player.setYRot(50);
+            if (outside && List.of("faint", "wake", "dies").contains(scene.name) && Ragdolls.of(mc.player) != null) {
+                // From the side and above: straight ahead the body falls into the camera.
+                mc.player.setYRot(75);
+                mc.player.setXRot(-25);
+            }
             if (scene.name.startsWith("blood")) {
                 // The floor is what matters.
                 mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
@@ -232,7 +238,7 @@ final class DevChecks {
             if (n == PAUSE + scene.ticks || early) {
                 Files.createDirectories(POSES);
                 if (scene.name.startsWith("crowd")) {
-                    RealHumanCraft.LOG.info("{}: {} FPS on {}, {} ragdolls {} ms, motion {} us, mod on the server {} us, Java {} MB, Rust {} KB", scene.name, mc.getFps(), Hardware.RENDERER,
+                    RealHumanCraft.LOG.info("{}: {} FPS on {}, {} stains and {} drops {} us, {} ragdolls {} ms, motion {} us, mod on the server {} us, Java {} MB, Rust {} KB", scene.name, mc.getFps(), Hardware.RENDERER, Blood.STAINS.size(), Blood.drops, (int) Blood.micros,
                             Ragdolls.ALL.size(), Ragdolls.micros / 1000, (int) Motion.micros, (int) RealHumanCraft.tickMicros,
                             (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, NativeEngine.memory(0) >> 10);
                 }
@@ -413,8 +419,10 @@ final class DevChecks {
             new Scene("mobs_stairs", 30, "time set 13500", "fill ~-3 ~ ~5 ~-3 ~ ~5 minecraft:smooth_stone_slab", "fill ~ ~ ~5 ~ ~ ~5 minecraft:smooth_stone_slab",
                     "execute align xyz run summon zombie ~-2 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}", "execute align xyz run summon husk ~1 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}"),
             new Scene("stairs", 25, "time set 2000", "kill @e[tag=m]", "fill ~-9 ~ ~-9 ~9 ~ ~9 minecraft:air", "execute align xyz run setblock ~-1 ~ ~ minecraft:smooth_stone_slab", "execute align xyz run tp @s ~ ~0.5 ~0.5"),
+            new Scene("dies", 44, "damage @s 1000 minecraft:generic"),
             // How fast it is with a hundred creatures, without Rust to compare, and when forty of them fall.
             new Scene("crowd", 70, "kill @e[type=!player]", "crowd"),
+            new Scene("crowd_blood", 150, "execute as @e[tag=c] run bodysim hit chest cut 5"),
             new Scene("crowd_java", 70, "bodysim engine java"),
             new Scene("crowd_dead", 30, "bodysim engine rust", "kill @e[type=!player]"),
             // The chat must tell what failed, and the zombie dies the old way.
@@ -442,7 +450,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "die_husk", "crowd_java", "crowd_dead").contains(scene.name);
+        boolean follows = List.of("get_up", "wake", "bodies_later", "die_husk", "crowd_blood", "crowd_java", "crowd_dead").contains(scene.name);
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
@@ -575,6 +583,8 @@ final class DevChecks {
                 step("watch", watched, "looking at a smartwatch shows its face: " + watched);
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
                 if (SHOWN.contains("faint")) SHOWN.add("collapse");
+                // Which one it is depends on how the body came to lie.
+                if (SHOWN.contains("wake_front")) SHOWN.add("wake");
                 var missing = new ArrayList<>(SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList());
                 var noFile = Stream.of(Reactions.WORK.stream(), PARTS.stream().map(p -> "stuck_" + p), Stream.of("eat_charcoal")).flatMap(all -> all)
                         .filter(a -> PlayerAnimationRegistry.getAnimation(Injuries.id(a)) == null).toList();
@@ -762,7 +772,11 @@ final class DevChecks {
     private static void death(Minecraft mc) throws Exception {
         var player = mc.player;
         // A twisted neck springs back in the first tick of death, which is right but not what is measured.
-        if (age == END - 20) player.setYRot(player.yBodyRot);
+        if (age == END - 20) {
+            player.setYRot(player.yBodyRot);
+            // The bed of an earlier scene would catch the body halfway.
+            player.connection.sendCommand("fill ~-4 ~ ~-4 ~4 ~2 ~4 minecraft:air");
+        }
         if (age == END) {
             from = mc.gameRenderer.getMainCamera().getPosition();
             player.connection.sendCommand("damage @s 1000 minecraft:generic");
@@ -771,14 +785,17 @@ final class DevChecks {
         if (own == null && Vitals.falling(player)) {
             sank++;
             float[] sway = Motion.sway(player, 1);
-            seen.set((float) Math.toDegrees(sway[0]), (float) Math.toDegrees(sway[1]));
+            seen.set((float) -Math.toDegrees(sway[0]), (float) Math.toDegrees(sway[1]));
         }
         if (own != null && own.age <= 1) {
             // Right after death the head must still look where the player looked, the right way up.
             var angles = new Vector3f();
             own.headView(0, angles);
-            // The view follows the head only in part while the knees give way, so some of it is new now.
-            offView = Math.abs(Mth.wrapDegrees(angles.x - player.getYRot())) + Math.abs(Mth.wrapDegrees(angles.y - seen.y)) / 2 + Math.abs(Mth.wrapDegrees(angles.z - seen.x)) / 2;
+            // As a model turns: around x first, then around z, then the whole body.
+            float rad = (float) (Math.PI / 180);
+            var expected = new Quaternionf().rotateY((180 - player.getYRot()) * rad).rotateZ(-seen.x * rad).rotateX(-seen.y * rad);
+            double same = Math.abs(expected.dot(Ragdoll.turn(angles)));
+            offView = (float) Math.toDegrees(2 * Math.acos(Math.min(1, same)));
         }
         if (age == END + 30) {
             double fell = from.y - mc.gameRenderer.getMainCamera().getPosition().y;

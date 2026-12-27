@@ -1,6 +1,6 @@
 # Rencana RealHumanCraft
 
-Status: **Tahap A (pondasi) selesai**, lihat `docs/tahap-a.md`. Urutan sisa tahap ada di `docs/rencana-lanjutan.md`; berikutnya tahap B.
+Status: **Tahap A (pondasi)** dan **tahap 1 lanjutan (animasi dasar)** selesai, lihat `docs/tahap-a.md` dan `docs/tahap-1-animasi.md`. Urutan yang berlaku ada di `docs/rencana-lanjutan.md`.
 
 ## Keputusan dasar
 

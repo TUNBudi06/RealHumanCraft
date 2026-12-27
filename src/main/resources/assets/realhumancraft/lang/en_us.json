@@ -3,7 +3,7 @@
   "key.realhumancraft.panel": "Engine info panel",
   "realhumancraft.engine.rust": "Rust",
   "realhumancraft.engine.java": "Java (fallback)",
-  "realhumancraft.panel.title": "RealHumanCraft - stage A",
+  "realhumancraft.panel.title": "RealHumanCraft - stage 1: movement and blood",
   "realhumancraft.panel.body": "Your body: %s kg, %s m/s, momentum %s kg m/s",
   "realhumancraft.status.engine": "Engine: %s (%s)",
   "realhumancraft.status.error": "Rust is off: %s",

@@ -64,3 +64,13 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Napas istirahat / terengah | 14 / 45 kali per menit | perkiraan |
 | Terengah setelah lari / pulih | sekitar 8 / 14 detik | perkiraan |
 | Lutut menapak beda tinggi | sampai setengah blok | perkiraan |
+| Ganti pose | 0,15-0,4 detik | perkiraan |
+| Kaget sebelum jatuh / sampai pingsan / sampai mati | 0,17-0,25 / 0,5-0,85 / 0,2-0,38 detik lagi | perkiraan |
+| Lama suntikan / epinefrin / infus / perban | 4,8 / 3,3 / 9,5 / 6 detik, tiap orang beda sedikit | perkiraan |
+| Semua darah seorang | 5 liter | perkiraan |
+| Kecepatan darah dari arteri | 1,9 m/dtk saat jantung memompa | perkiraan |
+| Darah berhenti setelah mati | 12 detik | perkiraan |
+| Noda / genangan kering | 90 / 600 detik | perkiraan |
+| Noda hilang di hujan / air | sekitar 40 / 4 detik | perkiraan |
+| Noda paling banyak | 600, dan 64 per chunk; bisa diatur | perkiraan |
+| Dorongan terguling saat lemas | 3-3,8 m/dtk di ketinggian satu blok, ke samping | perkiraan |

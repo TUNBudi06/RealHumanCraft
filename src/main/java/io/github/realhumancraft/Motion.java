@@ -326,8 +326,10 @@ public final class Motion {
         var o = moves.get(body.getId());
         if (o == null) return Vec3.ZERO;
         double yaw = Math.toRadians(body.yBodyRot);
-        var way = new Vec3(-Math.sin(yaw) * o.now[2] + Math.cos(yaw) * o.now[3], 0, Math.cos(yaw) * o.now[2] + Math.sin(yaw) * o.now[3]);
-        return way.normalize().scale(1.6 + 0.8 * body.getRandom().nextFloat());
+        // Mostly over the side: straight ahead, one's own folded legs would hold the body up, sitting.
+        double ahead = Math.signum(o.now[2]) * 0.5, side = o.now[3] < 0 ? -1 : 1;
+        var way = new Vec3(-Math.sin(yaw) * ahead + Math.cos(yaw) * side, 0, Math.cos(yaw) * ahead + Math.sin(yaw) * side);
+        return way.normalize().scale(3 + 0.8 * body.getRandom().nextFloat());
     }
 
     /** How fast the hips come down, in blocks per tick. */

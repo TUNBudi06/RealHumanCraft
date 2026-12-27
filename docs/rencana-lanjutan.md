@@ -1,6 +1,24 @@
 # Rencana fitur lanjutan
 
-Status: **urutan disetujui**. **Tahap A selesai** (A1 sampai A10). Tahap B menunggu persetujuanmu.
+Status: **Tahap A selesai** (A1 sampai A10). Urutan sesudahnya diganti oleh permintaan lanjutan 3. **Tahap 1 selesai**, tahap 2 menunggu persetujuanmu.
+
+## Urutan yang berlaku sekarang
+
+Fokusnya villager, ragdoll, dan pengobatan yang realistis. Fitur lain mendukung ketiganya. Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
+
+| Tahap | Isi | Status |
+|---|---|---|
+| **1** | Animasi dasar: gerakan tidak kaku, item medis, luka dan darah | selesai, lihat `docs/tahap-1-animasi.md` |
+| 2 | Optimasi dan multithreading | menunggu persetujuanmu |
+| 3 | Ragdoll, gore, pertarungan | belum |
+| 4 | Fitur kecil | belum |
+| 5 | AI villager (rancangannya kutunjukkan dulu) | belum |
+| 6 | Desa | belum |
+| 7 | Batas pemakaian komputer | dijaga di semua tahap |
+
+Ditunda dari tahap 1: ekspresi muka, badan penuh di FPP setiap saat, golongan darah, bidai, tourniquet, dan operasi.
+
+Tabel B sampai F di bawah disimpan sebagai daftar isi saja, bukan urutan kerja.
 
 ## Posisi sekarang
 
@@ -21,7 +39,7 @@ Status: **urutan disetujui**. **Tahap A selesai** (A1 sampai A10). Tahap B menun
 
 File sumbernya ada di `art-source/`.
 
-## Urutan
+## Urutan lama
 
 Tahap A sampai F-mu tetap. Sisa tahap lama kuselipkan di tempat yang paling pas, supaya tidak ada yang dikerjakan dua kali.
 
@@ -52,7 +70,7 @@ Tahap lama 8 dan 9 (semua animasi, kamera, suara, HUD) tidak lagi jadi tahap sen
 | **A9 selesai** | Gerakan prosedural: IK, pegas, napas, variasi | Jalan di tangga, berdiri diam |
 | **A10 selesai** | CUDA, cuma kalau terbukti lebih cepat dari wgpu | `/bodysim gpu bench` |
 
-Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya, dan tahap B menunggu kamu setujui.
+Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya.
 
 ## Yang perlu kamu tahu
 
@@ -74,7 +92,7 @@ Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya, dan tahap B menunggu kamu 
 
 | Hal | Jawaban |
 |---|---|
-| Urutan tahap | Disetujui |
+| Urutan tahap | A sampai F dulu disetujui, lalu diganti urutan 1 sampai 7 di atas |
 | Cacat setelah respawn | Tetap ada. Bisa dimatikan di Aturan dunia. Dunia lama menyimpan setelan lamanya |
 | Blockbench, TextureCraft, PhotoCraft, SoundCraft | Boleh dipakai |
 | `memmap2`, `rkyv`, `half` (A6), `cudarc` (A10), `cpal`, `opus`, `chacha20poly1305` (F) | Boleh dipakai |

@@ -264,8 +264,9 @@ public final class Reactions {
         // Minecraft's own setting for people who don't want a shaking view.
         float strength = low ? 1 : VIEW * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
         float turn = (float) Math.toDegrees(strength);
-        angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (head.getZ() - body.getZ()) * turn);
-        if (!low) angles.add(0, sway[1] * turn, sway[0] * turn);
+        // A model's head turns the other way around z than a view rolls.
+        angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (body.getZ() - head.getZ()) * turn);
+        if (!low) angles.add(0, sway[1] * turn, -sway[0] * turn);
         if (!low) {
             Vec3 eyes = drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
             return Works.look(player, eyes, angles, partial);
