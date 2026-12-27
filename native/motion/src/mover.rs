@@ -1,6 +1,7 @@
 //! One body that stands, walks, lands and gets tired.
 
 use crate::limbs::{reach, reach_down, stand};
+use crate::pose::Poser;
 use crate::spring::Spring;
 use crate::tuning::*;
 use std::f32::consts::TAU;
@@ -37,6 +38,7 @@ struct Arm {
 #[derive(Default)]
 pub struct Mover {
     pub seen: bool,
+    pub pose: Poser,
     random: u32,
     /// Everyone breathes and moves a little differently.
     pace: f32,
@@ -67,7 +69,7 @@ impl Mover {
         m
     }
 
-    fn between(&mut self, (from, to): (f32, f32)) -> f32 {
+    pub fn between(&mut self, (from, to): (f32, f32)) -> f32 {
         self.random ^= self.random << 13;
         self.random ^= self.random >> 17;
         self.random ^= self.random << 5;

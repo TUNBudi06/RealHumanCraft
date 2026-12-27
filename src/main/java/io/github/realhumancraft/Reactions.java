@@ -11,6 +11,7 @@ import dev.kosmx.playerAnim.api.layered.ModifierLayer;
 import dev.kosmx.playerAnim.api.layered.modifier.AbstractFadeModifier;
 import dev.kosmx.playerAnim.api.layered.modifier.AbstractModifier;
 import dev.kosmx.playerAnim.api.layered.modifier.MirrorModifier;
+import dev.kosmx.playerAnim.api.layered.modifier.SpeedModifier;
 import dev.kosmx.playerAnim.core.data.KeyframeAnimation;
 import dev.kosmx.playerAnim.core.util.Ease;
 import dev.kosmx.playerAnim.core.util.Vec3f;
@@ -48,6 +49,9 @@ public final class Reactions {
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "get_up", "lie_floor",
             "pull", "pull_broken", "snap", "pull_tool", "pull_other");
+    /** What goes on for a while and may grow and shrink, by this share. */
+    private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
+    private static final float DRIFT = 0.25f;
     /** Height of the point a body turns around, and from there to the eyes. */
     private static final float PIVOT = 0.7f, TO_EYES = 0.92f;
     private static final DustParticleOptions VOMIT = new DustParticleOptions(new Vector3f(0.55f, 0.55f, 0.2f), 1);
@@ -56,19 +60,32 @@ public final class Reactions {
 
     /** Adds the animation to what the body already does, so you can still look around and walk. */
     private static final class Additive extends AbstractModifier {
+        /** Below 0 for something that goes on: then it grows and shrinks slowly. */
+        float strength = 1;
+        final int seed;
+
+        Additive(int seed) {
+            this.seed = seed;
+        }
+
         @Override
         public @NotNull Vec3f get3DTransform(@NotNull String part, @NotNull TransformType type, float partial, @NotNull Vec3f now) {
             if (type == TransformType.SCALE || type == TransformType.POSITION && !part.equals("body")) return now;
-            return now.add(super.get3DTransform(part, type, partial, Vec3f.ZERO));
+            float much = strength >= 0 ? strength : 1 + DRIFT * Mth.sin((float) (Motion.clock * 0.9 + seed)) * Mth.sin((float) (Motion.clock * 0.37));
+            return now.add(super.get3DTransform(part, type, partial, Vec3f.ZERO).scale(much));
         }
     }
 
     /** Files are made for the right hand; the mirror turns them for the left. */
     private static final class Layer extends ModifierLayer<IAnimation> {
+        final Additive additive;
+        final SpeedModifier speed;
         final MirrorModifier mirror;
 
-        Layer(MirrorModifier mirror) {
-            super(null, new Additive(), mirror);
+        Layer(Additive additive, SpeedModifier speed, MirrorModifier mirror) {
+            super(null, additive, speed, mirror);
+            this.additive = additive;
+            this.speed = speed;
             this.mirror = mirror;
         }
     }
@@ -76,15 +93,15 @@ public final class Reactions {
     static void register() {
         for (String layer : new String[] {CONDITION, REACTION}) {
             PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(Injuries.id(layer), layer.equals(REACTION) ? 1500 : 1490,
-                    player -> new Layer(new MirrorModifier(false)));
+                    player -> new Layer(new Additive(player.getId()), new SpeedModifier(), new MirrorModifier(false)));
         }
     }
 
     static void receive(Level level, Injuries.Reaction reaction) {
-        if (level.getEntity(reaction.entity()) instanceof AbstractClientPlayer player) play(player, reaction.animation());
+        if (level.getEntity(reaction.entity()) instanceof AbstractClientPlayer player) play(player, reaction.animation(), reaction.pace());
     }
 
-    static void play(AbstractClientPlayer player, String name) {
+    static void play(AbstractClientPlayer player, String name, float pace) {
         var layer = layer(player, REACTION);
         String now = playing(layer);
         if (LOCKED.contains(now) && !LOCKED.contains(name)) return;
@@ -101,8 +118,11 @@ public final class Reactions {
                         mouth.z + way.z * far + player.getRandom().nextGaussian() * 0.06, 0, 0, 0);
             }
         }
+        layer.speed.speed = pace;
+        // Reflexes differ in size as well; what has to end at an exact place doesn't.
+        layer.additive.strength = LOW.contains(name) || WORK.contains(name) || name.startsWith("watch_") ? 1 : Mth.randomBetween(player.getRandom(), 0.82f, 1.15f);
         // Someone who already lies there gets up from there, without standing first.
-        start(layer, name, name.equals("wake") || name.equals("get_up") ? 0 : 2);
+        start(layer, name, name.equals("wake") || name.equals("get_up") ? 0 : 3);
     }
 
     /** Keeps everyone in the pose their condition asks for. */
@@ -112,6 +132,7 @@ public final class Reactions {
             String now = playing(layer), next = condition(player);
             if (next.equals(now)) continue;
             layer.mirror.setEnabled(mirrored(player, next));
+            layer.additive.strength = DRIFTING.contains(next) ? -1 : 1;
             // Getting up is an animation of its own.
             boolean rises = LOW.contains(now) && !now.equals("kneel");
             if (!next.isEmpty()) start(layer, next, 5);

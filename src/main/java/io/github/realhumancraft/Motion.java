@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
@@ -33,7 +34,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    private static final int INPUT = 22, OUTPUT = 25;
+    private static final int INPUT = 22, OUTPUT = 25, POSE = 43;
     /** Nobody sees breathing from further away, in blocks. */
     private static final double FAR = 40;
     /** Middle of a foot beside the middle of the body, and the deepest step it feels for, in blocks. */
@@ -49,13 +50,21 @@ public final class Motion {
 
     private static Map<Integer, Moves> moves = new HashMap<>();
     private static ByteBuffer in = Engine.buffer(1024), out = Engine.buffer(1024);
-    static double micros;
+    private static final ByteBuffer POSED = Engine.buffer(POSE);
+    static double micros, poseMicros;
+    /** Seconds of the world's own clock, which stands still in the pause menu and slows down with it. */
+    static double clock;
+    /** The moment of the picture that was drawn last. */
+    private static double drawn;
+    /** True between the first and the last part of a picture of the world; menus draw people as well. */
+    static boolean drawingWorld;
 
     static void tick(Minecraft mc) {
         if (!Engine.Part.MOTION.ready()) {
             moves.clear();
             return;
         }
+        clock += 0.05;
         long start = System.nanoTime();
         Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
         List<LivingEntity> bodies = new ArrayList<>();
@@ -170,6 +179,7 @@ public final class Motion {
         pose.translate(0, o.at(19, partial) / 16, 0);
         // Shoulders right under the eyes would hide what the hands do.
         if (FirstPersonMode.isFirstPersonPass()) pose.translate(0, 0.05f * o.at(20, partial), 0.05f * o.at(20, partial));
+        smooth(body, m, pose, partial);
         m.hat.copyFrom(m.head);
         if (m instanceof PlayerModel<?> p) {
             p.jacket.copyFrom(p.body);
@@ -178,6 +188,37 @@ public final class Motion {
             p.rightPants.copyFrom(p.rightLeg);
             p.leftPants.copyFrom(p.leftLeg);
         }
+    }
+
+    /** A new picture of the world begins. */
+    static void picture(float partial) {
+        drawingWorld = true;
+        drawn = clock + 0.05 * partial;
+    }
+
+    /** No pose ever replaces another at once, and head, arms and torso swing a little after what they were told. */
+    private static void smooth(LivingEntity body, HumanoidModel<?> m, PoseStack pose, float partial) {
+        // Menus have a clock of their own; whoever only asks where the parts are gets the last picture again.
+        if (!drawingWorld && !PartPoser.busy() || !Engine.Part.MOTION.ready()) return;
+        long start = System.nanoTime();
+        var parts = new ModelPart[] {m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg};
+        var at = POSED.asFloatBuffer();
+        for (var part : parts) at.put(part.x).put(part.y).put(part.z).put(part.xRot).put(part.yRot).put(part.zRot).put(PartPoser.bendOf(part));
+        // Minecraft lowers players who crouch by this much.
+        float low = m.crouching && body instanceof AbstractClientPlayer ? 2 : 0;
+        at.put(low);
+        int key = Objects.hash(body.getPose(), m.crouching, body.isPassenger(), m.rightArmPose, m.leftArmPose, body.isUsingItem(), body instanceof Mob mob && mob.isAggressive());
+        int known = NativeEngine.motionPose(body.getId(), key, drawn, POSED);
+        if (known < 0) Engine.Part.MOTION.failed(known);
+        if (known != 1) return;
+        at.flip();
+        for (var part : parts) {
+            part.setPos(at.get(), at.get(), at.get());
+            part.setRotation(at.get(), at.get(), at.get());
+            PartPoser.bend(part, at.get());
+        }
+        pose.translate(0, (at.get() - low) / 16, 0);
+        poseMicros += ((System.nanoTime() - start) / 1000.0 - poseMicros) * 0.01;
     }
 
     /** Everyone shares one model, and Minecraft resets only what it moves itself. */

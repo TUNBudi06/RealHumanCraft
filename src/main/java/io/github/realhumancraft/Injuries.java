@@ -60,11 +60,11 @@ final class Injuries {
      */
     record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit) {}
 
-    /** Tells clients to play a player's reaction. */
-    record Reaction(int entity, String animation) implements CustomPacketPayload {
+    /** Tells clients to play a player's reaction, at {@code pace} times its usual speed: nobody ever moves the same way twice. */
+    record Reaction(int entity, String animation, float pace) implements CustomPacketPayload {
         static final Type<Reaction> TYPE = new Type<>(id("reaction"));
         static final StreamCodec<ByteBuf, Reaction> CODEC = Net.Traffic.REACTIONS.counted(StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, Reaction::new));
+                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, ByteBufCodecs.FLOAT, Reaction::pace, Reaction::new));
 
         @Override
         public Type<Reaction> type() {
@@ -221,7 +221,7 @@ final class Injuries {
                 case BURN, SEVER -> null;
                 default -> (blow.arrow != null && !result.through ? "stuck_" : "hit_") + result.part;
             };
-            if (animation != null) PacketDistributor.sendToPlayersTrackingEntityAndSelf(victim, new Reaction(victim.getId(), animation));
+            if (animation != null) Vitals.react(victim, animation);
         }
         return result;
     }

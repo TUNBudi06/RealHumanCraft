@@ -55,6 +55,9 @@ final class DevChecks {
     private static final String[] SCENE = System.getProperty("rhc.scene", "zombie,cow,villager,spider,skeleton,slime,chicken,iron_golem,creeper,horse").split(",");
     private static final int SCENE_PITCH = Integer.getInteger("rhc.scenePitch", 24), SCENE_KILL = Integer.getInteger("rhc.sceneKill", 85);
 
+    /** Photographs every scene again and again, so many ticks apart. */
+    private static final int FILM = Integer.getInteger("rhc.film", 0);
+
     /** Every kind of living creature, for the ragdoll check. */
     private static List<String> kinds;
     private static final List<String> TROUBLE = new ArrayList<>();
@@ -176,7 +179,7 @@ final class DevChecks {
         mc.player.setXRot(outside ? 0 : 10);
         if (n % step == 0) {
             if (name.equals("burning")) mc.getSingleplayerServer().execute(() -> mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst().igniteForSeconds(3));
-            else Reactions.play(mc.player, name);
+            else Reactions.play(mc.player, name, 1);
         }
         if (n % step == (name.equals("hard_fall") ? 8 : name.equals("burning") ? 18 : 4)) {
             Files.createDirectories(POSES);
@@ -215,7 +218,7 @@ final class DevChecks {
                 mc.player.setXRot(50);
             }
             // Waking takes long enough for two pictures.
-            boolean early = scene.name.equals("wake") && n == PAUSE + 10;
+            boolean early = FILM > 0 ? n < PAUSE + scene.ticks && n % FILM == 0 : scene.name.equals("wake") && n == PAUSE + 10;
             if (n == PAUSE + scene.ticks || early) {
                 Files.createDirectories(POSES);
                 if (scene.name.startsWith("crowd")) {
@@ -224,7 +227,7 @@ final class DevChecks {
                             (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, NativeEngine.memory(0) >> 10);
                 }
                 try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                    image.writeToFile(POSES.resolve(scene.name + (early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png")));
+                    image.writeToFile(POSES.resolve(scene.name + (FILM > 0 ? "_%03d".formatted(n) : early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png")));
                 }
             }
             return;

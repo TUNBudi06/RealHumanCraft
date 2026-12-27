@@ -76,8 +76,9 @@ final class Actions {
     /** Returns false if it can't start now. */
     static boolean start(ServerPlayer player, LivingEntity target, Kind kind) {
         if (busy(player) || !hasHand(player)) return false;
-        RUNNING.put(player, new Running(kind, target, player.server.getTickCount() + kind.ticks, player.position()));
-        Vitals.react(player, kind.animation);
+        float pace = Vitals.pace(player);
+        RUNNING.put(player, new Running(kind, target, player.server.getTickCount() + Math.round(kind.ticks / pace), player.position()));
+        Vitals.react(player, kind.animation, pace);
         return true;
     }
 

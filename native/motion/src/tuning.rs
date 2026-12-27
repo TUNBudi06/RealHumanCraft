@@ -62,3 +62,19 @@ pub const LEG: f32 = 12.0;
 /// Shoulder to elbow, and elbow to the middle of the hand.
 pub const UPPER_ARM: f32 = 4.0;
 pub const FOREARM: f32 = 5.0;
+
+/// A change of pose takes this many seconds, plus some for every radian.
+pub const CHANGE: (f32, f32) = (0.15, 0.4);
+pub const CHANGE_FAR: f32 = 0.14;
+/// More than this in one picture (radians, and radians per second) is no movement but another pose.
+pub const JUMP: f32 = 0.35;
+pub const JUMP_SPEED: f32 = 30.0;
+/// The most speed that goes along into the next pose, per second.
+pub const CARRY: f32 = 8.0;
+/// Someone who was out of sight for so many seconds starts anew.
+pub const FORGET: f32 = 0.3;
+/// Swings per second and damping of what follows the animation, and the longest step in seconds.
+pub const FOLLOW_HEAD: (f32, f32) = (6.5, 0.6);
+pub const FOLLOW_TORSO: (f32, f32) = (8.0, 0.7);
+pub const FOLLOW_ARM: (f32, f32) = (5.5, 0.55);
+pub const FOLLOW_STEP: f32 = 0.005;

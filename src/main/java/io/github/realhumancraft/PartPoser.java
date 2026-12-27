@@ -47,7 +47,7 @@ public final class PartPoser {
         ((Named) (Object) limb).rhc$bend(Math.abs(angle) < 0.02f ? 0 : angle);
     }
 
-    private static float bendOf(ModelPart limb) {
+    static float bendOf(ModelPart limb) {
         return ((Named) (Object) limb).rhc$bend();
     }
 

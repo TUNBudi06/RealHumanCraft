@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -337,8 +338,18 @@ final class Vitals {
         watch(body);
     }
 
+    /** Plays a movement that only has to look good. */
     static void react(LivingEntity player, String animation) {
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Injuries.Reaction(player.getId(), animation));
+        react(player, animation, pace(player));
+    }
+
+    static void react(LivingEntity player, String animation, float pace) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Injuries.Reaction(player.getId(), animation, pace));
+    }
+
+    /** A little faster or slower than last time. */
+    static float pace(LivingEntity body) {
+        return Mth.randomBetween(body.getRandom(), 0.88f, 1.14f);
     }
 
     static void lieDown(ServerPlayer player, boolean lies) {

@@ -69,6 +69,8 @@ public final class RealHumanCraftClient {
             if (e.getName().equals(VanillaGuiLayers.PLAYER_HEALTH)) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) Motion.picture(e.getPartialTick().getGameTimeDeltaPartialTick(false));
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) Motion.drawingWorld = false;
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
             }

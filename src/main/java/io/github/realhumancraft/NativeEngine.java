@@ -101,6 +101,9 @@ final class NativeEngine {
     /** Moves everyone in view one tick ahead; see Motion.describe and native/motion for the numbers. */
     static native int motionTick(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Smooths the pose in the buffer for the picture at {@code time} in seconds. Returns 1, or 0 when Rust doesn't know this body. */
+    static native int motionPose(int id, int key, double time, ByteBuffer pose);
+
     /** Bytes: 0 held by Rust now, 1 the most ever, 2 compiled data on disk. */
     static native long memory(int what);
 

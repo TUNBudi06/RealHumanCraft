@@ -13,11 +13,16 @@ impl Spring {
     pub fn step(&mut self, target: f32, (stiffness, damping): (f32, f32), push: f32) -> f32 {
         let dt = 1.0 / (TICKS * STEPS as f32);
         for _ in 0..STEPS {
-            let pull = stiffness * stiffness * (target - self.at) - 2.0 * damping * stiffness * self.speed;
-            self.speed += (pull + push) * dt;
-            self.at += self.speed * dt;
+            self.advance(target, (stiffness, damping), push, dt);
         }
         self.at
+    }
+
+    /// `dt` seconds towards `target`; much shorter than one swing, or it becomes unstable.
+    pub fn advance(&mut self, target: f32, (stiffness, damping): (f32, f32), push: f32, dt: f32) {
+        let pull = stiffness * stiffness * (target - self.at) - 2.0 * damping * stiffness * self.speed;
+        self.speed += (pull + push) * dt;
+        self.at += self.speed * dt;
     }
 
     /// Stops it at a limit, so a blow can't turn a limb inside out.

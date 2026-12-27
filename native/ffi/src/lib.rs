@@ -4,7 +4,7 @@ mod memory;
 mod panics;
 
 use jni::objects::{JByteBuffer, JClass, JString};
-use jni::sys::{jboolean, jfloat, jint, jlong, jstring};
+use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring};
 use jni::JNIEnv;
 use panics::{guarded, Part, PANICKED};
 use rhc_cache::Shelves;
@@ -122,6 +122,27 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionTick(
         let input = floats(&env, &input, used.try_into().ok()?)?;
         let output = floats_mut(&env, &output, room.try_into().ok()?)?;
         crowd().tick(input, output)?.try_into().ok()
+    });
+    if result == PANICKED {
+        crowd().clear();
+    }
+    result
+}
+
+/// Smooths one pose for the picture that is being drawn, in place. Returns 1, or 0 when nobody knows this body.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPose(
+    env: JNIEnv,
+    _: JClass,
+    id: jint,
+    key: jint,
+    time: jdouble,
+    pose: JByteBuffer,
+) -> jint {
+    let crowd = || CROWD.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = guarded(Part::Motion, || {
+        let pose = floats_mut(&env, &pose, rhc_motion::POSE)?;
+        crowd().show(id, key, time, pose).map(jint::from)
     });
     if result == PANICKED {
         crowd().clear();

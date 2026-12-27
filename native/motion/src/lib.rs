@@ -3,10 +3,12 @@
 
 mod limbs;
 mod mover;
+mod pose;
 mod spring;
 mod tuning;
 
 use mover::Mover;
+pub use pose::POSE;
 use std::collections::HashMap;
 
 /// See Motion.java for the order of the numbers.
@@ -30,6 +32,15 @@ impl Crowd {
         }
         self.movers.retain(|_, m| std::mem::take(&mut m.seen));
         Some(output.len())
+    }
+
+    /// Smooths the pose of one body for the picture at `time` in seconds; false for someone `tick` doesn't know.
+    pub fn show(&mut self, id: i32, key: i32, time: f64, pose: &mut [f32]) -> Option<bool> {
+        let pose = pose.try_into().ok()?;
+        let Some(m) = self.movers.get_mut(&id) else { return Some(false) };
+        let random = m.between((0.0, 1.0));
+        m.pose.show(key, time, random, pose);
+        Some(true)
     }
 
     pub fn clear(&mut self) {
