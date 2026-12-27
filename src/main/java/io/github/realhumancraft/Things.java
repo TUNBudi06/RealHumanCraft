@@ -68,6 +68,7 @@ final class Things {
         @Override
         public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity user) {
             if (!level.isClientSide) effect.accept(user);
+            Journal.note(user, "note.used", stack.getHoverName());
             if (user instanceof Player p && !p.getAbilities().instabuild && how == UseAnim.DRINK) p.getInventory().add(new ItemStack(Items.GLASS_BOTTLE));
             stack.consume(1, user);
             return stack;
@@ -105,6 +106,14 @@ final class Things {
     static final Item BANDAGE = new Treatment(Actions.Kind.BANDAGE), PAINKILLER = new Treatment(Actions.Kind.PAINKILLER), EPINEPHRINE = new Treatment(Actions.Kind.EPINEPHRINE),
             BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
+    static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            if (player instanceof ServerPlayer p) Actions.start(p, p, Actions.Kind.EXAMINE, hand);
+            return InteractionResultHolder.consume(player.getItemInHand(hand));
+        }
+    };
+
     static final Item CRUTCH = new Thing(new Item.Properties().stacksTo(1));
 
     static final Item WATCH = new Watches.Watch(Watches.Kind.TIME, 60), DIGITAL = new Watches.Watch(Watches.Kind.PULSE, 120), SMART = new Watches.Watch(Watches.Kind.SMART, 90);
@@ -119,6 +128,7 @@ final class Things {
         use.accept("booster", BOOSTER);
         use.accept("saline", SALINE);
         use.accept("blood_bag", BLOOD_BAG);
+        use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("watch", WATCH);
         use.accept("digital_watch", DIGITAL);

@@ -96,7 +96,7 @@ final class DevChecks {
             return;
         }
         // The death screen may be up during the last check, and another one while in bed.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof ShaderWarning)) return;
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof ShaderWarning) && !(mc.screen instanceof DeathView.Notes)) return;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -466,6 +466,17 @@ final class DevChecks {
             new Scene("crawl", 34, "bodysim amputate left_shin", "bodysim amputate right_thigh", "bodysim stabilize", "low", "walk"),
             new Scene("crawl_husk", 30, "kill @e[type=!player]", "tp @s ~ ~ ~ ~ 0", "summon husk ~1 ~ ~3 {Silent:1b,Tags:[\"d\"],Rotation:[90f,0f],attributes:[{id:\"minecraft:generic.follow_range\",base:0d}]}", "bodysim amputate left_shin @e[tag=d,limit=1]", "summon husk ~-1 ~ ~3 {Silent:1b,Tags:[\"k\"],Rotation:[-90f,0f],attributes:[{id:\"minecraft:generic.follow_range\",base:0d}]}", "bodysim hit left_thigh blunt 16 @e[tag=k,limit=1]"),
             new Scene("push", 34, "kill @e[type=!player]", "bodysim amputate left_shin", "bodysim amputate right_shin", "bodysim amputate left_forearm", "bodysim amputate right_forearm", "bodysim stabilize", "low", "walk"),
+            new Scene("pale", 20, "time set 2000", "kill @e[type=!player]", "bodysim corpses clear", "fill ~-9 ~ ~-9 ~9 ~4 ~9 minecraft:air", "bodysim set blood 72"),
+            new Scene("examine", 60, "kill @e[type=!player]", "bodysim hit chest cut 5", TREAT + "stethoscope"),
+            new Scene("examine_corpse", 60, "summon villager ~ ~ ~1.1 {Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:arrow", TREAT + "stethoscope other"),
+            new Scene("examined", 56),
+            new Scene("cpr", 60, "kill @e[type=!player]", "bodysim corpses clear", "summon villager ~ ~ ~1.1 {Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic", TREAT + "cpr other"),
+            new Scene("death", 60, "kill @e[type=!player]", "bodysim corpses clear", CUT, "give @s minecraft:diamond 5", "bodysim hit left_thigh cut 6", "bodysim bleed artery_thigh_left", "damage @s 1000 realhumancraft:bled_out"),
+            new Scene("notes", 8, "notes"),
+            new Scene("ghost", 24, "stay"),
+            new Scene("ghost_floats", 40, "back"),
+            new Scene("ghost_back", 12, "bodysim revive @s"),
+            new Scene("ghost_done", 30),
             new Scene("tumble", 16, "kill @e[type=!player]", "tumble"),
             new Scene("boxes", 12, "time set 13500", "kill @e[type=!player]", "bodysim corpses clear", "boxes", "summon zombie ~-2 ~ ~4 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon cow ~ ~ ~4.5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[110f,0f]}",
                     "summon spider ~2.6 ~ ~5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon villager ~0.6 ~ ~2.6 {Silent:1b,Tags:[\"k\"],Rotation:[90f,0f]}"),
@@ -482,10 +493,10 @@ final class DevChecks {
         server.execute(() -> {
             var p = server.getPlayerList().getPlayers().getFirst();
             String item = words[words.length > 2 && !words[2].equals("other") ? 2 : 1];
-            p.setItemInHand(InteractionHand.MAIN_HAND, item.equals("pull") ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(item))));
-            var kind = p.getMainHandItem().getItem() instanceof Things.Treatment t ? t.kind : Actions.Kind.PULL;
+            p.setItemInHand(InteractionHand.MAIN_HAND, item.equals("pull") || item.equals("cpr") ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(item))));
+            var kind = item.equals("cpr") ? Actions.Kind.CPR : item.equals("stethoscope") ? Actions.Kind.EXAMINE : p.getMainHandItem().getItem() instanceof Things.Treatment t ? t.kind : Actions.Kind.PULL;
             LivingEntity target = !words[words.length - 1].equals("other") ? p
-                    : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.isAlive() && e.getTags().contains("d")).getFirst();
+                    : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> (e.isAlive() || kind.forDead()) && e.getTags().contains("d")).getFirst();
             Actions.start(p, target, kind, InteractionHand.MAIN_HAND);
         });
     }
@@ -495,8 +506,9 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught").contains(scene.name) || scene.name.startsWith("die_");
+        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done").contains(scene.name) || scene.name.startsWith("die_");
         if (n == 0 && !follows) {
+            if (mc.screen instanceof DeathView.Notes) mc.setScreen(null);
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
             mc.options.keyLeft.setDown(false);
@@ -504,6 +516,7 @@ final class DevChecks {
             player.connection.sendCommand("bodysim heal");
             player.connection.sendCommand("clear");
             server.execute(() -> {
+                Actions.clear();
                 var p = server.getPlayerList().getPlayers().getFirst();
                 if (p.isSleeping()) p.stopSleepInBed(false, true);
                 p.removeData(Watches.WORN);
@@ -552,6 +565,8 @@ final class DevChecks {
                                 "summon %s ~%d ~ ~%d {Silent:1b,Tags:[\"c\"]}".formatted(kind, i % 10 * 2 - 9, 5 + i / 10 * 2));
                     }
                 });
+                case "stay" -> GhostView.stay();
+                case "notes" -> mc.setScreen(new DeathView.Notes(mc.screen, DeathView.last));
                 case "inventory" -> mc.setScreen(new InventoryScreen(player));
                 case "snap", "pull" -> server.execute(() -> Actions.grab(server.getPlayerList().getPlayers().getFirst(), command.equals("snap")));
                 case "bed" -> server.execute(() -> {

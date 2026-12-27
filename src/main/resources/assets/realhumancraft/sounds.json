@@ -10,5 +10,11 @@
       "realhumancraft:watch_buzz"
     ],
     "subtitle": "realhumancraft.subtitle.watch_buzz"
+  },
+  "ringing": {
+    "sounds": [
+      "realhumancraft:ringing"
+    ],
+    "subtitle": "realhumancraft.subtitle.ringing"
   }
 }

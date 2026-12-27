@@ -30,9 +30,9 @@ import org.joml.Vector3f;
  */
 final class Actions {
     enum Kind {
-        PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65),
+        PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Quick, and an animation of its own. */
-        SNAP(-1, 15);
+        SNAP(-1, 15), CPR(-1, 170);
 
         /** Its number in Rust. */
         final int work;
@@ -45,7 +45,12 @@ final class Actions {
 
         /** Something from a hand is used up. */
         boolean isItem() {
-            return work > 1 && this != UNWRAP;
+            return work > 1 && work < 6;
+        }
+
+        /** Something one can do to the dead. */
+        boolean forDead() {
+            return this == EXAMINE || this == CPR;
         }
     }
 
@@ -166,6 +171,7 @@ final class Actions {
         List<String> wished = switch (kind) {
             case PAINKILLER -> List.of(other + "upper_arm", own + "thigh", other + "thigh");
             case BOOSTER -> List.of("belly");
+            case EXAMINE, CPR -> List.of("chest");
             case EPINEPHRINE -> List.of(own + "thigh", other + "thigh", "belly");
             case SALINE, BLOOD -> List.of(other + "forearm", own + "thigh", other + "thigh");
             case BANDAGE -> Bodies.toBandage(body) instanceof String wound ? List.of(wound) : List.of();
@@ -197,12 +203,13 @@ final class Actions {
             if (r.time < 1) continue;
             RUNNING.remove(player);
             // The old one is off, now the new one.
+            if (r.what.kind == Kind.EXAMINE) Journal.examine(player, r.target);
             if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand);
         }
     }
 
     private static boolean stops(ServerPlayer player, Running r) {
-        if (player.isRemoved() || !player.isAlive() || !hasHand(player) || !r.target.isAlive() || r.target.distanceTo(player) > 3.5) return true;
+        if (player.isRemoved() || !player.isAlive() || !hasHand(player) || r.target.isRemoved() || !r.target.isAlive() && !r.what.kind.forDead() || r.target.distanceTo(player) > 3.5) return true;
         if (r.what.kind == Kind.SNAP) return false;
         // Just hit, and not before it began: Minecraft counts down from ten.
         return player.hurtTime >= 9 && player.server.getTickCount() > r.start + 2 || player.position().distanceTo(r.place) > 0.6 || player.getInventory().selected != r.slot
@@ -220,7 +227,10 @@ final class Actions {
     }
 
     private static void use(ServerPlayer player, Running r) {
-        if (r.what.kind.isItem()) player.getItemInHand(r.hand).consume(1, player);
+        if (r.what.kind.isItem()) {
+            Journal.note(r.target, r.target == player ? "note.used" : "note.given", player.getItemInHand(r.hand).getHoverName(), player.getDisplayName());
+            player.getItemInHand(r.hand).consume(1, player);
+        }
         else if (r.what.kind.work == 0 && !bare(player)) player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
     }
 
@@ -238,6 +248,10 @@ final class Actions {
         var body = r.target;
         String bandage = r.what.region + ".bandage";
         switch (r.what.kind) {
+            case EXAMINE -> {}
+            case CPR -> {
+                if (body instanceof ServerPlayer p && Ghost.revive(p)) player.displayClientMessage(Component.translatable("realhumancraft.revived", p.getDisplayName()), true);
+            }
             case PULL -> draw(player, body, bare(player));
             case BREAK, SNAP -> snap(body, r.what.kind == Kind.BREAK ? 0.4f : 0.08f);
             case PAINKILLER -> add(body, "vital.numb", NUMBS * share, 2);
@@ -317,6 +331,13 @@ final class Actions {
     /** Right click on another body: true if there was something to do. */
     static boolean help(ServerPlayer player, LivingEntity other, InteractionHand hand) {
         if (player.getItemInHand(hand).getItem() instanceof Things.Treatment t) return start(player, other, t.kind, hand);
+        if (player.getItemInHand(hand).is(Things.STETHOSCOPE)) return start(player, other, Kind.EXAMINE, hand);
+        if (other instanceof ServerPlayer dead && !dead.isAlive() && player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty()) {
+            String why = Ghost.hopeless(dead);
+            if (why == null) return start(player, dead, Kind.CPR, hand);
+            player.displayClientMessage(Component.translatable("realhumancraft.hopeless." + why), true);
+            return true;
+        }
         boolean tool = player.getItemInHand(hand).is(Things.TONGS);
         if (!tool && !(player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty())) return false;
         var all = Stuck.of(other);

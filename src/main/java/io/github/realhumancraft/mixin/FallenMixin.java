@@ -1,6 +1,9 @@
 package io.github.realhumancraft.mixin;
 
 import io.github.realhumancraft.Corpses;
+import io.github.realhumancraft.Ghost;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -21,6 +24,12 @@ abstract class FallenMixin {
         // Clients look for the first tick of a death.
         deathTime = Math.min(deathTime + 1, 10);
         ci.cancel();
+    }
+
+    /** Whoever may still come back keeps their things until then. */
+    @Inject(method = "dropAllDeathLoot", at = @At("HEAD"), cancellable = true)
+    private void rhc$keepThings(ServerLevel level, DamageSource source, CallbackInfo ci) {
+        if (Ghost.keepsThings((LivingEntity) (Object) this)) ci.cancel();
     }
 
     @Inject(method = "isImmobile", at = @At("HEAD"), cancellable = true)

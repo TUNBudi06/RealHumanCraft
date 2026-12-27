@@ -27,6 +27,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -41,7 +42,7 @@ import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.Vec3;
 
 /** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | corpses clear | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
- * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
+ * | amputate &lt;part&gt; | stabilize | revive &lt;player&gt; | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
  * | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
@@ -81,6 +82,7 @@ final class BodySimCommand {
                         .then(argument("target", EntityArgument.entity()).executes(c -> amputate(c, EntityArgument.getEntity(c, "target"))))))
                 .then(literal("stabilize").executes(c -> stabilize(c.getSource(), c.getSource().getEntityOrException()))
                         .then(argument("target", EntityArgument.entity()).executes(c -> stabilize(c.getSource(), EntityArgument.getEntity(c, "target")))))
+                .then(literal("revive").then(argument("player", EntityArgument.player()).executes(c -> revive(c.getSource(), EntityArgument.getPlayer(c, "player")))))
                 .then(literal("faint").executes(c -> set(c.getSource(), "out", 10))
                         .then(argument("seconds", FloatArgumentType.floatArg(1, 600)).executes(c -> set(c.getSource(), "out", FloatArgumentType.getFloat(c, "seconds")))))
                 .then(literal("set").then(argument("vital", StringArgumentType.word())
@@ -341,6 +343,16 @@ final class BodySimCommand {
         }
         Injuries.hit((LivingEntity) target, new Injuries.Blow(Injuries.Kind.SEVER, 1, regions.getFirst(), null, null));
         return body(c.getSource(), target);
+    }
+
+    private static int revive(CommandSourceStack source, ServerPlayer player) {
+        String why = player.isAlive() ? "alive" : Ghost.hopeless(player);
+        if (why == null && Ghost.revive(player)) {
+            source.sendSuccess(() -> Component.translatable("realhumancraft.revived", player.getDisplayName()), true);
+            return 1;
+        }
+        source.sendFailure(Component.translatable("realhumancraft.hopeless." + why));
+        return 0;
     }
 
     private static int stabilize(CommandSourceStack source, Entity target) {

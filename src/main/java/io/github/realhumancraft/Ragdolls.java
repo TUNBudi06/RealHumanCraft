@@ -307,7 +307,7 @@ public final class Ragdolls {
         for (var r : ALL) {
             if (!frustum.isVisible(r.reach.move(r.origin))) continue;
             int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(r.position().add(0, 0.3, 0)));
-            boolean mine = r.entity == camera.getEntity() && !camera.isDetached() && ClientConfig.HEAD_CAMERA.get();
+            boolean mine = r.entity == camera.getEntity() && !camera.isDetached() && ClientConfig.HEAD_CAMERA.get() && !GhostView.floats();
             r.draw(new PoseStack(), buffers, camera.getPosition(), light, partial, mine);
         }
         buffers.endBatch();

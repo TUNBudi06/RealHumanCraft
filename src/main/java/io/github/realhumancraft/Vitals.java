@@ -317,6 +317,7 @@ final class Vitals {
             if (job.entity instanceof ServerPlayer p) {
                 stain(p, after, seconds);
                 Gait.learn(p, after, seconds);
+                Ghost.live(p, after);
             }
             Marks.heal(job.entity, after, seconds);
             apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
@@ -369,6 +370,7 @@ final class Vitals {
                 Actions.sound(player, SoundEvents.PLAYER_BURP);
             }
             if (sick(player) > 0.4f) player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 160, 0, true, false, false));
+            if (!wasOut && out(player)) Journal.note(player, "note.fainted");
             limit(player, after);
         }
     }

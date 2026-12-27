@@ -8,7 +8,7 @@ final class ServerConfig {
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue HEALING_SPEED, DYING_SECONDS;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES;
-    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, CORPSE_MINUTES, CORPSES;
+    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -32,6 +32,8 @@ final class ServerConfig {
         CORPSE_MINUTES = b.comment("Minutes a corpse stays in the world, where it can be dragged and carried; 0 for as short as in Minecraft").defineInRange("corpseMinutes", 10, 0, 600);
         b.translation("realhumancraft.configuration.corpses");
         CORPSES = b.comment("Most corpses in each dimension; the oldest disappear first").defineInRange("corpses", 24, 0, 200);
+        b.translation("realhumancraft.configuration.ghostMinutes");
+        GHOST_MINUTES = b.comment("Minutes in which dead players can float around their corpse and be brought back to life; 0 for never").defineInRange("ghostMinutes", 5, 0, 600);
         b.translation("realhumancraft.configuration.tumbles");
         TUMBLES = b.comment("People can be knocked over, stumble, and be thrown from vehicles").define("tumbles", true);
         SPEC = b.build();

@@ -21,11 +21,14 @@ pub enum Kind {
     Drip,
     Wrap,
     Unwrap,
+    Listen,
 }
 
 impl Kind {
     pub fn of(number: f32) -> Option<Kind> {
-        [Kind::Pull, Kind::Break, Kind::Syringe, Kind::Pen, Kind::Drip, Kind::Wrap, Kind::Unwrap].get(number as usize).copied()
+        [Kind::Pull, Kind::Break, Kind::Syringe, Kind::Pen, Kind::Drip, Kind::Wrap, Kind::Unwrap, Kind::Listen]
+            .get(number as usize)
+            .copied()
     }
 
     /// When the phases end, as shares of the whole: cap off or grip, aimed, in, given, held, out. Then the hand rubs.
@@ -36,6 +39,7 @@ impl Kind {
             Kind::Pen => [0.20, 0.36, 0.39, 0.62, 0.78, 0.83],
             Kind::Drip => [0.09, 0.19, 0.25, 0.80, 0.89, 0.94],
             Kind::Wrap | Kind::Unwrap => [0.08, 0.13, 0.13, 0.82, 0.82, 0.96],
+            Kind::Listen => [0.14, 0.24, 0.24, 0.88, 0.88, 0.95],
         }
     }
 }
@@ -159,6 +163,7 @@ impl Scene {
             Kind::Syringe | Kind::Pen => self.inject(),
             Kind::Drip => self.drip(),
             Kind::Wrap | Kind::Unwrap => self.wrap(),
+            Kind::Listen => self.listen(),
         }
     }
 
@@ -277,6 +282,32 @@ impl Scene {
         }
     }
 
+    /// The other hand puts it into the ears; then the cold end goes from place to place, a little off the skin between.
+    fn listen(&self) -> Plan {
+        let t = self.t;
+        let [eared, near, begin, end, _, out] = self.kind.phases();
+        let across = self.along.cross(self.out);
+        let spots = [v(0.0, 0.0, 0.0), across * -2.4 + self.along * 1.2, across * 1.6 + self.along * 3.4];
+        let heard = part(t, begin, end) * spots.len() as f32;
+        let (now, share) = ((heard as usize).min(spots.len() - 1), heard.fract());
+        let next = spots[(now + 1).min(spots.len() - 1)];
+        let moves = ease(share, 1.0 - LISTEN_MOVES, 1.0);
+        let off = 3.0 * (1.0 - ease(t, eared, near)) + (moves * TAU / 2.0).sin() + 3.0 * ease(t, end, out);
+        let tip = self.site + mix(spots[now], next, moves) + self.out * off;
+        let at = mix(self.before_chest(), tip + self.out * LISTEN_GRIP + v(0.0, LIFT, 0.0), ease(t, eared * 0.6, near));
+        let ear = mix(self.shoulders[0], self.shoulders[1], 0.5) + v(4.8 * self.side, -5.0, -0.8);
+        Plan {
+            tool: Hand { at, much: 1.0 },
+            other: Hand { at: ear, much: self.free_for_cap() * ease(t, 0.0, eared * 0.5) * (1.0 - ease(t, eared, near)) },
+            tip,
+            fixed: ease(t, eared, near),
+            free: self.out * -1.0,
+            look: 1.0,
+            shown: 1.0,
+            ..Default::default()
+        }
+    }
+
     /// A few slow tugs, each a little further, with a breath held; the last one brings it out.
     fn pull(&self) -> Plan {
         let t = self.t;
@@ -340,7 +371,7 @@ pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
 mod tests {
     use super::*;
 
-    const ALL: [Kind; 7] = [Kind::Pull, Kind::Break, Kind::Syringe, Kind::Pen, Kind::Drip, Kind::Wrap, Kind::Unwrap];
+    const ALL: [Kind; 8] = [Kind::Pull, Kind::Break, Kind::Syringe, Kind::Pen, Kind::Drip, Kind::Wrap, Kind::Unwrap, Kind::Listen];
 
     fn belly(kind: Kind, t: f32) -> [f32; WORK_OUT] {
         let mut i = [0.0; WORK_IN];

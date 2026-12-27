@@ -44,12 +44,12 @@ public final class Reactions {
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
     /** These bring the whole body down, so your eyes go exactly where the head goes. */
-    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor", "treat_leg");
+    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor", "treat_leg", "cpr");
     /** Work for the whole body: what it did before stops for as long. */
     static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;
@@ -121,6 +121,7 @@ public final class Reactions {
         }
         boolean rises = name.equals("wake") || name.equals("get_up");
         if (name.equals("wake") && Ragdolls.turnTowards(player)) name = "wake_front";
+        if (player == Minecraft.getInstance().player) Senses.felt(name);
         layer.speed.speed = pace;
         // Reflexes differ in size as well; what has to end at an exact place doesn't.
         layer.additive.strength = LOW.contains(name) || WORK.contains(name) || name.startsWith("watch_") ? 1 : Mth.randomBetween(player.getRandom(), 0.82f, 1.15f);
@@ -131,13 +132,15 @@ public final class Reactions {
     /** Keeps everyone in the pose their condition asks for. */
     static void tick(Minecraft mc) {
         for (AbstractClientPlayer player : mc.level.players()) {
+            // Minecraft never expects someone back.
+            if (player.isAlive()) player.deathTime = 0;
             var layer = layer(player, CONDITION);
             String now = playing(layer), next = condition(player);
             if (next.equals(now)) continue;
             layer.mirror.setEnabled(mirrored(player, next));
             layer.additive.strength = DRIFTING.contains(next) ? -1 : 1;
             // Getting up is an animation of its own.
-            boolean rises = LOW.contains(now) && !now.equals("kneel") && !now.equals("treat_leg");
+            boolean rises = LOW.contains(now) && !now.equals("kneel") && !now.equals("treat_leg") && !now.equals("cpr");
             if (!next.isEmpty()) start(layer, next, 5);
             else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(rises ? 1 : 5, Ease.INOUTSINE), null);
         }
@@ -270,6 +273,7 @@ public final class Reactions {
         // A model's head turns the other way around z than a view rolls.
         angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (body.getZ() - head.getZ()) * turn);
         if (!low) angles.add(0, sway[1] * turn, -sway[0] * turn);
+        Senses.view(player, angles, partial);
         if (!low) {
             Vec3 eyes = drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
             return Works.look(player, eyes, angles, partial);

@@ -229,6 +229,7 @@ final class Injuries {
                 default -> (blow.arrow != null && !result.through ? "stuck_" : "hit_") + result.part;
             };
             if (animation != null) Vitals.react(victim, animation);
+            Journal.note(victim, lostLimb ? "note.lost" : "note.hit", Component.translatable("realhumancraft.blow." + blow.kind.id()), name(result.region));
         }
         return result;
     }

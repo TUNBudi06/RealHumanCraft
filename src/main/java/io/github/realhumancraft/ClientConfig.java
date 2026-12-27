@@ -52,6 +52,7 @@ final class ClientConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Preset> PRESET;
     static final ModConfigSpec.BooleanValue SHADER_WARNING;
+    static final ModConfigSpec.IntValue EFFECTS, SHAKE, BODY_SOUNDS;
     static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY, FPS;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
@@ -69,6 +70,12 @@ final class ClientConfig {
         MOTION = b.comment("Everyone breathes, leans and swings between their animations").define("motion", true);
         b.translation("realhumancraft.configuration.skin");
         SKIN = b.comment("Wounds are painted onto the skin of players").define("skin", true);
+        b.translation("realhumancraft.configuration.viewEffects");
+        EFFECTS = b.comment("Blur, faded colours, moments of black and swaying when your body is in trouble, in percent; 0 for none").defineInRange("viewEffects", 100, 0, 100);
+        b.translation("realhumancraft.configuration.shake");
+        SHAKE = b.comment("How much blows shake your view, in percent; 0 for not at all").defineInRange("shake", 100, 0, 100);
+        b.translation("realhumancraft.configuration.bodySounds");
+        BODY_SOUNDS = b.comment("Your own heartbeat and ringing ears, in percent; 0 for none").defineInRange("bodySounds", 100, 0, 100);
         b.translation("realhumancraft.configuration.shaderWarning");
         SHADER_WARNING = b.comment("Warn when a shader pack is on and the graphics card is not strong enough for it").define("shaderWarning", true);
         b.translation("realhumancraft.configuration.strongMemory");

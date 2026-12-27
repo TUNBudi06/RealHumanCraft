@@ -157,3 +157,6 @@ pub const STROKE: (f32, f32) = (6.8, -1.6);
 pub const HAND_LIFT: f32 = 3.0;
 /// Share of a stroke for which a hand stays on the ground, with two arms and with one.
 pub const PLANTED: (f32, f32) = (0.55, 0.72);
+/// Pixels from the skin to the fingers that hold a stethoscope, and the share of the time at one place in which it moves on.
+pub const LISTEN_GRIP: f32 = 2.4;
+pub const LISTEN_MOVES: f32 = 0.22;

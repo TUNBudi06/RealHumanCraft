@@ -67,6 +67,7 @@ public final class RealHumanCraftClient {
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, Injuries.id("feelings"), (g, delta) -> Feelings.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+            e.registerAboveAll(Injuries.id("ghost"), (g, delta) -> GhostView.draw(g));
             e.registerAboveAll(Injuries.id("watch"), (g, delta) -> WatchView.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
         });
@@ -83,6 +84,7 @@ public final class RealHumanCraftClient {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
                 RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
+                GhostView.drawWorld(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 HitboxView.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 RealHumanCraft.timed(Cost.DRAW_RAGDOLLS, () -> Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), partial));
             }
@@ -95,6 +97,7 @@ public final class RealHumanCraftClient {
             Ragdolls.clear();
             Carry.clear(true);
             Works.clear();
+            GhostView.clear();
             Blood.clear();
             Cost.Side.CLIENT.reset();
         });
@@ -108,6 +111,7 @@ public final class RealHumanCraftClient {
                 .then(literal("gpu").executes(c -> listCards(c.getSource()))
                         .then(literal("bench").executes(c -> bench(c.getSource()))))));
         Reactions.register();
+        NeoForge.EVENT_BUS.addListener(DeathView::onOpen);
         NeoForge.EVENT_BUS.addListener(Senses::onHand);
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
@@ -158,6 +162,7 @@ public final class RealHumanCraftClient {
         Reactions.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Senses.tick(Minecraft.getInstance());
+        GhostView.tick(mc);
         Feelings.tick(Minecraft.getInstance());
         WatchView.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());

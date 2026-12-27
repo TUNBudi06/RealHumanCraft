@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -30,6 +31,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -807,6 +809,40 @@ public final class ServerTests {
             test.assertTrue(!victim.hurt(zombie.damageSources().mobAttack(zombie), 3) && Injuries.of(victim).isEmpty(), "hits without arms");
             test.succeed();
         });
+    }
+
+    /** The dead keep their things while someone may still bring them back, and lose none of them either way. */
+    @GameTest(template = "empty")
+    public static void theDeadCanComeBack(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(test.absoluteVec(new Vec3(1.5, 1, 1.5)));
+        player.getInventory().add(new ItemStack(Items.DIAMOND, 3));
+        Runnable dies = () -> {
+            player.setHealth(0);
+            player.die(player.damageSources().source(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, Injuries.id("bled_out"))));
+        };
+        Supplier<Integer> dropped = () -> test.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(4), i -> i.getItem().is(Items.DIAMOND)).stream().mapToInt(i -> i.getItem().getCount()).sum();
+        try {
+            wound(player, "artery_thigh_left");
+            wound(player, "left_thigh.muscle");
+            dies.run();
+            test.assertTrue(Journal.causeOf(player).getString().contains("artery_thigh_left") || Journal.causeOf(player).toString().contains("artery_thigh_left"), "died of something else: " + Journal.causeOf(player));
+            test.assertTrue(Ghost.minutes(player) > 0 && Ghost.hopeless(player) == null, "no hope for them: " + Ghost.hopeless(player));
+            test.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 3 && dropped.get() == 0, "things fell before it was over");
+            test.assertTrue(Ghost.revive(player) && player.isAlive() && Vitals.out(player) && !Vitals.bleeding(player), "did not come back");
+            test.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 3 && Vitals.get(player, "left_thigh.muscle") > 0, "came back without things or without wounds");
+            test.assertTrue(!Ghost.revive(player), "brought back twice");
+            dies.run();
+            Ghost.onRespawn(player);
+            test.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 0 && dropped.get() == 3, "dropped %d of 3".formatted(dropped.get()));
+            wound(player, "brain");
+            player.getInventory().add(new ItemStack(Items.DIAMOND, 2));
+            dies.run();
+            test.assertTrue(Ghost.minutes(player) == 0 && dropped.get() == 5, "someone without a brain waits");
+            test.succeed();
+        } finally {
+            player.server.getPlayerList().remove(player);
+        }
     }
 
     /** What kills someone decides how they go down. */

@@ -236,7 +236,7 @@ record Watches(ItemStack left, ItemStack right) {
             var watch = on(body, side);
             if (!watch.isEmpty()) e.getDrops().add(new ItemEntity(body.level(), body.getX(), body.getY(), body.getZ(), watch.copy()));
         }
-        body.removeData(WORN);
+        if (body.hasData(WORN)) body.removeData(WORN);
     }
 
     static void onClone(Player from, Player to) {

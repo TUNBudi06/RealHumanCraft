@@ -99,6 +99,7 @@ public final class Works {
         var w = of(body);
         if (w == null || !Engine.Part.MOTION.ready()) return "";
         String region = w.what.region();
+        if (w.what.kind() == Actions.Kind.CPR) return "cpr";
         if (w.what.target() != w.what.entity()) return low(body.level().getEntity(w.what.target()), body) ? "treat_leg" : "treat_other";
         if (region.contains("arm")) return "treat_arm";
         return region.contains("thigh") || region.contains("shin") ? "treat_leg" : "treat_body";
@@ -242,6 +243,12 @@ public final class Works {
         if (!locate(w, body, m, partial, place, size)) return;
         w.site.set(place[0]);
         float time = Mth.clamp(w.time(Motion.now()), 0, 1);
+        if (w.what.kind().work < 0) {
+            // The animation has the arms; only your eyes follow them.
+            w.now[LOOK] = Mth.clamp(Math.min(time, 1 - time) * 12, 0, 1);
+            w.drawn = true;
+            return;
+        }
         boolean other = !Vitals.armLost(body, w.what.left() ? HumanoidArm.RIGHT : HumanoidArm.LEFT);
         boolean onIt = w.what.target() == w.what.entity() && w.what.region().startsWith(w.what.left() ? "right_" : "left_") && w.what.region().contains("arm");
         var in = BUFFER.asFloatBuffer();
@@ -316,11 +323,11 @@ public final class Works {
     static void draw(PlayerModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
         var w = of(player);
         if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1) return;
-        new Drawing(w, pose, buffers, light, model).draw();
+        new Drawing(w, pose, buffers, light, model, player).draw();
     }
 
     /** One picture of a tool. Everything is in the pixels of the model. */
-    private record Drawing(Work w, PoseStack pose, MultiBufferSource buffers, int light, PlayerModel<?> model) {
+    private record Drawing(Work w, PoseStack pose, MultiBufferSource buffers, int light, PlayerModel<?> model, AbstractClientPlayer player) {
         private Vector3f hand(boolean left) {
             var arm = left ? model.leftArm : model.rightArm;
             return place(arm, 9).transformPosition(new Vector3f(left ? 1 : -1, 9, 0));
@@ -335,6 +342,7 @@ public final class Works {
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";
                 case UNWRAP -> "bandage";
+                case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
             };
             float pressed = w.now[PLUNGER];
@@ -353,6 +361,15 @@ public final class Works {
                 return;
             }
             part(name + "_body", tip, way, TOOL, 0, 1, 1);
+            if (w.what.kind() == Actions.Kind.EXAMINE) {
+                // From the ears over the chest down to the hand.
+                // Your own eyes are too close to what hangs from your ears.
+                boolean own = Motion.drawingWorld && player == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson();
+                var neck = own ? place(model.body, 0).transformPosition(new Vector3f(0, 5, -2.4f)) : place(model.head, 0).transformPosition(new Vector3f(0, 0.4f, -3.2f));
+                for (int side = -1; side < 2 && !own; side += 2) ribbon(place(model.head, -4).transformPosition(new Vector3f(4.2f * side, -3.4f, -0.4f)), neck, new Vector3f(0.28f, 0, 0), 0.8f, 0xFF2B2B2F);
+                ribbon(neck, new Vector3f(tip).sub(new Vector3f(way).mul(2.6f)), new Vector3f(0.3f, 0, 0), 2, 0xFF2B2B2F);
+                return;
+            }
             if (w.what.kind().work == 2) {
                 part(name + "_liquid", tip, way, TOOL, 3.3f * pressed, 1, Math.max(0.02f, 1 - pressed));
                 part(name + "_plunger", tip, way, TOOL, -PRESSED * pressed, 1, 1);

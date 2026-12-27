@@ -79,6 +79,9 @@ public final class RealHumanCraft {
                 .playToServer(Carry.Ask.TYPE, Carry.Ask.CODEC, (p, c) -> Carry.ask((ServerPlayer) c.player(), p.toss()))
                 .playToClient(Carry.Told.TYPE, Carry.Told.CODEC, (p, c) -> Carry.receive(c.player().level(), p))
                 .playToClient(Fallen.Struck.TYPE, Fallen.Struck.CODEC, (p, c) -> Ragdolls.strike(p.entity(), p.at(), p.speed()))
+                .playToServer(Ghost.Drift.TYPE, Ghost.Drift.CODEC, (p, c) -> Ghost.drift((ServerPlayer) c.player(), p))
+                .playToClient(Ghost.Seen.TYPE, Ghost.Seen.CODEC, (p, c) -> GhostView.receive(c.player().level(), p))
+                .playToClient(Journal.Report.TYPE, Journal.Report.CODEC, (p, c) -> DeathView.receive(p))
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
@@ -89,6 +92,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watches"), () -> Watches.WORN);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("laden"), () -> Ghost.LADEN);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
             e.addListener(Skeletons.FILES);
@@ -108,6 +112,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.getEntity().level().isClientSide) {
                 Fallen.start(e.getEntity(), Dying.of(e.getEntity(), e.getSource()));
+                Journal.onDeath(e.getEntity(), e.getSource());
             }
         });
         Engine.init(FMLPaths.GAMEDIR.get());
@@ -123,7 +128,10 @@ public final class RealHumanCraft {
                 Fallen.tick(e.getServer());
             });
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
-            timed(Cost.ACTIONS, () -> Actions.tick(e.getServer().getTickCount()));
+            timed(Cost.ACTIONS, () -> {
+                Actions.tick(e.getServer().getTickCount());
+                Ghost.tick();
+            });
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
             timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
             Cost.Side.SERVER.tick(0, 0, e.getServer().getAverageTickTimeNanos() / 1e6, DeviceConfig.TICK_LIMIT.get(), 0);
@@ -134,6 +142,8 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
             BodyBatch.SERVER.begin();
             Actions.clear();
+            Ghost.clear();
+            Journal.clear();
             Fallen.clear();
             Net.clear();
             Vitals.clear();
@@ -166,6 +176,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> Net.onSeen((ServerPlayer) e.getEntity(), e.getEntity()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone e) -> {
+            if (e.isWasDeath()) Ghost.onRespawn(e.getOriginal());
             if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
             Watches.onClone(e.getOriginal(), e.getEntity());
         });
@@ -211,7 +222,7 @@ public final class RealHumanCraft {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
-            if (e.getItemStack().getItem() instanceof Things.Treatment && e.getTarget() instanceof LivingEntity) {
+            if ((e.getItemStack().getItem() instanceof Things.Treatment || e.getItemStack().is(Things.STETHOSCOPE)) && e.getTarget() instanceof LivingEntity) {
                 // Otherwise Minecraft would go on and use it on yourself.
                 e.setCancellationResult(InteractionResult.CONSUME);
                 e.setCanceled(true);
