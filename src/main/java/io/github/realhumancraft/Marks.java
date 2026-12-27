@@ -20,11 +20,13 @@ final class Marks {
     /** Channels that show on the skin; the order matches the kinds in native/src/skin.rs. */
     static final List<String> KINDS = List.of("bruise", "cut", "hole", "burn", "bite");
     /** Parts of a player's skin, in the order of PARTS in native/src/skin.rs. */
-    private static final List<String> PARTS = List.of("head", "body", "left_arm", "right_arm", "left_leg", "right_leg");
+    static final List<String> PARTS = List.of("head", "body", "left_arm", "right_arm", "left_leg", "right_leg");
     /** Regions of the humanoid template. */
-    private static final List<String> USUAL = List.of("head", "neck", "chest", "belly", "left_upper_arm", "right_upper_arm", "left_forearm",
+    static final List<String> USUAL = List.of("head", "neck", "chest", "belly", "left_upper_arm", "right_upper_arm", "left_forearm",
             "right_forearm", "left_thigh", "right_thigh", "left_shin", "right_shin");
     private static final int MOST = 48;
+    /** In a seed: a torn way out; must match native/wounds/src/skin.rs. */
+    private static final int TORN = 1 << 20;
 
     /**
      * @param spot place on the part of the skin, 0 to 1: x to the left, y up, z to the front
@@ -121,7 +123,8 @@ final class Marks {
                 }
                 // The way out is torn wider than the way in.
                 if (kind == 2 && result.exitRegion() != null && area.region.equals(result.exitRegion())) {
-                    marks.add(mark(area, kind, result.exit(), Math.min(1, Math.max(fresh, 0.3f) * 1.5f), Math.max(now, 0.05f), random));
+                    var out = mark(area, kind, result.exit(), Math.min(1, Math.max(fresh, 0.3f) * 1.5f), Math.max(now, 0.05f), random);
+                    marks.add(new Mark(out.region, out.part, out.kind, out.spot, out.size, out.peak, out.seed | TORN));
                 }
             }
         }

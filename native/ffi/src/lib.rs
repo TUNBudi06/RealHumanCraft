@@ -18,6 +18,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 static SHELVES: LazyLock<Mutex<Shelves>> = LazyLock::new(Mutex::default);
 static STUDIO: LazyLock<Mutex<Studio>> = LazyLock::new(Mutex::default);
+static BLOOD: Mutex<rhc_blood::Blood> = Mutex::new(rhc_blood::Blood::new());
 static CROWD: LazyLock<Mutex<rhc_motion::Crowd>> = LazyLock::new(Mutex::default);
 static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
 
@@ -127,6 +128,34 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionTick(
         crowd().clear();
     }
     result
+}
+
+/// Everything that happens to blood outside of bodies in one tick; see native/blood. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bloodTick(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    let blood = || BLOOD.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = guarded(Part::Blood, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
+        blood().tick(input, output)?.try_into().ok()
+    });
+    if result == PANICKED {
+        blood().clear();
+    }
+    result
+}
+
+/// Another world: no drops and no stains.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bloodClear(_: JNIEnv, _: JClass) {
+    BLOOD.lock().unwrap_or_else(PoisonError::into_inner).clear();
 }
 
 /// Smooths one pose for the picture that is being drawn, in place. Returns 1, or 0 when nobody knows this body.

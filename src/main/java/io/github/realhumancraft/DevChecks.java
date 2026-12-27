@@ -215,6 +215,11 @@ final class DevChecks {
             }
             // Whoever gets help would stand in the way of the camera.
             if (outside && (scene.name.equals("treat_other") || scene.name.equals("treat_low"))) mc.player.setYRot(50);
+            if (scene.name.startsWith("blood")) {
+                // The floor is what matters.
+                mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
+                if (outside) mc.player.setYRot(45);
+            }
             play(mc, scene, n);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
             if (outside && scene.name.equals("leg_lost")) {
@@ -346,7 +351,17 @@ final class DevChecks {
             new Scene("wake", 110));
     /** Only for pictures: wounds and what sticks in them. */
     private static final List<Scene> SKIN = List.of(
-            new Scene("wounds_fresh", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit left_thigh pierce 3", "bodysim hit belly burn 4"),
+            new Scene("blood_vein", 90, "bodysim hit left_forearm cut 6", "bodysim hit right_thigh cut 6"),
+            new Scene("blood_artery", 90, "item replace entity @s weapon.mainhand with minecraft:stick", "bodysim bleed artery_thigh_left"),
+            new Scene("blood_stump", 60, ARM_OFF),
+            new Scene("blood_mob", 60, "summon cow ~ ~ ~3 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[90f,0f]}", "damage @e[tag=d,limit=1] 4 minecraft:arrow", "bodysim hit chest cut 5 @e[tag=d,limit=1]"),
+            new Scene("blood_pig", 10, "time set 2000", "kill @e[tag=d]", "summon pig ~ ~ ~2.5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[90f,0f]}", "bodysim hit chest cut 5 @e[tag=d,limit=1]"),
+            new Scene("blood_dies", 160, "bodysim hit chest cut 8 @e[tag=d,limit=1]", "damage @e[tag=d,limit=1] 1000 minecraft:player_attack"),
+            new Scene("blood_wall", 60, "kill @e[tag=d]", "execute align xyz run fill ~-1 ~ ~1 ~1 ~1 ~1 minecraft:smooth_quartz", "item replace entity @s weapon.mainhand with minecraft:stick", "bodysim bleed artery_neck"),
+            new Scene("blood_rain", 200, "execute align xyz run fill ~-1 ~ ~1 ~1 ~1 ~1 minecraft:air", "weather rain"),
+            new Scene("skin_kinds", 20, "weather clear", "bodysim hit chest burn 9", "bodysim hit left_upper_arm burn 2", "bodysim hit right_upper_arm blunt 5", "bodysim hit belly pierce 9", "bodysim hit left_thigh burn 5"),
+            new Scene("bandaged", 20, "bodysim hit left_forearm cut 5", "old bandage", "bodysim hit belly cut 3", TREAT + "bandage"),
+            new Scene("wounds_fresh", 20, "kill @e[tag=d]", "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit left_thigh pierce 3", "bodysim hit belly burn 4"),
             new Scene("wounds_closed", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit belly burn 4", "bodysim pass 150"),
             new Scene("scars", 20, "bodysim hit chest cut 5", "bodysim hit left_forearm cut 4", "bodysim hit right_forearm cut 4", "bodysim hit belly burn 4", CLOSE, "bodysim pass 400", CLOSE, "bodysim pass 400", CLOSE, "bodysim pass 400"),
             new Scene("infected", 20, "bodysim infect right_forearm", "bodysim infect chest"),
@@ -523,6 +538,7 @@ final class DevChecks {
         return scenes().stream().mapToInt(DevChecks::length).sum();
     }
 
+    private static int stains;
     private static boolean ragdolled, kept, crawled, watched;
 
     /** Plays every scene, and checks that its animation really ran. */
@@ -551,9 +567,11 @@ final class DevChecks {
                 kept = Injuries.of(player).containsKey("left_forearm.lost") && !Vitals.bleeding(player);
             }
             watched |= WatchView.shown;
+            stains = Math.max(stains, Blood.STAINS.size());
             var moves = Motion.of(player);
             held |= scene.name.equals("hold_stuck") && moves != null && moves[20] > 0.3f;
             if (scene.name.equals("wake") && n == length(scene) - 1) {
+                step("blood", stains > 3 && Engine.Part.BLOOD.ready(), "up to %d stains on the ground, %.0f us per tick".formatted(stains, Blood.micros));
                 step("watch", watched, "looking at a smartwatch shows its face: " + watched);
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
                 if (SHOWN.contains("faint")) SHOWN.add("collapse");

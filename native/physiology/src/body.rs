@@ -158,7 +158,7 @@ impl Body<'_> {
             rested,
             heal: self.now.speed * fed * rested * (1.0 + v[BOOST]) * STEP,
             boost: 1.0 + 2.0 * v[BOOST],
-            pressed: if self.now.pressing { 0.5 } else { 1.0 },
+            pressed: if self.now.pressing { rhc_core::wound::PRESSED } else { 1.0 },
         }
     }
 }

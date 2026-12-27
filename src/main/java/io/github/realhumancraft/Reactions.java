@@ -110,11 +110,11 @@ public final class Reactions {
             return;
         }
         if (name.equals("cough_blood") || name.equals("vomit")) {
-            var stuff = name.equals("vomit") ? VOMIT : Actions.BLOOD;
             Vec3 mouth = player.getEyePosition().subtract(0, 0.2, 0), way = player.getLookAngle();
-            for (int i = 0; i < 14; i++) {
+            if (name.equals("cough_blood")) Blood.receive(new Splash(player.getId(), mouth.add(way.scale(0.3)).toVector3f(), way.scale(1.2).toVector3f(), 5, Splash.RED));
+            else for (int i = 0; i < 14; i++) {
                 double far = 0.3 + 0.05 * i;
-                player.level().addParticle(stuff, mouth.x + way.x * far + player.getRandom().nextGaussian() * 0.06, mouth.y + way.y * far - 0.02 * i,
+                player.level().addParticle(VOMIT, mouth.x + way.x * far + player.getRandom().nextGaussian() * 0.06, mouth.y + way.y * far - 0.02 * i,
                         mouth.z + way.z * far + player.getRandom().nextGaussian() * 0.06, 0, 0, 0);
             }
         }

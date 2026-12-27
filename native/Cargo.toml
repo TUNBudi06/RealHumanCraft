@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["cache", "core", "gpu", "wounds", "physiology", "ragdoll", "motion", "ffi"]
+members = ["blood", "cache", "core", "gpu", "wounds", "physiology", "ragdoll", "motion", "ffi"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 rhc_core = { path = "core" }
+rhc_blood = { path = "blood" }
 rhc_cache = { path = "cache" }
 rhc_gpu = { path = "gpu" }
 rhc_wounds = { path = "wounds" }

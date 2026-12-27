@@ -1,6 +1,6 @@
 //! The organs a body can have, and what each does when it is hurt.
 
-use crate::tuning::ARTERY_LOSS;
+use rhc_core::wound::ARTERY_LOSS;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Organ {

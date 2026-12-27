@@ -22,6 +22,10 @@ const NOWHERE = 0xffffffffu;
 const POINT = 0u;
 const BLOB = 1u;
 const AREA = 2u;
+const WRAP = 4u;
+const CLOTH = vec3f(226.0, 219.0, 203.0);
+const FOLD = vec3f(178.0, 168.0, 148.0);
+const SOAKED = vec3f(116.0, 16.0, 14.0);
 const FRESH = vec3f(150.0, 8.0, 8.0);
 const ROTTEN = vec3f(52.0, 62.0, 38.0);
 const VEIN = vec3f(46.0, 20.0, 52.0);
@@ -66,6 +70,13 @@ fn stroke(s: Stroke, x: i32, y: i32, around: i32, height: i32) {
         if (s.size > 0.05 && patch_ < s.size * 1.1) { blend(ROTTEN, 0.35 + 0.5 * s.size); }
         if (s.size > 0.05 && s.size < 0.95 && abs(patch_ - s.size * 1.1) < 0.04) { blend(VEIN, 0.7); }
         if (s.alpha > 0.02 && patch_ < s.alpha * 1.1) { blend(DEAD, 0.55 + 0.4 * s.alpha); }
+    } else if (s.kind == WRAP) {
+        if (y < i32(s.x) || y >= i32(s.y)) { return; }
+        let fold = (y * around + x * 5) / around % 5;
+        let grain = 0.88 + 0.12 * noise(x, y, 31u) - 0.25 * (1.0 - s.alpha) * noise(x / 3, y / 3, 32u);
+        blend(floor(select(CLOTH, FOLD, fold == 0) * grain), 1.0);
+        let patch_ = 0.6 * noise(x / 4, y / 4, 33u) + 0.25 * noise(x / 2, y / 2, 34u) + 0.15 * noise(x, y, 35u);
+        if (patch_ < s.size) { blend(SOAKED, 0.75); }
     } else {
         let from_ = height * 7 / 12;
         if (y < from_) { return; }

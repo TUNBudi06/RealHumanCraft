@@ -64,6 +64,7 @@ public final class RealHumanCraft {
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
+                .playToClient(Splash.TYPE, Splash.CODEC, (p, c) -> Blood.receive(p))
                 .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
                 .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))

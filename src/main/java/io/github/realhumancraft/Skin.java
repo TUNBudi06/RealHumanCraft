@@ -25,8 +25,10 @@ import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /** Wounds and scars over a player's skin. Rust paints the picture from {@link Marks}; nothing but the marks is ever sent. */
@@ -50,6 +52,9 @@ public final class Skin {
         final ResourceLocation id;
         /** Which way is down for each part of the skin, in its own space. */
         final Vector3f[] pulls = new Vector3f[6], painted = new Vector3f[6];
+        /** Where the upper and lower half of each part was drawn last, in pixels, seen from {@link #eyes}. */
+        final Matrix4f[] places = new Matrix4f[12];
+        Vec3 eyes = Vec3.ZERO;
         Object state, marks;
         int when = -FORGET, seen;
         boolean blank = true, waiting;
@@ -71,7 +76,7 @@ public final class Skin {
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
         if (picture == null) {
-            boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.equals(Vitals.HANDS));
+            boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.equals(Vitals.HANDS));
             if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
@@ -91,20 +96,21 @@ public final class Skin {
 
     private static void paint(AbstractClientPlayer player, Picture picture, Map<String, Float> state, List<Marks.Mark> marks) {
         long start = System.nanoTime();
-        var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f));
+        var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * Math.min(1, ClientConfig.BLOOD.get() / 100f));
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));
         }
-        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither")).toList();
+        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither") || state.containsKey(a.region() + ".bandage")).toList();
         input.add(sick.size());
         for (var a : sick) {
-            input.addAll(FloatArrayList.of(a.part(), a.top(), a.bottom(), of(state, a.region(), "infection"), of(state, a.region(), "rot"), of(state, a.region(), "wither")));
+            input.addAll(FloatArrayList.of(a.part(), a.top(), a.bottom(), of(state, a.region(), "infection"), of(state, a.region(), "rot"), of(state, a.region(), "wither"),
+                    of(state, a.region(), "bandage"), of(state, a.region(), "bleed")));
         }
         for (var m : marks) {
             Vec3 at = m.spot();
             input.addAll(FloatArrayList.of(m.part(), (float) at.x, (float) at.y, (float) at.z, m.kind(), m.size(), m.left(state),
-                    m.peak() > 0 ? of(state, m.region(), "bleed") : 0, of(state, m.region(), "infection"), m.seed()));
+                    m.peak() > 0 ? of(state, m.region(), "bleed") * Math.min(1, ClientConfig.BLOOD.get() / 100f) : 0, of(state, m.region(), "infection"), m.seed()));
         }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
@@ -160,18 +166,15 @@ public final class Skin {
             mc.getTextureManager().release(e.getValue().id);
             return true;
         });
-        for (var player : mc.level.players()) {
-            if (player.isInvisible() || Ragdolls.of(player) != null) continue;
-            for (var m : Marks.of(player)) {
-                float bleed = m.peak() > 0 ? Vitals.get(player, m.region() + ".bleed") : 0;
-                if (bleed < 0.15f || player.getRandom().nextFloat() > bleed * 0.12f) continue;
-                // Roughly under the wound: arms and legs hang beside the middle.
-                double side = m.part() < 2 ? 0 : (m.part() % 2 == 0 ? 1 : -1) * (m.part() < 4 ? 0.35 : 0.12), yaw = Math.toRadians(player.yBodyRot);
-                double height = new double[] {1.45, 0.75, 0.75, 0.75, 0.1, 0.1}[m.part()] + m.spot().y * 0.5, front = (m.spot().z - 0.5) * 0.4;
-                player.level().addParticle(Actions.BLOOD, player.getX() + Math.cos(yaw) * side - Math.sin(yaw) * front, player.getY() + height,
-                        player.getZ() + Math.sin(yaw) * side + Math.cos(yaw) * front, 0, -0.1, 0);
-            }
-        }
+    }
+
+    /** From the pixels of a part of a player to the world, seen from {@code from}, as it was drawn last; or null. */
+    static Matrix4f where(LivingEntity player, String part, float y, Vec3 from) {
+        var picture = PICTURES.get(player.getUUID());
+        int i = Marks.PARTS.indexOf(part), half = i > 1 && y > (part.endsWith("arm") ? 4 : 6) ? 1 : 0;
+        if (picture == null || i < 0 || picture.places[i * 2 + half] == null || Math.abs(player.tickCount - picture.seen) > 2) return null;
+        Vec3 away = picture.eyes.subtract(from);
+        return new Matrix4f().translation((float) away.x, (float) away.y, (float) away.z).mul(picture.places[i * 2 + half]);
     }
 
     private static void feel(Picture picture, int part, ModelPart model, PoseStack pose) {
@@ -180,6 +183,10 @@ public final class Skin {
         // Turned back into the part's own space; models have y down and look to -z.
         var pull = new Matrix3f(pose.last().pose()).transpose().transform(new Vector3f(DOWN)).normalize();
         if (pull.isFinite()) picture.pulls[part].set(pull.x, -pull.y, -pull.z);
+        if (Motion.drawingWorld) {
+            picture.eyes = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            for (int half = 0; half < 2; half++) picture.places[part * 2 + half] = PartPoser.bend(model, half * 11, new Matrix4f(pose.last().pose()).scale(1 / 16f));
+        }
         pose.popPose();
     }
 

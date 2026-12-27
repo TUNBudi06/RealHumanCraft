@@ -306,7 +306,8 @@ final class Actions {
         state.merge(region + ".bleed", tear, (a, b) -> Math.min(1, a + b));
         state.merge(region + ".muscle", tear * 0.2f, (a, b) -> Math.min(1, a + b));
         body.setData(Injuries.STATE, state);
-        level.sendParticles(BLOOD, body.getX(), body.getY(0.6), body.getZ(), (int) (tear * 40), 0.15, 0.2, 0.15, 0);
+        Vec3 ahead = Vec3.directionFromRotation(0, body.yBodyRot);
+        Splash.send(body, body.position().add(0, body.getBbHeight() * Bodies.height(region), 0).add(ahead.scale(body.getBbWidth() * 0.4)), ahead.scale(0.6), tear * 12, Splash.RED);
     }
 
     static void sound(LivingEntity body, SoundEvent sound) {

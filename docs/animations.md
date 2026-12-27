@@ -47,6 +47,27 @@ Tangan, alat, dan jarum dihitung Rust dari waktu saja (`native/motion/src/work.r
 | Lepas perban lama | dibuka pelan, lalu dipasang yang baru | sama | 3.3 | FPP + TPP | dites / jadi | dites |
 | Cabut benda | genggam, 2-6 tarikan pelan sambil tahan napas, keluar, tekan luka | tempat benda | 1.7 + dalamnya | FPP + TPP | dites / jadi | dites |
 
+## Darah dan bentuk luka (tahap 1.4)
+
+Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar keluar dari tubuh, bentuk luka di kulit dilukis `native/wounds`. Gambar nodanya dibuat di VectorCraft (`art-source/blood.vectorcraft`). Noda hanya ada di komputer masing-masing pemain.
+
+| Nama | FPP/TPP | Pemicu | Yang terlihat | Status |
+|---|---|---|---|---|
+| Semburan arteri | FPP + TPP | Arteri robek | Berdenyut ikut detak jantung, melemah saat darah menipis | dites |
+| Aliran vena | FPP + TPP | Luka dalam | Mengalir rata | dites |
+| Rembesan luka kecil | FPP + TPP | Luka dangkal | Menetes sesekali | dites |
+| Darah dari bekas putus | FPP + TPP | Bagian tubuh putus | Menyembur lalu melemah | dites |
+| Percikan pukulan | FPP + TPP | Kena benda tajam, panah, ledakan | Searah pukulan, lebih banyak kalau dalam | dites |
+| Berhenti saat jantung berhenti | TPP | Mati | Tinggal merembes sebentar | dites |
+| Genangan | FPP + TPP | Darah jatuh di blok | Menyatu, melebar, terpotong di tepi blok | dites |
+| Mengalir di dinding | FPP + TPP | Darah kena dinding | Turun pelan lalu berhenti | dites |
+| Mengering | FPP + TPP | Waktu | Menggelap jadi cokelat | dites |
+| Tercuci | FPP + TPP | Hujan, air | Memudar pelan, di air cepat | dites (hujan) |
+| Perban di kulit | FPP + TPP | Diperban | Lilitan, darah merembes lewat, melorot kalau tua | dites |
+| Memar berubah warna | FPP + TPP | Pukulan tumpul, waktu | Merah, ungu, hijau, kuning, hilang | dites |
+| Derajat luka bakar | FPP + TPP | Api | Merah, melepuh, gosong | dites |
+| Luka tembus | FPP + TPP | Proyektil tembus | Lubang masuk kecil, keluar robek | dites (cuma lukisannya, belum ada senjata api) |
+
 ## Gerak dan postur
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
@@ -272,9 +293,9 @@ Tangan, alat, dan jarum dihitung Rust dari waktu saja (`native/motion/src/work.r
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Semburan arteri | FPP + TPP | Arteri terbuka | loop | tidak | 10 | belum |
-| Tetesan luka kecil | FPP + TPP | Luka kecil | loop | tidak | 10 | belum |
-| Noda memudar di blok | FPP + TPP | Darah kena blok | 60 | tidak | 10 | belum |
+| Semburan arteri | FPP + TPP | Arteri terbuka | loop | tidak | 1.4 | dites |
+| Tetesan luka kecil | FPP + TPP | Luka kecil | loop | tidak | 1.4 | dites |
+| Noda memudar di blok | FPP + TPP | Darah kena blok | lihat MECHANICS | tidak | 1.4 | dites |
 | Jejak darah merangkak | FPP + TPP | Merangkak saat berdarah | loop | tidak | 10 | belum |
 | Potongan tubuh terlempar | TPP | Dismemberment | ragdoll | tidak | 10 | belum |
 

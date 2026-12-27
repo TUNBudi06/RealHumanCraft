@@ -31,15 +31,16 @@ final class ClientConfig {
 
     /** A set of values for all settings that cost frames or memory. */
     enum Preset implements TranslatableEnum {
-        LAPTOP_LOW(12, 10, 128, 12), LAPTOP_MEDIUM(40, 30, 512, 5), STRONG_PC(150, 90, 1024, 2);
+        LAPTOP_LOW(12, 10, 128, 12, 200), LAPTOP_MEDIUM(40, 30, 512, 5, 600), STRONG_PC(150, 90, 1024, 2, 1500);
 
-        final int ragdolls, seconds, videoMemory, skinTicks;
+        final int ragdolls, seconds, videoMemory, skinTicks, stains;
 
-        Preset(int ragdolls, int seconds, int videoMemory, int skinTicks) {
+        Preset(int ragdolls, int seconds, int videoMemory, int skinTicks, int stains) {
             this.ragdolls = ragdolls;
             this.seconds = seconds;
             this.videoMemory = videoMemory;
             this.skinTicks = skinTicks;
+            this.stains = stains;
         }
 
         @Override
@@ -51,7 +52,7 @@ final class ClientConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Preset> PRESET;
     static final ModConfigSpec.BooleanValue SHADER_WARNING;
-    static final ModConfigSpec.IntValue SKIN_TICKS, STRONG_MEMORY;
+    static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
@@ -61,7 +62,7 @@ final class ClientConfig {
     static {
         var b = new ModConfigSpec.Builder();
         b.translation("realhumancraft.configuration.preset");
-        PRESET = b.comment("Choosing one sets the number and time of ragdolls, the video memory and how often wounds are painted").defineEnum("preset", Preset.LAPTOP_MEDIUM);
+        PRESET = b.comment("Choosing one sets the number and time of ragdolls, the video memory, stains of blood and how often wounds are painted").defineEnum("preset", Preset.LAPTOP_MEDIUM);
         b.translation("realhumancraft.configuration.shaderWarning");
         SHADER_WARNING = b.comment("Warn when a shader pack is on and the graphics card is not strong enough for it").define("shaderWarning", true);
         b.translation("realhumancraft.configuration.strongMemory");
@@ -86,6 +87,10 @@ final class ClientConfig {
         CUDA_FROM = b.comment("Moving ragdolls from which the work counts as heavy").defineInRange("cudaFrom", 50, 1, 10000);
         b.translation("realhumancraft.configuration.skinTicks");
         SKIN_TICKS = b.comment("Ticks between two paintings of one player's wounds").defineInRange("skinTicks", 5, 1, 100);
+        b.translation("realhumancraft.configuration.blood");
+        BLOOD = b.comment("How much blood is shown, in percent of what a body really loses; 0 shows none").defineInRange("blood", 100, 0, 200);
+        b.translation("realhumancraft.configuration.maxStains");
+        STAINS = b.comment("The oldest stain of blood disappears when there are more than this").defineInRange("maxStains", 600, 0, 5000);
         b.translation("realhumancraft.configuration.exceptMobs");
         EXCEPT = b.comment("Creatures without ragdoll, such as minecraft:cow").defineListAllowEmpty("exceptMobs", List.of(), () -> "", String.class::isInstance);
         b.translation("realhumancraft.configuration.onlyMobs");
@@ -108,6 +113,7 @@ final class ClientConfig {
             SECONDS.set(chosen.seconds);
             VIDEO_MEMORY.set(chosen.videoMemory);
             SKIN_TICKS.set(chosen.skinTicks);
+            STAINS.set(chosen.stains);
             SPEC.save();
         }
         applied = chosen;
@@ -124,6 +130,10 @@ final class ClientConfig {
 
     static int skinTicks() {
         return Shaders.tooHeavy() ? Math.max(SKIN_TICKS.get(), Preset.LAPTOP_LOW.skinTicks) : SKIN_TICKS.get();
+    }
+
+    static int stains() {
+        return Shaders.tooHeavy() ? Math.min(STAINS.get(), Preset.LAPTOP_LOW.stains) : STAINS.get();
     }
 
     private ClientConfig() {}

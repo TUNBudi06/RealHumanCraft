@@ -813,6 +813,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
+name = "rhc_blood"
+version = "0.1.0"
+dependencies = [
+ "rhc_core",
+]
+
+[[package]]
 name = "rhc_cache"
 version = "0.1.0"
 dependencies = [
@@ -844,6 +851,7 @@ name = "rhc_native"
 version = "0.1.0"
 dependencies = [
  "jni",
+ "rhc_blood",
  "rhc_cache",
  "rhc_core",
  "rhc_gpu",

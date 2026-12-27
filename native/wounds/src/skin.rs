@@ -7,7 +7,7 @@ pub const SIZE: usize = 128;
 const FINE: i32 = 2;
 const HEADER: usize = 2;
 const PART: usize = 4;
-const AREA: usize = 6;
+const AREA: usize = 8;
 const MARK: usize = 10;
 
 /// Where each part starts on the skin, its width, height and depth, and the way to its outer layer.
@@ -33,11 +33,29 @@ const PUS: Color = [212.0, 200.0, 96.0];
 const ROTTEN: Color = [52.0, 62.0, 38.0];
 const VEIN: Color = [46.0, 20.0, 52.0];
 const DEAD: Color = [26.0, 24.0, 28.0];
+const CLOTH: Color = [226.0, 219.0, 203.0];
+const FOLD: Color = [178.0, 168.0, 148.0];
+const SOAKED: Color = [116.0, 16.0, 14.0];
+
+/// Colours of a bruise from fresh to nearly gone, and what is left of it when each begins.
+const BRUISE: [(f32, Color); 5] = [
+    (0.9, [150.0, 48.0, 60.0]),
+    (0.62, [66.0, 36.0, 96.0]),
+    (0.4, [46.0, 60.0, 82.0]),
+    (0.2, [86.0, 104.0, 58.0]),
+    (0.0, [176.0, 154.0, 74.0]),
+];
+/// Burns of this size blister, and char.
+const BLISTERS: f32 = 0.22;
+const CHARS: f32 = 0.55;
 
 pub(crate) const POINT: u32 = 0;
 pub(crate) const BLOB: u32 = 1;
 pub(crate) const AREA_KIND: u32 = 2;
 pub(crate) const HANDS: u32 = 3;
+pub(crate) const WRAP: u32 = 4;
+/// In the seed of a mark: the way out of a shot, which is torn.
+const TORN: u32 = 1 << 20;
 
 /// One stroke of the brush; the shader reads the same.
 #[repr(C)]
@@ -48,9 +66,9 @@ pub(crate) struct Stroke {
     /// Place of points and blobs; first and last row of an area.
     pub(crate) x: f32,
     pub(crate) y: f32,
-    /// Radius of a blob, how rotten an area is, how bloody the hands are.
+    /// Radius of a blob, how rotten an area is, how bloody the hands are, how soaked a bandage is.
     pub(crate) size: f32,
-    /// How dead an area is, otherwise how strongly it covers.
+    /// How dead an area is, how good a bandage still is, otherwise how strongly it covers.
     pub(crate) alpha: f32,
     /// Red, green and blue, from the lowest byte up.
     pub(crate) color: u32,
@@ -142,7 +160,7 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
 
 /// Input: 1 for thin arms, blood on the hands; per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
-/// bottom as shares of its height from below, infection, rot, withered flesh; then per mark: part,
+/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding; then per mark: part,
 /// place on it (xyz from 0 to 1), kind (0 bruise, 1 cut, 2 hole, 3 burn, 4 bite), size, what is
 /// left of the wound (0 is a scar), bleeding, infection, seed.
 pub fn plan(input: &[f32]) -> Option<Plan> {
@@ -185,15 +203,10 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         let turn = noise(1, 2, seed) * std::f32::consts::PI;
         match m[4] as i32 {
             0 => {
-                // Blue at first, then green and yellow.
-                let color = if left > 0.6 {
-                    [70.0, 38.0, 92.0]
-                } else if left > 0.3 {
-                    [84.0, 88.0, 60.0]
-                } else {
-                    [168.0, 150.0, 70.0]
-                };
-                s.blob(at, 2.0 + 4.0 * size, color, 0.2 + 0.35 * left, seed);
+                // It fades from the edge, so the middle is one colour behind.
+                let color = |left: f32| BRUISE.iter().find(|b| left >= b.0).map_or(BRUISE[4].1, |b| b.1);
+                s.blob(at, 2.0 + 4.0 * size, color(left), 0.22 + 0.33 * left, seed);
+                s.blob(at, 1.0 + 2.2 * size, color((left + 0.15).min(1.0)), 0.15 + 0.3 * left, seed ^ 6);
             }
             1 => {
                 let half = 2.0 + 6.0 * size;
@@ -214,6 +227,17 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
             }
             2 => {
                 s.blob(at, 1.2 + 1.6 * size, color, alpha, seed);
+                if open && seed & TORN != 0 {
+                    // Skin torn open like a star, with flesh between the flaps.
+                    for flap in 0..5 {
+                        let angle = turn + (flap as f32 + 0.6 * noise(flap, 8, seed)) / 5.0 * std::f32::consts::TAU;
+                        for step in 1..3 + (3.0 * size) as i32 {
+                            let far = 1.0 + 1.2 * size + step as f32;
+                            let (x, y) = ((at[0] + angle.cos() * far).floor() as i32, (at[1] + angle.sin() * far).floor() as i32);
+                            s.blend(x, y, if left > 0.5 && step < 3 { DEEP } else { color }, alpha * (1.0 - 0.15 * step as f32));
+                        }
+                    }
+                }
                 if left > 0.5 {
                     s.blob(at, 0.7 + 0.9 * size, DEEP, 1.0, seed);
                 }
@@ -221,8 +245,22 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
             3 => {
                 let r = 2.5 + 5.0 * size;
                 if open {
-                    s.blob(at, r, [168.0, 52.0, 40.0], 0.35 + 0.4 * left, seed);
-                    s.blob(at, r * 0.6, if left > 0.5 { [58.0, 26.0, 22.0] } else { SCAB }, 0.75 * left + 0.1, seed ^ 3);
+                    // First degree is only red.
+                    s.blob(at, r, [184.0, 58.0, 46.0], (0.2 + 0.5 * size.min(0.6)) * (0.4 + 0.6 * left), seed);
+                    if size >= BLISTERS && left > 0.4 {
+                        for i in 0..3 + (6.0 * size) as i32 {
+                            let (a, far) = (std::f32::consts::TAU * noise(i, 1, seed), r * 0.85 * noise(i, 2, seed).sqrt());
+                            let c = [at[0] + a.cos() * far, at[1] + a.sin() * far];
+                            s.blob(c, 1.1, [150.0, 40.0, 34.0], 0.7, seed ^ i as u32);
+                            s.blend(c[0].floor() as i32, c[1].floor() as i32, [234.0, 188.0, 150.0], 0.85);
+                        }
+                    }
+                    if size >= CHARS {
+                        s.blob(at, r * 0.75, [216.0, 190.0, 160.0], 0.55 * left, seed ^ 4);
+                        s.blob(at, r * 0.62, if left > 0.5 { [38.0, 24.0, 22.0] } else { SCAB }, 0.8 * left + 0.1, seed ^ 3);
+                    } else if left <= 0.5 {
+                        s.blob(at, r * 0.5, SCAB, 0.5 * left + 0.1, seed ^ 3);
+                    }
                 } else {
                     s.blob(at, r, BURN_SCAR, 0.3 + 0.35 * size, seed);
                 }
@@ -263,6 +301,28 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         }
     }
 
+    // Over the wounds and the blood on them.
+    for a in areas.chunks_exact(AREA).filter(|a| a[6] > 0.02) {
+        let part = (a[0] as usize).min(PARTS.len() - 1);
+        let h = measures(part, plan.slim)[1] as f32;
+        let (mut top, mut bottom) = (((1.0 - a[1]) * h).round(), ((1.0 - a[2]) * h).round());
+        if part == 0 && bottom - top > 10.0 {
+            // Around the forehead, not over the eyes.
+            (top, bottom) = (top + 1.0, top + 7.0);
+        }
+        // A worn one slips, and so does one that is not finished.
+        let covers = (1.5 * a[6]).min(1.0);
+        let middle = (top + bottom) / 2.0;
+        let half = ((bottom - top) / 2.0 - 1.0).max(1.0) * covers;
+        plan.parts[part].push(Stroke {
+            kind: WRAP,
+            x: (middle - half).round(),
+            y: (middle + half).round(),
+            size: (a[7] * 0.45 + 0.25 * (1.0 - a[6])).clamp(0.0, 0.85) * f32::from(a[7] > 0.02),
+            alpha: a[6].min(1.0),
+            ..Stroke::default()
+        });
+    }
     if head[1] > 0.0 {
         for part in [2, 3] {
             plan.parts[part].push(Stroke { kind: HANDS, size: head[1], ..Stroke::default() });
@@ -331,6 +391,21 @@ impl Canvas<'_> {
                         }
                         if dead > 0.02 && patch < dead * 1.1 {
                             self.blend(x, y, packed(DEAD), 0.55 + 0.4 * dead);
+                        }
+                    }
+                }
+            }
+            WRAP => {
+                for y in s.x as i32..s.y as i32 {
+                    for x in 0..self.around {
+                        // Turns that lie over each other at a slant, getting grey with time.
+                        let fold = (y * self.around + x * 5) / self.around % 5;
+                        let grain = 0.88 + 0.12 * noise(x, y, 31) - 0.25 * (1.0 - s.alpha) * noise(x / 3, y / 3, 32);
+                        let color = if fold == 0 { FOLD } else { CLOTH };
+                        self.blend(x, y, packed(color.map(|c| c * grain)), 1.0);
+                        let patch = 0.6 * noise(x / 4, y / 4, 33) + 0.25 * noise(x / 2, y / 2, 34) + 0.15 * noise(x, y, 35);
+                        if patch < s.size {
+                            self.blend(x, y, packed(SOAKED), 0.75);
                         }
                     }
                 }
@@ -436,12 +511,31 @@ mod tests {
 
     #[test]
     fn rot_grows_in_its_own_area_and_bad_input_is_refused() {
-        let rot = |r| painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, r, 0.0]], &[]), 16, 52, 16, 6);
+        let rot = |r| painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, r, 0.0, 0.0, 0.0]], &[]), 16, 52, 16, 6);
         assert!(rot(0.2) > 0 && rot(0.9) > 2 * rot(0.2));
-        let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0]], &[]);
+        let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0]], &[]);
         assert!(painted(&p, 16, 59, 16, 5) == 0 && painted(&p, 32, 60, 16, 4) > 20, "blood on the hands, no rot below the knee");
         assert!(plan(&[0.0; 5]).is_none());
         assert!(plan(&[f32::NAN; 27]).is_none());
+    }
+
+    #[test]
+    fn a_bandage_covers_the_wound_and_blood_comes_through() {
+        let cut = [2.0, 0.5, 0.25, 1.0, 1.0, 0.6, 1.0, 0.0, 0.0, 3.0];
+        let red = |p: &[u32]| p.iter().filter(|c| **c >> 24 > 0 && (**c & 255) > 2 * (**c >> 8 & 255)).count();
+        let arm = |bandage, bleeds| picture(0.0, DOWN, &[[2.0, 0.5, 0.0, 0.0, 0.0, 0.0, bandage, bleeds]], &[cut]);
+        assert!(red(&arm(0.0, 0.0)) > 8 && red(&arm(1.0, 0.0)) == 0, "covered");
+        assert!(red(&arm(1.0, 0.5)) > 30, "soaked");
+        assert!(painted(&arm(0.3, 0.0), 32, 48, 16, 16) < painted(&arm(1.0, 0.0), 32, 48, 16, 16), "a worn one slips");
+    }
+
+    #[test]
+    fn a_torn_way_out_and_a_deep_burn_are_larger() {
+        let one = |kind, size, seed: u32| {
+            painted(&picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, kind, size, 1.0, 0.0, 0.0, seed as f32]]), 16, 16, 24, 16)
+        };
+        assert!(one(2.0, 0.8, 3 | TORN) > one(2.0, 0.8, 3) + 8);
+        assert!(one(3.0, 0.8, 3) > one(3.0, 0.15, 3));
     }
 
     #[test]
@@ -465,7 +559,17 @@ mod tests {
                 })
             })
             .collect();
-        let p = picture(0.0, DOWN, &[[0.0, 1.0, 0.0, 0.0, 0.5, 0.0]], &marks);
+        let p = picture(
+            0.0,
+            DOWN,
+            &[
+                [0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0],
+                [2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+                [3.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.4],
+                [4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.2, 0.0],
+            ],
+            &marks,
+        );
         let bytes: Vec<u8> = p.iter().flat_map(|c| c.to_le_bytes()).collect();
         std::fs::write(std::env::temp_dir().join("rhc-skin.rgba"), bytes).unwrap();
     }

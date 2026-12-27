@@ -270,7 +270,7 @@ final class Vitals {
             after.replaceAll((k, v) -> k.endsWith(".infection") && v < 0.3f ? Math.max(0, v - 0.01f * seconds) : v);
             after.values().removeIf(v -> v == 0);
         } else {
-            hands += pressing(body) ? 0.15f * seconds : -0.002f * seconds;
+            hands += pressing(body) ? 0.06f * seconds : -0.002f * seconds;
         }
         if (hands > 0) after.put(HANDS, Math.min(hands, 1));
         else after.remove(HANDS);

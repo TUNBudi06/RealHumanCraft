@@ -15,8 +15,7 @@ pub(crate) const WITHER_SPREADS: f32 = 0.15;
 pub(crate) const ROT_SHOWS: f32 = 0.2;
 pub(crate) const ROT_WAITS: f32 = 0.6;
 
-/// A good bandage holds back this share of blood and germs, and helps healing; blood and time wear it out per second.
-pub(crate) const BANDAGE_HOLDS: f32 = 0.65;
+/// How much a good bandage helps healing; blood and time wear it out per second.
 pub(crate) const BANDAGE_HEALS: f32 = 0.3;
 pub(crate) const BANDAGE_SOAKS: f32 = 0.006;
 pub(crate) const BANDAGE_AGES: f32 = 0.0005;
@@ -46,10 +45,6 @@ pub(crate) const DEAD_OXYGEN: f32 = 0.9;
 pub(crate) const DEAD_BRAIN: f32 = 0.95;
 pub(crate) const FAINT_PAIN: f32 = 0.8;
 
-/// Share of all blood lost per second through a fully open wound, stump and artery.
-pub(crate) const WOUND_LOSS: f32 = 0.0012;
-pub(crate) const STUMP_LOSS: f32 = 0.006;
-pub(crate) const ARTERY_LOSS: f32 = 0.008;
 /// Wounds up to this size close by themselves; when pressed, all do.
 pub(crate) const CLOSES: f32 = 0.75;
 pub(crate) const CLOSES_PRESSED: f32 = 1.1;

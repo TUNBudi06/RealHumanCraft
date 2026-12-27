@@ -1,21 +1,23 @@
 //! What each wound does during one step: it bleeds, festers, hurts and closes.
 
-use rhc_core::wound::{BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, ROT, STUCK, WITHER};
+use rhc_core::wound::{
+    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, PLUGGED, ROT, STUCK, STUMP_LOSS, WITHER,
+    WOUND_LOSS,
+};
 
 use crate::body::{Body, Care, Toll};
 use crate::tuning::{
-    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_HOLDS, BANDAGE_OLD, BANDAGE_SOAKS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW, STEP,
-    STUMP_LOSS, WOUND_LOSS,
+    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW, STEP,
 };
 
-/// How fast each layer heals.
-const HEALS: [(usize, f32); 7] = [(0, 0.003), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, 0.0006)];
+/// How fast each layer heals; a bruise changes its colour for days.
+const HEALS: [(usize, f32); 7] = [(0, 0.0004), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, 0.0006)];
 
 impl Body<'_> {
     pub(crate) fn live_with_wounds(&mut self, care: &Care, toll: &mut Toll) {
         for own in self.wounds.chunks_exact_mut(CHANNELS) {
             let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
-            bleed(own, care.pressed * let_through(own), closes, toll);
+            bleed(own, care.pressed * let_through(own[BANDAGE]), closes, toll);
             wear_out(own);
             if own[LOST] > 0.0 {
                 continue;
@@ -41,11 +43,6 @@ impl Body<'_> {
     }
 }
 
-/// Share of blood and germs that get past the bandage.
-pub(crate) fn let_through(own: &[f32]) -> f32 {
-    1.0 - BANDAGE_HOLDS * own[BANDAGE]
-}
-
 fn wear_out(own: &mut [f32]) {
     if own[BANDAGE] > 0.0 {
         own[BANDAGE] = (own[BANDAGE] - (BANDAGE_SOAKS * own[BLEED] + BANDAGE_AGES) * STEP).max(0.01);
@@ -55,7 +52,7 @@ fn wear_out(own: &mut [f32]) {
 fn bleed(own: &mut [f32], pressed: f32, closes: f32, toll: &mut Toll) {
     let lost = own[LOST] > 0.0;
     // Whatever sticks in a wound also plugs it.
-    let plug = if own[STUCK] >= 1.0 { 0.3 } else { 1.0 };
+    let plug = if own[STUCK] >= 1.0 { PLUGGED } else { 1.0 };
     toll.loss += own[BLEED] * pressed * plug * if lost { STUMP_LOSS } else { WOUND_LOSS };
     toll.ache += own[BLEED] * if lost { 1.2 } else { 0.1 };
     if own[BLEED] > 0.0 {
@@ -71,7 +68,7 @@ fn fester(own: &mut [f32], care: &Care) {
     let germs = own[INFECTION];
     own[INFECTION] = (germs
         + germs
-            * (GERMS_GROW * if own[BANDAGE] > BANDAGE_OLD { let_through(own) } else { 1.0 } * open.max(0.7 * own[STUCK])
+            * (GERMS_GROW * if own[BANDAGE] > BANDAGE_OLD { let_through(own[BANDAGE]) } else { 1.0 } * open.max(0.7 * own[STUCK])
                 - GERMS_FOUGHT * care.fed * care.rested.min(2.0) * care.boost)
             * (1.0 - germs)
             * STEP)

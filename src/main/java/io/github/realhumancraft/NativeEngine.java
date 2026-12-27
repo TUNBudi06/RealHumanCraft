@@ -101,6 +101,11 @@ final class NativeEngine {
     /** Moves everyone in view one tick ahead; see Motion.describe and native/motion for the numbers. */
     static native int motionTick(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Drops and stains of blood, one tick ahead; the numbers are described in native/blood/src/lib.rs. Returns the floats written. */
+    static native int bloodTick(ByteBuffer input, int used, ByteBuffer output, int room);
+
+    static native void bloodClear();
+
     /** Smooths the pose in the buffer for the picture at {@code time} in seconds. Returns 1, or 0 when Rust doesn't know this body. */
     static native int motionPose(int id, int key, double time, ByteBuffer pose);
 

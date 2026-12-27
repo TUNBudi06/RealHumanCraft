@@ -65,30 +65,36 @@ final class Bodies {
             case METAL -> new BlockParticleOption(ParticleTypes.BLOCK, Blocks.IRON_BLOCK.defaultBlockState());
             case FLAME -> ParticleTypes.LARGE_SMOKE;
             case SLIME -> color == Anatomy.USUAL ? ParticleTypes.ITEM_SLIME : ParticleTypes.LAVA;
-            case UNDEAD -> dust(color == Anatomy.USUAL ? ROTTEN : color, size * 1.4f);
-            case FLESH -> color == Anatomy.NONE ? null : color == Anatomy.USUAL ? new DustParticleOptions(Actions.BLOOD.getColor(), size) : dust(color, size);
+            case UNDEAD, FLESH -> null;
         };
-    }
-
-    private static DustParticleOptions dust(int color, float size) {
-        return new DustParticleOptions(new Vector3f((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f), size);
     }
 
     /** @param damage on the scale where every body has 20 health points */
     static void afterHit(LivingEntity body, Injuries.Kind kind, Injuries.Result result, float damage) {
         if (!(body.level() instanceof ServerLevel level)) return;
         var made = of(body);
-        var pieces = pieces(body, 0.9f);
+        int color = Anatomy.of(body).blood();
+        boolean bloody = made == Kind.UNDEAD || made == Kind.FLESH && color != Anatomy.NONE;
+        var pieces = bloody ? null : pieces(body, 0.9f);
         boolean dull = made == Kind.FLESH && (kind == Injuries.Kind.BLUNT || kind == Injuries.Kind.FALL || kind == Injuries.Kind.BURN);
-        if (pieces != null && !dull) {
-            Vec3 at = place(body, result);
+        Vec3 at = place(body, result);
+        if (bloody && !dull) {
+            Vec3 way = at.subtract(body.position()).multiply(1, 0, 1).normalize();
             // Old blood is thick and does not spray.
-            double spray = made == Kind.UNDEAD ? 0 : 0.05;
-            level.sendParticles(pieces, at.x, at.y, at.z, (int) Math.min(4 + damage * 1.5f, 24), 0.08, 0.08, 0.08, spray);
+            boolean old = made == Kind.UNDEAD;
+            Splash.send(body, at, way.scale(old ? 0.5 : 1.1 + Math.min(damage, 10) * 0.12), Math.min(damage * (old ? 0.25f : 0.6f), 9), color != Anatomy.USUAL ? color : old ? ROTTEN : Splash.RED);
+        }
+        if (pieces != null) {
+            level.sendParticles(pieces, at.x, at.y, at.z, (int) Math.min(4 + damage * 1.5f, 24), 0.08, 0.08, 0.08, 0.05);
         }
         if (made == Kind.METAL) Actions.sound(body, SoundEvents.IRON_GOLEM_DAMAGE);
         if (body instanceof Slime slime && kind == Injuries.Kind.CUT && damage >= SPLITS && slime.getSize() > 1 && slime.isAlive()) split(level, slime);
         if (body instanceof Mob mob) letGo(mob);
+    }
+
+    /** About how high a region is, as a share of the whole body, for a creature nobody knows better. */
+    static double height(String region) {
+        return region.equals("head") ? 0.88 : region.contains("arm") || region.equals("chest") ? 0.66 : region.contains("thigh") || region.contains("shin") ? 0.25 : 0.5;
     }
 
     private static Vec3 place(LivingEntity body, Injuries.Result result) {
@@ -122,17 +128,11 @@ final class Bodies {
         }
     }
 
-    /** After each round of time: how a wounded creature moves, how big a slime still is, and what drips. */
+    /** After each round of time: how a wounded creature moves, and how big a slime still is. */
     static void live(LivingEntity body, Map<String, Float> state, float slow) {
         change(body, Attributes.MOVEMENT_SPEED, -slow);
         var made = of(body);
         if (made == Kind.SLIME) change(body, Attributes.SCALE, -0.5f * state.getOrDefault("body.muscle", 0f));
-        if (!(body.level() instanceof ServerLevel level) || made != Kind.FLESH && made != Kind.UNDEAD) return;
-        float bleeds = 0;
-        for (var e : state.entrySet()) if (e.getKey().endsWith(".bleed")) bleeds = Math.max(bleeds, e.getValue());
-        if (bleeds < 0.15f || body.getRandom().nextFloat() > (made == Kind.UNDEAD ? 0.25f : bleeds)) return;
-        var drop = pieces(body, 0.7f);
-        if (drop != null) level.sendParticles(drop, body.getX(), body.getY(0.4), body.getZ(), 1 + (int) (bleeds * 2), body.getBbWidth() * 0.25, 0.1, body.getBbWidth() * 0.25, 0);
     }
 
     private static void change(LivingEntity body, Holder<Attribute> what, float by) {

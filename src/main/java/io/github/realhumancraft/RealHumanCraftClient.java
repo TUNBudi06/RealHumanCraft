@@ -73,6 +73,7 @@ public final class RealHumanCraftClient {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) Motion.picture(e.getPartialTick().getGameTimeDeltaPartialTick(false));
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) Motion.drawingWorld = false;
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+                Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
                 Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
             }
         });
@@ -83,6 +84,7 @@ public final class RealHumanCraftClient {
             if (!e.getLevel().isClientSide()) return;
             Ragdolls.clear();
             Works.clear();
+            Blood.clear();
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")
                 .then(literal("gpu").executes(c -> listCards(c.getSource()))
@@ -134,6 +136,7 @@ public final class RealHumanCraftClient {
         WatchView.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());
         Skin.tick(Minecraft.getInstance());
+        Blood.tick(Minecraft.getInstance());
     }
 
     private static int listCards(CommandSourceStack source) {

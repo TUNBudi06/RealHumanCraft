@@ -16,3 +16,18 @@ pub const STUCK: usize = 13;
 pub const BANDAGE: usize = 14;
 /// Channels that open the skin.
 pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
+
+/// Share of all blood lost per second through a fully open wound, stump and artery.
+pub const WOUND_LOSS: f32 = 0.0012;
+pub const STUMP_LOSS: f32 = 0.006;
+pub const ARTERY_LOSS: f32 = 0.008;
+/// Share that gets past a pressing hand, and past something that sticks in the wound.
+pub const PRESSED: f32 = 0.5;
+pub const PLUGGED: f32 = 0.3;
+/// What a new bandage holds back.
+const BANDAGE_HOLDS: f32 = 0.65;
+
+/// Share of blood and germs that get past a bandage.
+pub fn let_through(bandage: f32) -> f32 {
+    1.0 - BANDAGE_HOLDS * bandage
+}

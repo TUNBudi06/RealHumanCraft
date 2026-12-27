@@ -141,7 +141,7 @@ public final class Works {
     // --- Where the work is ---------------------------------------------------------
 
     /** The usual place on a region of a person. A tool in the left hand comes from the other side. */
-    private static Spot spot(Actions.Kind kind, String region, boolean left) {
+    static Spot spot(Actions.Kind kind, String region, boolean left) {
         float side = region.startsWith("left_") ? 1 : -1, hand = left ? 1 : -1;
         boolean needle = kind.isItem() && kind != Actions.Kind.BANDAGE;
         var down = new Vector3f(0, 1, 0);
@@ -157,6 +157,14 @@ public final class Works {
             case "chest" -> new Spot("body", new Vector3f(hand * 0.5f, 4.5f, -2), new Vector3f(0, 0, -1), down, 2, 4);
             default -> new Spot("body", new Vector3f(needle ? hand * 2.2f : hand * 0.5f, 9.3f, -2), new Vector3f(0, 0, -1), down, 2, 4);
         };
+    }
+
+    /** The part of a person's model that a region belongs to. */
+    static String partOf(String region) {
+        String side = region.startsWith("left_") ? "left_" : "right_";
+        if (region.contains("arm")) return side + "arm";
+        if (region.contains("thigh") || region.contains("shin") || region.contains("leg")) return side + "leg";
+        return region.equals("head") || region.equals("neck") ? "head" : "body";
     }
 
     private static ModelPart part(HumanoidModel<?> m, String name) {
@@ -202,7 +210,7 @@ public final class Works {
             if (on == null) {
                 // No person: about where a person has it, on the side that is turned to the helper.
                 Vec3 way = from.subtract(target.position()).multiply(1, 0, 1).normalize();
-                Vec3 at = target.getPosition(partial).subtract(from).add(0, target.getBbHeight() * height(w.what.region()), 0).add(way.scale(target.getBbWidth() * 0.4));
+                Vec3 at = target.getPosition(partial).subtract(from).add(0, target.getBbHeight() * Bodies.height(w.what.region()), 0).add(way.scale(target.getBbWidth() * 0.4));
                 if (w.what.region().contains("arm")) at = at.add(way.yRot((float) Math.PI / 2).scale(target.getBbWidth() * (w.what.region().startsWith("left_") ? 0.55 : -0.55)));
                 to[0] = back.transformPosition(at.toVector3f());
                 to[1] = back.transformDirection(way.toVector3f()).normalize();
@@ -215,10 +223,6 @@ public final class Works {
         to[1] = there.transformDirection(new Vector3f(spot.out)).normalize();
         to[2] = there.transformDirection(new Vector3f(spot.along)).normalize();
         return true;
-    }
-
-    private static double height(String region) {
-        return region.equals("head") ? 0.88 : region.contains("arm") || region.equals("chest") ? 0.66 : region.contains("thigh") || region.contains("shin") ? 0.25 : 0.5;
     }
 
     private static Matrix4f standing(LivingEntity target, Spot spot, Vec3 from, float partial) {
