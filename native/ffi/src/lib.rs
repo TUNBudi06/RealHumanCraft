@@ -1,21 +1,29 @@
 //! The only entry points Java may call. See NativeEngine.java for what each buffer holds.
 
+mod memory;
 mod panics;
 
-use jni::objects::{JByteBuffer, JClass};
-use jni::sys::{jint, jstring};
+use jni::objects::{JByteBuffer, JClass, JString};
+use jni::sys::{jint, jlong, jstring};
 use jni::JNIEnv;
 use panics::{guarded, Part, PANICKED};
+use rhc_cache::Shelves;
 use rhc_core::bodies;
 use rhc_ragdoll::{gpu, world};
 use rhc_wounds::{hit, skin};
 use std::panic::catch_unwind;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
+static SHELVES: LazyLock<Mutex<Shelves>> = LazyLock::new(Mutex::default);
 static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
 
 fn world() -> MutexGuard<'static, world::World> {
     WORLD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn shelves() -> MutexGuard<'static, Shelves> {
+    SHELVES.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// After a panic the ragdolls may be half moved, so they all go.
@@ -182,14 +190,88 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollBench(
     })
 }
 
+/// Writes a file of compiled data; see rhc_cache::write. Returns the number of pages.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_cacheWrite(
+    mut env: JNIEnv,
+    _: JClass,
+    path: JString,
+    input: JByteBuffer,
+    used: jint,
+) -> jint {
+    let path = file(&mut env, &path);
+    guarded(Part::Cache, || rhc_cache::write(&path?, bytes(&env, &input, used)?).ok()?.try_into().ok())
+}
+
+/// Opens such a file under a number. Returns the number of pages.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_cacheOpen(
+    mut env: JNIEnv,
+    _: JClass,
+    shelf: jint,
+    path: JString,
+) -> jint {
+    let path = file(&mut env, &path);
+    guarded(Part::Cache, || shelves().open(shelf, &path?).ok()?.try_into().ok())
+}
+
+/// The names of all its pages, one per line.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_cacheNames(env: JNIEnv, _: JClass, shelf: jint) -> jstring {
+    text(&env, catch_unwind(|| shelves().names(shelf)).unwrap_or_default())
+}
+
+/// Copies one page. Returns its length; nothing is copied when that is more than there is room for.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_cacheRead(
+    mut env: JNIEnv,
+    _: JClass,
+    shelf: jint,
+    name: JString,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    let name = env.get_string(&name).map(String::from);
+    guarded(Part::Cache, || {
+        let shelves = shelves();
+        let page = shelves.page(shelf, &name.ok()?)?;
+        if page.len() <= room.try_into().ok()? {
+            let to = checked::<u8>(&env, &output, page.len())?;
+            // SAFETY: the size was just checked, and a mapped file can't overlap a buffer of Java's.
+            unsafe { to.copy_from_nonoverlapping(page.as_ptr(), page.len()) };
+        }
+        page.len().try_into().ok()
+    })
+}
+
+/// Memory in bytes: 0 what Rust holds now, 1 the most it ever held, 2 compiled data on disk.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_memory(_: JNIEnv, _: JClass, what: jint) -> jlong {
+    match what {
+        0 => memory::now() as jlong,
+        1 => memory::peak() as jlong,
+        _ => catch_unwind(|| shelves().size() as jlong).unwrap_or(0),
+    }
+}
+
+fn file(env: &mut JNIEnv, path: &JString) -> Option<PathBuf> {
+    Some(PathBuf::from(String::from(env.get_string(path).ok()?)))
+}
+
 fn text(env: &JNIEnv, text: String) -> jstring {
     env.new_string(text).map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
-fn checked(env: &JNIEnv, buffer: &JByteBuffer, count: usize) -> Option<*mut f32> {
-    let ptr = env.get_direct_buffer_address(buffer).ok()?.cast::<f32>();
-    let fits = env.get_direct_buffer_capacity(buffer).ok()? >= count.checked_mul(size_of::<f32>())?;
+fn checked<T>(env: &JNIEnv, buffer: &JByteBuffer, count: usize) -> Option<*mut T> {
+    let ptr = env.get_direct_buffer_address(buffer).ok()?.cast::<T>();
+    let fits = env.get_direct_buffer_capacity(buffer).ok()? >= count.checked_mul(size_of::<T>())?;
     (fits && ptr.is_aligned()).then_some(ptr)
+}
+
+fn bytes<'a>(env: &JNIEnv, buffer: &'a JByteBuffer, count: jint) -> Option<&'a [u8]> {
+    let count = count.try_into().ok()?;
+    // SAFETY: as below.
+    checked(env, buffer, count).map(|p| unsafe { std::slice::from_raw_parts(p, count) })
 }
 
 fn floats<'a>(env: &JNIEnv, buffer: &'a JByteBuffer, count: usize) -> Option<&'a [f32]> {

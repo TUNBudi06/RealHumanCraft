@@ -26,13 +26,16 @@ const HEADER: usize = 17;
 /// Floats behind the state of each body in the output.
 const RESULT: usize = 3;
 
+/// One body's head, roles, inner, loads and own state in the output.
+type Job<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32], &'a mut [f32]);
+
 /// Input: per body: length of this record, seconds, kind (see `Now`), effort,
 /// rest, pressing, healing speed, healed and harmed by others (shares of all health), no air,
 /// protein, carbs, vitamins and water taken in, regions, organs, seconds the zombie infection
 /// takes; then per organ its role and region; per region the next one towards the torso or -1; per region its share of the weight; then the wounds, the organs' damage, their lasting damage and the vitals.
 /// Output: per body the same values again, then the condition from 0 to 1, the cause of death and how much slower it walks.
 pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
-    let mut jobs = vec![];
+    let mut jobs: Vec<Job> = vec![];
     let (mut rest, mut room, mut written) = (input, output, 0);
     while !rest.is_empty() {
         let length = rest[0] as usize;
@@ -57,7 +60,7 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
         (rest, room) = (more, left);
         written += size + RESULT;
     }
-    let work = |(head, roles, inner, loads, own): (&[f32], &[f32], &[f32], &[f32], &mut [f32])| {
+    let work = |(head, roles, inner, loads, own): Job| {
         let (regions, organs) = (head[14] as usize, head[15] as usize);
         let (state, result) = own.split_at_mut(own.len() - RESULT);
         let (wounds, more) = state.split_at_mut(regions * CHANNELS);

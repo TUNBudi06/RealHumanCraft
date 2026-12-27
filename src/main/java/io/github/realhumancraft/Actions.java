@@ -137,7 +137,7 @@ final class Actions {
 
     private static void open(LivingEntity body, String region, float tear) {
         if (!(body.level() instanceof ServerLevel level) || tear <= 0) return;
-        Map<String, Float> state = new HashMap<>(Injuries.of(body));
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
         state.merge(region + ".bleed", tear, (a, b) -> Math.min(1, a + b));
         state.merge(region + ".muscle", tear * 0.2f, (a, b) -> Math.min(1, a + b));
         body.setData(Injuries.STATE, state);

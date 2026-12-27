@@ -3,7 +3,6 @@ package io.github.realhumancraft;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
@@ -20,7 +19,7 @@ record Exam(long time, Map<String, Float> state) {
 
     /** Writes down how a body is right now. Doctors and their tools will call this too. */
     static void of(Player body) {
-        body.setData(LAST, new Exam(body.level().getGameTime(), new HashMap<>(Injuries.of(body))));
+        body.setData(LAST, new Exam(body.level().getGameTime(), Injuries.copy(Injuries.of(body))));
     }
 
     static List<Component> lines(Player body) {

@@ -3,7 +3,6 @@ package io.github.realhumancraft;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -73,7 +72,7 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
 
     /** Also notes for each region that something is in it, which is what the body feels. */
     static void set(LivingEntity body, List<Stuck> all) {
-        Map<String, Float> state = new HashMap<>(Injuries.of(body));
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
         state.keySet().removeIf(k -> k.endsWith(".stuck"));
         for (var s : all) state.merge(s.region + ".stuck", s.whole ? 1f : 0.5f, Math::max);
         body.setData(Injuries.STATE, state);

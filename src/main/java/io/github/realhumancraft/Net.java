@@ -77,7 +77,8 @@ final class Net {
     }
 
     /** Blocks from which only the visible things are sent, and how often in ticks. */
-    private static final int FAR_AWAY = 48, FAR_EVERY = 40;
+    static final int FAR_AWAY = 48;
+    private static final int FAR_EVERY = 40;
     private static final int OWN = 0, NEAR = 1, FAR = 2, UNKNOWN = -1;
     /** Packet header, entity number and lengths. */
     private static final int WRAPPING = 24;
@@ -293,7 +294,7 @@ final class Net {
     }
 
     static Map<String, Float> apply(Map<String, Float> before, byte[] data, List<String> names) {
-        Map<String, Float> after = new HashMap<>(before);
+        Map<String, Float> after = Injuries.copy(before);
         var in = Unpooled.wrappedBuffer(data);
         while (in.isReadable()) {
             int number = VarInt.read(in);

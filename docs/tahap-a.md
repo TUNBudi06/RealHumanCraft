@@ -69,3 +69,18 @@ Hasil ukur: satu sapi luka selama 5 detik memakai 279 byte. Kalau semua datanya 
 | `/bodysim data clean` | Data semua mob yang dimuat dihapus, pemain tidak disentuh |
 
 Batas umur untuk mayat, riwayat pasien, dan noda darah dibuat bersama fiturnya, karena data itu belum ada.
+
+## A6: cache di disk dan RAM
+
+- **Kerangka dan anatomi dikompilasi sekali** ke folder game `realhumancraft/cache` (crate `rkyv`), lalu dibaca Rust lewat memory-map (`memmap2`). Kalau datapack atau versi mod berubah, filenya dibuat ulang sendiri. Folder itu aman dihapus.
+- **Yang tidak dipakai tidak dimuat.** Anatomi satu jenis makhluk baru dibuat di RAM saat makhluk itu pertama kali terluka.
+- **Data luka lebih kecil**: 40 nilai memakai 624 byte, sebelumnya 2.240.
+- **Mob jauh** (lebih dari 48 blok dari semua pemain) dihitung tiap 2 detik, bukan tiap setengah detik.
+- **Batas RAM** untuk luka makhluk 16 MB, diatur di Aturan dunia. Kalau lewat, makhluk yang paling lama tidak terluka sembuh sendiri. Data pemain tidak pernah dihapus.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| `/bodysim memory` | RAM Java, RAM Rust, luka makhluk, dan ukuran cache |
+| Hapus folder `realhumancraft/cache` lalu buka dunia | Folder dibuat lagi, semuanya jalan seperti biasa |
+
+Cache pathfinding, resep obat, dan klip animasi masuk ke rak yang sama saat fiturnya dibuat.

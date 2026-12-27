@@ -2,6 +2,7 @@ package io.github.realhumancraft;
 
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
+import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -76,7 +77,7 @@ final class Injuries {
      * and gone when a player respawns.
      */
     static final AttachmentType<Map<String, Float>> STATE = AttachmentType.<Map<String, Float>>builder(() -> Map.of())
-            .serialize(Save.numbered(Codec.unboundedMap(Codec.STRING, Codec.FLOAT)))
+            .serialize(Save.numbered(Codec.unboundedMap(Codec.STRING.xmap(Anatomy::shared, s -> s), Codec.FLOAT).xmap(Injuries::copy, s -> s)))
             .build();
 
     private static final TagKey<DamageType> IS_BLUNT = TagKey.create(Registries.DAMAGE_TYPE, id("blunt"));
@@ -103,6 +104,11 @@ final class Injuries {
 
     static Map<String, Float> of(LivingEntity entity) {
         return entity.getExistingData(STATE).orElse(Map.of());
+    }
+
+    /** A third of the memory of Java's own maps, which matters with a horde. */
+    static Map<String, Float> copy(Map<String, Float> state) {
+        return new Object2FloatOpenHashMap<>(state);
     }
 
     static void onDamage(LivingDamageEvent.Pre e) {
@@ -188,7 +194,7 @@ final class Injuries {
 
         Engine.hit(in, used, out, RESULT + size);
 
-        Map<String, Float> after = new HashMap<>(state);
+        Map<String, Float> after = copy(state);
         for (int i = 0; i < size; i++) {
             float value = out.getFloat((RESULT + i) * 4);
             if (value > 0) after.put(anatomy.keys().get(i), value);

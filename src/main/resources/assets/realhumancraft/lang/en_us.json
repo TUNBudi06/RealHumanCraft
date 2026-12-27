@@ -185,5 +185,11 @@
   "realhumancraft.data": "Body data in loaded worlds: %s players and %s creatures, %s KB before compression",
   "realhumancraft.data.clean": "%s creatures cleaned. Players keep everything",
   "realhumancraft.panel.net": "Body data received: %s KB per second",
-  "realhumancraft.configuration.bandwidth": "Bandwidth for bodies (KB per second per player)"
+  "realhumancraft.configuration.bandwidth": "Bandwidth for bodies (KB per second per player)",
+  "realhumancraft.part.cache": "Data cache",
+  "realhumancraft.memory.java": "Minecraft and all mods: %s MB used of %s MB",
+  "realhumancraft.memory.rust": "Rust: %s MB now, %s MB at most",
+  "realhumancraft.memory.bodies": "Wounds of %s creatures: %s KB, limit %s MB",
+  "realhumancraft.memory.cache": "Compiled data on disk: %s KB. Creature kinds loaded: %s of %s",
+  "realhumancraft.configuration.bodyMemory": "Memory for wounded creatures (MB)"
 }

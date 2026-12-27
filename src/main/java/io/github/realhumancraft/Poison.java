@@ -58,7 +58,7 @@ record Poison(float venom, float food, float wither, float chance) {
     }
 
     static void take(LivingEntity body, Poison poison, float times) {
-        Map<String, Float> state = new HashMap<>(Injuries.of(body));
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
         mix(state, "vital.venom", poison.venom * times);
         mix(state, "vital.food", poison.food * times);
         if (poison.wither > 0) mix(state, Injuries.lastHit(body) + ".wither", poison.wither * times);
@@ -73,7 +73,7 @@ record Poison(float venom, float food, float wither, float chance) {
 
     /** What is left of venom, of bad food and, at most, of withered flesh. */
     static void cure(LivingEntity body, float venom, float food, float wither) {
-        Map<String, Float> state = new HashMap<>(Injuries.of(body));
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
         state.computeIfPresent("vital.venom", (k, v) -> v * venom);
         state.computeIfPresent("vital.food", (k, v) -> v * food);
         state.computeIfPresent("vital.nausea", (k, v) -> v * Math.max(venom, food));

@@ -73,6 +73,19 @@ final class NativeEngine {
 
     static native int ragdollBench(ByteBuffer output, int room);
 
+    // Compiled data files; see native/cache.
+    static native int cacheWrite(String path, ByteBuffer pages, int used);
+
+    static native int cacheOpen(int shelf, String path);
+
+    static native String cacheNames(int shelf);
+
+    /** Returns the length of the page; nothing is copied when that is more than {@code room}. */
+    static native int cacheRead(int shelf, String name, ByteBuffer output, int room);
+
+    /** Bytes: 0 held by Rust now, 1 the most ever, 2 compiled data on disk. */
+    static native long memory(int what);
+
     /** Makes the next call into one part panic, by its place in Engine.Part. */
     static native void panicNext(int part);
 

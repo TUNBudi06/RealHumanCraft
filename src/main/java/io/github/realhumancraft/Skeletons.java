@@ -1,24 +1,22 @@
 package io.github.realhumancraft;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.netty.buffer.ByteBuf;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
-import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.EntityType;
 
 /** Skeleton files: read from data packs on the server, then sent to every player. */
-final class Skeletons extends SimpleJsonResourceReloadListener {
+final class Skeletons {
     record Payload(Map<ResourceLocation, String> files) implements CustomPacketPayload {
         static final Type<Payload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "skeletons"));
         static final StreamCodec<ByteBuf, Payload> CODEC = ByteBufCodecs.<ByteBuf, ResourceLocation, String, Map<ResourceLocation, String>>map(
@@ -30,22 +28,27 @@ final class Skeletons extends SimpleJsonResourceReloadListener {
         }
     }
 
-    static volatile Payload loaded = new Payload(Map.of());
+    /** Only checked and kept as text here, because every client reads them for itself. */
+    static final Shelf<String> FILES = new Shelf<>("skeleton", 1) {
+        @Override
+        byte[] compile(JsonElement json, Function<ResourceLocation, JsonElement> files) {
+            return json.toString().getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        String read(byte[] page) {
+            return new String(page, StandardCharsets.UTF_8);
+        }
+    };
+
+    static Payload payload() {
+        Map<ResourceLocation, String> text = new HashMap<>();
+        for (var id : FILES.names()) if (FILES.page(id) instanceof byte[] page) text.put(id, FILES.read(page));
+        return new Payload(text);
+    }
 
     /** Client side: ready to use, by entity id. */
     private static Map<ResourceLocation, Skeleton> received = Map.of();
-
-    Skeletons() {
-        super(new Gson(), "skeleton");
-    }
-
-    @Override
-    protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-        Map<ResourceLocation, String> text = new HashMap<>();
-        files.forEach((id, json) -> text.put(id, json.toString()));
-        loaded = new Payload(text);
-        RealHumanCraft.LOG.info("Loaded {} skeleton files", text.size());
-    }
 
     static void receive(Payload payload) {
         Map<ResourceLocation, Skeleton> result = new HashMap<>();
@@ -70,4 +73,6 @@ final class Skeletons extends SimpleJsonResourceReloadListener {
     static int count() {
         return received.size();
     }
+
+    private Skeletons() {}
 }

@@ -11,7 +11,6 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,7 +41,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** /bodysim status | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
- * | net | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu. */
+ * | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -91,6 +90,7 @@ final class BodySimCommand {
                 .then(literal("clean").executes(c -> clean(c.getSource())))
                 .then(literal("net").executes(c -> net(c.getSource())))
                 .then(literal("data").executes(c -> data(c.getSource())).then(literal("clean").executes(c -> cleanData(c.getSource()))))
+                .then(literal("memory").executes(c -> memory(c.getSource())))
                 .then(literal("panic").executes(c -> panic(c, "vitals")).then(argument("part", StringArgumentType.word())
                         .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Engine.Part.values()).map(p -> p.name().toLowerCase(Locale.ROOT)), b))
                         .executes(c -> panic(c, StringArgumentType.getString(c, "part")))))
@@ -121,6 +121,16 @@ final class BodySimCommand {
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
+    }
+
+    private static int memory(CommandSourceStack source) {
+        double mb = 1 << 20;
+        var java = Runtime.getRuntime();
+        say(source, "memory.java", num((java.totalMemory() - java.freeMemory()) / mb), num(java.maxMemory() / mb));
+        if (Engine.isRust()) say(source, "memory.rust", num(NativeEngine.memory(0) / mb), num(NativeEngine.memory(1) / mb));
+        say(source, "memory.bodies", Vitals.wounded().size(), num(Vitals.memory() / 1024.0), ServerConfig.BODY_MEMORY.get());
+        say(source, "memory.cache", num(Engine.isRust() ? NativeEngine.memory(2) / 1024.0 : 0), Anatomy.FILES.inUse(), Anatomy.count());
+        return 1;
     }
 
     /** What bodies cost in the network. */
@@ -256,7 +266,7 @@ final class BodySimCommand {
             return 0;
         }
         Injuries.hit(player, new Injuries.Blow(Injuries.Kind.CUT, 3, regions.getFirst(), null, null));
-        Map<String, Float> state = new HashMap<>(Injuries.of(player));
+        Map<String, Float> state = Injuries.copy(Injuries.of(player));
         state.put(regions.getFirst() + ".infection", 0.7f);
         state.remove(regions.getFirst() + ".bleed");
         state.put("vital.fever", 0.6f);
@@ -267,7 +277,7 @@ final class BodySimCommand {
     /** Stands in for antiseptic until stage 6. */
     private static int clean(CommandSourceStack source) throws CommandSyntaxException {
         var player = source.getPlayerOrException();
-        Map<String, Float> state = new HashMap<>(Injuries.of(player));
+        Map<String, Float> state = Injuries.copy(Injuries.of(player));
         state.keySet().removeIf(k -> k.endsWith(".infection"));
         player.setData(Injuries.STATE, state);
         return 1 + body(source, player);
@@ -292,7 +302,7 @@ final class BodySimCommand {
             c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", part));
             return 0;
         }
-        Map<String, Float> state = new HashMap<>(Injuries.of(victim));
+        Map<String, Float> state = Injuries.copy(Injuries.of(victim));
         if (anatomy.keys().contains(part)) state.put(part, 1f);
         else for (String region : regions(anatomy, part)) {
             state.put(region + ".cut", 1f);
@@ -327,7 +337,7 @@ final class BodySimCommand {
             source.sendFailure(Component.translatable("realhumancraft.hit.unknown", vital));
             return 0;
         }
-        Map<String, Float> state = new HashMap<>(Injuries.of(player));
+        Map<String, Float> state = Injuries.copy(Injuries.of(player));
         state.put("vital." + vital, value);
         player.setData(Injuries.STATE, state);
         return 1;

@@ -1,23 +1,22 @@
 package io.github.realhumancraft;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
-import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.GsonHelper;
-import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
@@ -38,44 +37,81 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
     static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck");
     /** Floats per region in {@link #shape}; must match REGION in native/src/anatomy.rs. */
     private static final int REGION = 12;
+    private static final int ORGAN = 10;
     /** Added to an organ's name for damage that never heals. */
     static final String LASTING = ".lasting";
     /** What organs do, told from the start of their name; the numbers follow Organ in native/src/vitals.rs. */
     private static final List<String> ROLES = List.of("brain", "eye", "ear", "spine_neck", "spine", "heart", "lung", "liver", "kidney", "stomach", "intestines", "artery");
     private static final int[] ROLE_NUMBERS = {1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10};
 
-    private static Map<ResourceLocation, Anatomy> loaded = Map.of();
-
-    static final class Loader extends SimpleJsonResourceReloadListener {
-        Loader() {
-            super(new Gson(), "anatomy");
+    static final Shelf<Anatomy> FILES = new Shelf<>("anatomy", 0) {
+        @Override
+        byte[] compile(JsonElement json, Function<ResourceLocation, JsonElement> files) {
+            return parse(GsonHelper.convertToJsonObject(json, "file"), files).pack();
         }
 
         @Override
-        protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-            Map<ResourceLocation, Anatomy> result = new HashMap<>();
-            files.forEach((id, json) -> {
-                try {
-                    result.put(id, parse(GsonHelper.convertToJsonObject(json, "file"), files::get));
-                } catch (RuntimeException e) {
-                    RealHumanCraft.LOG.error("Anatomy file {} is not usable, that creature gets an automatic anatomy: {}", id, e.getMessage());
-                }
-            });
-            loaded = result;
-            RealHumanCraft.LOG.info("Loaded {} anatomy files", result.size());
+        Anatomy read(byte[] page) {
+            return unpack(ByteBuffer.wrap(page).order(ByteOrder.LITTLE_ENDIAN));
         }
+    };
+
+    /** Creatures share the names of what they have in common. */
+    private static final Map<Object, Object> SHARED = new ConcurrentHashMap<>();
+
+    @SuppressWarnings("unchecked")
+    static <T> T shared(T value) {
+        var known = SHARED.putIfAbsent(value, value);
+        return known == null ? value : (T) known;
+    }
+
+    private byte[] pack() {
+        List<String> organs = keys.subList(regions.size() * CHANNELS.size(), regions.size() * CHANNELS.size() + organs());
+        byte[] words = (String.join(" ", regions) + "\n" + String.join(" ", parts) + "\n" + String.join(" ", organs)).getBytes(StandardCharsets.UTF_8);
+        var out = ByteBuffer.allocate(16 + words.length + 4 * (shape.length + roles.length + inner.length + loads.length)).order(ByteOrder.LITTLE_ENDIAN);
+        out.putInt(words.length).put(words).putInt(regions.size()).putInt(body == null ? -1 : body.ordinal()).putInt(blood);
+        for (float[] part : new float[][] {shape, roles, inner, loads}) for (float f : part) out.putFloat(f);
+        return out.array();
+    }
+
+    private static Anatomy unpack(ByteBuffer in) {
+        byte[] words = new byte[in.getInt()];
+        in.get(words);
+        String[] lines = new String(words, StandardCharsets.UTF_8).split("\n", -1);
+        List<String> regions = words(lines[0]), organs = words(lines[2]);
+        int count = in.getInt(), body = in.getInt(), blood = in.getInt();
+        float[] shape = floats(in, count * REGION + organs.size() * ORGAN), roles = floats(in, organs.size() * 2), inner = floats(in, count), loads = floats(in, count);
+        return new Anatomy(regions, words(lines[1]), shape, roles, inner, loads, body < 0 ? null : Bodies.Kind.values()[body], blood, keys(regions, organs));
+    }
+
+    private static List<String> words(String line) {
+        return line.isEmpty() ? List.of() : shared(Arrays.stream(line.split(" ")).map(Anatomy::shared).toList());
+    }
+
+    private static float[] floats(ByteBuffer in, int count) {
+        float[] result = new float[count];
+        for (int i = 0; i < count; i++) result[i] = in.getFloat();
+        return result;
+    }
+
+    private static List<String> keys(List<String> regions, List<String> organs) {
+        List<String> keys = new ArrayList<>();
+        for (String region : regions) for (String channel : CHANNELS) keys.add(shared(region + "." + channel));
+        keys.addAll(organs);
+        for (String organ : organs) keys.add(shared(organ + LASTING));
+        return shared(List.copyOf(keys));
     }
 
     static int count() {
-        return loaded.size();
+        return FILES.names().size();
     }
 
     /** Creatures without a file get a person's anatomy when they are tall, an animal's otherwise. */
     static Anatomy of(LivingEntity entity) {
-        var own = loaded.get(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
+        var own = FILES.get(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()));
         if (own != null) return own;
         String shape = entity.getBbHeight() > entity.getBbWidth() * 2 ? "humanoid" : "quadruped";
-        return loaded.get(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "template/" + shape));
+        return FILES.get(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "template/" + shape));
     }
 
     /** x, y and z from and to, as shares of the body's width and height. */
@@ -123,12 +159,11 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
 
         float[] tough = {1, 1, 1, 1};
         if (json.has("toughness")) tough = numbers(json, "toughness", 4);
-        List<String> names = List.copyOf(regions.keySet()), parts = new ArrayList<>(), keys = new ArrayList<>();
+        List<String> names = List.copyOf(regions.keySet()), parts = new ArrayList<>(), inside = new ArrayList<>();
         var shape = new FloatArrayList();
         regions.forEach((name, element) -> {
             var r = GsonHelper.convertToJsonObject(element, name);
             parts.add(GsonHelper.getAsString(r, "part", name));
-            for (String channel : CHANNELS) keys.add(name + "." + channel);
         });
         if (names.isEmpty()) throw new IllegalArgumentException("no regions");
         for (String name : names) {
@@ -144,14 +179,12 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         }
         float[] inner = inner(names, parts, shape);
         var roles = new FloatArrayList();
-        List<String> lasting = new ArrayList<>();
         // A toughness of 0 means that the creature has none, as a skeleton has no organs.
         if (tough[3] > 0) for (var e : organs.entrySet()) {
             var o = GsonHelper.convertToJsonObject(e.getValue(), e.getKey());
             int in = names.indexOf(GsonHelper.getAsString(o, "in"));
             if (in < 0) throw new IllegalArgumentException(e.getKey() + ": \"in\" is not a region of this body");
-            keys.add(e.getKey());
-            lasting.add(e.getKey() + LASTING);
+            inside.add(e.getKey());
             int role = ROLES.indexOf(ROLES.stream().filter(e.getKey()::startsWith).findFirst().orElse(""));
             roles.add(role < 0 ? 0 : ROLE_NUMBERS[role]);
             roles.add(in);
@@ -161,13 +194,12 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             shape.add(GsonHelper.getAsBoolean(o, "shallow", false) ? 1 : 0);
             shape.add(strength(o, "load"));
         }
-        keys.addAll(lasting);
         float[] loads = new float[names.size()];
         for (int i = 0; i < loads.length; i++) loads[i] = shape.getFloat(i * REGION + 9);
         String blood = GsonHelper.getAsString(words, "blood", "");
         return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), inner, loads,
                 words.has("body") ? Bodies.Kind.of(GsonHelper.getAsString(words, "body")) : null,
-                blood.isEmpty() ? USUAL : blood.equals("none") ? NONE : Integer.decode(blood), List.copyOf(keys));
+                blood.isEmpty() ? USUAL : blood.equals("none") ? NONE : Integer.decode(blood), keys(names, inside));
     }
 
     /** The file's own entries replace the template's; null removes one. */

@@ -1,5 +1,7 @@
 package io.github.realhumancraft;
 
+import net.minecraft.resources.ResourceLocation;
+import com.google.gson.JsonElement;
 import com.mojang.authlib.GameProfile;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,7 +46,7 @@ public final class ServerTests {
             var body = BodyBatch.SERVER.read(cow);
             test.assertTrue(Engine.isRust(), "Rust not loaded: " + Engine.error());
             test.assertTrue(body != null && Math.abs(body.mass() - 122.47f) < 0.1f, "wrong cow mass: " + body);
-            test.assertTrue(Skeletons.loaded.files().size() > 80, "skeleton files missing");
+            test.assertTrue(Skeletons.payload().files().size() > 80, "skeleton files missing");
             // Runs the death message code, which must not touch client classes.
             cow.hurt(test.getLevel().damageSources().generic(), 1000);
             test.assertTrue(cow.isDeadOrDying(), "cow survived");
@@ -67,6 +69,7 @@ public final class ServerTests {
                 case VITALS -> NativeEngine.bodiesLive(in, 5, out, 64);
                 case SKIN -> NativeEngine.skinPaint(in, 5, out, 64);
                 case RAGDOLLS -> NativeEngine.ragdollTick(in, 5, out, 64);
+                case CACHE -> NativeEngine.cacheRead(0, "minecraft:cow", in, 0);
             };
             test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);
         }
@@ -178,7 +181,7 @@ public final class ServerTests {
     }
 
     private static void wound(LivingEntity body, String key) {
-        var state = new HashMap<>(Injuries.of(body));
+        var state = Injuries.copy(Injuries.of(body));
         state.put(key, 1f);
         body.setData(Injuries.STATE, state);
     }
@@ -514,6 +517,38 @@ public final class ServerTests {
             test.assertTrue(back.region().equals(region) && back.part() == 5 && back.kind() == 4 && back.seed() == 987654
                     && back.spot().distanceTo(mark.spot()) < 0.01 && Math.abs(back.peak() - 0.71f) < 0.01f, "got " + back);
         }
+        test.succeed();
+    }
+
+    /** The compiled anatomy from the disk must be the one in the JSON file, and errors must not stick. */
+    @GameTest(template = "empty")
+    public static void cachedAnatomyIsTheSame(GameTestHelper test) {
+        var manager = test.getLevel().getServer().getResourceManager();
+        Map<ResourceLocation, JsonElement> files = new HashMap<>();
+        net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener.scanDirectory(manager, "anatomy", new com.google.gson.Gson(), files);
+        test.assertTrue(files.keySet().equals(Anatomy.FILES.names()), "the cache holds other files");
+        for (var e : files.entrySet()) {
+            var fresh = Anatomy.parse(e.getValue().getAsJsonObject(), files::get);
+            var cached = Anatomy.FILES.read(Anatomy.FILES.page(e.getKey()));
+            test.assertTrue(fresh.regions().equals(cached.regions()) && fresh.parts().equals(cached.parts()) && fresh.keys().equals(cached.keys())
+                    && fresh.body() == cached.body() && fresh.blood() == cached.blood() && java.util.Arrays.equals(fresh.shape(), cached.shape())
+                    && java.util.Arrays.equals(fresh.roles(), cached.roles()) && java.util.Arrays.equals(fresh.inner(), cached.inner())
+                    && java.util.Arrays.equals(fresh.loads(), cached.loads()), e.getKey() + " differs in the cache");
+        }
+        test.succeed();
+    }
+
+    /** With too many wounded creatures, those hurt longest ago become well. Alone, because it heals everyone. */
+    @GameTest(template = "empty", batch = "alone")
+    public static void woundsNeverFillTheMemory(GameTestHelper test) {
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+        Injuries.hit(cow, new Injuries.Blow(Injuries.Kind.CUT, 3, "chest", null, null));
+        long size = Vitals.memory();
+        test.assertTrue(size > 200 && size < 100_000, "wounds take " + size + " bytes");
+        Vitals.makeRoom(size);
+        test.assertTrue(cow.hasData(Injuries.STATE), "healed although there was room");
+        Vitals.makeRoom(0);
+        test.assertTrue(!cow.hasData(Injuries.STATE) && Vitals.memory() == 0, "still there");
         test.succeed();
     }
 }

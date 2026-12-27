@@ -1,6 +1,5 @@
 package io.github.realhumancraft;
 
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.core.Holder;
@@ -154,7 +153,7 @@ final class Bodies {
     static boolean repair(ServerPlayer player, LivingEntity body, InteractionHand hand) {
         var iron = player.getItemInHand(hand);
         if (!iron.is(Items.IRON_INGOT) || of(body) != Kind.METAL || Injuries.of(body).isEmpty()) return false;
-        Map<String, Float> state = new HashMap<>(Injuries.of(body));
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
         boolean dents = state.entrySet().removeIf(e -> e.getKey().endsWith(".bone") && e.getValue() <= INGOT);
         for (var e : state.entrySet()) {
             if (!e.getKey().endsWith(".bone")) continue;

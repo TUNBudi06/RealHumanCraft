@@ -74,14 +74,14 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watches"), () -> Watches.WORN);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
-            e.addListener(new Skeletons());
-            e.addListener(new Anatomy.Loader());
+            e.addListener(Skeletons.FILES);
+            e.addListener(Anatomy.FILES);
         });
         // Last, so armour and other mods have already taken their share.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
         listenForBodies();
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) ->
-                e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.loaded, Marks.Layout.of(Anatomy.of(p)))));
+                e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.payload(), Marks.Layout.of(Anatomy.of(p)))));
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.getEntity().level().isClientSide) {

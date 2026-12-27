@@ -1,0 +1,12 @@
+[package]
+name = "rhc_cache"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+memmap2 = "0.9.12"
+rkyv = { version = "0.8.18", default-features = false, features = ["std", "bytecheck"] }
+
+[lints]
+workspace = true

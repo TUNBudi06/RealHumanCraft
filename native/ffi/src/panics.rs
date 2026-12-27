@@ -15,6 +15,7 @@ pub enum Part {
     Vitals,
     Skin,
     Ragdolls,
+    Cache,
 }
 
 pub const BAD_BUFFER: jint = -1;

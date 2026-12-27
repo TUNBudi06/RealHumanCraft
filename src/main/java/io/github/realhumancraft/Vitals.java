@@ -5,7 +5,6 @@ import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,12 +45,17 @@ final class Vitals {
 
     /** Ticks between two rounds. */
     private static final int EVERY = 10;
+    /** Rounds between two looks at a creature far from everyone. */
+    private static final int FAR_ROUNDS = 4;
     /** Must match HEADER in native/src/vitals.rs. */
     private static final int HEADER = 17;
     private static final String[] CAUSES = {"bled_out", "organ_failure", "suffocated", "blood_poisoning", "zombie_infection"};
 
-    /** Creatures with wounds; whole ones cost nothing. */
-    private static final Set<LivingEntity> WOUNDED = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Creatures with wounds, and when they last got one; whole ones cost nothing. */
+    private static final Map<LivingEntity, Long> WOUNDED = new WeakHashMap<>();
+    /** Used again each round, so living costs no new memory. */
+    private static final FloatArrayList INPUT = new FloatArrayList();
+    private static float[] spare = {};
     private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(4096);
     /** Average cost of a round, and the bodies in the last one. */
     static double micros;
@@ -147,29 +151,58 @@ final class Vitals {
 
     // --- Time passing -------------------------------------------------------
 
+    /** Keeps an eye on a creature that has just been hurt. */
     static void watch(LivingEntity entity) {
-        if (!(entity instanceof Player)) WOUNDED.add(entity);
+        if (!(entity instanceof Player)) WOUNDED.put(entity, entity.level().getGameTime());
     }
 
     static Set<LivingEntity> wounded() {
-        return WOUNDED;
+        return WOUNDED.keySet();
     }
 
     static void tick(MinecraftServer server) {
         if (server.getTickCount() % EVERY != 0) return;
-        List<LivingEntity> bodies = new ArrayList<>(server.getPlayerList().getPlayers());
-        WOUNDED.removeIf(e -> e.isRemoved() || !e.isAlive());
-        bodies.addAll(WOUNDED);
+        List<LivingEntity> bodies = new ArrayList<>(server.getPlayerList().getPlayers()), far = new ArrayList<>();
+        WOUNDED.keySet().removeIf(e -> e.isRemoved() || !e.isAlive());
+        makeRoom(ServerConfig.BODY_MEMORY.get() * 1024L * 1024);
+        int round = server.getTickCount() / EVERY;
+        for (var e : WOUNDED.keySet()) {
+            // Nobody looks at the far ones, so they take longer steps, a part of them each round.
+            if (e.level().getNearestPlayer(e, Net.FAR_AWAY) != null) bodies.add(e);
+            else if ((round + e.getId()) % FAR_ROUNDS == 0) far.add(e);
+        }
         long start = System.nanoTime();
         live(bodies, EVERY / 20f, -1, NOTHING);
+        int near = count;
+        live(far, EVERY / 20f * FAR_ROUNDS, -1, NOTHING);
+        count += near;
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
+    }
+
+    /** Bytes all bodies take in memory, about 16 for each value. */
+    static long memory() {
+        return WOUNDED.keySet().stream().mapToLong(e -> 200 + 16L * Injuries.of(e).size()).sum();
+    }
+
+    /** Creatures nobody hurt for the longest time become well when there are too many. */
+    static void makeRoom(long limit) {
+        long over = memory() - limit;
+        if (over <= 0) return;
+        var oldest = WOUNDED.entrySet().stream().sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).toList();
+        for (var e : oldest) {
+            if (over <= 0) break;
+            over -= 200 + 16L * Injuries.of(e).size();
+            e.removeData(Injuries.STATE);
+            WOUNDED.remove(e);
+        }
     }
 
     /** Lets {@code seconds} pass. {@code rest} is 0 awake, 1 on the floor, 2 in bed, or -1 to look. */
     static void live(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
         record Job(LivingEntity entity, Anatomy anatomy, Map<String, Float> state) {}
         List<Job> jobs = new ArrayList<>();
-        var input = new FloatArrayList();
+        var input = INPUT;
+        input.clear();
         int room = 0;
         for (var e : entities) {
             var anatomy = Anatomy.of(e);
@@ -185,11 +218,11 @@ final class Vitals {
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
                     Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
                     meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60));
-            input.addAll(FloatArrayList.wrap(anatomy.roles()));
-            input.addAll(FloatArrayList.wrap(anatomy.inner()));
-            input.addAll(FloatArrayList.wrap(anatomy.loads()));
-            for (String key : anatomy.keys()) input.add(state.getOrDefault(key, 0f));
-            for (String key : KEYS) input.add(state.getOrDefault(key, 0f));
+            input.addElements(input.size(), anatomy.roles());
+            input.addElements(input.size(), anatomy.inner());
+            input.addElements(input.size(), anatomy.loads());
+            for (String key : anatomy.keys()) input.add((float) state.getOrDefault(key, 0f));
+            for (String key : KEYS) input.add((float) state.getOrDefault(key, 0f));
             input.set(start, input.size() - start);
             room += anatomy.keys().size() + KEYS.size() + 3;
             jobs.add(new Job(e, anatomy, state));
@@ -202,11 +235,12 @@ final class Vitals {
         Engine.live(in, input.size(), out, room);
 
         // Copied first, because a death may end up here again.
-        float[] result = new float[room];
-        out.asFloatBuffer().get(result);
+        float[] result = spare.length < room ? new float[room * 2] : spare;
+        spare = new float[0];
+        out.asFloatBuffer().get(result, 0, room);
         int at = 0;
         for (var job : jobs) {
-            Map<String, Float> after = new HashMap<>(job.state);
+            Map<String, Float> after = Injuries.copy(job.state);
             for (var keys : List.of(job.anatomy.keys(), KEYS)) {
                 for (String key : keys) {
                     float value = result[at++];
@@ -219,6 +253,7 @@ final class Vitals {
             apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
             at += 3;
         }
+        spare = result;
     }
 
     /** Hands get bloody from pressing on a wound. Water washes them, and any wound that has not festered yet. */
@@ -308,7 +343,7 @@ final class Vitals {
 
     static void lieDown(ServerPlayer player, boolean lies) {
         if (lies == get(player, REST) > 0 || out(player) || lies && (!player.onGround() || player.isPassenger() || player.isSleeping())) return;
-        Map<String, Float> after = new HashMap<>(Injuries.of(player));
+        Map<String, Float> after = Injuries.copy(Injuries.of(player));
         if (lies) after.put(REST, 1f);
         else after.remove(REST);
         player.setData(Injuries.STATE, after);

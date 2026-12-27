@@ -1,6 +1,6 @@
 # Rencana fitur lanjutan
 
-Status: **urutan disetujui**. Langkah A1 sampai A5 selesai, berikutnya A6.
+Status: **urutan disetujui**. Langkah A1 sampai A6 selesai, berikutnya A7.
 
 ## Posisi sekarang
 
@@ -45,7 +45,7 @@ Tahap lama 8 dan 9 (semua animasi, kamera, suara, HUD) tidak lagi jadi tahap sen
 | **A3 selesai** | Slot pergelangan dan tiga tingkat jam | Pakai jam, lihat detak jantung |
 | **A4 selesai** | Jenis tubuh: tulang, logam, api, lendir, mayat hidup | `/bodysim hit` ke skeleton, golem, blaze, slime, zombie |
 | **A5 selesai** | Kiriman data cuma perubahan, batas umur data, perintah bersih-bersih | `/bodysim net`, `/bodysim data` |
-| A6 | Cache data statis di disk, batas RAM | `/bodysim memory` |
+| **A6 selesai** | Cache data statis di disk, batas RAM | `/bodysim memory` |
 | A7 | Dua GPU sekaligus, luka kulit dilukis di GPU, batas VRAM | `/bodysim gpu` |
 | A8 | Preset laptop dan PC, peringatan shader pack | Layar config |
 | A9 | Gerakan prosedural: IK, pegas, napas, variasi | Jalan di tangga, berdiri diam |
