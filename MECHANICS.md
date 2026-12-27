@@ -12,8 +12,8 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Hitungan mesin | 20 kali per detik | tick Minecraft |
 | Gravitasi ragdoll | 18 m/dtk² | perkiraan, antara dunia nyata (9,8) dan Minecraft (32) |
 | Gesekan / pantulan ragdoll | 0,6 / 0,15 | perkiraan |
-| Ragdoll paling banyak / hilang setelah | 40 / 30 detik | perkiraan, bisa diatur |
-| GPU dipakai mulai | 30 ragdoll bergerak | diukur, lihat `docs/tahap-2.md` |
+| Ragdoll paling banyak / hilang setelah | 40 / 30 detik; laptop ringan 12 / 10, PC kuat 150 / 90 | perkiraan, bisa diatur |
+| GPU dipakai mulai / semua kartu / CUDA | 12 / 600 / 50 ragdoll bergerak | diukur, lihat `docs/tahap-a.md` |
 | Langkah hitung per tick | 8 dekat, 5 dari 24 blok, 3 dari 48 blok | perkiraan |
 | Ragdoll berhenti total | setelah 2 detik di tempat | perkiraan |
 | Dorongan pukulan | 9 kg·m/dtk per damage | perkiraan |
@@ -55,3 +55,12 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Panah lepas: dicabut / dipatahkan / dengan tang | detik ke-0,6 / 0,75 / 3,4 | mengikuti gerakannya |
 | Cacat setelah respawn | tetap ada, bisa dimatikan | pilihanmu |
 | Bagian Rust yang error istirahat | 30 detik | perkiraan |
+| Lirik jam | B | pilihan kami |
+| Smartwatch memperingatkan | oksigen di bawah 90%, detak di atas 130 atau di bawah 45 | perkiraan |
+| Data tubuh per pemain | paling banyak 32 KB per detik; yang di atas 48 blok tiap 2 detik | perkiraan, bisa diatur |
+| RAM untuk luka makhluk | paling banyak 16 MB | perkiraan, bisa diatur |
+| Memori video | paling banyak 512 MB | permintaanmu |
+| Kartu grafis disebut kuat | mulai 6.000 MB memori | perkiraan, bisa diatur |
+| Napas istirahat / terengah | 14 / 45 kali per menit | perkiraan |
+| Terengah setelah lari / pulih | sekitar 8 / 14 detik | perkiraan |
+| Lutut menapak beda tinggi | sampai setengah blok | perkiraan |

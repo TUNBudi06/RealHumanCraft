@@ -2,6 +2,8 @@
 //! `card` finds and opens them, `device` runs programs on one, and `schedule` divides work between them. Every failure here just means "do it elsewhere".
 
 mod card;
+#[cfg(feature = "cuda")]
+mod cuda;
 mod device;
 pub mod schedule;
 
@@ -11,6 +13,10 @@ pub use card::{cards, known_cards, set_limit, Card, Outcome, Ticket, FAILED, NEW
 pub struct Program {
     pub name: &'static str,
     pub wgsl: &'static str,
+    /// The same program for CUDA, with a kernel called "run" that takes the buffers in order.
+    pub ptx: Option<&'static str>,
+    /// It wants one more buffer, as large as the last, to work in.
+    pub work: bool,
 }
 
 pub struct Task {

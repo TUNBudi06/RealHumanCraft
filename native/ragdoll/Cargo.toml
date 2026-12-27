@@ -9,5 +9,8 @@ rhc_core.workspace = true
 rayon.workspace = true
 rhc_gpu.workspace = true
 
+[features]
+cuda = ["rhc_gpu/cuda"]
+
 [lints]
 workspace = true

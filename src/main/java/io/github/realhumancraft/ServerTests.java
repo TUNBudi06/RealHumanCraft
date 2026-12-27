@@ -552,4 +552,27 @@ public final class ServerTests {
         test.assertTrue(!cow.hasData(Injuries.STATE) && Vitals.memory() == 0, "still there");
         test.succeed();
     }
+
+    /** Twenty players and a hundred creatures, all of them wounded, may cost 2 ms of a tick. */
+    @GameTest(template = "empty", batch = "alone2", timeoutTicks = 200)
+    public static void aCrowdStaysFast(GameTestHelper test) {
+        var kinds = List.of(EntityType.ZOMBIE, EntityType.COW, EntityType.SKELETON, EntityType.VILLAGER, EntityType.SPIDER);
+        List<LivingEntity> all = new ArrayList<>();
+        for (int i = 0; i < 100; i++) all.add(test.spawnWithNoFreeWill(kinds.get(i % kinds.size()), 1, 1, 1));
+        for (int i = 0; i < 20; i++) all.add(test.makeMockServerPlayerInLevel());
+        for (var body : all) {
+            // Not by a blow: made-up players take no pictures of wounds.
+            body.setData(Injuries.STATE, new HashMap<>(Map.of("chest.cut", 0.5f, "chest.bleed", 0.1f, "left_forearm.cut", 0.4f, "left_forearm.bruise", 0.6f, "right_thigh.bone", 0.5f)));
+            Vitals.watch(body);
+        }
+        test.runAfterDelay(120, () -> {
+            RealHumanCraft.LOG.info("20 players and 100 creatures cost {} us per tick, their bodies {} us of a round", (int) RealHumanCraft.tickMicros, (int) Vitals.micros);
+            test.assertTrue(RealHumanCraft.tickMicros < 2000, "the mod takes " + RealHumanCraft.tickMicros + " us per tick");
+            for (var body : all) {
+                if (body instanceof ServerPlayer player) player.server.getPlayerList().remove(player);
+                else body.discard();
+            }
+            test.succeed();
+        });
+    }
 }

@@ -1,6 +1,6 @@
 # Rencana RealHumanCraft
 
-Status: **Tahap 5 bagian A (luka di kulit, infeksi, panah, racun) dan langkah A1 (kode Rust dirapikan, tahan error) selesai** (lihat `docs/tahap-5.md`). Urutan sisa tahap yang sudah kamu setujui ada di `docs/rencana-lanjutan.md`; berikutnya langkah A2.
+Status: **Tahap A (pondasi) selesai**, lihat `docs/tahap-a.md`. Urutan sisa tahap ada di `docs/rencana-lanjutan.md`; berikutnya tahap B.
 
 ## Keputusan dasar
 

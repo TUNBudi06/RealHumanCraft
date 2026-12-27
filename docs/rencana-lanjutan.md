@@ -1,6 +1,6 @@
 # Rencana fitur lanjutan
 
-Status: **urutan disetujui**. Langkah A1 sampai A9 selesai, berikutnya A10.
+Status: **urutan disetujui**. **Tahap A selesai** (A1 sampai A10). Tahap B menunggu persetujuanmu.
 
 ## Posisi sekarang
 
@@ -16,7 +16,8 @@ Status: **urutan disetujui**. Langkah A1 sampai A9 selesai, berikutnya A10.
 | Alat | Hasil cek |
 |---|---|
 | Blockbench, PhotoCraft | Dipakai untuk gerakan, model, dan tekstur tahap 5 |
-| VectorCraft, MaterialCraft, AniCraft, TextureCraft, SoundCraft | Tersambung, belum dipakai |
+| VectorCraft, AniCraft, SoundCraft | Dipakai sejak tahap A untuk siluet, jam, dan suara |
+| MaterialCraft, TextureCraft | Tersambung, belum dipakai |
 
 File sumbernya ada di `art-source/`.
 
@@ -47,9 +48,9 @@ Tahap lama 8 dan 9 (semua animasi, kamera, suara, HUD) tidak lagi jadi tahap sen
 | **A5 selesai** | Kiriman data cuma perubahan, batas umur data, perintah bersih-bersih | `/bodysim net`, `/bodysim data` |
 | **A6 selesai** | Cache data statis di disk, batas RAM | `/bodysim memory` |
 | **A7 selesai** | Dua GPU sekaligus, luka kulit dilukis di GPU, batas VRAM | `/bodysim gpu` |
-| A8 | Preset laptop dan PC, peringatan shader pack | Layar config |
-| A9 | Gerakan prosedural: IK, pegas, napas, variasi | Jalan di tangga, berdiri diam |
-| A10 | CUDA, cuma kalau terbukti lebih cepat dari wgpu | `/bodysim gpu bench` |
+| **A8 selesai** | Preset laptop dan PC, peringatan shader pack | Layar config |
+| **A9 selesai** | Gerakan prosedural: IK, pegas, napas, variasi | Jalan di tangga, berdiri diam |
+| **A10 selesai** | CUDA, cuma kalau terbukti lebih cepat dari wgpu | `/bodysim gpu bench` |
 
 Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya, dan tahap B menunggu kamu setujui.
 
@@ -59,7 +60,7 @@ Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya, dan tahap B menunggu kamu 
 - **Belum sesuai aturan baru:** ragdoll sudah bisa memakai dua GPU dan luka kulit dilukis di CPU.
 - **Buffer bersama:** memakai ByteBuffer. FFM di Java 21 masih harus dinyalakan pemain secara manual.
 - **Shader:** kamu pernah minta tes tanpa shader pack. Peringatan shader di bagian 7 berarti aku perlu satu kali tes dengan shader pack. Aku tidak memasangnya tanpa izinmu.
-- **Target 2 ms** dengan 20 pemain dan 100 mob belum pernah diukur. Angka sekarang dari satu pemain.
+- **Target 2 md** dengan 20 pemain dan 100 mob tercapai: 0,07 md. Rinciannya di `docs/tahap-a.md`.
 - **Windows:** laptop acuanmu juga memakai Windows, tapi fokus tetap Linux dulu sesuai pesanmu sebelumnya.
 
 ## Hasil langkah A1

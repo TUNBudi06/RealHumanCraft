@@ -5,7 +5,8 @@ use rhc_gpu::{append, Card, Plain, Program, Task, Ticket};
 use crate::solver::{Aabb, Body, Link, State};
 use crate::world::Ragdoll;
 
-static PROGRAM: Program = Program { name: "ragdoll", wgsl: include_str!("ragdoll.wgsl") };
+pub(crate) static PROGRAM: Program =
+    Program { name: "ragdoll", wgsl: include_str!("ragdoll.wgsl"), ptx: Some(include_str!("ragdoll.ptx")), work: true };
 /// Ragdolls per workgroup.
 const GROUP: usize = 16;
 
@@ -36,6 +37,7 @@ pub(crate) struct Flight {
     pub(crate) ids: Vec<(u32, usize)>,
     /// Ticks it has been waited for.
     pub(crate) late: u32,
+    pub(crate) cuda: bool,
 }
 
 /// Sends one tick of work and returns at once; `None` when the card can't take it.
@@ -67,5 +69,5 @@ pub(crate) fn start(card: &'static Card, ragdolls: &[&Ragdoll]) -> Option<Flight
     append(&mut boxes, &[Aabb::default()]);
     append(&mut links, &[Link::default()]);
     let ticket = card.send(Task { program: &PROGRAM, buffers: vec![heads, bodies, boxes, links, states], groups: groups as u32 })?;
-    Some(Flight { ticket, ids: ragdolls.iter().map(|r| (r.id, r.bodies.len())).collect(), late: 0 })
+    Some(Flight { ticket, ids: ragdolls.iter().map(|r| (r.id, r.bodies.len())).collect(), late: 0, cuda: false })
 }

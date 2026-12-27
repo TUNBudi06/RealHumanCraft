@@ -57,7 +57,7 @@ public final class Ragdolls {
     }
 
     /** What the panel shows about one card. */
-    record Load(int state, double share, double millis, double megabytes, double busy) {}
+    record Load(int state, double share, double millis, double megabytes, double busy, boolean cuda) {}
 
     static List<Load> loads = List.of();
     /** Pictures of wounds painted on a graphics card. */
@@ -70,15 +70,15 @@ public final class Ragdolls {
         if (cards == null || !Engine.Part.RAGDOLLS.ready() || System.nanoTime() - asked < 1_000_000_000L) return;
         double seconds = (System.nanoTime() - asked) / 1e9;
         asked = System.nanoTime();
-        NativeEngine.graphicsLimit(ClientConfig.VIDEO_MEMORY.get() * 1024L * 1024);
-        int room = cards.length * 5 + 1;
+        NativeEngine.graphicsLimit(ClientConfig.VIDEO_MEMORY.get() * 1024L * 1024, ClientConfig.CUDA.get().ordinal(), ClientConfig.CUDA_FROM.get());
+        int room = cards.length * 6 + 1;
         if (NativeEngine.graphicsLoad(LOAD, 64) != room) return;
         if (worked.length != cards.length) worked = new double[cards.length];
         List<Load> now = new ArrayList<>();
         for (int i = 0; i < cards.length; i++) {
-            int at = i * 20;
+            int at = i * 24;
             double all = LOAD.getFloat(at + 16);
-            now.add(new Load((int) LOAD.getFloat(at), LOAD.getFloat(at + 4), LOAD.getFloat(at + 8), LOAD.getFloat(at + 12) / (1 << 20), (all - worked[i]) / seconds));
+            now.add(new Load((int) LOAD.getFloat(at), LOAD.getFloat(at + 4), LOAD.getFloat(at + 8), LOAD.getFloat(at + 12) / (1 << 20), (all - worked[i]) / seconds, LOAD.getFloat(at + 20) > 0));
             worked[i] = all;
         }
         loads = List.copyOf(now);

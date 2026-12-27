@@ -90,16 +90,16 @@ Cache pathfinding, resep obat, dan klip animasi masuk ke rak yang sama saat fitu
 - **Tiap kartu punya pekerja sendiri** di Rust, jadi mengirim dan menunggu GPU tidak lagi menahan game. Waktu tiap kartu diukur terus, dan yang melambat mendapat bagian lebih kecil.
 - **Otomatis** memakai kartu yang tidak sedang menggambar game untuk ragdoll. Mulai 600 ragdoll dipakai dua-duanya. Di setelan mod ada juga: dua kartu dengan persentase sendiri, cuma iGPU, cuma dGPU, dan cuma CPU.
 - **Kartu yang error** berhenti dipakai, dan kerjanya pindah ke kartu lain atau CPU di tick yang sama.
-- **Batas memori video** 512 MB, bisa diatur. Pemakaian sebenarnya beberapa MB.
+- **Batas memori video** 512 MB, bisa diatur. Sejak langkah A10 pemakaian sebenarnya 45 MB; sebelumnya diam-diam hampir 500 MB, dan panel tidak menghitungnya.
 - **Luka di kulit** dilukis di luar thread game. Thread game sekarang terpakai 0,08 md per lukisan, sebelumnya 0,26 md.
 
 Hasil ukur di laptop ini, dalam milidetik (terblokir / hasil kembali). CPU menahan game selama angkanya.
 
 | Ragdoll | CPU | Intel | RTX 2050 | Berdua |
 |---|---|---|---|---|
-| 10 | 0,24 | 0,02 / 4,6 | 0,02 / 1,3 | 0,02 / 1,3 |
-| 200 | 0,98 | 0,08 / 4,8 | 0,07 / 2,3 | 0,08 / 4,8 |
-| 1000 | 3,36 | 0,50 / 7,3 | 0,41 / 8,6 | 0,61 / 6,1 |
+| 10 | 0,15 | 0,02 / 2,8 | 0,01 / 1,6 | 0,02 / 2,1 |
+| 200 | 0,80 | 0,10 / 3,2 | 0,16 / 2,1 | 0,15 / 2,9 |
+| 1000 | 3,44 | 0,42 / 4,6 | 0,36 / 8,4 | 0,55 / 4,1 |
 
 Jadi dua kartu untuk satu pekerjaan baru menguntungkan kalau ragdollnya sangat banyak.
 
@@ -154,3 +154,40 @@ Crate Rust `motion` menghitung gerakan kecil untuk semua yang berbentuk manusia,
 | `/bodysim hit left_upper_arm blunt 14`, lalu jalan | Lengan kiri menggantung lemas |
 
 Tangan di FPP dan garis bidik tetap akurat: kamera hanya miring dan turun sedikit, tidak pernah berubah arah naik turun.
+
+## A10: CUDA
+
+- Hitungan ragdoll punya versi CUDA (`ragdoll.cu`, crate `cudarc`), dengan hasil yang dites sama dengan CPU dan jalur biasa.
+- **Otomatis**: hanya untuk kerja berat (mulai 50 ragdoll bergerak). Keduanya bergantian mengerjakan ragdoll sungguhan sampai jelas mana yang lebih cepat, dan CUDA harus menang lebih dari 10%. Yang kalah melepas memorinya.
+- Di setelan mod: CUDA otomatis, selalu, atau dimatikan, dan batas jumlah ragdollnya. Panel F7 menulis "(CUDA)" kalau sedang dipakai.
+- Tanpa kartu NVIDIA, atau driver lebih tua dari CUDA 13.5, jalur biasa yang dipakai.
+
+**Hasilnya di RTX 2050: CUDA tidak lebih cepat.** Waktu sampai hasil kembali, dalam milidetik (tiga kali ukur):
+
+| Ragdoll | Jalur biasa | CUDA |
+|---|---|---|
+| 50 | 0,9 - 1,0 | 1,1 - 1,3 |
+| 200 | 1,2 - 1,3 | 1,3 - 1,5 |
+| 600 | 2,9 | 2,7 - 3,2 |
+| 1000 | 7,8 - 8,3 | 7,4 - 7,5 |
+
+Awalnya CUDA menang 15 sampai 27%. Saat mencari sebabnya ketahuan jalur biasa memesan hampir 500 MB memori video. Setelah itu diperbaiki, memorinya 45 MB dan kecepatannya menyamai CUDA; di kartu Intel jalur biasa jadi sekitar 40% lebih cepat. CUDA mungkin baru berguna untuk kerja berat lain di tahap F.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| `/bodysim gpu bench` | Kolom CUDA ikut tampil |
+| Setelan mod: CUDA selalu, mulai dari 1 ragdoll, tempat hitung dGPU, lalu bunuh mob | "(CUDA)" di F7 |
+
+## Hasil ukur akhir tahap A
+
+| Yang diukur | Hasil | Target |
+|---|---|---|
+| Tambahan tick server, 20 pemain + 100 mob, semua terluka | 0,07 md rata-rata, 0,34 md di tick yang menghitung tubuh | 2 md |
+| FPS dengan 100 mob di depan mata, kartu Intel | 218 | 60 |
+| Sama, RTX 2050 | 276 | 60 |
+| Sama, Intel dengan Sodium | 348 | 60 |
+| FPS saat 40 ragdoll jatuh, Intel / RTX / Sodium | 198 / 262 / 431 | 60 |
+| Memori video mod | 45 MB, 80 MB lagi kalau CUDA dipakai | 512 MB |
+| RAM Java seluruh game / RAM Rust | 450 - 725 MB / di bawah 1 MB | - |
+
+Dunia tesnya datar dan jendelanya kecil, jadi FPS di dunia biasa lebih rendah. Pemain tesnya buatan di satu komputer: kiriman jaringan ke 20 pemain sungguhan belum terukur.

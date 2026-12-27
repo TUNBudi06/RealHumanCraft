@@ -113,6 +113,7 @@ final class DevChecks {
         creating = true;
         mc.options.pauseOnLostFocus = false;
         mc.options.enableVsync().set(false);
+        mc.options.framerateLimit().set(260);
         try {
             if (mc.getLevelSource().levelExists(WORLD)) {
                 try (var old = mc.getLevelSource().createAccess(WORLD)) {
@@ -217,6 +218,11 @@ final class DevChecks {
             boolean early = scene.name.equals("wake") && n == PAUSE + 10;
             if (n == PAUSE + scene.ticks || early) {
                 Files.createDirectories(POSES);
+                if (scene.name.startsWith("crowd")) {
+                    RealHumanCraft.LOG.info("{}: {} FPS on {}, {} ragdolls {} ms, motion {} us, mod on the server {} us, Java {} MB, Rust {} KB", scene.name, mc.getFps(), Hardware.RENDERER,
+                            Ragdolls.ALL.size(), Ragdolls.micros / 1000, (int) Motion.micros, (int) RealHumanCraft.tickMicros,
+                            (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, NativeEngine.memory(0) >> 10);
+                }
                 try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
                     image.writeToFile(POSES.resolve(scene.name + (early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png")));
                 }
@@ -374,6 +380,10 @@ final class DevChecks {
             new Scene("mobs_stairs", 30, "time set 13500", "fill ~-3 ~ ~5 ~-3 ~ ~5 minecraft:smooth_stone_slab", "fill ~ ~ ~5 ~ ~ ~5 minecraft:smooth_stone_slab",
                     "execute align xyz run summon zombie ~-2 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}", "execute align xyz run summon husk ~1 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}"),
             new Scene("stairs", 25, "time set 2000", "kill @e[tag=m]", "fill ~-9 ~ ~-9 ~9 ~ ~9 minecraft:air", "execute align xyz run setblock ~-1 ~ ~ minecraft:smooth_stone_slab", "execute align xyz run tp @s ~ ~0.5 ~0.5"),
+            // How fast it is with a hundred creatures, without Rust to compare, and when forty of them fall.
+            new Scene("crowd", 70, "kill @e[type=!player]", "crowd"),
+            new Scene("crowd_java", 70, "bodysim engine java"),
+            new Scene("crowd_dead", 30, "bodysim engine rust", "kill @e[type=!player]"),
             // The chat must tell what failed, and the zombie dies the old way.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Ticks for the previous scene to fade. */
@@ -386,7 +396,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later").contains(scene.name);
+        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_java", "crowd_dead").contains(scene.name);
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
@@ -424,6 +434,14 @@ final class DevChecks {
                     mc.options.keyLeft.setDown(true);
                     player.setSprinting(command.equals("run"));
                 }
+                case "crowd" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    for (int i = 0; i < 100; i++) {
+                        var kind = List.of("husk", "cow", "villager", "sheep").get(i % 4);
+                        server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                                "summon %s ~%d ~ ~%d {Silent:1b,Tags:[\"c\"]}".formatted(kind, i % 10 * 2 - 9, 5 + i / 10 * 2));
+                    }
+                });
                 case "inventory" -> mc.setScreen(new InventoryScreen(player));
                 case "snap", "pull" -> server.execute(() -> Actions.grab(server.getPlayerList().getPlayers().getFirst(), command.equals("snap")));
                 case "bed" -> server.execute(() -> {
@@ -631,6 +649,7 @@ final class DevChecks {
     private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, END = LIFE + sceneTicks() + 25;
     private static double worstMicros, serverTick, offView = 999;
     private static final Map<Ragdoll, Vec3> WAS = new HashMap<>();
+    private static boolean cuda;
     private static final Set<Integer> USED = new HashSet<>();
     private static final Set<String> SEEN = new HashSet<>();
 
@@ -648,6 +667,11 @@ final class DevChecks {
         // A third of the creatures on the CPU, then on all graphics cards at once, then on the slowest.
         var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.SPLIT, ClientConfig.Compute.INTEGRATED_GPU);
         if (age < LIFE - 1) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));
+        // While both cards work, an NVIDIA card goes through CUDA.
+        boolean forced = ClientConfig.COMPUTE.get() == ClientConfig.Compute.SPLIT;
+        ClientConfig.CUDA.set(forced ? ClientConfig.Cuda.ALWAYS : ClientConfig.Cuda.AUTO);
+        ClientConfig.CUDA_FROM.set(forced ? 1 : 50);
+        cuda |= Ragdolls.loads.stream().anyMatch(Ragdolls.Load::cuda);
         for (int i = 0; i < 8; i++) if ((Ragdolls.used >> i & 1) != 0) USED.add(i);
         if (Ragdolls.used == 0) USED.add(-1);
         if (age == LIFE - 21) for (var r : Ragdolls.ALL) WAS.put(r, r.position());
@@ -664,7 +688,7 @@ final class DevChecks {
                     "%d of %d creatures fell as ragdolls, %d of the last %d lie still, at most %.2f ms per tick, server tick %.1f ms; missing %s, trouble %s"
                             .formatted(SEEN.size(), kinds.size(), asleep, Ragdolls.ALL.size(), worstMicros / 1000, serverTick, missing, trouble));
             step("graphics cards", USED.contains(-1) && USED.size() == 1 + Ragdolls.cards.length,
-                    "ran on the CPU and on %d of %d cards: %s".formatted(USED.size() - 1, Ragdolls.cards.length, String.join(", ", Ragdolls.cards)));
+                    "ran on the CPU and on %d of %d cards: %s; through CUDA: %s".formatted(USED.size() - 1, Ragdolls.cards.length, String.join(", ", Ragdolls.cards), cuda));
             ClientConfig.COMPUTE.set(ClientConfig.Compute.AUTO);
             player.connection.sendCommand("bodysim gpu");
             player.connection.sendCommand("difficulty easy");

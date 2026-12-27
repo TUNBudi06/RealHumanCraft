@@ -9,7 +9,7 @@ use jni::JNIEnv;
 use panics::{guarded, Part, PANICKED};
 use rhc_cache::Shelves;
 use rhc_core::bodies;
-use rhc_gpu::schedule::{Game, Mode};
+use rhc_gpu::schedule::{Cuda, Game, Mode};
 use rhc_ragdoll::world;
 use rhc_wounds::{hit, skin, studio::Studio};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -238,8 +238,16 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsCards(
 
 /// Most bytes our buffers may take on a card with its own memory.
 #[no_mangle]
-pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLimit(_: JNIEnv, _: JClass, bytes: jlong) {
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLimit(
+    _: JNIEnv,
+    _: JClass,
+    bytes: jlong,
+    cuda: jint,
+    from: jint,
+) {
     rhc_gpu::set_limit(bytes.max(0) as u64);
+    let wish = [Cuda::Auto, Cuda::Always, Cuda::Never].get(cuda as usize).copied().unwrap_or_default();
+    world().cuda = (wish, from.max(1) as usize);
 }
 
 /// Milliseconds one card needs for a tick of 1000 ragdolls. Takes a moment.
@@ -250,8 +258,8 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsSpeed(
 }
 
 /// For each card: its state (0 unused, 1 opening, 2 ready, 3 failed), its part of the ragdolls from 0 to 1, the
-/// milliseconds of its last work, bytes in use on it and the seconds it has worked in all; then the pictures cards
-/// painted. Returns the floats written.
+/// milliseconds of its last work, bytes in use on it, the seconds it has worked in all and 1 if it last worked through
+/// CUDA; then the pictures cards painted. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLoad(
     env: JNIEnv,
@@ -260,11 +268,11 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLoad(
     room: jint,
 ) -> jint {
     guarded(Part::Ragdolls, || {
-        let loads: Vec<[f32; 2]> = world().load().collect();
+        let loads: Vec<[f32; 3]> = world().load().collect();
         let mut all = vec![];
         for (i, card) in rhc_gpu::known_cards().iter().enumerate() {
-            let [share, millis] = loads.get(i).copied().unwrap_or_default();
-            all.extend([f32::from(card.state()), share, millis, card.memory() as f32, card.worked().as_secs_f32()]);
+            let [share, millis, cuda] = loads.get(i).copied().unwrap_or_default();
+            all.extend([f32::from(card.state()), share, millis, card.memory() as f32, card.worked().as_secs_f32(), cuda]);
         }
         all.push(studio().on_cards as f32);
         floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..all.len())?.copy_from_slice(&all);

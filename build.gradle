@@ -119,6 +119,7 @@ neoForge.ideSyncTask generateModMetadata
 tasks.named('jar') {
     // One fixed name: Craft Anything needs exactly one jar in build/libs.
     archiveVersion = ''
+    from('LICENSE', 'THIRD_PARTY.md')
     manifest.attributes 'Main-Class': 'io.github.realhumancraft.DevLauncher'
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

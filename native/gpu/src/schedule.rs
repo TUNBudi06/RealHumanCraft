@@ -100,9 +100,73 @@ pub fn balance(speeds: &mut [f32], seconds: &[f32]) {
     speeds.iter_mut().for_each(|s| *s = (*s / all).max(LEAST));
 }
 
+/// When heavy work may go through CUDA.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Cuda {
+    /// Only after it has beaten the shader on this computer.
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
+
+/// Lets the shader and CUDA take turns with real work until it is clear which one is faster.
+#[derive(Default)]
+pub struct Race {
+    /// Seconds per ragdoll, and how often: the shader first, then CUDA.
+    spent: [f32; 2],
+    runs: [u32; 2],
+}
+
+impl Race {
+    /// The first run of each only fills caches.
+    const WARM_UP: u32 = 1;
+    const RUNS: u32 = 9;
+    /// It must win clearly, or its extra memory isn't worth it.
+    const CLEARLY: f32 = 0.9;
+
+    pub fn note(&mut self, cuda: bool, seconds_each: f32) {
+        let k = usize::from(cuda);
+        self.runs[k] += 1;
+        if self.runs[k] > Self::WARM_UP && self.runs[k] <= Self::RUNS {
+            self.spent[k] += seconds_each;
+        }
+    }
+
+    /// True once both have run often enough.
+    pub fn over(&self) -> bool {
+        self.runs.iter().all(|r| *r >= Self::RUNS)
+    }
+
+    /// Who does the next piece of heavy work.
+    pub fn cuda_next(&self) -> bool {
+        if self.over() {
+            self.spent[1] < self.spent[0] * Self::CLEARLY
+        } else {
+            self.runs[1] < self.runs[0]
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cuda_must_win_the_race_clearly() {
+        let wins = |shader: f32, cuda: f32| {
+            let mut race = Race::default();
+            for _ in 0..40 {
+                let next = race.cuda_next();
+                // The very first run is always slow.
+                let slow = if race.runs[usize::from(next)] == 0 { 50.0 } else { 1.0 };
+                race.note(next, slow * if next { cuda } else { shader });
+            }
+            race.cuda_next()
+        };
+        assert!(wins(1.0, 0.8));
+        assert!(!wins(1.0, 0.95) && !wins(1.0, 1.3));
+    }
 
     const BOTH: [bool; 2] = [true, false];
     const EVEN: [f32; 2] = [0.5, 0.5];

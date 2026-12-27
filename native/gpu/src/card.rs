@@ -7,7 +7,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::device::{wait, Device};
-use crate::Task;
+use crate::{Program, Task};
 
 pub const NEW: u8 = 0;
 const OPENING: u8 = 1;
@@ -34,6 +34,18 @@ pub struct Card {
     /// Nanoseconds it has worked for us since the start.
     worked: AtomicU64,
     orders: Mutex<Option<Sender<Order>>>,
+    /// Reached through CUDA instead of the adapter, for this program.
+    cuda: Option<&'static Program>,
+    /// The same card through CUDA, once somebody asked for it.
+    twin: OnceLock<Option<Box<Card>>>,
+}
+
+/// An opened card, however it is reached.
+pub(crate) trait Runs {
+    /// Runs one task to its end; `None` when the card failed.
+    fn run(&mut self, task: &Task) -> Option<Vec<u8>>;
+    /// Bytes of our buffers.
+    fn memory(&self) -> u64;
 }
 
 pub enum Outcome {
@@ -91,19 +103,32 @@ fn find() -> Vec<Card> {
 impl Card {
     fn new(name: String, integrated: bool, adapter: wgpu::Adapter) -> Card {
         let (state, memory, worked) = (AtomicU8::new(NEW), AtomicU64::new(0), AtomicU64::new(0));
-        Card { name, integrated, adapter, state, memory, worked, orders: Mutex::new(None) }
+        Card { name, integrated, adapter, state, memory, worked, orders: Mutex::new(None), cuda: None, twin: OnceLock::new() }
+    }
+
+    /// An NVIDIA card once more, but reached through CUDA. It only opens where the driver is new enough.
+    pub fn with_cuda(&'static self, program: &'static Program) -> Option<&'static Card> {
+        let twin = || {
+            let can = cfg!(feature = "cuda") && self.name.starts_with("NVIDIA");
+            can.then(|| Box::new(Card { cuda: Some(program), ..Card::new(self.name.clone(), false, self.adapter.clone()) }))
+        };
+        self.twin.get_or_init(twin).as_deref()
     }
 
     pub fn state(&self) -> u8 {
         self.state.load(Relaxed)
     }
 
+    fn twin(&self) -> Option<&Card> {
+        self.twin.get()?.as_deref()
+    }
+
     pub fn memory(&self) -> u64 {
-        self.memory.load(Relaxed)
+        self.memory.load(Relaxed) + self.twin().map_or(0, Card::memory)
     }
 
     pub fn worked(&self) -> Duration {
-        Duration::from_nanos(self.worked.load(Relaxed))
+        Duration::from_nanos(self.worked.load(Relaxed)) + self.twin().map_or(Duration::ZERO, Card::worked)
     }
 
     /// True when it takes tasks. The first time it starts opening the card instead of waiting for it.
@@ -124,6 +149,11 @@ impl Card {
         self.state() == READY
     }
 
+    /// Lets go of the card and its memory; `ready` opens it again.
+    pub fn close(&self) {
+        *self.orders.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
     /// Hands over a task and returns at once; `None` when the card can't take it.
     pub fn send(&self, task: Task) -> Option<Ticket> {
         let size: usize = task.buffers.iter().map(Vec::len).sum();
@@ -141,11 +171,19 @@ impl Card {
         self.memory.store(0, Relaxed);
     }
 
+    fn device(&self) -> Option<Box<dyn Runs>> {
+        #[cfg(feature = "cuda")]
+        if let Some(program) = self.cuda {
+            return Some(Box::new(crate::cuda::Cuda::open(&self.name, program)?));
+        }
+        Some(Box::new(Device::open(&self.adapter)?))
+    }
+
     /// The card's own thread: one task after the other until something breaks.
     fn work(&self, orders: Receiver<Order>) {
         // Whoever still waits for a result learns of a failure because the other end of the ticket is gone.
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            let mut device = Device::open(&self.adapter)?;
+        let end = catch_unwind(AssertUnwindSafe(|| {
+            let mut device = self.device()?;
             self.state.store(READY, Relaxed);
             while let Ok((task, reply)) = orders.recv() {
                 let start = Instant::now();
@@ -159,16 +197,21 @@ impl Card {
             Some(())
         }));
         self.fail();
+        if matches!(end, Ok(Some(()))) {
+            self.state.store(NEW, Relaxed);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{append, numbers, Program};
+    use crate::{append, numbers};
 
     static DOUBLE: Program = Program {
         name: "double",
+        ptx: None,
+        work: false,
         wgsl: "@group(0) @binding(0) var<storage, read> by: array<f32>;
             @group(0) @binding(1) var<storage, read_write> data: array<f32>;
             @compute @workgroup_size(16) fn main(@builtin(global_invocation_id) id: vec3u) { data[id.x] *= by[0]; }",
@@ -197,8 +240,21 @@ mod tests {
     }
 
     #[test]
+    fn a_closed_card_opens_again() {
+        for found in cards() {
+            let card: &'static Card = Box::leak(Box::new(Card::new(found.name.clone(), found.integrated, found.adapter.clone())));
+            assert!(card.open());
+            card.close();
+            while card.state() != NEW {
+                std::thread::yield_now();
+            }
+            assert!(card.open() && matches!(card.send(double(160, 3.0)).unwrap().wait(), Outcome::Done(..)));
+        }
+    }
+
+    #[test]
     fn a_broken_card_reports_failure_and_the_others_go_on() {
-        static WRONG: Program = Program { name: "wrong", wgsl: "this is no shader" };
+        static WRONG: Program = Program { name: "wrong", ptx: None, work: false, wgsl: "this is no shader" };
         for found in cards() {
             // Not the shared one: the other tests need that.
             let card: &'static Card = Box::leak(Box::new(Card::new(found.name.clone(), found.integrated, found.adapter.clone())));

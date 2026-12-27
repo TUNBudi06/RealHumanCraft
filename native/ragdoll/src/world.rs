@@ -9,7 +9,7 @@ use crate::gpu::{self, Flight};
 use crate::rig;
 use crate::solver::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, TICK};
 use rhc_core::math::{v, V3};
-use rhc_gpu::schedule::{balance, shares, Game, Mode, Worth};
+use rhc_gpu::schedule::{balance, shares, Cuda, Game, Mode, Race, Worth};
 use rhc_gpu::{cards, known_cards, Card, Outcome};
 
 /// Awake ragdolls from which "automatic" uses a graphics card, and all of them. See docs/tahap-a.md.
@@ -100,26 +100,55 @@ struct Lane {
     cool_down: u32,
     /// Its part when all cards should finish together.
     speed: f32,
+    race: Race,
+    /// It went through CUDA last time.
+    cuda: bool,
     /// Its part of the last tick, and the seconds it needed for its last work.
     share: f32,
     seconds: f32,
 }
 
 impl Lane {
-    const NEW: Lane = Lane { flight: None, cool_down: 0, speed: 0.5, share: 0.0, seconds: 0.0 };
+    fn new() -> Lane {
+        Lane { flight: None, cool_down: 0, speed: 0.5, race: Race::default(), cuda: false, share: 0.0, seconds: 0.0 }
+    }
+
+    /// The card itself, or the same one through CUDA when the work is heavy enough and CUDA has earned it.
+    fn way(&self, card: &'static Card, wish: Cuda, heavy: bool) -> &'static Card {
+        if wish == Cuda::Never || !heavy {
+            return card;
+        }
+        let twin = card.with_cuda(&gpu::PROGRAM);
+        if wish == Cuda::Auto && self.race.over() && !self.race.cuda_next() {
+            // Its memory is better used by the game.
+            twin.into_iter().for_each(Card::close);
+            return card;
+        }
+        match twin.filter(|c| c.ready()) {
+            Some(twin) if wish == Cuda::Always || self.race.cuda_next() => twin,
+            _ => card,
+        }
+    }
 }
 
-#[derive(Default)]
 pub struct World {
     ragdolls: Vec<Ragdoll>,
     last_id: u32,
     /// In the order of the cards.
     lanes: Vec<Lane>,
+    /// When to use CUDA, and from how many ragdolls on.
+    pub cuda: (Cuda, usize),
+}
+
+impl Default for World {
+    fn default() -> World {
+        World::new()
+    }
 }
 
 impl World {
     pub const fn new() -> World {
-        World { ragdolls: vec![], last_id: 0, lanes: vec![] }
+        World { ragdolls: vec![], last_id: 0, lanes: vec![], cuda: (Cuda::Auto, 50) }
     }
 
     /// Writes the body count, each part's body and each body's place. Returns the new id.
@@ -205,10 +234,15 @@ impl World {
                         }
                         at += n;
                     }
+                    lane.race.note(flight.cuda, spent / flight.ids.len() as f32);
                     (lane.flight, lane.seconds, *seconds) = (None, spent, spent);
                 }
                 Outcome::Waiting if flight.late < LATE => flight.late += 1,
-                _ => (lane.flight, lane.cool_down) = (None, COOL_DOWN),
+                _ => {
+                    // So late that it can't win the race any more.
+                    lane.race.note(flight.cuda, 1.0);
+                    (lane.flight, lane.cool_down) = (None, COOL_DOWN);
+                }
             }
         }
         let mut speeds: Vec<f32> = self.lanes.iter().map(|l| l.speed).collect();
@@ -218,7 +252,7 @@ impl World {
 
     /// Starts the next tick on the cards, and does the rest here. Returns the cards in use, one bit each.
     fn hand_out(&mut self, mode: Mode, game: Game, cards: &'static [Card]) -> u32 {
-        self.lanes.resize_with(cards.len(), || Lane::NEW);
+        self.lanes.resize_with(cards.len(), Lane::new);
         let away: HashSet<u32> = self.lanes.iter().filter_map(|l| l.flight.as_ref()).flat_map(|f| f.ids.iter().map(|i| i.0)).collect();
         let awake = self.ragdolls.iter().filter(|r| !r.asleep()).count();
         let integrated: Vec<bool> = cards.iter().map(|c| c.integrated).collect();
@@ -245,7 +279,10 @@ impl World {
             if mine.is_empty() {
                 continue;
             }
-            if let Some(flight) = gpu::start(&cards[i], mine) {
+            let way = lane.way(&cards[i], self.cuda.0, mine.len() >= self.cuda.1);
+            if let Some(mut flight) = gpu::start(way, mine) {
+                lane.cuda = !std::ptr::eq(way, &cards[i]);
+                flight.cuda = lane.cuda;
                 sent.extend(mine.iter().map(|r| r.id));
                 lane.flight = Some(flight);
                 used |= 1 << i;
@@ -256,9 +293,9 @@ impl World {
         used
     }
 
-    /// For each card the part of the work it got last, and the milliseconds its last work took.
-    pub fn load(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
-        self.lanes.iter().map(|l| [l.share, l.seconds * 1000.0])
+    /// For each card the part of the work it got last, the milliseconds its last work took, and 1 if that was CUDA.
+    pub fn load(&self) -> impl Iterator<Item = [f32; 3]> + '_ {
+        self.lanes.iter().map(|l| [l.share, l.seconds * 1000.0, f32::from(u8::from(l.cuda))])
     }
 
     fn read(&mut self, mut input: &[f32]) -> Option<()> {
@@ -319,7 +356,8 @@ fn write_places(states: &[State], out: &mut [f32]) {
 
 pub const BENCH_COUNTS: [usize; 5] = [1, 10, 50, 200, 1000];
 
-/// Per count: count, CPU ms, then for each card and for all together the ms they block the game and until all is back.
+/// Per count: count, CPU ms, then for each card, for all together and for CUDA the ms they block the game and until
+/// all is back; not a number where that can't be.
 pub fn bench() -> Vec<f32> {
     const ROUNDS: usize = 20;
     let mut out = vec![];
@@ -339,6 +377,8 @@ pub fn bench() -> Vec<f32> {
             out.extend(time(&all, if card.open() { std::slice::from_ref(&card) } else { &[] }, ROUNDS));
         }
         out.extend(time(&all, if open.len() > 1 { &open } else { &[] }, ROUNDS));
+        let cuda: Vec<_> = open.iter().filter_map(|c| c.with_cuda(&gpu::PROGRAM)).filter(|c| c.open()).take(1).collect();
+        out.extend(time(&all, &cuda, ROUNDS));
     }
     out
 }
@@ -597,12 +637,35 @@ mod tests {
         assert_eq!(sample(0).boxes.len(), 2);
     }
 
+    fn every_way() -> Vec<&'static Card> {
+        cards().iter().flat_map(|c| [Some(c), c.with_cuda(&gpu::PROGRAM).filter(|c| c.open())]).flatten().collect()
+    }
+
+    /// Not a check: prints the CPU, then ms until everything is back, with each card and with CUDA last.
+    #[test]
+    #[ignore]
+    fn print_ways() {
+        for count in [10, 50, 200, 600, 1000, 3000] {
+            let mut crowd: Vec<Ragdoll> = (0..count).map(sample).collect();
+            // On the floor and against each other's step, where most of the work is.
+            for _ in 0..12 {
+                step_on_cpu(&mut crowd, |_| true);
+            }
+            let all: Vec<&Ragdoll> = crowd.iter().collect();
+            let ways: Vec<_> = every_way().iter().filter(|c| c.open()).map(|c| time(&all, std::slice::from_ref(c), 40)).collect();
+            println!("{count}: {ways:.2?}");
+        }
+        for card in every_way() {
+            println!("{}: {} KB", card.name, card.memory() / 1024);
+        }
+    }
+
     /// Not a check: `cargo test --release -- --ignored --nocapture` prints the numbers.
     #[test]
     #[ignore]
     fn print_benchmark() {
         println!("count, cpu ms, then blocked/back ms for {:?} and all together", cards().iter().map(|c| &c.name).collect::<Vec<_>>());
-        for row in bench().chunks(4 + 2 * cards().len()) {
+        for row in bench().chunks(6 + 2 * cards().len()) {
             println!("{row:.3?}");
         }
     }
@@ -610,7 +673,7 @@ mod tests {
     /// Passes without doing anything on a machine without a graphics card.
     #[test]
     fn graphics_cards_agree_with_the_cpu() {
-        for card in cards() {
+        for card in every_way() {
             assert!(card.open(), "{} did not open", card.name);
             let mut crowd: Vec<Ragdoll> = (0..20).map(sample).collect();
             // While falling the two must match closely; after impacts rounding makes them drift apart.
@@ -623,6 +686,28 @@ mod tests {
                 }
             }
             println!("{} agrees", card.name);
+        }
+    }
+
+    /// Heavy work alternates until one has won; light work never leaves the shader.
+    #[test]
+    fn cuda_gets_only_heavy_work() {
+        let Some(at) = cards().iter().position(|c| c.open() && c.with_cuda(&gpu::PROGRAM).is_some_and(|t| t.open())) else { return };
+        let game = Game { busy: false, on_integrated: !cards()[at].integrated };
+        for (wish, count, wanted) in [(Cuda::Auto, 80, 2), (Cuda::Always, 80, 1), (Cuda::Never, 80, 1), (Cuda::Auto, 40, 1)] {
+            let mut w = World { ragdolls: (0..count).map(sample).collect(), cuda: (wish, 50), ..World::new() };
+            let mut ways = HashSet::new();
+            for _ in 0..6 {
+                w.hand_out(Mode::Discrete, game, cards());
+                ways.insert(w.lanes[at].cuda);
+                while w.lanes[at].flight.is_some() {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    w.lanes[at].flight.iter_mut().for_each(|f| f.late = 0);
+                    w.collect();
+                }
+            }
+            assert_eq!(ways.len(), wanted, "{wish:?} with {count}: {ways:?}");
+            assert!(wish == Cuda::Auto || ways.contains(&(wish == Cuda::Always)));
         }
     }
 

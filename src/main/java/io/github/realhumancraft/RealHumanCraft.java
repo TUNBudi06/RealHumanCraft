@@ -44,6 +44,9 @@ public final class RealHumanCraft {
     static final String ID = "realhumancraft";
     static final Logger LOG = LogUtils.getLogger();
 
+    /** What this mod adds to a server tick, on average. */
+    static double tickMicros;
+
     public RealHumanCraft(IEventBus modBus, ModContainer mod) {
         mod.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         modBus.addListener((RegisterDataMapTypesEvent e) -> {
@@ -92,6 +95,7 @@ public final class RealHumanCraft {
         Engine.init(FMLPaths.GAMEDIR.get());
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> BodySimCommand.register(e.getDispatcher(), e.getBuildContext()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
+            long start = System.nanoTime();
             BodyBatch.SERVER.begin();
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
             BodyBatch.SERVER.run();
@@ -100,6 +104,7 @@ public final class RealHumanCraft {
             e.getServer().getPlayerList().getPlayers().forEach(Watches::tick);
             Net.tick(e.getServer());
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
+            tickMicros += ((System.nanoTime() - start) / 1000.0 - tickMicros) * 0.05;
         });
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {

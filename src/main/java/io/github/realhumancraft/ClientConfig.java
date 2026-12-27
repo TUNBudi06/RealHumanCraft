@@ -19,6 +19,16 @@ final class ClientConfig {
         }
     }
 
+    /** Its order matches Cuda in native/gpu/src/schedule.rs. */
+    enum Cuda implements TranslatableEnum {
+        AUTO, ALWAYS, NEVER;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.cuda." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     /** A set of values for all settings that cost frames or memory. */
     enum Preset implements TranslatableEnum {
         LAPTOP_LOW(12, 10, 128, 12), LAPTOP_MEDIUM(40, 30, 512, 5), STRONG_PC(150, 90, 1024, 2);
@@ -43,8 +53,9 @@ final class ClientConfig {
     static final ModConfigSpec.BooleanValue SHADER_WARNING;
     static final ModConfigSpec.IntValue SKIN_TICKS, STRONG_MEMORY;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA;
-    static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY;
+    static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
+    static final ModConfigSpec.EnumValue<Cuda> CUDA;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
 
     static {
@@ -69,6 +80,10 @@ final class ClientConfig {
         SPLIT = b.comment("Percent of the work for the discrete card when compute is SPLIT").defineInRange("split", 70, 0, 100);
         b.translation("realhumancraft.configuration.videoMemory");
         VIDEO_MEMORY = b.comment("Most megabytes this mod uses on a graphics card with its own memory; beyond that the other card or the CPU works").defineInRange("videoMemory", 512, 0, 8192);
+        b.translation("realhumancraft.configuration.cuda");
+        CUDA = b.comment("Whether an NVIDIA card does heavy work through CUDA; AUTO measures first which way is faster").defineEnum("cuda", Cuda.AUTO);
+        b.translation("realhumancraft.configuration.cudaFrom");
+        CUDA_FROM = b.comment("Moving ragdolls from which the work counts as heavy").defineInRange("cudaFrom", 50, 1, 10000);
         b.translation("realhumancraft.configuration.skinTicks");
         SKIN_TICKS = b.comment("Ticks between two paintings of one player's wounds").defineInRange("skinTicks", 5, 1, 100);
         b.translation("realhumancraft.configuration.exceptMobs");

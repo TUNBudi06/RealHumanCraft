@@ -20,14 +20,18 @@ struct State {
     vel: vec3f, pad1: f32,
     spin: vec3f, pad2: f32,
 }
+// Where a body was at the start of a step, and what it hit since.
+struct Before { pos: vec3f, pad0: f32, rot: vec4f, vel: vec3f, pad1: f32, contact: vec4f }
 struct Aabb { lo: vec3f, pad0: f32, hi: vec3f, pad1: f32 }
 struct Link { a: u32, b: u32, rest: f32, compliance: f32 }
 
 @group(0) @binding(0) var<storage, read> heads: array<Head>;
-@group(0) @binding(1) var<storage, read> all_bodies: array<Body>;
+@group(0) @binding(1) var<storage, read> bodies: array<Body>;
 @group(0) @binding(2) var<storage, read> all_boxes: array<Aabb>;
 @group(0) @binding(3) var<storage, read> all_links: array<Link>;
-@group(0) @binding(4) var<storage, read_write> states: array<State>;
+@group(0) @binding(4) var<storage, read_write> s: array<State>;
+// Private arrays would be reserved for every thread the card could run at once, which is hundreds of megabytes.
+@group(0) @binding(5) var<storage, read_write> prev: array<Before>;
 
 const MAX_BODIES = 48u;
 const TICK = 0.05;
@@ -37,10 +41,8 @@ const BOUNCE = 0.15;
 const MAX_SPEED = 60.0;
 const MAX_SPIN = 25.0;
 
-var<private> bodies: array<Body, MAX_BODIES>;
-var<private> s: array<State, MAX_BODIES>;
-var<private> prev: array<State, MAX_BODIES>;
-var<private> contact: array<vec4f, MAX_BODIES>;
+// Where the bodies of this ragdoll start; indices of bodies count from the start of all of them.
+var<private> base: u32;
 
 fn conj(q: vec4f) -> vec4f { return vec4f(-q.xyz, q.w); }
 fn mul(a: vec4f, b: vec4f) -> vec4f {
@@ -80,7 +82,7 @@ fn give(i: u32, r: vec3f, n: vec3f) -> f32 {
 }
 
 fn joint(i: u32) {
-    let p = u32(bodies[i].parent);
+    let p = base + u32(bodies[i].parent);
     let rp = turn(s[p].rot, bodies[i].on_parent);
     let ri = turn(s[i].rot, bodies[i].on_self);
     let gap = (s[p].pos + rp) - (s[i].pos + ri);
@@ -93,7 +95,7 @@ fn joint(i: u32) {
 }
 
 fn limit(i: u32, h: f32) {
-    let p = u32(bodies[i].parent);
+    let p = base + u32(bodies[i].parent);
     let angles = rotation_vector(mul(mul(conj(s[p].rot), s[i].rot), conj(bodies[i].rest)));
     let fix = shorten(min(max(angles, bodies[i].lo), bodies[i].hi) - angles, 60.0 * h);
     let len = length(fix);
@@ -170,15 +172,15 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let head = heads[id.x];
     let n = min(head.bodies, MAX_BODIES);
     if (n == 0u) { return; }
-    for (var i = 0u; i < n; i++) {
-        bodies[i] = all_bodies[head.body + i];
-        s[i] = states[head.body + i];
-    }
+    base = head.body;
+    let end = base + n;
     let h = TICK / f32(head.substeps);
 
     for (var step = 0u; step < head.substeps; step++) {
-        for (var i = 0u; i < n; i++) {
-            prev[i] = s[i];
+        for (var i = base; i < end; i++) {
+            prev[i].pos = s[i].pos;
+            prev[i].rot = s[i].rot;
+            prev[i].vel = s[i].vel;
             let half = max(bodies[i].half.y, 0.05);
             let wet = clamp((head.water - s[i].pos.y + half) / (2.0 * half), 0.0, 1.0);
             s[i].vel.y -= GRAVITY * h * (1.0 - 1.05 * wet);
@@ -188,7 +190,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
             s[i].rot = nudge(s[i].rot, s[i].spin * h);
         }
         for (var j = head.link; j < head.link + head.links; j++) {
-            let l = all_links[j];
+            var l = all_links[j];
+            l.a += base;
+            l.b += base;
             let d = s[l.b].pos - s[l.a].pos;
             let len = max(length(d), 1e-6);
             let wa = bodies[l.a].inv_mass;
@@ -197,27 +201,28 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
             s[l.a].pos += pull * wa;
             s[l.b].pos -= pull * wb;
         }
-        for (var i = 0u; i < n; i++) {
+        for (var i = base; i < end; i++) {
             if (bodies[i].parent >= 0) {
                 limit(i, h);
                 joint(i);
             }
         }
-        for (var i = 0u; i < n; i++) { contact[i] = collide(i, head.box, head.boxes); }
-        for (var i = 0u; i < n; i++) {
+        for (var i = base; i < end; i++) { prev[i].contact = collide(i, head.box, head.boxes); }
+        for (var i = base; i < end; i++) {
             var vel = (s[i].pos - prev[i].pos) / h;
             let turned = mul(s[i].rot, conj(prev[i].rot));
             let spin = turned.xyz * (select(2.0, -2.0, turned.w < 0.0) / h);
-            if (contact[i].w >= 0.0) {
-                let away = dot(vel, contact[i].xyz);
-                vel -= contact[i].xyz * max(away - max(contact[i].w * BOUNCE, 0.25), 0.0);
+            let hit = prev[i].contact;
+            if (hit.w >= 0.0) {
+                let away = dot(vel, hit.xyz);
+                vel -= hit.xyz * max(away - max(hit.w * BOUNCE, 0.25), 0.0);
             }
             s[i].vel = shorten(vel * (1.0 - 0.2 * h), MAX_SPEED);
             s[i].spin = shorten(spin * (1.0 - 1.5 * h), MAX_SPIN);
         }
-        for (var i = 0u; i < n; i++) {
+        for (var i = base; i < end; i++) {
             if (bodies[i].parent >= 0) {
-                let p = u32(bodies[i].parent);
+                let p = base + u32(bodies[i].parent);
                 let wp = bodies[p].inv_mass;
                 let wi = bodies[i].inv_mass;
                 let rel = (s[i].spin - s[p].spin) * (6.0 * h / (wp + wi));
@@ -226,7 +231,9 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
             }
         }
         for (var j = head.link; j < head.link + head.links; j++) {
-            let l = all_links[j];
+            var l = all_links[j];
+            l.a += base;
+            l.b += base;
             let d = s[l.b].pos - s[l.a].pos;
             let len = length(d);
             let axis = select(vec3f(0.0, 1.0, 0.0), d / max(len, 1e-6), len > 1e-6);
@@ -235,5 +242,4 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
             s[l.b].vel -= pull;
         }
     }
-    for (var i = 0u; i < n; i++) { states[head.body + i] = s[i]; }
 }

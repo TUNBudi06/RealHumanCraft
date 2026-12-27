@@ -147,7 +147,7 @@ public final class RealHumanCraftClient {
             int written = NativeEngine.ragdollBench(out, 256);
             int cards = Ragdolls.cards == null ? 0 : Ragdolls.cards.length;
             Minecraft.getInstance().execute(() -> {
-                for (int i = 0; i < written; i += 4 + 2 * cards) {
+                for (int i = 0; i < written; i += 6 + 2 * cards) {
                     var line = text("gpu.bench", (int) out.getFloat(i * 4), BodySimCommand.num(out.getFloat(i * 4 + 4)));
                     for (int c = 0; c < cards; c++) {
                         int at = (i + 2 + 2 * c) * 4;
@@ -155,6 +155,8 @@ public final class RealHumanCraftClient {
                     }
                     int all = (i + 2 + 2 * cards) * 4;
                     if (cards > 1) line.append(text("gpu.benchCard", text("gpu.together"), BodySimCommand.num(out.getFloat(all)), BodySimCommand.num(out.getFloat(all + 4))));
+                    // Only where the driver has CUDA.
+                    if (!Float.isNaN(out.getFloat(all + 8))) line.append(text("gpu.benchCard", "CUDA", BodySimCommand.num(out.getFloat(all + 8)), BodySimCommand.num(out.getFloat(all + 12))));
                     source.sendSystemMessage(line);
                 }
             });
@@ -177,6 +179,7 @@ public final class RealHumanCraftClient {
         var load = Ragdolls.loads.get(card);
         if (load.state() < 2) return line.append(text("gpu.idle"));
         if (load.state() > 2) return line.append(text("gpu.failed"));
+        if (load.cuda()) line.append(" (CUDA)");
         return line.append(text("gpu.load", Math.round(load.share() * 100), BodySimCommand.num(load.millis()), Math.round(load.busy() * 100), BodySimCommand.num(load.megabytes())));
     }
 

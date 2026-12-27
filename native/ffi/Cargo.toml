@@ -17,5 +17,9 @@ rhc_ragdoll.workspace = true
 rhc_motion.workspace = true
 jni = { version = "0.21", default-features = false }
 
+[features]
+default = ["cuda"]
+cuda = ["rhc_ragdoll/cuda"]
+
 [lints]
 workspace = true

@@ -8,7 +8,7 @@ use rhc_gpu::{append, known_cards, numbers, Card, Outcome, Plain, Program, Task,
 
 use crate::skin::{paint, places, Plan, Stroke, SIZE};
 
-static PROGRAM: Program = Program { name: "skin", wgsl: include_str!("skin.wgsl") };
+static PROGRAM: Program = Program { name: "skin", wgsl: include_str!("skin.wgsl"), ptx: None, work: false };
 /// "Automatic" never sends pictures to a graphics card: bringing them back takes longer than painting them here, even
 /// for 64 at once. See the numbers in docs/tahap-a.md. Whoever chooses a card still gets it.
 const WORTH: Worth = Worth { one: usize::MAX, all: usize::MAX };
