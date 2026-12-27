@@ -103,6 +103,23 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyHit(
     })
 }
 
+/// Where the box of every region of one body is. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyPoses(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Hits, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
+        hit::poses(input, output)?.try_into().ok()
+    })
+}
+
 /// Moves every living body in the batch ahead in time. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLive(

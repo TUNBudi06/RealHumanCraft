@@ -35,7 +35,7 @@ import net.neoforged.fml.loading.FMLPaths;
  */
 abstract class Shelf<T> extends SimplePreparableReloadListener<Map<ResourceLocation, byte[]>> {
     /** Goes up whenever the compiled form of any page changes. */
-    private static final int FORMAT = 1;
+    private static final int FORMAT = 2;
     /** Compiled files kept for each kind, so worlds with different data packs don't rebuild each other's. */
     private static final int KEPT = 4;
     private static ByteBuffer room = bytes(1 << 16);

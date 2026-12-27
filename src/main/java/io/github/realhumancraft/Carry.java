@@ -167,6 +167,7 @@ final class Carry {
             case CATCH -> "realhumancraft.caught";
             default -> null;
         };
+        if (mode == Mode.TOSS) Vitals.react(carrier, "carry_toss", 1);
         if (told != null) carrier.displayClientMessage(Component.translatable(told), true);
     }
 

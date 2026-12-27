@@ -174,7 +174,7 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             shape.add(strength(r, "bone") * tough[2]);
             shape.add(strength(r, "load"));
             String part = GsonHelper.getAsString(r, "part", name);
-            shape.add(part.startsWith("left_") || part.startsWith("right_") ? 1 : 0);
+            shape.add(role(part));
             shape.add(names.indexOf(GsonHelper.getAsString(r, "beyond", "")));
         }
         float[] inner = inner(names, parts, shape);
@@ -200,6 +200,15 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         return new Anatomy(names, List.copyOf(parts), shape.toFloatArray(), roles.toFloatArray(), inner, loads,
                 words.has("body") ? Bodies.Kind.of(GsonHelper.getAsString(words, "body")) : null,
                 blood.isEmpty() ? USUAL : blood.equals("none") ? NONE : Integer.decode(blood), keys(names, inside));
+    }
+
+    /** How a part moves with a step; must match stance.rs. Above 0 for limbs. */
+    private static int role(String part) {
+        if (part.equals("head")) return -1;
+        boolean left = part.startsWith("left_");
+        if (!left && !part.startsWith("right_")) return 0;
+        int kind = part.endsWith("_arm") ? 2 : part.endsWith("front_leg") ? 6 : part.endsWith("_leg") ? 4 : 0;
+        return kind == 0 ? 1 : left ? kind : kind + 1;
     }
 
     /** The file's own entries replace the template's; null removes one. */

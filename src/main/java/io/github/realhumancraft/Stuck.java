@@ -8,6 +8,7 @@ import java.util.Map;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
@@ -58,7 +59,9 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
             if (arrow.returns) body.spawnAtLocation(arrow.item.copy(), body.getBbHeight() * 0.5f);
             return;
         }
-        var point = anatomy.point(anatomy.regions().indexOf(result.region()), result.entry(), body.getBbWidth(), body.getBbHeight());
+        // On the body at rest, where everything that shows it begins.
+        var size = body.getDimensions(Pose.STANDING);
+        var point = anatomy.point(anatomy.regions().indexOf(result.region()), result.entry(), size.width(), size.height());
         List<Stuck> all = new ArrayList<>(of(body));
         all.add(new Stuck(arrow.item, result.region(), point, result.way(), Math.clamp(0.06f + damage * 0.015f, 0.08f, 0.3f), true, arrow.returns));
         if (all.size() > MOST) all.removeFirst();

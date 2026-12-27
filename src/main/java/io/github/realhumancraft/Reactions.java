@@ -18,6 +18,7 @@ import dev.kosmx.playerAnim.core.util.Vec3f;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationAccess;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationFactory;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
@@ -48,7 +49,7 @@ public final class Reactions {
     static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;
@@ -152,6 +153,7 @@ public final class Reactions {
         if (WORK.contains(playing(layer(player, REACTION)))) return "";
         String work = Works.posture(player);
         if (!work.isEmpty()) return work;
+        if (Carry.by(player) instanceof Carry.Hold h) return h.mode() == Carry.Mode.DRAG && player.isInWater() ? "carry_swim" : "carry_" + h.mode().name().toLowerCase(Locale.ROOT);
         boolean busy = player.swinging || player.isUsingItem();
         if (player.isUsingItem() && !Vitals.armHurt(player)) {
             if (player.getUseItem().is(Things.ANTIDOTE)) return "drink_antidote";

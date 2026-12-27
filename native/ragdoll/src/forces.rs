@@ -306,10 +306,9 @@ fn shoved(limbs: &mut Limbs, shove: &Shove) -> bool {
             continue;
         }
         let aside = v(gap.x, 0.0, gap.z).unit_or(shove.speed.unit_or(v(1.0, 0.0, 0.0)));
-        // Standing on someone moves nobody; walking into them does.
-        let along = (shove.speed.dot(aside)).max(0.0);
-        let change =
-            aside * (depth * SHOVE_RATE).min(2.0) * force + shove.speed * (SHOVE_SHARE * force * (along / shove.speed.len().max(0.1)));
+        // Standing on someone moves nobody; walking into them does. A fist or foot (a ball) always takes along what it meets.
+        let along = if shove.height <= shove.radius * 2.0 { 1.0 } else { shove.speed.dot(aside).max(0.0) / shove.speed.len().max(0.1) };
+        let change = aside * (depth * SHOVE_RATE).min(2.0) * force + shove.speed * (SHOVE_SHARE * force * along);
         if change.len() > 0.4 {
             s.vel = s.vel + change;
             touched = true;

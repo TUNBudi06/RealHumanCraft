@@ -2,18 +2,22 @@
 //!
 //! Body space: x to the creature's left, y up from the feet, z to its front, in blocks.
 
-use rhc_core::math::{v, V3};
+use rhc_core::math::{v, Quat, V3};
 use rhc_core::wound::*;
 
+use crate::armor::{Shell, SHELL};
 use crate::bounds::Bounds;
 use crate::kinds::*;
+use crate::stance::{self, Pose, Stance};
 
 /// Floats per section of the buffers; must match Anatomy.java.
-const HEADER: usize = 16;
+const HEADER: usize = 21;
 const REGION: usize = 12;
 const ORGAN: usize = 10;
 /// Floats in front of the state in the output of a blow.
-pub const RESULT: usize = 12;
+pub const RESULT: usize = 16;
+/// Floats of a pose: a quaternion xyzw and a place.
+const POSE: usize = 7;
 
 /// Every part of the body gets this share of a burn.
 const BURN_SHARE: f32 = 0.25;
@@ -21,6 +25,8 @@ const BURN_SHARE: f32 = 0.25;
 const ORGAN_COST: f32 = 0.3;
 /// Fall damage the back can take before it suffers.
 const BACK_LIMIT: f32 = 3.0;
+/// Share of a dull blow through armour that costs health.
+const DULL: f32 = 0.5;
 
 struct Region {
     bounds: Bounds,
@@ -29,6 +35,8 @@ struct Region {
     /// Share of a fall it carries.
     load: f32,
     limb: bool,
+    shell: Shell,
+    pose: Pose,
     /// The region that comes off together with this one.
     beyond: Option<usize>,
 }
@@ -37,6 +45,10 @@ impl Region {
     /// Bare bone or metal: nothing in it can bleed.
     fn dry(&self) -> bool {
         self.layers[0] == 0.0 && self.layers[1] == 0.0
+    }
+    /// Its middle in the space of the body as it stands now.
+    fn middle(&self) -> V3 {
+        self.pose.out(self.bounds.center())
     }
 }
 
@@ -119,6 +131,16 @@ impl Body<'_> {
         energy
     }
 
+    /// A blow against the armour of a region first. Returns what is left behind both, and the share that got through the armour.
+    fn strike(&mut self, kind_id: usize, r: usize, energy: f32, ray: Option<(V3, V3)>) -> (f32, f32) {
+        let (sharp, dull) = self.regions[r].shell.stop(kind_id, energy);
+        if dull > 0.0 {
+            self.wound(&KINDS[0], r, dull, None);
+        }
+        let share = if energy > 0.0 { (sharp + DULL * dull) / energy } else { 1.0 };
+        (self.wound(&KINDS[if kind_id == BITES { SEVER } else { kind_id }], r, sharp, ray), share)
+    }
+
     fn lost(&self, r: usize) -> bool {
         self.state[r * CHANNELS + LOST] > 0.0
     }
@@ -152,48 +174,82 @@ impl Dice {
     }
 }
 
-/// Input: kind, damage, posture (0 upright, 1 face down, 2 face up), yaw in degrees, width,
-/// height, seed, aimed region or -1, origin xyz and direction xyz relative to the feet, regions,
-/// organs. Then per region: box as fractions of the hitbox (6), skin, muscle, bone, load,
-/// 1 for a limb, region beyond or -1. Then per organ: region, box (6), strength, shallow, load.
-/// Then the state: CHANNELS per region, the organs' damage and their lasting damage.
-///
-/// An origin of NaN means unknown, a direction of zero means that only the origin is known.
-/// Output: the region that was hit first, 1 if the blow came out the other side, where it went in
-/// as fractions of that region's box, its direction in body space, the region it came out of or -1,
-/// where it came out, then the new state.
-pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
-    let (head, rest) = input.split_at_checked(HEADER)?;
-    if !head[1].is_finite() || !(head[4] > 0.0 && head[5] > 0.0) {
-        return None;
-    }
-    let (kind_id, energy, posture) = (head[0] as usize, head[1].max(0.0), head[2]);
-    if kind_id > BITES {
-        return None;
-    }
-    let (width, height) = (head[4], head[5]);
-    let (regions, organs) = (head[14] as usize, head[15] as usize);
-    let (region_data, rest) = rest.split_at_checked(regions.checked_mul(REGION)?)?;
-    let (organ_data, old) = rest.split_at_checked(organs.checked_mul(ORGAN)?)?;
-    let state = output.get_mut(RESULT..RESULT + old.len())?;
-    if regions == 0 || old.len() != regions * CHANNELS + 2 * organs {
-        return None;
-    }
-    state.copy_from_slice(old);
+/// The frame of the whole body against the world.
+struct Frame {
+    turn: Quat,
+    shift: V3,
+}
 
-    let mut body = Body {
-        regions: region_data
+impl Frame {
+    fn new(posture: i32, yaw: f32, width: f32, height: f32) -> Frame {
+        let (sin, cos) = yaw.to_radians().sin_cos();
+        let (left, up, front) = (v(cos, 0.0, sin), v(0.0, 1.0, 0.0), v(-sin, 0.0, cos));
+        // Where the body's own axes point in the world. Lying down, its middle is where the feet would be.
+        match posture {
+            stance::PRONE => Frame { turn: Quat::from_axes(left, front, -up), shift: front * (-height / 2.0) + up * (width / 2.0) },
+            stance::SUPINE => Frame { turn: Quat::from_axes(-left, front, up), shift: front * (-height / 2.0) + up * (width / 2.0) },
+            _ => Frame { turn: Quat::from_axes(left, up, front), shift: V3::default() },
+        }
+    }
+    fn inside(&self, p: V3) -> V3 {
+        self.turn.conj().turn(p - self.shift)
+    }
+    fn way(&self, way: V3) -> V3 {
+        self.turn.conj().turn(way)
+    }
+    fn outside(&self, p: V3) -> V3 {
+        self.turn.turn(p) + self.shift
+    }
+}
+
+/// The input of `hit` and `poses`, cut into its sections.
+struct Input<'a> {
+    head: &'a [f32],
+    regions: Vec<Region>,
+    organs: Vec<Organ>,
+    state: &'a [f32],
+    frame: Frame,
+}
+
+impl Input<'_> {
+    fn read(input: &[f32]) -> Option<Input<'_>> {
+        let (head, rest) = input.split_at_checked(HEADER)?;
+        if !head[1].is_finite() || !(head[4] > 0.0 && head[5] > 0.0) {
+            return None;
+        }
+        let (posture, width, height) = (head[2] as i32, head[4], head[5]);
+        let (regions, organs) = (head[14] as usize, head[15] as usize);
+        let (region_data, rest) = rest.split_at_checked(regions.checked_mul(REGION)?)?;
+        let (organ_data, rest) = rest.split_at_checked(organs.checked_mul(ORGAN)?)?;
+        let (shells, rest) = rest.split_at_checked(regions.checked_mul(SHELL)?)?;
+        let given = if posture == stance::LIMP { regions * POSE } else { 0 };
+        let (given, state) = rest.split_at_checked(given)?;
+        if regions == 0 || state.len() != regions * CHANNELS + 2 * organs {
+            return None;
+        }
+        let bounds: Vec<Bounds> = region_data.chunks_exact(REGION).map(|f| Bounds::read(f, width, height)).collect();
+        let roles: Vec<i32> = region_data.chunks_exact(REGION).map(|f| f[10] as i32).collect();
+        let stance = Stance { posture, walked: head[16], pace: head[17], yaw: head[18], pitch: head[19], reach: head[20] };
+        let poses = if given.is_empty() {
+            stance::poses(&roles, &bounds, &stance, height)
+        } else {
+            given.chunks_exact(POSE).map(Pose::read).collect()
+        };
+        let regions: Vec<Region> = region_data
             .chunks_exact(REGION)
-            .map(|f| Region {
-                bounds: Bounds::read(f, width, height),
+            .enumerate()
+            .map(|(i, f)| Region {
+                bounds: bounds[i],
                 layers: [f[6], f[7], f[8]],
                 load: f[9],
-                limb: f[10] > 0.0,
+                limb: roles[i] > 0,
+                shell: Shell::read(&shells[i * SHELL..]),
+                pose: poses[i],
                 // Only outwards, so a file can't make a circle.
-                beyond: usize::try_from(f[11] as i32).ok().filter(|&b| b < regions),
+                beyond: usize::try_from(f[11] as i32).ok().filter(|&b| b < bounds.len()),
             })
-            .collect(),
-        organs: organ_data
+            .collect();
+        let organs: Vec<Organ> = organ_data
             .chunks_exact(ORGAN)
             .map(|f| Organ {
                 region: f[0] as usize,
@@ -202,29 +258,56 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 shallow: f[8] != 0.0,
                 load: f[9],
             })
-            .collect(),
-        state,
-        width,
-    };
-    if body.organs.iter().any(|o| o.region >= regions) {
+            .collect();
+        if organs.iter().any(|o| o.region >= regions.len()) {
+            return None;
+        }
+        // A ragdoll's poses are already against the world.
+        let yaw = if posture == stance::LIMP { 0.0 } else { head[3] };
+        Some(Input { head, regions, organs, state, frame: Frame::new(posture, yaw, width, height) })
+    }
+}
+
+/// Where every region is, for the picture of the hitboxes: its box from the feet of the body at rest (6),
+/// then the quaternion xyzw and the place that carry it to the world around the feet. Same input as `hit`.
+pub fn poses(input: &[f32], output: &mut [f32]) -> Option<usize> {
+    let all = Input::read(input)?;
+    let count = all.regions.len() * (6 + POSE);
+    for (r, out) in all.regions.iter().zip(output.get_mut(..count)?.chunks_exact_mut(6 + POSE)) {
+        let turn = all.frame.turn * r.pose.turn;
+        out[..3].copy_from_slice(&r.bounds.lo.array());
+        out[3..6].copy_from_slice(&r.bounds.hi.array());
+        out[6..9].copy_from_slice(&turn.v.array());
+        out[9] = turn.w;
+        out[10..13].copy_from_slice(&all.frame.outside(r.pose.at).array());
+    }
+    Some(count)
+}
+
+/// Input: kind, damage, posture (see stance.rs; 0 is upright), yaw in degrees, width, height,
+/// seed, aimed region or -1, origin xyz and direction xyz relative to the feet, regions, organs,
+/// how far it walked, how wide its steps are, yaw and pitch of the head against the body, how far
+/// the arms are held out. Then per region: box as fractions of the standing body (6), skin,
+/// muscle, bone, load, role, region beyond or -1. Then per organ: region, box (6), strength,
+/// shallow, load. Then the armour over each region. For a limp body then a pose per region.
+/// Then the state: CHANNELS per region, the organs' damage and their lasting damage.
+///
+/// An origin of NaN means unknown, a direction of zero means that only the origin is known.
+/// Output: the region that was hit first, 1 if the blow came out the other side, where it went in
+/// as fractions of that region's box, its direction in that region's own space, the region it came
+/// out of or -1, where it came out, the share that armour let through, where it went in against the
+/// feet in the world, then the new state.
+pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
+    let Input { head, regions: parts, organs, state: old, frame } = Input::read(input)?;
+    let (kind_id, energy, width) = (head[0] as usize, head[1].max(0.0), head[4]);
+    if kind_id > BITES {
         return None;
     }
+    let regions = parts.len();
+    let state = output.get_mut(RESULT..RESULT + old.len())?;
+    state.copy_from_slice(old);
+    let mut body = Body { regions: parts, organs, state, width };
 
-    let (sin, cos) = head[3].to_radians().sin_cos();
-    let turn = |p: V3| {
-        let (left, front) = (p.x * cos + p.z * sin, p.z * cos - p.x * sin);
-        match posture as i32 {
-            1 => v(left, front, -p.y),
-            2 => v(left, front, p.y),
-            _ => v(left, p.y, front),
-        }
-    };
-    // Lying down, the middle of the body is where the feet would be.
-    let shift = match posture as i32 {
-        1 => v(0.0, height / 2.0, width / 2.0),
-        2 => v(0.0, height / 2.0, -width / 2.0),
-        _ => V3::default(),
-    };
     let aimed = usize::try_from(head[7] as i32).ok().filter(|&i| i < regions);
     let mut dice = Dice(head[6].to_bits().wrapping_mul(0x9e37_79b9) | 1);
     dice.next();
@@ -234,26 +317,29 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let aimed = aimed.map(|a| if body.lost(a) { any } else { a });
     if kind_id == SEVER {
         body.sever(aimed?);
+        let place = frame.outside(body.regions[aimed?].middle());
         output[..RESULT].fill(0.0);
         output[0] = aimed? as f32;
         output[8] = -1.0;
+        output[12] = 1.0;
+        output[13..16].copy_from_slice(&place.array());
         return Some(RESULT + old.len());
     }
     let kind = &KINDS[if kind_id == BITES { SEVER } else { kind_id }];
 
     let was_broken: Vec<bool> = (0..regions).map(|r| body.state[r * CHANNELS + BONE] >= 1.0).collect();
     let mut first = aimed.unwrap_or(any);
-    let mut through = false;
+    let (mut through, mut let_in) = (false, 1.0);
     // Where it went in and out, and its way; without a path that is somewhere on the front.
     let mut spot = v(0.2 + 0.6 * dice.next(), 0.2 + 0.6 * dice.next(), 1.0);
     let (mut way, mut exit) = (v(0.0, 0.0, -1.0), None);
     match kind_id {
         BLAST | BURN | FALL => {
             let known = head[8].is_finite();
-            let origin = if known { turn(V3::from(&head[8..11])) + shift } else { body.regions[any].bounds.center() };
-            let far = |r: &Region| (r.bounds.center() - origin).len();
+            let origin = if known { frame.inside(V3::from(&head[8..11])) } else { body.regions[any].middle() };
+            let far = |r: &Region| (r.middle() - origin).len();
             let nearest = body.regions.iter().map(far).fold(f32::MAX, f32::min);
-            let mut worst = 0.0;
+            let (mut worst, mut sum, mut got) = (0.0, 0.0, 0.0);
             for i in left {
                 let share = match kind_id {
                     _ if aimed.is_some() => f32::from(aimed == Some(i)),
@@ -266,12 +352,15 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                     first = i;
                 }
                 if share > 0.0 {
-                    body.wound(kind, i, energy * share, None);
-                    if kind_id == BLAST && energy * share >= BLOWS_OFF && body.state[i * CHANNELS + BONE] >= 1.0 {
+                    let (_, passed) = body.strike(kind_id, i, energy * share, None);
+                    sum += share;
+                    got += share * passed;
+                    if kind_id == BLAST && energy * share * passed >= BLOWS_OFF && body.state[i * CHANNELS + BONE] >= 1.0 {
                         body.sever(i);
                     }
                 }
             }
+            let_in = if sum > 0.0 { got / sum } else { 1.0 };
             if kind_id == FALL && aimed.is_none() {
                 let organs = &mut body.state[regions * CHANNELS..];
                 for (o, state) in body.organs.iter().zip(organs) {
@@ -282,18 +371,18 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
         _ => {
             let bounds = body.regions[first].bounds;
             let mut target = || bounds.at(0.2 + 0.6 * dice.next(), 0.2 + 0.6 * dice.next(), 0.2 + 0.6 * dice.next());
-            let point = target();
+            let point = body.regions[first].pose.out(target());
             let given = V3::from(&head[11..14]);
             let from = if aimed.is_none() && head[8].is_finite() {
-                turn(V3::from(&head[8..11])) + shift
+                frame.inside(V3::from(&head[8..11]))
             } else {
                 // Aimed blows come from the front.
                 let angle = if aimed.is_some() { 0.0 } else { dice.next() * std::f32::consts::TAU };
-                v(point.x, point.y, point.z) + v(angle.sin(), 0.0, angle.cos()) * (2.0 * width)
+                point + v(angle.sin(), 0.0, angle.cos()) * (2.0 * width)
             };
             let mut dir = (point - from).unit_or(v(0.0, 0.0, -1.0));
             if aimed.is_none() && given.len() > 1e-6 {
-                dir = turn(given).unit_or(dir);
+                dir = frame.way(given).unit_or(dir);
             }
             let crossed = |body: &Body, dir: V3| {
                 let mut hits: Vec<(f32, usize)> = body
@@ -301,7 +390,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                     .iter()
                     .enumerate()
                     .filter(|(i, _)| !body.lost(*i))
-                    .filter_map(|(i, r)| r.bounds.entry(from, dir, 0.0).map(|t| (t, i)))
+                    .filter_map(|(i, r)| r.bounds.entry(r.pose.back(from), r.pose.back_way(dir), 0.0).map(|t| (t, i)))
                     .collect();
                 hits.sort_by(|a, b| a.0.total_cmp(&b.0));
                 hits
@@ -309,21 +398,28 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
             let mut path = crossed(&body, dir);
             if path.is_empty() {
                 // The hitbox is wider than the body, so a hit that passes beside it takes the closest part.
-                let miss = |r: &Region| (r.bounds.center() - from).cross(dir).len();
+                let miss = |r: &Region| (r.middle() - from).cross(dir).len();
                 let closest =
                     body.regions.iter().map(miss).enumerate().filter(|(i, _)| !body.lost(*i)).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
-                dir = (body.regions[closest].bounds.center() - from).unit_or(dir);
+                dir = (body.regions[closest].middle() - from).unit_or(dir);
                 path = crossed(&body, dir);
             }
             if let Some(aimed) = aimed {
                 path = path.split_off(path.iter().position(|p| p.1 == aimed)?);
             }
             first = path.first()?.1;
-            way = dir;
-            spot = body.regions[first].bounds.share(from + dir * path[0].0);
+            let own = body.regions[first].pose;
+            way = own.back_way(dir);
+            spot = body.regions[first].bounds.share(own.back(from) + way * path[0].0);
             let mut left = energy;
-            for (_, r) in path {
-                left = body.wound(kind, r, left, Some((from, dir)));
+            for (i, (_, r)) in path.into_iter().enumerate() {
+                let pose = body.regions[r].pose;
+                let (from, dir) = (pose.back(from), pose.back_way(dir));
+                let (behind, passed) = body.strike(kind_id, r, left, Some((from, dir)));
+                if i == 0 {
+                    let_in = passed;
+                }
+                left = behind;
                 // Backwards from far behind, the first point met is the way out.
                 let far = from + dir * 100.0;
                 exit = body.regions[r].bounds.entry(far, -dir, 0.0).map(|t| (r, body.regions[r].bounds.share(far - dir * t)));
@@ -333,18 +429,22 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
             }
             through = kind.through && left > 0.0;
             // Nothing but the joint holds a bare bone, so once broken the next blow takes it off.
-            let loose = body.regions[first].dry() && was_broken[first] && energy >= KNOCKS_OFF;
-            if loose || kind_id == CUT && energy >= CUTS_OFF && body.state[first * CHANNELS + BONE] >= 0.5 {
+            let loose = body.regions[first].dry() && was_broken[first] && energy * let_in >= KNOCKS_OFF;
+            if loose || kind_id == CUT && energy * let_in >= CUTS_OFF && body.state[first * CHANNELS + BONE] >= 0.5 {
                 body.sever(first);
             }
         }
     }
     let (out, leaves) = exit.filter(|_| through).map_or((-1.0, V3::default()), |(r, p)| (r as f32, p));
+    let hit = &body.regions[first];
+    let place = frame.outside(hit.pose.out(hit.bounds.at(spot.x, spot.y, spot.z)));
     output[..2].copy_from_slice(&[first as f32, f32::from(through)]);
     output[2..5].copy_from_slice(&spot.array());
     output[5..8].copy_from_slice(&way.array());
     output[8] = out;
     output[9..12].copy_from_slice(&leaves.array());
+    output[12] = let_in.clamp(0.0, 1.0);
+    output[13..16].copy_from_slice(&place.array());
     Some(RESULT + old.len())
 }
 
@@ -361,8 +461,8 @@ mod tests {
     const REGIONS: [f32; 4 * REGION] = [
         -0.4, 0.8, -0.4, 0.4, 1.0, 0.4,   1.5, 1.0, 7.0, 0.0, 0.0, -1.0,
         -0.4, 0.4, -0.2, 0.4, 0.8, 0.2,   2.0, 5.0, 8.0, 0.0, 0.0, -1.0,
-         0.4, 0.4, -0.2, 0.8, 0.8, 0.2,   2.0, 5.0, 6.0, 0.0, 1.0, -1.0,
-         0.0, 0.0, -0.2, 0.4, 0.4, 0.2,   2.0, 5.0, 9.0, 1.0, 1.0, -1.0,
+         0.4, 0.4, -0.2, 0.8, 0.8, 0.2,   2.0, 5.0, 6.0, 0.0, 2.0, -1.0,
+         0.0, 0.0, -0.2, 0.4, 0.4, 0.2,   2.0, 5.0, 9.0, 1.0, 4.0, -1.0,
     ];
     #[rustfmt::skip]
     const ORGANS: [f32; 3 * ORGAN] = [
@@ -381,11 +481,14 @@ mod tests {
         posture: f32,
         from: V3,
         dir: V3,
+        stance: [f32; 5],
+        /// The region under iron.
+        armor: i32,
     }
 
     impl Default for Blow {
         fn default() -> Blow {
-            Blow { kind: 0, damage: 6.0, aimed: -1, yaw: 0.0, posture: 0.0, from: UNKNOWN, dir: NONE }
+            Blow { kind: 0, damage: 6.0, aimed: -1, yaw: 0.0, posture: 0.0, from: UNKNOWN, dir: NONE, stance: [0.0; 5], armor: -1 }
         }
     }
 
@@ -395,8 +498,10 @@ mod tests {
             input.extend(self.from.array());
             input.extend(self.dir.array());
             input.extend([4.0, 3.0]);
+            input.extend(self.stance);
             input.extend(REGIONS);
             input.extend(ORGANS);
+            (0..4).for_each(|r| input.extend(if self.armor == r { [15.0, 0.0, 0.0, 1.0, 1.0] } else { [0.0; 5] }));
             input.extend(state);
             let mut out = vec![0.0; RESULT + state.len()];
             assert_eq!(hit(&input, &mut out), Some(out.len()));
@@ -507,7 +612,9 @@ mod tests {
         let mut blows = 0;
         while state[LEFT_ARM * CHANNELS + LOST] == 0.0 {
             let mut input = vec![0.0, 5.0, 0.0, 0.0, 0.6, 1.8, 7.0, LEFT_ARM as f32, f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0];
+            input.extend([0.0; 5]);
             input.extend(&bones);
+            input.extend([0.0; 4 * SHELL]);
             input.extend(&state);
             let mut out = vec![0.0; RESULT + state.len()];
             hit(&input, &mut out).unwrap();
@@ -535,5 +642,45 @@ mod tests {
         let mut input = vec![0.0; HEADER];
         input[1] = f32::NAN;
         assert_eq!(hit(&input, &mut out), None);
+    }
+
+    #[test]
+    fn a_hand_in_front_is_hit_where_it_is() {
+        let shot = |stance, from| Blow { kind: 3, from, dir: v(0.0, -1.0, 0.0), stance, ..Default::default() }.once();
+        // Held out in front, the arm lies half a block before the body.
+        let out = shot([0.0, 0.0, 0.0, 0.0, 1.0], v(0.36, 3.0, 0.5));
+        assert_eq!(out[0] as usize, LEFT_ARM);
+        assert!((V3::from(&out[13..]) - v(0.36, 1.45, 0.5)).len() < 0.1, "{:?}", &out[..RESULT]);
+        // While walking, the left leg is in front of the body.
+        let out =
+            Blow { kind: 1, from: v(0.12, 0.2, 3.0), dir: v(0.0, 0.0, -1.0), stance: [0.0, 1.0, 0.0, 0.0, 0.0], ..Default::default() }
+                .once();
+        assert!(out[0] as usize == LEFT_SHIN && out[15] > 0.4, "{:?}", &out[..RESULT]);
+    }
+
+    #[test]
+    fn armour_protects_only_what_it_covers() {
+        let cut = |aimed: usize| Blow { kind: 1, aimed: aimed as i32, armor: CHEST as i32, ..Default::default() }.once();
+        let (chest, arm) = (cut(CHEST), cut(LEFT_ARM));
+        assert!(chest[12] < 0.75 && arm[12] == 1.0);
+        assert!(of(&chest, CHEST, 0) > 0.05 && of(&chest, CHEST, MUSCLE) < of(&arm, LEFT_ARM, MUSCLE), "bruised instead of cut");
+    }
+
+    #[test]
+    fn poses_of_a_limp_body_come_from_its_ragdoll() {
+        // The whole body lies on its back with the head to the north, one block up.
+        let lying = Pose { turn: Quat::from_axes(v(1.0, 0.0, 0.0), v(0.0, 0.0, -1.0), v(0.0, 1.0, 0.0)), at: v(0.0, 1.0, 0.0) };
+        let mut input = vec![1.0, 6.0, 5.0, 77.0, 0.6, 1.8, 7.0, -1.0, 0.0, 3.0, -1.6, 0.0, -1.0, 0.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        input.extend(REGIONS);
+        input.extend(ORGANS);
+        input.extend([0.0; 4 * SHELL]);
+        (0..4).for_each(|_| input.extend([lying.turn.v.x, lying.turn.v.y, lying.turn.v.z, lying.turn.w, 0.0, 1.0, 0.0]));
+        input.extend([0.0; 4 * CHANNELS + 6]);
+        let mut out = vec![0.0; RESULT + 4 * CHANNELS + 6];
+        hit(&input, &mut out).unwrap();
+        assert!(out[0] as usize == HEAD && (out[14] - 1.24).abs() < 0.01, "{:?}", &out[..RESULT]);
+        let mut shown = [0.0; 4 * (6 + POSE)];
+        assert_eq!(poses(&input, &mut shown), Some(shown.len()));
+        assert!((shown[11] - 1.0).abs() < 1e-5);
     }
 }

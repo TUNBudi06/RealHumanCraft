@@ -5,7 +5,7 @@ import java.nio.ByteBuffer;
 /** Emergency copy of native/src/bodies.rs, used only when the Rust library is unavailable. */
 final class JavaEngine {
     /** Floats per region in a body's state, and in front of the state after a blow. */
-    private static final int CHANNELS = Anatomy.CHANNELS.size(), RESULT = 12;
+    private static final int CHANNELS = Anatomy.CHANNELS.size(), RESULT = Hitboxes.RESULT;
 
     static void step(ByteBuffer in, ByteBuffer out, int count) {
         for (int b = 0; b < count; b++) {
@@ -23,27 +23,29 @@ final class JavaEngine {
     static void hit(ByteBuffer in, ByteBuffer out, int room) {
         int regions = (int) in.getFloat(14 * 4), organs = (int) in.getFloat(15 * 4), aimed = (int) in.getFloat(7 * 4);
         int hit = aimed >= 0 ? aimed : Math.min(regions - 1, (int) (in.getFloat(6 * 4) * regions));
-        int state = 16 + regions * 12 + organs * 10;
+        int shells = Hitboxes.HEADER + regions * 12 + organs * 10, state = shells + regions * (in.getFloat(2 * 4) == 5 ? 12 : 5);
+        // A quarter off for every six points; the real thing knows more about it.
+        float letIn = 1 - Math.min(0.8f, in.getFloat((shells + hit * 5) * 4) * 0.04f), energy = in.getFloat(4) * letIn;
         for (int i = RESULT; i < room; i++) out.putFloat(i * 4, in.getFloat((state + i - RESULT) * 4));
         // The middle of the front, straight in, and not out again.
-        for (int i = 0; i < RESULT; i++) out.putFloat(i * 4, new float[] {hit, 0, 0.5f, 0.5f, 1, 0, 0, -1, -1, 0, 0, 0}[i]);
+        for (int i = 0; i < RESULT; i++) out.putFloat(i * 4, new float[] {hit, 0, 0.5f, 0.5f, 1, 0, 0, -1, -1, 0, 0, 0, letIn, 0, in.getFloat(5 * 4) * 0.6f, 0}[i]);
         if (in.getFloat(0) == 7) {
             out.putFloat((RESULT + hit * CHANNELS + 8) * 4, 1).putFloat((RESULT + hit * CHANNELS + 6) * 4, 1);
             return;
         }
         // Bruise, cut, hole, hole, cut, burn, bruise and bite for the kinds in Injuries.Kind; channel 4 is muscle, 6 bleeding.
         // Skeletons and golems have nothing but the hard part.
-        float hard = in.getFloat((16 + hit * 12 + 8) * 4);
-        if (hard > 0 && in.getFloat((16 + hit * 12 + 6) * 4) == 0) {
+        float hard = in.getFloat((Hitboxes.HEADER + hit * 12 + 8) * 4);
+        if (hard > 0 && in.getFloat((Hitboxes.HEADER + hit * 12 + 6) * 4) == 0) {
             int at = (RESULT + hit * CHANNELS + 5) * 4;
-            out.putFloat(at, Math.min(1, out.getFloat(at) + in.getFloat(4) * 0.4f / hard));
+            out.putFloat(at, Math.min(1, out.getFloat(at) + energy * 0.4f / hard));
             return;
         }
         int skin = new int[] {0, 1, 2, 2, 1, 3, 0, 1, 9}[(int) in.getFloat(0)];
         for (int channel : skin == 1 || skin == 2 || skin == 9 ? new int[] {skin, 4, 6} : new int[] {skin, 4}) {
-            float strength = in.getFloat((16 + hit * 12 + (channel == 4 ? 7 : 6)) * 4);
+            float strength = in.getFloat((Hitboxes.HEADER + hit * 12 + (channel == 4 ? 7 : 6)) * 4);
             int at = (RESULT + hit * CHANNELS + channel) * 4;
-            if (strength > 0) out.putFloat(at, Math.min(1, out.getFloat(at) + in.getFloat(4) * 0.4f / strength));
+            if (strength > 0) out.putFloat(at, Math.min(1, out.getFloat(at) + energy * 0.4f / strength));
         }
     }
 

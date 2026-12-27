@@ -55,10 +55,12 @@ final class Injuries {
 
     /**
      * @param entry      where it went in, as shares of the region's box: x to the left, y up, z to the front
-     * @param way        its direction in the body's own space
+     * @param way        its direction in the region's own space, as if the body stood at rest
      * @param exitRegion where it came out, or null
+     * @param letIn      share of the blow that armour let through
+     * @param place      where it went in, seen from the entity in the world
      */
-    record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit) {}
+    record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit, float letIn, Vec3 place) {}
 
     /** Tells clients to play a player's reaction, at {@code pace} times its usual speed: nobody ever moves the same way twice. */
     record Reaction(int entity, String animation, float pace) implements CustomPacketPayload {
@@ -85,8 +87,7 @@ final class Injuries {
     private static final TagKey<Item> CUTS = TagKey.create(Registries.ITEM, id("cuts")), PIERCES = TagKey.create(Registries.ITEM, id("pierces"));
     private static final TagKey<EntityType<?>> BITES = TagKey.create(Registries.ENTITY_TYPE, id("bites"));
 
-    /** Must match HEADER and RESULT in native/src/anatomy.rs. */
-    private static final int HEADER = 16, RESULT = 12;
+    private static final int RESULT = Hitboxes.RESULT;
     private static final Map<LivingEntity, String> LAST_HIT = new WeakHashMap<>();
     /** Fall damage from which a player lands hard. */
     private static final float HARD_FALL = 4;
@@ -118,8 +119,13 @@ final class Injuries {
         Kind kind = kind(e.getSource());
         if (kind == null) return;
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
-        var result = hit(victim, blow);
+        boolean ours = Armor.ours(victim, e.getSource());
+        var result = hit(victim, blow, ours);
         if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
+        if (result != null && ours) {
+            e.setNewDamage(blow.damage * result.letIn);
+            if (Armor.afterHit(victim, e.getSource(), kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
+        }
         // For people the wound itself decides what happens next. Only someone who is already down is finished off.
         // A blow worth all health, such as a fall from a tower, still kills at once.
         if (victim instanceof Player && !Vitals.out(victim) && e.getNewDamage() < victim.getMaxHealth()) {
@@ -173,25 +179,23 @@ final class Injuries {
 
     /** Wounds the body and, for players, plays the reaction. Null when nothing could be hit. */
     static Result hit(LivingEntity victim, Blow blow) {
+        return hit(victim, blow, true);
+    }
+
+    /** @param armor whether what the victim wears counts */
+    static Result hit(LivingEntity victim, Blow blow, boolean armor) {
         var anatomy = Anatomy.of(victim);
         if (anatomy == null) return null;
         long start = System.nanoTime();
         var state = of(victim);
-        int size = anatomy.keys().size(), used = HEADER + anatomy.shape().length + size;
+        int size = anatomy.keys().size(), used;
+        var input = Hitboxes.describe(victim, anatomy, blow, victim.getRandom().nextFloat(), armor);
+        used = input.size() + size;
         if (in.capacity() < used * 4) in = Engine.buffer(used * 2);
         if (out.capacity() < (RESULT + size) * 4) out = Engine.buffer((RESULT + size) * 2);
 
-        boolean asleep = victim.getPose() == Pose.SLEEPING, prone = victim.isVisuallySwimming() || victim.getPose() == Pose.FALL_FLYING;
-        var bed = asleep ? victim.getBedOrientation() : null;
-        Vec3 from = blow.origin == null ? null : blow.origin.subtract(victim.position());
         // Everyone's body counts as 20 health points, so a hit that nearly kills a hen also tears it apart.
-        in.asFloatBuffer().put(new float[] {
-                blow.kind.ordinal(), blow.damage * 20 / victim.getMaxHealth(), prone ? 1 : asleep ? 2 : 0, bed == null ? victim.yBodyRot : bed.toYRot(),
-                victim.getBbWidth(), prone || asleep ? victim.getDimensions(Pose.STANDING).height() : victim.getBbHeight(),
-                victim.getRandom().nextFloat(), blow.aimed == null ? -1 : anatomy.regions().indexOf(blow.aimed),
-                from == null ? Float.NaN : (float) from.x, from == null ? 0 : (float) from.y, from == null ? 0 : (float) from.z,
-                blow.direction == null ? 0 : (float) blow.direction.x, blow.direction == null ? 0 : (float) blow.direction.y, blow.direction == null ? 0 : (float) blow.direction.z,
-                anatomy.regions().size(), anatomy.organs()}).put(anatomy.shape());
+        in.asFloatBuffer().put(input.elements(), 0, input.size());
         for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, state.getOrDefault(anatomy.keys().get(i), 0f));
 
         Engine.hit(in, used, out, RESULT + size);
@@ -204,7 +208,7 @@ final class Injuries {
         }
         int region = (int) out.getFloat(0), exit = (int) out.getFloat(8 * 4);
         var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0,
-                vec(2), vec(5), exit < 0 ? null : anatomy.regions().get(exit), vec(9));
+                vec(2), vec(5), exit < 0 ? null : anatomy.regions().get(exit), vec(9), out.getFloat(12 * 4), vec(13));
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.2);
         victim.setData(STATE, after);
         Vitals.watch(victim);

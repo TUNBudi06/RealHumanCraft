@@ -25,6 +25,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Bodies that nothing holds up, as the server sees them: the dead, the unconscious, whoever was knocked over. A ragdoll
@@ -67,7 +70,10 @@ final class Fallen {
     private Vec3 origin, last;
     private List<String> regions = List.of();
     private int[] bodyOf = {};
-    private float[] places = {};
+    private float[] places = {}, before = {};
+    /** How the body stood or lay when it became a ragdoll. */
+    private final Quaternionf stood = new Quaternionf();
+    private Vector3f stoodAt;
     private AABB reach;
     int id = -1;
     private int wait, age, acting, calm;
@@ -117,9 +123,10 @@ final class Fallen {
         Vec3 way = attacker.getLookAngle();
         // From behind the part that is hit, so that it goes the way of the blow.
         Vec3 at = f.nearest(attacker.getEyePosition(), way).subtract(way.multiply(1, 0, 1).normalize().scale(0.2));
-        Vec3 speed = way.multiply(1, 0.4, 1).normalize().scale(KICK).add(Orders.speed(attacker).scale(0.8)).add(0, 1.2, 0);
+        Vec3 speed = way.multiply(1, 0, 1).normalize().scale(KICK).add(Orders.speed(attacker).scale(0.8)).add(0, 3, 0);
         f.strike(at, speed);
         Net.tell(target, new Struck(target.getId(), at, speed));
+        if (attacker instanceof ServerPlayer p && p.getMainHandItem().isEmpty()) Vitals.react(p, "kick");
         target.level().playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_KNOCKBACK, attacker.getSoundSource(), 0.6f, 0.7f);
         return true;
     }
@@ -310,6 +317,9 @@ final class Fallen {
         bodyOf = new int[regions.size()];
         for (int i = 0; i < bodyOf.length; i++) bodyOf[i] = (int) out[2 + i];
         places = Arrays.copyOfRange(out, 2 + regions.size(), 2 + regions.size() + 7 * (int) out[1]);
+        before = places.clone();
+        stood.setFromNormalized(new Matrix3f(left.toVector3f(), down.scale(-1).toVector3f(), back.scale(-1).toVector3f()));
+        stoodAt = feet.toVector3f();
         reach = body.getBoundingBox().inflate(1.5);
         BY_ID.put(id, this);
         if (body instanceof Mob mob && !body.isAlive()) mob.setPersistenceRequired();
@@ -337,6 +347,25 @@ final class Fallen {
     /** Still on the way down, and only for {@code ticks}. */
     boolean falling(int ticks) {
         return !asleep && age < ticks + how.manner().ticks;
+    }
+
+    /** For every region of the anatomy how the ragdoll carries it from a body at rest to around the entity: a quaternion and a place. Null while there is no ragdoll. */
+    float[] poses(Anatomy anatomy) {
+        if (id < 0) return null;
+        var out = new FloatArrayList();
+        Vec3 off = origin.subtract(body.position());
+        for (String region : anatomy.regions()) {
+            int i = Math.max(0, bodyOf(region)) * 7;
+            var turn = quat(places, i).mul(quat(before, i).conjugate());
+            var at = new Vector3f(stoodAt).sub(before[i], before[i + 1], before[i + 2]).rotate(turn).add(places[i], places[i + 1], places[i + 2]).add(off.toVector3f());
+            turn.mul(stood);
+            out.addAll(FloatArrayList.of(turn.x, turn.y, turn.z, turn.w, at.x, at.y, at.z));
+        }
+        return out.toFloatArray();
+    }
+
+    private static Quaternionf quat(float[] places, int at) {
+        return new Quaternionf(places[at + 3], places[at + 4], places[at + 5], places[at + 6]);
     }
 
     /** Where the middle of a part is in the world. */

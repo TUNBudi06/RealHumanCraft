@@ -23,6 +23,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
@@ -813,5 +814,64 @@ public final class ServerTests {
             test.assertTrue(DeathPayload.CODEC.decode(buf).equals(how), "changed on the way: " + how);
         }
         test.succeed();
+    }
+
+    /** A chestplate saves the chest and nothing else, wears out alone, and is dented where it was hit. A shield doesn't save the arm from a ravager. */
+    @GameTest(template = "empty")
+    public static void armourProtectsWhatItCovers(GameTestHelper test) {
+        var sources = test.getLevel().damageSources();
+        float[] muscle = new float[3];
+        for (int i = 0; i < 3; i++) {
+            var victim = person(test);
+            victim.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            if (i > 0) victim.setItemSlot(EquipmentSlot.CHEST, new ItemStack(i == 1 ? Items.IRON_CHESTPLATE : Items.NETHERITE_CHESTPLATE));
+            var arrow = EntityType.ARROW.create(test.getLevel());
+            arrow.setPos(victim.position().add(0, 1.2, 0.5));
+            arrow.setDeltaMovement(0, 0, -1.5);
+            victim.hurt(sources.arrow(arrow, null), 7);
+            muscle[i] = Vitals.get(victim, "chest.muscle");
+            var plate = victim.getItemBySlot(EquipmentSlot.CHEST);
+            test.assertTrue(victim.getItemBySlot(EquipmentSlot.HEAD).getDamageValue() == 0, "a hit on the chest wears out the helmet");
+            test.assertTrue(i == 0 || plate.isDamaged() && Armor.dents(plate).size() == 1 && Armor.dents(plate).getFirst().region().equals("chest"), "no hole in the plate: " + Armor.dents(plate));
+            if (i == 0) continue;
+            var copy = ItemStack.parseOptional(test.getLevel().registryAccess(), (CompoundTag) plate.save(test.getLevel().registryAccess()));
+            test.assertTrue(Armor.dents(copy).equals(Armor.dents(plate)), "holes are lost when saved");
+            copy.setDamageValue(0);
+            test.assertTrue(Armor.dents(copy).isEmpty(), "a mended plate still has holes");
+        }
+        test.assertTrue(muscle[0] > muscle[1] * 1.3f && muscle[1] > muscle[2], "bare, iron and netherite: " + java.util.Arrays.toString(muscle));
+
+        var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+        var bare = Hitboxes.describe(zombie, Anatomy.of(zombie), new Injuries.Blow(Injuries.Kind.CUT, 1, null, null, null), 0, true);
+        test.assertTrue(bare.getFloat(bare.size() - 5) == 2, "a zombie's own thick skin counts everywhere");
+        zombie.discard();
+
+        var holder = person(test);
+        holder.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        holder.startUsingItem(InteractionHand.OFF_HAND);
+        for (float blow : new float[] {4, 14}) {
+            var container = new net.neoforged.neoforge.common.damagesource.DamageContainer(sources.generic(), blow);
+            Armor.onShield(new net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent(holder, container, true));
+            test.assertTrue(Vitals.get(holder, "left_forearm.bruise") > 0 == blow > 10, "a blow of " + blow + " on the shield: " + Injuries.of(holder));
+        }
+        test.succeed();
+    }
+
+    /** What lies on its side is hit where it lies. */
+    @GameTest(template = "empty", batch = "falls", timeoutTicks = 200)
+    public static void aLyingBodyIsHitWhereItLies(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        villager.kill();
+        test.runAfterDelay(100, () -> {
+            var f = Fallen.of(villager);
+            for (String region : List.of("head", "left_shin", "chest")) {
+                Vec3 at = f.at(f.bodyOf(region));
+                var result = Injuries.hit(villager, new Injuries.Blow(Injuries.Kind.CUT, 1, null, at.add(0, 2, 0), new Vec3(0, -1, 0)));
+                test.assertTrue(result.place().add(villager.position()).distanceTo(at) < 0.45, "aimed at the " + region + ", hit " + result.region() + " " + result.place().add(villager.position()).subtract(at));
+                if (region.equals("head")) test.assertTrue(result.region().equals("head") || result.region().equals("neck"), "aimed at the head, hit the " + result.region());
+            }
+            villager.discard();
+            test.succeed();
+        });
     }
 }

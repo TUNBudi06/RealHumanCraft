@@ -137,7 +137,7 @@ final class Marks {
         body.setData(MARKS, List.copyOf(marks));
     }
 
-    private static Mark mark(Layout.Area area, int kind, Vec3 spot, float size, float peak, RandomSource random) {
+    static Mark mark(Layout.Area area, int kind, Vec3 spot, float size, float peak, RandomSource random) {
         double y = area.bottom + Math.clamp(spot.y, 0.05, 0.95) * (area.top - area.bottom);
         return new Mark(area.region, area.part, kind, new Vec3(spot.x, y, spot.z), Math.min(size, 1), peak, random.nextInt(1 << 20));
     }

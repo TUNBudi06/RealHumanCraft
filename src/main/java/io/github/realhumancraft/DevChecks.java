@@ -33,6 +33,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameRules;
@@ -446,7 +447,11 @@ final class DevChecks {
             new Scene("corpse_near", 40, "kill @e[type=!player]", "bodysim corpses clear", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "summon villager ~ ~ ~1.3 {Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
             new Scene("drag", 30, "carry", "back"),
             new Scene("shoulder", 30, "carry"),
-            new Scene("toss", 7, "toss"),
+            new Scene("toss", 5, "toss"),
+            new Scene("kick", 5, REACT + "kick"),
+            new Scene("shove", 5, REACT + "shove"),
+            new Scene("armor_hit", 3, REACT + "armor_hit"),
+            new Scene("shield_hit", 3, REACT + "shield_left_hit"),
             new Scene("kneel_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
             new Scene("die_kneel", 24, CLOSE, "manner KNEEL", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
             new Scene("stagger_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
@@ -455,7 +460,11 @@ final class DevChecks {
             new Scene("die_legs", 5, CLOSE, "manner LEGS", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
             new Scene("trip_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
             new Scene("die_trip", 6, CLOSE, "manner TRIP", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
-            new Scene("tumble", 16, "kill @e[type=!player]", "tumble"));
+            new Scene("tumble", 16, "kill @e[type=!player]", "tumble"),
+            new Scene("boxes", 12, "time set 13500", "kill @e[type=!player]", "bodysim corpses clear", "boxes", "summon zombie ~-2 ~ ~4 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon cow ~ ~ ~4.5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[110f,0f]}",
+                    "summon spider ~2.6 ~ ~5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon villager ~0.6 ~ ~2.6 {Silent:1b,Tags:[\"k\"],Rotation:[90f,0f]}"),
+            new Scene("die_boxes", 40, "damage @e[tag=k,limit=1] 1000 minecraft:generic"),
+            new Scene("dents", 20, "time set 2000", "kill @e[type=!player]", "bodysim corpses clear", "boxes off", "armor"));
 
     /** Ticks for the previous scene to fade. */
     private static final int PAUSE = POSES == null ? 3 : 10;
@@ -551,6 +560,24 @@ final class DevChecks {
                     var state = Injuries.copy(Injuries.of(p));
                     state.put("left_forearm.bandage", 0.4f);
                     p.setData(Injuries.STATE, state);
+                });
+                case "boxes", "boxes off" -> mc.getEntityRenderDispatcher().setRenderHitBoxes(command.equals("boxes"));
+                case "armor" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var look = p.getLookAngle().multiply(1, 0, 1).normalize();
+                    var husk = EntityType.HUSK.create(p.serverLevel());
+                    husk.moveTo(p.position().add(look.scale(3.2)).add(1.2, 0, 0), 205, 0);
+                    husk.setNoAi(true);
+                    p.serverLevel().addFreshEntity(husk);
+                    var whole = Injuries.of(p);
+                    for (var body : List.of(p, husk)) {
+                        for (int i = 0; i < 4; i++) body.setItemSlot(Armor.SLOTS.get(i), new ItemStack(List.of(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS).get(i)));
+                        for (var kind : List.of(Injuries.Kind.CUT, Injuries.Kind.PROJECTILE, Injuries.Kind.BLUNT, Injuries.Kind.CUT, Injuries.Kind.BLUNT, Injuries.Kind.BLAST)) for (String region : List.of("head", "chest", "left_thigh", "right_shin", "right_upper_arm")) {
+                            var result = Injuries.hit(body, new Injuries.Blow(kind, 3, region, null, null));
+                            Armor.afterHit(body, p.damageSources().generic(), kind, result, 12);
+                        }
+                    }
+                    p.setData(Injuries.STATE, whole);
                 });
                 case "back" -> mc.options.keyDown.setDown(true);
                 case "carry", "toss" -> server.execute(() -> Carry.ask(server.getPlayerList().getPlayers().getFirst(), command.equals("toss")));

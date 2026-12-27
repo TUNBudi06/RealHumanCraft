@@ -98,10 +98,7 @@ final class Bodies {
     }
 
     private static Vec3 place(LivingEntity body, Injuries.Result result) {
-        var anatomy = Anatomy.of(body);
-        var p = anatomy.point(anatomy.regions().indexOf(result.region()), result.entry(), body.getBbWidth(), body.getBbHeight());
-        double yaw = Math.toRadians(body.yBodyRot);
-        return body.position().add(p.x * Math.cos(yaw) - p.z * Math.sin(yaw), p.y, p.x * Math.sin(yaw) + p.z * Math.cos(yaw));
+        return body.position().add(result.place());
     }
 
     private static void split(ServerLevel level, Slime slime) {

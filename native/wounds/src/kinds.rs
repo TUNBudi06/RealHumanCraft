@@ -44,6 +44,8 @@ pub(crate) const KINDS: [Kind; 8] = [
     Kind { skin: [0.0, 0.0, 0.0, 0.0, 1.0], tears: [0.7, 0.6, 0.15, 0.3], costs: [0.3, 0.6, 0.9], through: false, reach: 0.1, dirt: 0.15 },
 ];
 pub(crate) const CUT: usize = 1;
+pub(crate) const PIERCE: usize = 2;
+pub(crate) const PROJECTILE: usize = 3;
 pub(crate) const BLAST: usize = 4;
 pub(crate) const BURN: usize = 5;
 pub(crate) const FALL: usize = 6;

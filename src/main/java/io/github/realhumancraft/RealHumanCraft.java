@@ -2,6 +2,7 @@ package io.github.realhumancraft;
 
 import com.mojang.logging.LogUtils;
 import java.util.List;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -59,6 +60,7 @@ public final class RealHumanCraft {
             e.register(Nutrition.MAP);
             e.register(Poison.ITEMS);
             e.register(Poison.EFFECTS);
+            e.register(Armor.Plate.MAP);
         });
         modBus.addListener(Things::register);
         modBus.addListener(Watches::register);
@@ -81,6 +83,7 @@ public final class RealHumanCraft {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
         modBus.addListener((RegisterEvent e) -> {
+            e.register(Registries.DATA_COMPONENT_TYPE, Injuries.id("dents"), () -> Armor.DENTS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
@@ -91,6 +94,9 @@ public final class RealHumanCraft {
             e.addListener(Skeletons.FILES);
             e.addListener(Anatomy.FILES);
         });
+        NeoForge.EVENT_BUS.addListener(Armor::onIncoming);
+        NeoForge.EVENT_BUS.addListener(Armor::onWear);
+        NeoForge.EVENT_BUS.addListener(Armor::onShield);
         // Last, so armour and other mods have already taken their share.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
         listenForBodies();

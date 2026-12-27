@@ -12,6 +12,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.ArrowLayer;
@@ -82,6 +83,7 @@ public final class RealHumanCraftClient {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
                 RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
+                HitboxView.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 RealHumanCraft.timed(Cost.DRAW_RAGDOLLS, () -> Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), partial));
             }
         });
@@ -124,11 +126,15 @@ public final class RealHumanCraftClient {
             // Right on the skin, under armour and everything else.
             ((List) renderer.layers).addFirst(new Skin.Layer(renderer));
             renderer.addLayer(new Embedded.Layer<>(renderer));
+            renderer.addLayer(new Battered<>(renderer));
             renderer.addLayer(new WatchView.Layer(renderer));
             renderer.addLayer(new Works.Layer(renderer));
         }
         for (var type : e.getEntityTypes()) {
-            if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) renderer.addLayer(new Embedded.Layer(renderer));
+            if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
+                renderer.addLayer(new Embedded.Layer(renderer));
+                if (renderer.getModel() instanceof HumanoidModel) renderer.addLayer(new Battered(renderer));
+            }
         }
     }
 
