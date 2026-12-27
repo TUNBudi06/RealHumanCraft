@@ -83,6 +83,13 @@ pub const FOLLOW_STEP: f32 = 0.005;
 pub const STARTLE: (f32, f32) = (0.17, 0.25);
 pub const FAINTING: (f32, f32) = (0.5, 0.85);
 pub const DYING: (f32, f32) = (0.2, 0.38);
+/// The same for the other ways to go down: on both knees, some steps back, and when the legs are simply gone.
+pub const KNEELING: (f32, f32) = (1.8, 2.1);
+pub const STAGGERING: (f32, f32) = (0.95, 1.15);
+pub const LEGS_GO: (f32, f32) = (0.25, 0.32);
+/// Hips above the ground of someone on both knees, seen from standing, in pixels; and radians per second of the steps.
+pub const KNEEL: f32 = 6.0;
+pub const STEPS_BACK: f32 = 11.0;
 /// A reflex is stiff and swings past; what nothing holds any more swings slowly.
 pub const REFLEX: (f32, f32) = (24.0, 0.5);
 pub const LIMP: (f32, f32) = (8.0, 0.5);

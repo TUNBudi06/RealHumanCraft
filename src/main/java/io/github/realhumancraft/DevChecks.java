@@ -441,12 +441,20 @@ final class DevChecks {
     private static final List<Scene> LIMP = List.of(
             new Scene("corpse_stairs", 60, "kill @e[type=!player]", "fill ~-1 ~ ~3 ~1 ~ ~6 minecraft:stone", "fill ~-1 ~1 ~4 ~1 ~1 ~6 minecraft:stone", "fill ~-1 ~ ~2 ~1 ~ ~2 minecraft:oak_stairs[facing=south]",
                     "fill ~-1 ~1 ~3 ~1 ~1 ~3 minecraft:oak_stairs[facing=south]", "summon villager ~ ~2 ~4 {Silent:1b,NoAI:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:arrow"),
-            new Scene("corpse_fence", 60, "kill @e[type=!player]", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "fill ~-2 ~ ~3 ~2 ~ ~3 minecraft:oak_fence",
+            new Scene("corpse_fence", 60, "kill @e[type=!player]", "bodysim corpses clear", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "fill ~-2 ~ ~3 ~2 ~ ~3 minecraft:oak_fence",
                     "summon villager ~ ~1.5 ~3.4 {Silent:1b,NoAI:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
-            new Scene("corpse_near", 40, "kill @e[type=!player]", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "summon villager ~ ~ ~1.3 {Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("corpse_near", 40, "kill @e[type=!player]", "bodysim corpses clear", "fill ~-4 ~ ~1 ~4 ~3 ~7 minecraft:air", "summon villager ~ ~ ~1.3 {Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
             new Scene("drag", 30, "carry", "back"),
             new Scene("shoulder", 30, "carry"),
             new Scene("toss", 7, "toss"),
+            new Scene("kneel_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
+            new Scene("die_kneel", 24, CLOSE, "manner KNEEL", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("stagger_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
+            new Scene("die_stagger", 14, CLOSE, "manner STAGGER", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("legs_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
+            new Scene("die_legs", 5, CLOSE, "manner LEGS", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("trip_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
+            new Scene("die_trip", 6, CLOSE, "manner TRIP", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
             new Scene("tumble", 16, "kill @e[type=!player]", "tumble"));
 
     /** Ticks for the previous scene to fade. */
@@ -472,7 +480,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "die_husk", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught").contains(scene.name);
+        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught").contains(scene.name) || scene.name.startsWith("die_");
         if (n == 0 && !follows) {
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
@@ -505,6 +513,10 @@ final class DevChecks {
             }
             if (command.startsWith(REACT)) {
                 server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), command.substring(REACT.length())));
+                continue;
+            }
+            if (command.startsWith("manner ")) {
+                server.execute(() -> Dying.forced = DeathPayload.Manner.valueOf(command.substring(7)));
                 continue;
             }
             switch (command) {

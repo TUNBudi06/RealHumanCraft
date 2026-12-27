@@ -128,7 +128,7 @@ public final class Motion {
         else to.addAll(FloatArrayList.of(hand.which, hand.at.x + (hand.which % 2 == 0 ? -5 : 5), hand.at.y - 2, hand.at.z));
         to.add(body.onGround() ? 1 : 0);
         to.add(body.isCrouching() ? 1 : 0);
-        to.add(falls ? body.isAlive() ? 1 : 2 : Ragdolls.of(body) != null ? 3 : 0);
+        to.add(falls ? (body.isAlive() ? 1 : 2) + 10 * Ragdolls.manner(body).ordinal() : Ragdolls.of(body) != null ? 3 : 0);
         to.add(body.isAlive() ? Vitals.get(body, "vital.weak") : 0);
         to.add(Works.strain(body));
     }

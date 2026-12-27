@@ -92,7 +92,7 @@ enum Cost {
     final Side side;
     /** Microseconds it may take of each tick or picture. */
     final int most;
-    private long spent;
+    long spent;
     /** What it took on average in the last second. */
     volatile double micros;
     volatile int level;

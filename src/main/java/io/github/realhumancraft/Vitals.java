@@ -353,7 +353,7 @@ final class Vitals {
             return;
         }
         if (!person) Bodies.live(body, after, slow);
-        if (!person && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")) {
+        if (!person && !after.containsKey(TUMBLE) && !after.containsKey("vital.oxygen") && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")) {
             body.removeData(Injuries.STATE);
             WOUNDED.remove(body);
         }
@@ -455,7 +455,11 @@ final class Vitals {
     static EntityDimensions size(LivingEntity body, EntityDimensions normal) {
         // Minecraft makes the dead tiny at once.
         if (falling(body)) return body.getType().getDimensions().scale(body.getScale());
-        return down(body) ? EntityDimensions.scalable(0.6f, 0.6f).withEyeHeight(0.4f).scale(body.getScale()) : normal;
+        if (body instanceof Player) return down(body) ? EntityDimensions.scalable(0.6f, 0.6f).withEyeHeight(0.4f).scale(body.getScale()) : normal;
+        if (body.isAlive() ? !limp(body) : Bodies.of(body) == Bodies.Kind.SLIME) return normal;
+        // Lying there it is as long as it was tall, more or less; a box can't turn with it.
+        var stood = body.getType().getDimensions();
+        return EntityDimensions.scalable(Math.max(stood.width(), Math.min(1.1f, stood.height() * 0.5f)), Math.min(0.45f, stood.height() * 0.5f)).scale(body.getScale());
     }
 
     /** Runs on both sides, since the state may arrive at any moment. */

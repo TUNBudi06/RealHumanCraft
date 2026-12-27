@@ -318,11 +318,28 @@ fn shoved(limbs: &mut Limbs, shove: &Shove) -> bool {
     touched
 }
 
+/// A body as a line with a thickness, and the ball around it.
+pub struct Capsule {
+    line: (V3, V3),
+    thick: f32,
+    middle: V3,
+    reach: f32,
+}
+
+pub fn capsules(bodies: &[Body], states: &[State], place: V3, out: &mut Vec<Capsule>) {
+    out.clear();
+    out.extend(bodies.iter().zip(states).map(|(b, s)| {
+        let (from, to, thick) = capsule(b, s);
+        Capsule { line: (from + place, to + place), thick, middle: s.pos + place, reach: (to - from).len() * 0.5 + thick }
+    }));
+}
+
 /// One ragdoll among others.
 pub struct Neighbour<'a> {
     pub bodies: &'a [Body],
     pub states: &'a mut [State],
-    pub place: V3,
+    /// Its capsules, all moved to the place that all ragdolls share.
+    pub capsules: &'a [Capsule],
     /// Asleep, or on its way to a graphics card.
     pub fixed: bool,
     /// Ticks since it fell.
@@ -331,17 +348,18 @@ pub struct Neighbour<'a> {
 
 /// Keeps two ragdolls from sinking into each other. Returns true when it was hard enough to wake a sleeper.
 pub fn apart(a: &mut Neighbour, b: &mut Neighbour) -> bool {
-    let way = b.place - a.place;
     let old = (a.age.min(b.age) as f32 - HEAP[0]) / HEAP[1];
     let fastest = APART_FASTEST * (1.0 - old).clamp(HEAP[2], 1.0);
     let mut hard = false;
-    for i in 0..a.bodies.len() {
-        let one = capsule(&a.bodies[i], &a.states[i]);
-        for k in 0..b.bodies.len() {
-            let two = capsule(&b.bodies[k], &b.states[k]);
-            let (p, q) = nearest((one.0, one.1), (two.0 + way, two.1 + way));
+    for (i, one) in a.capsules.iter().enumerate() {
+        for (k, two) in b.capsules.iter().enumerate() {
+            let (between, reach) = (two.middle - one.middle, one.reach + two.reach);
+            if between.dot(between) > reach * reach {
+                continue;
+            }
+            let (p, q) = nearest(one.line, two.line);
             let gap = q - p;
-            let depth = one.2 + two.2 - gap.len();
+            let depth = one.thick + two.thick - gap.len();
             if depth <= 0.0 {
                 continue;
             }

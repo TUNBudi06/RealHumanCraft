@@ -40,7 +40,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.Vec3;
 
-/** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
+/** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | corpses clear | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
  * | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
 final class BodySimCommand {
@@ -55,6 +55,11 @@ final class BodySimCommand {
                 .then(literal("ragdoll").then(argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
                         .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
                         .executes(c -> ragdoll(c.getSource(), ResourceArgument.getSummonableEntityType(c, "mob").value()))))
+                .then(literal("corpses").then(literal("clear").executes(c -> {
+                    int n = Fallen.sweep(c.getSource().getLevel());
+                    c.getSource().sendSuccess(() -> Component.translatable("realhumancraft.corpses", n), true);
+                    return n;
+                })))
                 .then(literal("hit").then(argument("part", StringArgumentType.word())
                         .suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))
                         .then(argument("kind", StringArgumentType.word())

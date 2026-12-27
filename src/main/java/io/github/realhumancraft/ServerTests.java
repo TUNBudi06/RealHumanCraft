@@ -23,6 +23,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -30,6 +31,7 @@ import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -650,7 +652,11 @@ public final class ServerTests {
             body.setData(Injuries.STATE, new HashMap<>(Map.of("chest.cut", 0.5f, "chest.bleed", 0.1f, "left_forearm.cut", 0.4f, "left_forearm.bruise", 0.6f, "right_thigh.bone", 0.5f)));
             Vitals.watch(body);
         }
+        long[] before = new long[Cost.values().length];
+        test.runAfterDelay(60, () -> { for (var c : Cost.values()) before[c.ordinal()] = c.spent; });
         test.runAfterDelay(120, () -> {
+            RealHumanCraft.LOG.info("{} bodies lie there, Rust needs {} us for them", Fallen.ALL.size(), (int) Fallen.rust);
+            RealHumanCraft.LOG.info("Costs in us: {}", java.util.Arrays.stream(Cost.values()).filter(c -> c.spent > 600_000).map(c -> c + " " + (c.spent - before[c.ordinal()]) / 60_000).toList());
             RealHumanCraft.LOG.info("20 players and 100 creatures cost {} us per tick, their bodies {} us of a round", (int) RealHumanCraft.tickMicros, (int) Vitals.micros);
             test.assertTrue(RealHumanCraft.tickMicros < 2000, "the mod takes " + RealHumanCraft.tickMicros + " us per tick");
             for (var body : all) {
@@ -662,7 +668,7 @@ public final class ServerTests {
     }
 
     /** A corpse stays, falls to the floor, takes its entity along and comes to rest. */
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(template = "empty", batch = "falls", timeoutTicks = 200)
     public static void corpsesFallAndStay(GameTestHelper test) {
         var level = test.getLevel();
         var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
@@ -685,7 +691,7 @@ public final class ServerTests {
     }
 
     /** Someone who is knocked over lies there, can't act, and gets up again by themselves. */
-    @GameTest(template = "empty", timeoutTicks = 260)
+    @GameTest(template = "empty", batch = "falls", timeoutTicks = 260)
     public static void whoeverIsKnockedOverGetsUpAgain(GameTestHelper test) {
         var villager = test.spawn(EntityType.VILLAGER, 1, 1, 1);
         var push = DeathPayload.quiet(villager, DeathPayload.Manner.LIMP).pushed(new Vec3(0, 0.1, 0.15), DeathPayload.NONE, villager.position(), Vec3.ZERO, 0)
@@ -699,7 +705,7 @@ public final class ServerTests {
     }
 
     /** A body follows the one who drags it, goes up on the shoulder, flies when it is thrown, and a cow is too heavy. */
-    @GameTest(template = "empty", timeoutTicks = 300)
+    @GameTest(template = "empty", batch = "falls", timeoutTicks = 300)
     public static void bodiesCanBeDraggedCarriedAndThrown(GameTestHelper test) {
         var player = test.makeMockServerPlayerInLevel();
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
@@ -733,6 +739,44 @@ public final class ServerTests {
             zombie.discard();
             player.server.getPlayerList().remove(player);
             test.succeed();
+        });
+    }
+
+    /** Sand buries people until someone digs them out; a golem's blow and a crash throw them; a corpse can be kicked. */
+    @GameTest(template = "empty", batch = "falls", timeoutTicks = 300)
+    public static void whatTakesPeopleOffTheirFeet(GameTestHelper test) {
+        var level = test.getLevel();
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        var above = test.absolutePos(new BlockPos(1, 3, 1));
+        level.setBlockAndUpdate(above, Blocks.SAND.defaultBlockState());
+        FallingBlockEntity.fall(level, above, Blocks.SAND.defaultBlockState()).setDeltaMovement(0, -0.6, 0);
+        test.runAfterDelay(60, () -> {
+            test.assertTrue(Vitals.limp(villager) && Injuries.of(villager).keySet().stream().anyMatch(k -> k.contains(".bruise") || k.contains(".bone") || k.contains(".muscle")), "sand does nothing: " + Injuries.of(villager));
+            test.assertTrue(Vitals.get(villager, "vital.oxygen") > 0.05f, "breathes freely under sand: " + Injuries.of(villager));
+            for (var pos : BlockPos.betweenClosed(above.offset(-2, -3, -2), above.offset(2, 1, 2))) if (level.getBlockState(pos).is(Blocks.SAND)) level.removeBlock(pos, false);
+        });
+        test.runAfterDelay(200, () -> {
+            test.assertTrue(!Vitals.limp(villager) && villager.isAlive(), "still held down");
+            var golem = test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, 1, 1, 1);
+            villager.setHealth(20);
+            villager.hurt(level.damageSources().mobAttack(golem), 6);
+            golem.discard();
+            test.assertTrue(Vitals.limp(villager), "a golem's fist does not throw anyone");
+            villager.kill();
+        });
+        test.runAfterDelay(230, () -> {
+            var player = test.makeMockServerPlayerInLevel();
+            player.moveTo(villager.position().add(0, 0, -1), 0, 45);
+            var f = Fallen.of(villager);
+            var was = java.util.stream.IntStream.range(0, 10).mapToObj(f::at).toList();
+            test.assertTrue(Fallen.struck(player, villager), "nothing to kick");
+            player.server.getPlayerList().remove(player);
+            test.runAfterDelay(8, () -> {
+                double most = java.util.stream.IntStream.range(0, 10).mapToDouble(i -> f.at(i).distanceTo(was.get(i))).max().orElse(0);
+                test.assertTrue(most > 0.1, "kicked only " + most);
+                villager.discard();
+                test.succeed();
+            });
         });
     }
 

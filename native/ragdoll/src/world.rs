@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::Instant;
 
-use crate::forces::{self, Limbs, Neighbour, Orders};
+use crate::forces::{self, Capsule, Limbs, Neighbour, Orders};
 use crate::gpu::{self, Flight};
 use crate::rig::{self, Rig, Role};
 use crate::solver::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, ROUGH, TICK};
@@ -363,6 +363,13 @@ impl World {
     /// Ragdolls that touch push each other away. Those on a card can't be moved now, but others can lean on them.
     fn part(&mut self, away: &HashSet<u32>) {
         let reach: Vec<(V3, V3)> = self.ragdolls.iter().map(Ragdoll::reach).collect();
+        let mut capsules: Vec<Vec<Capsule>> = vec![];
+        capsules.resize_with(self.ragdolls.len(), Vec::new);
+        let shape = |all: &mut Vec<Vec<Capsule>>, i: usize, r: &Ragdoll| {
+            if all[i].is_empty() {
+                forces::capsules(&r.bodies, &r.states, r.orders.place, &mut all[i]);
+            }
+        };
         for i in 1..self.ragdolls.len() {
             for k in 0..i {
                 let (front, back) = self.ragdolls.split_at_mut(i);
@@ -373,11 +380,13 @@ impl World {
                 if a.asleep() && b.asleep() || apart.x > 0.0 || apart.y > 0.0 || apart.z > 0.0 {
                     continue;
                 }
+                shape(&mut capsules, k, a);
+                shape(&mut capsules, i, b);
                 let held = |r: &Ragdoll| r.asleep() || away.contains(&r.id);
                 let (held, held2) = (held(a), held(b));
                 let hard = forces::apart(
-                    &mut Neighbour { bodies: &a.bodies, states: &mut a.states, place: a.orders.place, fixed: held, age: a.age },
-                    &mut Neighbour { bodies: &b.bodies, states: &mut b.states, place: b.orders.place, fixed: held2, age: b.age },
+                    &mut Neighbour { bodies: &a.bodies, states: &mut a.states, capsules: &capsules[k], fixed: held, age: a.age },
+                    &mut Neighbour { bodies: &b.bodies, states: &mut b.states, capsules: &capsules[i], fixed: held2, age: b.age },
                 );
                 if hard {
                     [a, b].into_iter().filter(|r| r.asleep()).for_each(Ragdoll::wake);
@@ -758,6 +767,31 @@ mod tests {
         }
         println!("asleep every second: {still:?}");
         assert!(still[4] >= 20 && still[7] == 24, "{still:?}");
+    }
+
+    /// Not a check: prints what one tick of a heap costs, and what of it is pushing apart.
+    #[test]
+    #[ignore]
+    fn print_heap() {
+        for count in [5, 15, 30] {
+            let mut w = World { ragdolls: (0..count).map(sample).collect(), ..World::new() };
+            for (i, r) in w.ragdolls.iter_mut().enumerate() {
+                r.orders.place = v(0.13 * (i % 5) as f32, 0.2 * i as f32, 0.11 * (i % 7) as f32);
+                let floor = -r.orders.place.y;
+                r.boxes = vec![block(v(-20.0, floor - 1.0, -20.0), v(20.0, floor, 20.0), ROUGH)];
+            }
+            run(&mut w, 20);
+            let (mut all, mut apart) = (0.0, 0.0);
+            for _ in 0..20 {
+                let start = Instant::now();
+                w.part(&HashSet::new());
+                apart += start.elapsed().as_secs_f32();
+                let start = Instant::now();
+                run(&mut w, 1);
+                all += start.elapsed().as_secs_f32();
+            }
+            println!("{count}: {:.0} us per tick, apart {:.0}", all * 5e4, apart * 5e4);
+        }
     }
 
     #[test]

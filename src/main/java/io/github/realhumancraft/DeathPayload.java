@@ -45,7 +45,7 @@ record DeathPayload(int entity, Vec3 velocity, int kind, Vec3 origin, Vec3 direc
     }
 
     static final Type<DeathPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(RealHumanCraft.ID, "death"));
-    private static final StreamCodec<ByteBuf, Vec3> VEC = StreamCodec.composite(
+    static final StreamCodec<ByteBuf, Vec3> VEC = StreamCodec.composite(
             ByteBufCodecs.DOUBLE, Vec3::x, ByteBufCodecs.DOUBLE, Vec3::y, ByteBufCodecs.DOUBLE, Vec3::z, Vec3::new);
     static final StreamCodec<ByteBuf, DeathPayload> CODEC = Net.Traffic.DEATHS.counted(StreamCodec.of((buf, d) -> {
         ByteBufCodecs.VAR_INT.encode(buf, d.entity);

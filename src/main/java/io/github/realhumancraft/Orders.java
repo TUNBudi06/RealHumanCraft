@@ -3,6 +3,7 @@ package io.github.realhumancraft;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.util.List;
 import java.util.function.ToIntFunction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -22,6 +23,13 @@ final class Orders {
     private static final float DROWNED = 1.6f, SOAKED = 0.1f;
     /** Radius of a fist or foot that strikes a body. */
     private static final float FIST = 0.35f;
+
+    /** Blocks are looked up a little further than needed, so that the next ticks can do without; and the most of those. */
+    private static final double MARGIN = 0.4;
+    private static final int LOOK = 4;
+
+    private AABB seen;
+    private int since;
 
     final FloatArrayList grips = new FloatArrayList(), shoves = new FloatArrayList();
     Act act = Act.NONE;
@@ -90,9 +98,19 @@ final class Orders {
                 stiff, act.ordinal(), strength, wound, broken, grips.size() / 5, shoves.size() / 8, -1));
         to.addAll(grips);
         to.addAll(shoves);
-        if (blocks) to.set(start + NUMBERS - 1, RagdollWorld.addBoxes(level, reach, origin, to));
+        if (blocks && (seen == null || ++since >= LOOK || !holds(seen, reach))) {
+            // Whole blocks: otherwise a body that turned over in its sleep would find other blocks around it, and wake up.
+            if (seen == null || !holds(seen, reach)) seen = new AABB(Mth.floor(reach.minX - MARGIN), Mth.floor(reach.minY - MARGIN), Mth.floor(reach.minZ - MARGIN),
+                    Mth.ceil(reach.maxX + MARGIN), Mth.ceil(reach.maxY + MARGIN), Mth.ceil(reach.maxZ + MARGIN));
+            since = 0;
+            to.set(start + NUMBERS - 1, RagdollWorld.addBoxes(level, seen, origin, to));
+        }
         grips.clear();
         shoves.clear();
+    }
+
+    private static boolean holds(AABB outer, AABB inner) {
+        return outer.minX <= inner.minX && outer.minY <= inner.minY && outer.minZ <= inner.minZ && outer.maxX >= inner.maxX && outer.maxY >= inner.maxY && outer.maxZ >= inner.maxZ;
     }
 
     /** The flags of a part in Rust: what kind of limb it is, told from its name. */

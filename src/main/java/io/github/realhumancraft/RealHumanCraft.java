@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
@@ -75,6 +76,7 @@ public final class RealHumanCraft {
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
                 .playToServer(Carry.Ask.TYPE, Carry.Ask.CODEC, (p, c) -> Carry.ask((ServerPlayer) c.player(), p.toss()))
                 .playToClient(Carry.Told.TYPE, Carry.Told.CODEC, (p, c) -> Carry.receive(c.player().level(), p))
+                .playToClient(Fallen.Struck.TYPE, Fallen.Struck.CODEC, (p, c) -> Ragdolls.strike(p.entity(), p.at(), p.speed()))
                 .playToClient(DeathPayload.TYPE, DeathPayload.CODEC, (p, c) -> {
                     if (c.player().level().getEntity(p.entity()) instanceof LivingEntity victim) Ragdolls.onDeath(victim, p);
                 }));
@@ -108,7 +110,10 @@ public final class RealHumanCraft {
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
             BodyBatch.SERVER.run();
             Cost.WEIGHT.since(start);
-            timed(Cost.FALLEN, () -> Fallen.tick(e.getServer()));
+            timed(Cost.FALLEN, () -> {
+                Tumbles.tick(e.getServer());
+                Fallen.tick(e.getServer());
+            });
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
             timed(Cost.ACTIONS, () -> Actions.tick(e.getServer().getTickCount()));
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
@@ -141,6 +146,7 @@ public final class RealHumanCraft {
     private static void listenForBodies() {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
+            if (!e.getLevel().isClientSide && e.getEntity() instanceof FallingBlockEntity b) Tumbles.onFallingBlock(b);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.StartTracking e) -> {
             if (!(e.getTarget() instanceof LivingEntity l)) return;
@@ -158,7 +164,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> Vitals.moveIn((ServerPlayer) e.getEntity()));
         NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {
             // Asked for the first time from inside the constructor, before there is any data.
-            if (e.getEntity() instanceof Player p && p.tickCount > 0) e.setNewSize(Vitals.size(p, e.getNewSize()));
+            if (e.getEntity() instanceof LivingEntity l && l.tickCount > 0) e.setNewSize(Vitals.size(l, e.getNewSize()));
         });
         NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> Vitals.checkSize(e.getEntity()));
         NeoForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Start e) -> {
@@ -184,6 +190,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((AttackEntityEvent e) -> {
             if (Vitals.useless(e.getEntity(), InteractionHand.MAIN_HAND)) e.setCanceled(true);
+            else if (e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity body && Fallen.struck(p, body) && !body.isAlive()) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);

@@ -291,5 +291,7 @@
   "realhumancraft.cost.fallen": "Bodies lying around",
   "realhumancraft.configuration.dyingSeconds": "Seconds in which dying muscles still react",
   "realhumancraft.configuration.corpseMinutes": "Minutes a corpse stays",
-  "realhumancraft.configuration.corpses": "Most corpses in each dimension"
+  "realhumancraft.configuration.corpses": "Most corpses in each dimension",
+  "realhumancraft.corpses": "Cleared %s corpses",
+  "realhumancraft.configuration.tumbles": "People can fall while they live"
 }

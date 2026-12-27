@@ -149,6 +149,11 @@ public final class Ragdolls {
         entity.refreshDimensions();
     }
 
+    /** How someone goes down who still stands. */
+    static DeathPayload.Manner manner(LivingEntity entity) {
+        return SINKING.get(entity) instanceof Sinking s ? s.death.manner() : DeathPayload.Manner.SINK;
+    }
+
     private static void stopSinking(LivingEntity entity) {
         if (SINKING.remove(entity) == null) return;
         Vitals.FALLING.remove(entity);
@@ -199,7 +204,7 @@ public final class Ragdolls {
         measure();
         // Catches deaths the server didn't announce, such as the dragon's.
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity l && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l.isAlive() && Vitals.limp(l) && !l.isSleeping()) && of(l) == null) onDeath(l, DeathPayload.quiet(l, DeathPayload.Manner.LIMP));
+            if (e instanceof LivingEntity l && !SINKING.containsKey(l) && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l.isAlive() && Vitals.limp(l) && !l.isSleeping()) && of(l) == null) onDeath(l, DeathPayload.quiet(l, DeathPayload.Manner.LIMP));
         }
         sink();
         for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive());
@@ -271,7 +276,8 @@ public final class Ragdolls {
         if (r.entity instanceof EnderDragon) return r.entity.isRemoved();
         // As long as the server keeps the corpse, and your own view hangs on yours until you respawn.
         if (!r.entity.isRemoved()) return false;
-        return r.entity != mc.player && ++r.gone > ClientConfig.seconds() * 20;
+        // A server that keeps no corpses takes them away at once; one that does has cleared this one up.
+        return r.entity != mc.player && (++r.gone > ClientConfig.seconds() * 20 || r.gone == 1 && r.age > 60);
     }
 
     private static void remove(Ragdoll r, boolean smoke) {

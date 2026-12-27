@@ -20,7 +20,15 @@ final class Dying {
     /** How often a damaged brain ends in a seizure. */
     private static final float SEIZURE = 0.3f;
 
+    /** The next one dies this way whatever killed them; for pictures. */
+    static DeathPayload.Manner forced;
+
     static DeathPayload of(LivingEntity victim, DamageSource source) {
+        if (forced != null) {
+            var d = pushed(victim, source).acting(forced, Orders.Act.CLUTCH, "chest", 0.6f, 2);
+            forced = null;
+            return d;
+        }
         var push = pushed(victim, source);
         var random = victim.getRandom();
         // Never twice the same.

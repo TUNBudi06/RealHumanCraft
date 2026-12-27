@@ -1,5 +1,6 @@
 package io.github.realhumancraft;
 
+import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.Arrays;
@@ -7,11 +8,17 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.player.Player;
@@ -28,7 +35,8 @@ final class Fallen {
     static final Map<LivingEntity, Fallen> ALL = new LinkedHashMap<>();
     private static final Int2ObjectOpenHashMap<Fallen> BY_ID = new Int2ObjectOpenHashMap<>();
     private static final FloatArrayList INPUT = new FloatArrayList();
-    static double micros;
+    /** Of each tick, and the part of it in Rust. */
+    static double micros, rust;
 
     /** Must match rig.rs. */
     private static final int PART = 44;
@@ -40,6 +48,13 @@ final class Fallen {
     private static final int SORE = 8;
     /** Ticks someone knocked over lies still before getting up, and after which they do anyway. */
     private static final int BREATHER = 14, LONGEST = 160;
+    /** Ticks after which someone gets out from under a block alone. */
+    private static final int WRIGGLES = 600;
+    /** Blocks per tick someone staggers back, and the ticks before the fall in which they no longer do. */
+    private static final double STEP_BACK = 0.055;
+    private static final int STAGGER_ENDS = 10;
+    /** Blocks per second a blow gives a body. */
+    private static final double KICK = 18;
     /** Speed down from which a falling body hurts whoever is below. */
     private static final double CRUSHES = 5;
     /** Ticks after which a corpse begins to stiffen, is stiff, softens again and is soft. */
@@ -57,6 +72,10 @@ final class Fallen {
     int id = -1;
     private int wait, age, acting, calm;
     boolean asleep;
+    /** A block that fell on it and holds it down, and the ticks it has been there. */
+    private Entity weight;
+    private BlockPos pinned;
+    private int pinnedFor;
 
     private Fallen(LivingEntity body) {
         this.body = body;
@@ -92,11 +111,37 @@ final class Fallen {
         return true;
     }
 
+    /** A fist or foot hits a body that lies there: it goes the way of the blow, the more the faster they come. */
+    static boolean struck(LivingEntity attacker, LivingEntity target) {
+        if (!(ALL.get(target) instanceof Fallen f) || f.id < 0) return false;
+        Vec3 way = attacker.getLookAngle();
+        // From behind the part that is hit, so that it goes the way of the blow.
+        Vec3 at = f.nearest(attacker.getEyePosition(), way).subtract(way.multiply(1, 0, 1).normalize().scale(0.2));
+        Vec3 speed = way.multiply(1, 0.4, 1).normalize().scale(KICK).add(Orders.speed(attacker).scale(0.8)).add(0, 1.2, 0);
+        f.strike(at, speed);
+        Net.tell(target, new Struck(target.getId(), at, speed));
+        target.level().playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_KNOCKBACK, attacker.getSoundSource(), 0.6f, 0.7f);
+        return true;
+    }
+
+    /** Clients let their ragdoll feel the same blow. */
+    record Struck(int entity, Vec3 at, Vec3 speed) implements CustomPacketPayload {
+        static final Type<Struck> TYPE = new Type<>(Injuries.id("struck"));
+        static final StreamCodec<ByteBuf, Struck> CODEC = Net.Traffic.REACTIONS.counted(StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Struck::entity, DeathPayload.VEC, Struck::at, DeathPayload.VEC, Struck::speed, Struck::new));
+
+        @Override
+        public Type<Struck> type() {
+            return TYPE;
+        }
+    }
+
     static void mark(LivingEntity body, String key, float value) {
         var state = Injuries.copy(Injuries.of(body));
         if (value > 0) state.put(key, value);
         else state.remove(key);
         body.setData(Injuries.STATE, state);
+        body.refreshDimensions();
         Vitals.watch(body);
     }
 
@@ -109,10 +154,37 @@ final class Fallen {
         return !body.isAlive() && ALL.containsKey(body);
     }
 
+    /** From now on a block holds it down, until someone digs it away. */
+    void pin(Entity block) {
+        weight = block;
+        pinnedFor = 0;
+    }
+
+    /** Under a block, or where a body does not fit upright. */
+    private boolean stuck() {
+        if (weight != null && !weight.isRemoved()) return true;
+        if (weight != null) pinned = weight.blockPosition();
+        weight = null;
+        if (pinned != null && (++pinnedFor > WRIGGLES || body.level().getBlockState(pinned).getCollisionShape(body.level(), pinned).isEmpty())) pinned = null;
+        // The weight on the chest leaves little room for air.
+        if (pinned != null && pinnedFor % 4 == 0) mark(body, "vital.oxygen", Math.max(Vitals.get(body, "vital.oxygen"), Math.min(0.7f, Vitals.get(body, "vital.oxygen") + 0.04f)));
+        return pinned != null;
+    }
+
     /** The oldest corpses go first, never a player's. */
     private static void makeRoom(Level level) {
         var dead = ALL.values().stream().filter(f -> f.body.level() == level && !f.body.isAlive() && !(f.body instanceof Player)).toList();
         dead.stream().limit(Math.max(0, dead.size() - ServerConfig.CORPSES.get())).forEach(Fallen::leave);
+    }
+
+    /** Takes all corpses out of a world except those of players. Returns how many. */
+    static int sweep(Level level) {
+        var dead = ALL.values().stream().filter(f -> f.body.level() == level && !f.body.isAlive() && !(f.body instanceof Player)).toList();
+        for (var f : dead) {
+            f.leave();
+            f.body.discard();
+        }
+        return dead.size();
     }
 
     static void tick(MinecraftServer server) {
@@ -131,17 +203,28 @@ final class Fallen {
         for (var f : ALL.values()) {
             f.age++;
             if (f.id < 0 && f.wait-- <= 0) f.fall();
-            if (f.id < 0) continue;
+            if (f.id < 0) {
+                f.stepBack();
+                continue;
+            }
             f.describe(input, common.computeIfAbsent(f.body.level(), l -> f.origin.add(1e5 * common.size(), 0, 0)));
             room += RagdollWorld.REPORT + f.places.length;
         }
         float[] result = BY_ID.isEmpty() ? null : RagdollWorld.SERVER.tick(input, room);
+        if (result != null) rust += (result[0] - rust) * 0.1;
         for (int i = 0, at = RagdollWorld.HEAD; result != null && i < result[2]; i++) {
             var f = BY_ID.get((int) result[at]);
             if (f != null) f.follow(result, at);
             at += RagdollWorld.REPORT + 7 * (int) result[at + 10];
         }
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
+    }
+
+    /** Whoever was shot in the chest takes a few steps back. The own game of a player would not know of them. */
+    private void stepBack() {
+        if (how.manner() != DeathPayload.Manner.STAGGER || body instanceof Player || wait < STAGGER_ENDS) return;
+        double yaw = Math.toRadians(body.yBodyRot);
+        body.move(MoverType.SELF, new Vec3(Math.sin(yaw) * STEP_BACK, -0.08, -Math.cos(yaw) * STEP_BACK));
     }
 
     private boolean over() {
@@ -170,6 +253,7 @@ final class Fallen {
         ALL.clear();
         BY_ID.clear();
         Carry.clear(false);
+        Tumbles.clear();
     }
 
     /** Someone who comes back into the world as a corpse already lies there. */
@@ -260,11 +344,30 @@ final class Fallen {
         return origin.add(places[part * 7], places[part * 7 + 1], places[part * 7 + 2]);
     }
 
+    /** The middle of the part closest to where someone looks. */
+    private Vec3 nearest(Vec3 eye, Vec3 way) {
+        Vec3 best = at(0);
+        double least = Double.MAX_VALUE;
+        for (int i = 0; i < places.length / 7; i++) {
+            Vec3 to = at(i).subtract(eye);
+            double off = to.subtract(way.scale(Math.max(0, to.dot(way)))).lengthSqr();
+            if (off < least) {
+                least = off;
+                best = at(i);
+            }
+        }
+        return best;
+    }
+
     private void describe(FloatArrayList input, Vec3 common) {
         if (!body.isAlive() && age % 20 == 0) stiffen();
         orders.look(body, how, acting++, this::bodyOf);
         var hold = Carry.of(body);
         if (hold != null) hold.grip(orders, origin, this::bodyOf);
+        if (pinned != null) {
+            int leg = Math.max(bodyOf("right_shin"), 0);
+            orders.grip(leg, Vec3.atCenterOf(pinned).subtract(origin), 0.5f);
+        }
         orders.walkers(body, reach, origin, hold == null ? List.of() : List.of(hold.carrier()));
         // A sleeping one only needs to notice when its floor disappears.
         orders.write(input, id, 0, body.level(), reach, origin, at(0), common, !asleep || (age + id) % 10 == 0);
@@ -343,7 +446,7 @@ final class Fallen {
 
     private void rise(Vec3 way) {
         calm = asleep || way.length() * 20 < 0.5 ? calm + 1 : 0;
-        if (Carry.of(body) != null || calm < BREATHER * (1 + 2 * Vitals.get(body, "vital.pain")) && age < LONGEST) return;
+        if (stuck() || Carry.of(body) != null || calm < BREATHER * (1 + 2 * Vitals.get(body, "vital.pain")) && age < LONGEST) return;
         mark(body, Vitals.TUMBLE, 0);
         if (body instanceof ServerPlayer p) Vitals.react(p, "wake", 1.6f * Vitals.pace(p));
         leave();

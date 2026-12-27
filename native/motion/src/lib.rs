@@ -187,6 +187,31 @@ mod tests {
     }
 
     #[test]
+    fn everyone_goes_down_in_a_way_of_their_own() {
+        let fall = |manner: f32| {
+            let mut crowd = Crowd::default();
+            let mut b = body(9.0);
+            run(&mut crowd, &b, 20);
+            // A hand on the chest.
+            (b[16], b[17], b[18], b[19]) = (1.0, 5.0, 4.0, -4.0);
+            b[22] = 2.0 + 10.0 * manner;
+            let all = run(&mut crowd, &b, 60);
+            let end = all.iter().position(|o| o[29] > 0.0).unwrap();
+            all[..=end].to_vec()
+        };
+        let kneels = fall(2.0);
+        let middle = kneels[kneels.len() / 2];
+        assert!((36..50).contains(&kneels.len()), "{}", kneels.len());
+        assert!((middle[19] - tuning::KNEEL).abs() < 0.7 && middle[15].abs() < 0.2 && middle[18] > 1.2, "on both knees {middle:?}");
+        assert!(middle[2] > 0.7 && middle[20] > 0.8 && middle[10].abs() < 0.4, "bent over, one hand on the wound, one on the ground");
+        let staggers = fall(3.0);
+        assert!((18..32).contains(&staggers.len()), "{}", staggers.len());
+        let steps = staggers.windows(2).filter(|w| w[0][15].signum() != w[1][15].signum()).count();
+        assert!(steps >= 2 && staggers[10][19] < 3.5 && staggers.last().unwrap()[19] > 6.0, "{steps} steps");
+        assert!(fall(4.0).len() < 9 && fall(1.0).len() < 15);
+    }
+
+    #[test]
     fn weakness_sways_and_staggers_as_much_as_there_is_of_it() {
         let most = |weak: f32, k: usize| {
             let mut b = body(10.0);

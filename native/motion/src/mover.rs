@@ -1,6 +1,6 @@
 //! One body that stands, walks, lands and gets tired.
 
-use crate::fall::{Fall, LIES};
+use crate::fall::{self, Fall, LIES};
 use crate::limbs::{reach, reach_down, stand};
 use crate::pose::Poser;
 use crate::spring::Spring;
@@ -29,7 +29,7 @@ impl Now<'_> {
         self.0[21] > 0.0
     }
     fn falls(&self) -> f32 {
-        self.0[22]
+        fall::read(self.0[22]).0
     }
     fn weak(&self) -> f32 {
         self.0[23].clamp(0.0, 1.0)
@@ -157,7 +157,7 @@ impl Mover {
             self.fall = None;
         } else if now.falls() != LIES {
             if self.fall.is_none() {
-                self.fall = Some(Fall::new(now.falls(), |range| self.between(range)));
+                self.fall = Some(Fall::new(now.falls(), fall::read(now.0[22]).1, |range| self.between(range)));
             }
             if let Some(fall) = &mut self.fall {
                 fall.step(now.0[16]);
@@ -295,19 +295,22 @@ impl Mover {
             let stride = swing * phase.cos() * SWING * amount;
             let reach = reach_down(stride * CALM - extra * 0.35, extra);
             let (hip, knee) = stand(sink + (self.feet[side].at - low) * PIXELS + (reach + step - LEG).max(0.0));
-            out[15 + side * 2] = hip - extra * 0.35 - stride * (1.0 - CALM);
-            out[16 + side * 2] = knee + extra;
+            let (kneels, thigh, shin) = self.fall.as_ref().map_or((0.0, 0.0, 0.0), Fall::knees_down);
+            let back = self.fall.as_ref().map_or(0.0, |f| f.stride(side));
+            let hip = hip - extra * 0.35 - stride * (1.0 - CALM) + back;
+            out[15 + side * 2] = hip + (thigh - hip) * kneels;
+            out[16 + side * 2] = knee + extra + (shin - knee - extra) * kneels;
         }
         out[19] = sink - low * PIXELS + step;
     }
 
     /// A hand goes to where it is needed, and lets go softly.
     fn reach(&mut self, now: &Now, strength: f32, breath: f32, out: &mut [f32]) {
-        let startled = self.fall.as_ref().is_some_and(Fall::startled);
+        let (startled, holds) = self.fall.as_ref().map_or((false, false), |f| (f.startled(), f.holds()));
         // 3 and 4 are a wall within reach, for whoever needs one; someone who falls lets go of everything.
         let hand = match now.0[16] {
             wall if wall > 2.0 && !self.weak.holds => 0.0,
-            _ if self.fall.is_some() && !startled => 0.0,
+            _ if self.fall.is_some() && !holds => 0.0,
             hand => hand,
         };
         let hold = self.hold.step(if hand == 0.0 { 0.0 } else { 1.0 }, if startled { REFLEX } else { BLEND }, 0.0).clamp(0.0, 1.0);

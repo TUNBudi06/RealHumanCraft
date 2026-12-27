@@ -118,12 +118,14 @@ final class Injuries {
         Kind kind = kind(e.getSource());
         if (kind == null) return;
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
-        if (hit(victim, blow) != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
+        var result = hit(victim, blow);
+        if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
         // For people the wound itself decides what happens next. Only someone who is already down is finished off.
         // A blow worth all health, such as a fall from a tower, still kills at once.
         if (victim instanceof Player && !Vitals.out(victim) && e.getNewDamage() < victim.getMaxHealth()) {
             e.setNewDamage(shock(victim, e.getNewDamage()));
         }
+        if (result != null && e.getNewDamage() < victim.getHealth()) Tumbles.afterHit(victim, e.getSource(), blow, result);
     }
 
     static float shock(LivingEntity victim, float damage) {
