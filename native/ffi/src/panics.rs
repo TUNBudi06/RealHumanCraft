@@ -19,6 +19,7 @@ pub enum Part {
     Motion,
     Blood,
     Budget,
+    Gore,
 }
 
 pub const BAD_BUFFER: jint = -1;

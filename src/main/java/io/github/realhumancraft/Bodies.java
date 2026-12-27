@@ -159,7 +159,7 @@ final class Bodies {
             dents = true;
         }
         // From the inside out: no hand without an arm.
-        if (!dents) Anatomy.of(body).regions().stream().filter(r -> state.containsKey(r + ".lost")).findFirst().ifPresent(r -> state.remove(r + ".lost"));
+        if (!dents) Anatomy.of(body).regions().stream().filter(r -> state.containsKey(r + ".lost")).findFirst().ifPresent(r -> state.keySet().removeIf(k -> k.startsWith(r + ".")));
         body.setData(Injuries.STATE, state);
         body.heal(25);
         iron.consume(1, player);

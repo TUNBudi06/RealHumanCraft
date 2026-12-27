@@ -80,6 +80,7 @@ public final class ServerTests {
                 case BLOOD -> NativeEngine.bloodTick(in, 5, out, 64);
                 case BUDGET -> NativeEngine.device(out, 64);
                 case CACHE -> NativeEngine.cacheRead(0, "minecraft:cow", in, 0);
+                case GORE -> NativeEngine.goreEnd(in, out, 64);
             };
             test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);
         }

@@ -104,20 +104,30 @@ public final class Skin {
         return picture;
     }
 
-    private static int tone(ResourceLocation skin) {
+    /** The colour of a skin, as blue, green and red: of the cheek of a player, or at a place of another creature's picture. */
+    static int tone(ResourceLocation skin, float u, float v) {
+        return TONES.computeIfAbsent(skin, s -> read(s, u, v));
+    }
+
+    static int tone(AbstractClientPlayer player) {
+        return tone(player.getSkin().texture(), 21 / 128f, 27 / 128f);
+    }
+
+    private static int read(ResourceLocation skin, float u, float v) {
         Minecraft.getInstance().getTextureManager().getTexture(skin).bind();
         int wide = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
-        if (wide < 64) return USUAL_TONE;
-        try (var image = new NativeImage(wide, GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT), false)) {
+        int high = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        if (wide < 32) return USUAL_TONE;
+        try (var image = new NativeImage(wide, high, false)) {
             image.downloadTexture(0, false);
-            return image.getPixelRGBA(wide * 21 / 128, wide * 27 / 128);
+            return image.getPixelRGBA(Math.min(wide - 1, (int) (wide * u)), Math.min(high - 1, (int) (high * v)));
         }
     }
 
     private static void paint(AbstractClientPlayer player, Picture picture, Map<String, Float> state, List<Marks.Mark> marks) {
         long start = System.nanoTime();
         float blood = Math.min(1, ClientConfig.BLOOD.get() / 100f);
-        int tone = TONES.computeIfAbsent(player.getSkin().texture(), Skin::tone);
+        int tone = tone(player);
         var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255);
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
@@ -242,6 +252,7 @@ public final class Skin {
         }
         draw(m, pose, buffers, light, player);
         Embedded.draw(m, pose, buffers, light, player);
+        Stumps.draw(m, pose, buffers, light, player, player.getSkin().texture());
         for (var part : bare) part.visible = false;
         Works.draw(m, pose, buffers, light, player);
         WatchView.both(m, pose, buffers, light, player);
@@ -258,7 +269,9 @@ public final class Skin {
                 sleeve.render(pose, out, light, OverlayTexture.NO_OVERLAY);
             }
         }
-        Embedded.draw(player, List.of(new PartPoser.Found(arm, Embedded.poseOf(arm, pose), -1)), pose, buffers, light);
+        var limb = new PartPoser.Found(arm, Embedded.poseOf(arm, pose), -1);
+        Embedded.draw(player, List.of(limb), pose, buffers, light);
+        Stumps.draw(limb, sleeve.visible, pose, buffers, light, player, player.getSkin().texture());
         WatchView.arm(pose, buffers, light, player, arm, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
     }
 

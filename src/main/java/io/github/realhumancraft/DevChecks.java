@@ -228,6 +228,7 @@ final class DevChecks {
                 mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
                 if (outside) mc.player.setYRot(45);
             }
+            mc.options.fov().set(outside && scene.name.startsWith("gore") ? 35 : 70);
             play(mc, scene, n);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
             if (outside && scene.name.equals("leg_lost")) {
@@ -438,6 +439,17 @@ final class DevChecks {
             new Scene("crowd_java", 70, "bodysim engine java"),
             new Scene("crowd_dead", 30, "bodysim engine rust", "kill @e[type=!player]"),
             // The chat must tell what failed, and the zombie dies the old way.
+            new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
+            new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
+            new Scene("gore_dry", 40, "bodysim amputate left_upper_arm", "bodysim amputate right_forearm", CLOSE),
+            new Scene("gore_bandaged", 130, ARM_OFF, CLOSE, TREAT + "bandage"),
+            new Scene("gore_healed", 20, ARM_OFF, CLOSE, "bodysim pass 1500"),
+            new Scene("gore_mobs", 20, "time set 13500", "summon zombie ~-1 ~ ~2.5 {NoAI:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "summon skeleton ~1 ~ ~2.5 {NoAI:1b,Tags:[\"k\"],Rotation:[180f,0f]}",
+                    "bodysim amputate left_forearm @e[tag=k,type=zombie,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,type=skeleton,limit=1]"),
+            new Scene("gore_dead", 40, "kill @e[tag=k]"),
+            new Scene("gore_near", 10, "gore ALL", "time set 2000", "kill @e[type=!player]", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim amputate left_forearm @e[tag=k,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,limit=1]"),
+            new Scene("gore_near_torn", 10, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blast 60 @e[tag=k,limit=1]", "bodysim hit right_forearm blast 60 @e[tag=k,limit=1]"),
+            new Scene("gore_near_plain", 10, "gore SKIN_ONLY", "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blast 60 @e[tag=k,limit=1]", "bodysim amputate right_forearm @e[tag=k,limit=1]"),
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Bodies nothing holds up any more; only for pictures. */
     private static final List<Scene> LIMP = List.of(
@@ -553,6 +565,10 @@ final class DevChecks {
             }
             if (command.startsWith(REACT)) {
                 server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), command.substring(REACT.length())));
+                continue;
+            }
+            if (command.startsWith("gore ")) {
+                ClientConfig.GORE.set(ClientConfig.Gore.valueOf(command.substring(5)));
                 continue;
             }
             if (command.startsWith("manner ")) {

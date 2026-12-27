@@ -12,6 +12,8 @@ use crate::tuning::{
 
 /// How fast each layer heals; a bruise changes its colour for days.
 const HEALS: [(usize, f32); 7] = [(0, 0.0004), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, 0.0006)];
+/// The same for the end of a limb.
+const STUMP_HEALS: f32 = 0.0006;
 
 impl Body<'_> {
     pub(crate) fn live_with_wounds(&mut self, care: &Care, toll: &mut Toll) {
@@ -20,6 +22,10 @@ impl Body<'_> {
             bleed(own, care.pressed * let_through(own[BANDAGE]), closes, toll);
             wear_out(own);
             if own[LOST] > 0.0 {
+                if own[BLEED] == 0.0 {
+                    // At half the stump has grown over; what is gone stays gone.
+                    own[LOST] = (own[LOST] - STUMP_HEALS * care.heal).max(0.5);
+                }
                 continue;
             }
             let germs = own[INFECTION];

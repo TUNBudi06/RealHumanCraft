@@ -22,6 +22,11 @@ public final class PartPoser {
         float rhc$bend();
 
         void rhc$bend(float angle);
+
+        /** Where and how a limb was taken off, or null for a whole one. */
+        Limbs.Cut rhc$cut();
+
+        void rhc$cut(Limbs.Cut cut);
     }
 
     /** A drawn part, its pose and the index of the drawn part it hangs from (-1: none). */
@@ -148,11 +153,15 @@ public final class PartPoser {
         } else if (ragdoll == null) {
             if (draws) {
                 float bend = bendOf(part);
-                var upper = pose.last();
-                pose.pushPose();
-                bendAt(bend, pose.last());
-                drawHalves(part, joint(bend), upper, pose.last(), out, light, overlay, color);
-                pose.popPose();
+                if (bend == 0) {
+                    drawWhole(part, pose.last(), out, light, overlay, color);
+                } else {
+                    var upper = pose.last();
+                    pose.pushPose();
+                    bendAt(bend, pose.last());
+                    drawHalves(part, joint(bend), upper, pose.last(), out, light, overlay, color);
+                    pose.popPose();
+                }
             }
             for (ModelPart child : part.children.values()) child.render(pose, out, light, overlay, color);
         } else {
@@ -160,7 +169,7 @@ public final class PartPoser {
             if (piece != null) ragdoll.place(piece, false, pose.last());
             if (draws && !ragdoll.hidden(piece)) {
                 if (piece == null || piece.isWhole()) {
-                    for (var cube : part.cubes) cube.compile(pose.last(), out, light, overlay, color);
+                    drawWhole(part, pose.last(), out, light, overlay, color);
                 } else {
                     drawShaped(part, piece, pose, out, light, overlay, color);
                 }
@@ -168,6 +177,12 @@ public final class PartPoser {
             for (ModelPart child : part.children.values()) render(child, pose, out, light, overlay, color);
         }
         pose.popPose();
+    }
+
+    private static void drawWhole(ModelPart part, PoseStack.Pose pose, VertexConsumer out, int light, int overlay, int color) {
+        // Sodium draws boxes from its own copy, which knows nothing about torn sides.
+        if (Limbs.cutOf(part) != null) drawHalf(part, Float.MAX_VALUE, false, pose, pose, out, light, overlay, color);
+        else for (var cube : part.cubes) cube.compile(pose, out, light, overlay, color);
     }
 
     /** Draws a soft part vertex by vertex, or a bent part as two halves that meet at the bend. */

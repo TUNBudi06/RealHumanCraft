@@ -353,5 +353,11 @@
   "realhumancraft.handed": "Kamu memakai tangan %s. Luka parah di tangan itu mengurangi bidikan, kecepatan, dan tenaga. Tangan utama bisa diganti di Pengaturan, Kustomisasi Skin, Tangan Utama.",
   "realhumancraft.habits": "Stamina terlatih %s%%, otot terlatih %s%%",
   "realhumancraft.rush": "Adrenalin menahan nyeri: %s%%, sisa %s%%",
-  "realhumancraft.nothing_torn": "Tidak ada yang robek."
+  "realhumancraft.nothing_torn": "Tidak ada yang robek.",
+  "realhumancraft.part.gore": "potongan tubuh",
+  "realhumancraft.configuration.gore": "Potongan tubuh",
+  "realhumancraft.gore.skin_only": "Tanpa merah: bentuknya saja",
+  "realhumancraft.gore.some": "Daging dan tulang",
+  "realhumancraft.gore.all": "Lengkap, dengan sobekan kulit dan serat",
+  "realhumancraft.cost.gore": "Potongan tubuh"
 }

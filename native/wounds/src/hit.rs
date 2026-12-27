@@ -145,14 +145,15 @@ impl Body<'_> {
         self.state[r * CHANNELS + LOST] > 0.0
     }
 
-    /// Takes a limb off, with everything further out. The stump bleeds.
-    fn sever(&mut self, r: usize) {
+    /// Takes a limb off, with everything further out. The stump bleeds. What a bite would be tells how badly it is torn.
+    fn sever(&mut self, r: usize, rough: f32) {
         let mut next = Some(r).filter(|&r| self.regions[r].limb && !self.lost(r));
         let dry = self.regions[r].dry();
         while let Some(i) = next {
             let own = &mut self.state[i * CHANNELS..][..CHANNELS];
             own.fill(0.0);
             own[LOST] = 1.0;
+            own[BITE] = rough;
             own[BLEED] = f32::from(i == r && !dry);
             for (k, _) in self.organs.iter().enumerate().filter(|(_, o)| o.region == i) {
                 self.state[self.regions.len() * CHANNELS + k] = 0.0;
@@ -316,7 +317,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     // What is gone can't be hit again.
     let aimed = aimed.map(|a| if body.lost(a) { any } else { a });
     if kind_id == SEVER {
-        body.sever(aimed?);
+        body.sever(aimed?, CLEAN);
         let place = frame.outside(body.regions[aimed?].middle());
         output[..RESULT].fill(0.0);
         output[0] = aimed? as f32;
@@ -356,7 +357,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                     sum += share;
                     got += share * passed;
                     if kind_id == BLAST && energy * share * passed >= BLOWS_OFF && body.state[i * CHANNELS + BONE] >= 1.0 {
-                        body.sever(i);
+                        body.sever(i, 1.0);
                     }
                 }
             }
@@ -431,7 +432,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
             // Nothing but the joint holds a bare bone, so once broken the next blow takes it off.
             let loose = body.regions[first].dry() && was_broken[first] && energy * let_in >= KNOCKS_OFF;
             if loose || kind_id == CUT && energy * let_in >= CUTS_OFF && body.state[first * CHANNELS + BONE] >= 0.5 {
-                body.sever(first);
+                body.sever(first, if loose { BROKEN_OFF } else { CLEAN });
             }
         }
     }

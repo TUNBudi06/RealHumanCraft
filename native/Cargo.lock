@@ -832,6 +832,10 @@ name = "rhc_core"
 version = "0.1.0"
 
 [[package]]
+name = "rhc_gore"
+version = "0.1.0"
+
+[[package]]
 name = "rhc_gpu"
 version = "0.1.0"
 dependencies = [
@@ -855,6 +859,7 @@ dependencies = [
  "rhc_blood",
  "rhc_cache",
  "rhc_core",
+ "rhc_gore",
  "rhc_gpu",
  "rhc_motion",
  "rhc_pace",

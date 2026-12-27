@@ -2,6 +2,7 @@ package io.github.realhumancraft.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.realhumancraft.Limbs;
 import io.github.realhumancraft.PartPoser;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,19 @@ abstract class ModelPartMixin implements PartPoser.Named {
 
     @Unique
     private float rhc$bend;
+
+    @Unique
+    private Limbs.Cut rhc$cut;
+
+    @Override
+    public Limbs.Cut rhc$cut() {
+        return rhc$cut;
+    }
+
+    @Override
+    public void rhc$cut(Limbs.Cut cut) {
+        rhc$cut = cut;
+    }
 
     @Override
     public float rhc$bend() {
@@ -48,7 +62,7 @@ abstract class ModelPartMixin implements PartPoser.Named {
 
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"), cancellable = true)
     private void rhc$render(PoseStack pose, VertexConsumer out, int light, int overlay, int color, CallbackInfo ci) {
-        if (PartPoser.busy() || rhc$bend != 0) {
+        if (PartPoser.busy() || rhc$bend != 0 || rhc$cut != null) {
             PartPoser.render((ModelPart) (Object) this, pose, out, light, overlay, color);
             ci.cancel();
         }

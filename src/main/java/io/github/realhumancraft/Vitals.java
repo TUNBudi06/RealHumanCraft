@@ -403,6 +403,9 @@ final class Vitals {
     }
 
     /** Closes every wound that bleeds and takes a body back from the edge; for totems and for testing. */
+    /** From here a stump is closed; see STUMP_HEALS in native/physiology/src/wounds.rs. */
+    static final float GROWN_OVER = 0.5f;
+
     static void stabilise(LivingEntity body) {
         Map<String, Float> after = new HashMap<>();
         Injuries.of(body).forEach((key, value) -> {
@@ -443,7 +446,9 @@ final class Vitals {
     static void keepDisabilities(Player from, Player to) {
         Map<String, Float> kept = new HashMap<>();
         Injuries.of(from).forEach((key, value) -> {
-            if (key.endsWith(".lost") || key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
+            // A new body has old stumps.
+            if (key.endsWith(".lost")) kept.put(key, GROWN_OVER);
+            if (key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
             // A damaged brain or heart would kill again at once.
             if (key.endsWith(Anatomy.LASTING) && !key.startsWith("brain") && !key.startsWith("heart")) {
                 kept.put(key, value);

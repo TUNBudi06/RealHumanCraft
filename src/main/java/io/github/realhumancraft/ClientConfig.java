@@ -29,6 +29,16 @@ final class ClientConfig {
         }
     }
 
+    /** What a severed limb shows; the order is that of the gore number in native/gore/src/lib.rs. */
+    enum Gore implements TranslatableEnum {
+        SKIN_ONLY, SOME, ALL;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.gore." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     /** A set of values for all settings that cost frames or memory. */
     enum Preset implements TranslatableEnum {
         LAPTOP_LOW(12, 10, 128, 12, 200), LAPTOP_MEDIUM(40, 30, 512, 5, 600), STRONG_PC(150, 90, 1024, 2, 1500);
@@ -58,6 +68,7 @@ final class ClientConfig {
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
     static final ModConfigSpec.EnumValue<Cuda> CUDA;
+    static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
 
     static {
@@ -70,6 +81,8 @@ final class ClientConfig {
         MOTION = b.comment("Everyone breathes, leans and swings between their animations").define("motion", true);
         b.translation("realhumancraft.configuration.skin");
         SKIN = b.comment("Wounds are painted onto the skin of players").define("skin", true);
+        b.translation("realhumancraft.configuration.gore");
+        GORE = b.comment("What severed limbs show: the same shapes in the colour of the skin, flesh and bone, or every flap and thread as well").defineEnum("gore", Gore.SOME);
         b.translation("realhumancraft.configuration.viewEffects");
         EFFECTS = b.comment("Blur, faded colours, moments of black and swaying when your body is in trouble, in percent; 0 for none").defineInRange("viewEffects", 100, 0, 100);
         b.translation("realhumancraft.configuration.shake");

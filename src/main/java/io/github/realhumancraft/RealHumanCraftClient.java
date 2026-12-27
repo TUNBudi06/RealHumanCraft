@@ -130,6 +130,7 @@ public final class RealHumanCraftClient {
             // Right on the skin, under armour and everything else.
             ((List) renderer.layers).addFirst(new Skin.Layer(renderer));
             renderer.addLayer(new Embedded.Layer<>(renderer));
+            renderer.addLayer(new Stumps<>(renderer));
             renderer.addLayer(new Battered<>(renderer));
             renderer.addLayer(new WatchView.Layer(renderer));
             renderer.addLayer(new Works.Layer(renderer));
@@ -137,7 +138,9 @@ public final class RealHumanCraftClient {
         for (var type : e.getEntityTypes()) {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
                 renderer.addLayer(new Embedded.Layer(renderer));
-                if (renderer.getModel() instanceof HumanoidModel) renderer.addLayer(new Battered(renderer));
+                if (!(renderer.getModel() instanceof HumanoidModel)) continue;
+                renderer.addLayer(new Stumps(renderer));
+                renderer.addLayer(new Battered(renderer));
             }
         }
     }

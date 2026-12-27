@@ -14,7 +14,7 @@ enum Cost {
     WEIGHT(Side.SERVER, 200), FALLEN(Side.SERVER, 1000), VITALS(Side.SERVER, 800), ACTIONS(Side.SERVER, 100), WATCHES(Side.SERVER, 100), NETWORK(Side.SERVER, 400),
     SEEN(Side.CLIENT, 200), RAGDOLLS(Side.CLIENT, 1500), MOTION(Side.CLIENT, 500), BLOOD(Side.CLIENT, 1000), SKIN(Side.CLIENT, 300),
     // These draw, so they count per picture.
-    POSES(Side.CLIENT, 1000), DRAW_BLOOD(Side.CLIENT, 1000), DRAW_RAGDOLLS(Side.CLIENT, 4000);
+    POSES(Side.CLIENT, 1000), GORE(Side.CLIENT, 500), DRAW_BLOOD(Side.CLIENT, 1000), DRAW_RAGDOLLS(Side.CLIENT, 4000);
 
     /** Both have their own clock; in a world of your own they run in one program. */
     enum Side {
