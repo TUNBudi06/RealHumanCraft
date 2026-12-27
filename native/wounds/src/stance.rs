@@ -18,8 +18,8 @@ pub(crate) const LIMP: i32 = 5;
 const HEAD: i32 = -1;
 const LEFT_ARM: i32 = 2;
 const RIGHT_ARM: i32 = 3;
-const LEFT_LEG: i32 = 4;
-const RIGHT_LEG: i32 = 5;
+pub const LEFT_LEG: i32 = 4;
+pub const RIGHT_LEG: i32 = 5;
 const LEFT_FRONT: i32 = 6;
 const RIGHT_FRONT: i32 = 7;
 

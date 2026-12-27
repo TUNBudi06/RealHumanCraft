@@ -71,6 +71,20 @@ abstract class Shelf<T> extends SimplePreparableReloadListener<Map<ResourceLocat
         return names;
     }
 
+    /** Everything, to send it to someone who has no files. */
+    Map<ResourceLocation, byte[]> pages() {
+        Map<ResourceLocation, byte[]> all = new HashMap<>();
+        for (var id : names) if (page(id) instanceof byte[] page) all.put(id, page);
+        return all;
+    }
+
+    /** What the server has holds until this game reads files of its own. */
+    void receive(Map<ResourceLocation, byte[]> pages) {
+        used.clear();
+        held = pages;
+        names = pages.keySet();
+    }
+
     int inUse() {
         return used.size();
     }

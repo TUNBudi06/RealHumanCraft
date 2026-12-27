@@ -4,6 +4,7 @@ mod armor;
 mod bounds;
 pub mod hit;
 mod kinds;
+mod sever;
 pub mod skin;
 mod stance;
 pub mod studio;

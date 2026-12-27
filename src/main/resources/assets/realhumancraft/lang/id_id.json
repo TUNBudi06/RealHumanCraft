@@ -359,5 +359,18 @@
   "realhumancraft.gore.skin_only": "Tanpa merah: bentuknya saja",
   "realhumancraft.gore.some": "Daging dan tulang",
   "realhumancraft.gore.all": "Lengkap, dengan sobekan kulit dan serat",
-  "realhumancraft.cost.gore": "Potongan tubuh"
+  "realhumancraft.cost.gore": "Potongan tubuh",
+  "realhumancraft.configuration.cutPlaces": "Anggota tubuh bisa putus di banyak tempat",
+  "realhumancraft.configuration.pieces": "Potongan tubuh per dimensi",
+  "realhumancraft.configuration.pieceMinutes": "Menit potongan tubuh bertahan",
+  "realhumancraft.piece": "%1$s milik %2$s",
+  "realhumancraft.piece.fresh": "Masih hangat. Jatuhkan atau lempar untuk meletakkannya",
+  "realhumancraft.piece.old": "Sudah dingin. Jatuhkan atau lempar untuk meletakkannya",
+  "realhumancraft.layer.digits": "jari yang hilang:",
+  "realhumancraft.layer.ears": "telinga yang hilang:",
+  "realhumancraft.layer.hang": "menggantung di kulitnya",
+  "death.attack.realhumancraft.dismembered": "%1$s tewas terpotong",
+  "death.attack.realhumancraft.dismembered.player": "%1$s tewas terpotong",
+  "item.realhumancraft.severed_part": "Potongan tubuh",
+  "entity.realhumancraft.remains": "Potongan tubuh"
 }

@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -223,6 +224,7 @@ final class DevChecks {
                 mc.player.setYRot(75);
                 mc.player.setXRot(-25);
             }
+            if (!outside && scene.name.startsWith("cut_")) mc.player.setXRot(scene.name.startsWith("cut_self") ? 25 : 32);
             if (scene.name.startsWith("blood")) {
                 // The floor is what matters.
                 mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
@@ -331,9 +333,9 @@ final class DevChecks {
     }
 
     /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
-    private record Scene(String name, int ticks, String... commands) {}
+    record Scene(String name, int ticks, String... commands) {}
 
-    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ";
+    static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ";
     private static final List<Scene> SCENES = List.of(
             new Scene("watch_left_look", 22, WEAR + "smartwatch left", WEAR + "watch right", "look"),
             new Scene("dizzy", 24, "bodysim set blood 85"),
@@ -439,17 +441,6 @@ final class DevChecks {
             new Scene("crowd_java", 70, "bodysim engine java"),
             new Scene("crowd_dead", 30, "bodysim engine rust", "kill @e[type=!player]"),
             // The chat must tell what failed, and the zombie dies the old way.
-            new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
-            new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
-            new Scene("gore_dry", 40, "bodysim amputate left_upper_arm", "bodysim amputate right_forearm", CLOSE),
-            new Scene("gore_bandaged", 130, ARM_OFF, CLOSE, TREAT + "bandage"),
-            new Scene("gore_healed", 20, ARM_OFF, CLOSE, "bodysim pass 1500"),
-            new Scene("gore_mobs", 20, "time set 13500", "summon zombie ~-1 ~ ~2.5 {NoAI:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "summon skeleton ~1 ~ ~2.5 {NoAI:1b,Tags:[\"k\"],Rotation:[180f,0f]}",
-                    "bodysim amputate left_forearm @e[tag=k,type=zombie,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,type=skeleton,limit=1]"),
-            new Scene("gore_dead", 40, "kill @e[tag=k]"),
-            new Scene("gore_near", 10, "gore ALL", "time set 2000", "kill @e[type=!player]", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim amputate left_forearm @e[tag=k,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,limit=1]"),
-            new Scene("gore_near_torn", 10, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blast 60 @e[tag=k,limit=1]", "bodysim hit right_forearm blast 60 @e[tag=k,limit=1]"),
-            new Scene("gore_near_plain", 10, "gore SKIN_ONLY", "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blast 60 @e[tag=k,limit=1]", "bodysim amputate right_forearm @e[tag=k,limit=1]"),
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Bodies nothing holds up any more; only for pictures. */
     private static final List<Scene> LIMP = List.of(
@@ -530,7 +521,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn").contains(scene.name) || scene.name.startsWith("die_");
+        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn").contains(scene.name) || scene.name.startsWith("die_") || scene.name.endsWith("_then");
         if (n == 0 && !follows) {
             if (mc.screen instanceof DeathView.Notes) mc.setScreen(null);
             mc.options.keyUse.setDown(false);
@@ -605,6 +596,13 @@ final class DevChecks {
                     p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STRING));
                     Clothes.sew(p, InteractionHand.MAIN_HAND);
                 });
+                case "pick up" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(6), Pieces::is).stream().min(Comparator.comparingDouble(p::distanceToSqr)).ifPresent(e -> Pieces.take(p, e));
+                });
+                case "throw" -> server.execute(() -> server.getPlayerList().getPlayers().getFirst().drop(true));
+                case "close" -> mc.setScreen(null);
                 case "stay" -> GhostView.stay();
                 case "notes" -> mc.setScreen(new DeathView.Notes(mc.screen, DeathView.last));
                 case "inventory" -> mc.setScreen(new InventoryScreen(player));
@@ -671,7 +669,7 @@ final class DevChecks {
     /** -Prhc.skin=true photographs the wounds instead of the states of the body, and -Prhc.only=a,b just these. */
     private static List<Scene> scenes() {
         var only = Set.of(System.getProperty("rhc.only", "").split(","));
-        if (POSES != null && !only.contains("")) return Stream.of(SCENES, SKIN, LIMP).flatMap(List::stream).filter(s -> only.contains(s.name)).toList();
+        if (POSES != null && !only.contains("")) return Stream.of(SCENES, SKIN, LIMP, GoreScenes.ALL).flatMap(List::stream).filter(s -> only.contains(s.name)).toList();
         return POSES != null && Boolean.getBoolean("rhc.skin") ? SKIN : SCENES;
     }
 

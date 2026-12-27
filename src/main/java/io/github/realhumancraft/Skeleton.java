@@ -11,7 +11,11 @@ import net.minecraft.util.GsonHelper;
 /** One data/&lt;modid&gt;/skeleton/&lt;entity&gt;.json. The format is described in docs/kerangka.md. */
 record Skeleton(String root, boolean loose, boolean soft, Map<String, Part> parts) {
     /** Limits are x, y, z minimums, then maximums, in degrees; null when the file leaves them out. */
-    record Part(String parent, float mass, boolean rigid, float[] limits, Bend bend) {}
+    record Part(String parent, float mass, boolean rigid, float[] limits, Bend bend) {
+        Part bent(Bend other) {
+            return new Part(parent, mass, rigid, limits, other);
+        }
+    }
 
     record Bend(float at, float[] limits) {}
 

@@ -87,6 +87,9 @@ final class Net {
             "vital.pressure", "vital.hurt", "vital.bites", "vital.trauma", "vital.zombie",
             "vital.numb", "vital.boost", "vital.saline", "vital.transfused");
 
+    /** What limbs look like that are not whole. */
+    private static final List<String> SHAPE = List.of("at", "digits", "hang");
+
     /** How each key travels. Exact ones decide about rules that both sides must agree on. */
     private record Key(int number, boolean mine, boolean visible, boolean exact) {}
 
@@ -280,8 +283,8 @@ final class Net {
 
     private static Key key(String name) {
         NAMES.add(name);
-        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Vitals.REST) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1));
-        return new Key(NAMES.size() - 1, PRIVATE.contains(name), visible, name.startsWith("spine") || name.endsWith(".bone") || name.endsWith(".lost"));
+        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Pieces.PIECE) || SHAPE.contains(name.substring(name.indexOf('.') + 1)) || name.equals(Vitals.REST) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1));
+        return new Key(NAMES.size() - 1, PRIVATE.contains(name), visible, name.startsWith("spine") || name.endsWith(".bone") || name.endsWith(".lost") || SHAPE.contains(name.substring(name.indexOf('.') + 1)));
     }
 
     // --- Client -------------------------------------------------------------

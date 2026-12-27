@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -77,7 +78,7 @@ final class BodySimCommand {
                         .executes(c -> bleed(c, c.getSource().getEntityOrException()))
                         .then(argument("target", EntityArgument.entity()).executes(c -> bleed(c, EntityArgument.getEntity(c, "target"))))))
                 .then(literal("amputate").then(argument("part", StringArgumentType.word())
-                        .suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()).stream().filter(p -> p.startsWith("left_") || p.startsWith("right_")), b))
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(PLACES.entrySet().stream().flatMap(p -> p.getValue().region.startsWith("_") || p.getValue().at == EAR ? Stream.of("left_" + p.getKey(), "right_" + p.getKey()) : Stream.of(p.getKey())), b))
                         .executes(c -> amputate(c, c.getSource().getEntityOrException()))
                         .then(argument("target", EntityArgument.entity()).executes(c -> amputate(c, EntityArgument.getEntity(c, "target"))))))
                 .then(literal("stabilize").executes(c -> stabilize(c.getSource(), c.getSource().getEntityOrException()))
@@ -333,16 +334,38 @@ final class BodySimCommand {
         return body(c.getSource(), victim);
     }
 
-    /** Takes the limb off where the named part begins. */
+    /** @param at how much of the region stays, or minus the fingers that go */
+    private record Place(String region, float at) {}
+
+    private static final float EAR = -1f / 31;
+
+    /** Every place where a body comes apart; those of limbs need a side in front. */
+    static final Map<String, Place> PLACES = Map.ofEntries(Map.entry("shoulder", new Place("_upper_arm", 0.17f)), Map.entry("upper_arm", new Place("_upper_arm", 0.6f)),
+            Map.entry("elbow", new Place("_forearm", 0)), Map.entry("forearm", new Place("_forearm", 0.42f)), Map.entry("wrist", new Place("_forearm", 0.75f)),
+            Map.entry("fingers", new Place("_forearm", -1)), Map.entry("hip", new Place("_thigh", 0.17f)), Map.entry("thigh", new Place("_thigh", 0.6f)),
+            Map.entry("knee", new Place("_shin", 0)), Map.entry("shin", new Place("_shin", 0.42f)), Map.entry("ankle", new Place("_shin", 0.75f)),
+            Map.entry("toes", new Place("_shin", -1)), Map.entry("ear", new Place("head", EAR)), Map.entry("neck", new Place("neck", 0.5f)), Map.entry("waist", new Place("belly", 0.5f)));
+
+    /** Takes a part off at a place in {@link #PLACES}, or where the named region begins. False if there is no such part. */
+    static boolean sever(LivingEntity target, String part) {
+        String side = part.startsWith("left_") ? "left_" : part.startsWith("right_") ? "right_" : "", what = part.substring(side.length());
+        var place = PLACES.get(what);
+        boolean limb = place == null || place.region.startsWith("_") || place.at == EAR;
+        if (limb && side.isEmpty() || !(Anatomy.of(target) instanceof Anatomy anatomy)) return false;
+        var regions = regions(anatomy, place == null ? part : place.region.startsWith("_") ? side + place.region.substring(1) : place.region);
+        if (regions.isEmpty()) return false;
+        float at = place == null ? 0 : place.at == EAR && side.equals("right_") ? 2 * EAR : place.at;
+        // Blows count for a body of 20 health points.
+        Injuries.hit(target, new Injuries.Blow(Injuries.Kind.SEVER, at * target.getMaxHealth() / 20, regions.getFirst(), null, null));
+        if (Pieces.ruined(Injuries.of(target)) && target.isAlive()) Vitals.fallApart(target);
+        return true;
+    }
+
     private static int amputate(CommandContext<CommandSourceStack> c, Entity target) {
         String part = StringArgumentType.getString(c, "part");
-        var regions = target instanceof LivingEntity l && Anatomy.of(l) instanceof Anatomy a ? regions(a, part) : List.<String>of();
-        if (regions.isEmpty() || !part.startsWith("left_") && !part.startsWith("right_")) {
-            c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", part));
-            return 0;
-        }
-        Injuries.hit((LivingEntity) target, new Injuries.Blow(Injuries.Kind.SEVER, 1, regions.getFirst(), null, null));
-        return body(c.getSource(), target);
+        if (target instanceof LivingEntity l && sever(l, part)) return body(c.getSource(), target);
+        c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", part));
+        return 0;
     }
 
     private static int revive(CommandSourceStack source, ServerPlayer player) {

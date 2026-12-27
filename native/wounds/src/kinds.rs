@@ -55,6 +55,13 @@ pub(crate) const BITES: usize = 8;
 /// Blows from which a cut or a blast takes off a limb whose bone is broken.
 pub(crate) const CUTS_OFF: f32 = 12.0;
 pub(crate) const BLOWS_OFF: f32 = 14.0;
+/// The same for heads and for the whole body, for a single finger, and for what already hangs by its skin.
+pub(crate) const BEHEADS: f32 = 15.0;
+pub(crate) const HALVES: f32 = 26.0;
+pub(crate) const DIGITS_OFF: f32 = 3.5;
+pub(crate) const TEARS_OFF: f32 = 1.5;
+/// Torn muscle from which a limb hangs once its bone is through.
+pub(crate) const HANGS_FROM: f32 = 0.6;
 /// How ragged the end of a limb is, 0 to 1: hacked off by a blade, or knocked off once broken. A blast tears all it can.
 pub(crate) const CLEAN: f32 = 0.2;
 pub(crate) const BROKEN_OFF: f32 = 0.8;

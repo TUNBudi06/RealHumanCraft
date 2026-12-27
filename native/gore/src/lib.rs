@@ -3,6 +3,7 @@
 //! Java builds each once and keeps it.
 
 mod closed;
+mod digits;
 mod field;
 mod noise;
 mod site;
@@ -17,13 +18,15 @@ use tuning::{COARSE, FINE};
 
 /// Site, width and depth in pixels, how rough the tear is, seed, stage (0 open, 1 grown over, 2 bandaged, 3 the same with
 /// blood coming through), whether the body is all bone, how much gore
-/// (0 none, 1 some, 2 all), and whether it is seen from afar.
-pub const INPUT: usize = 9;
+/// (0 none, 1 some, 2 all), whether it is seen from afar, and one bit for each finger or toe that is gone.
+pub const INPUT: usize = 10;
 /// Quads, and columns along x and z, in front of the edges and the quads.
 pub const HEAD: usize = 3;
 
 pub(crate) struct Order {
     pub(crate) site: &'static site::Site,
+    /// Fingers or toes that are gone, and whether they are toes.
+    pub(crate) digits: Option<(u32, bool)>,
     pub(crate) wide: f32,
     pub(crate) deep: f32,
     pub(crate) rough: f32,
@@ -45,15 +48,20 @@ pub(crate) struct Edge {
 
 impl Order {
     fn read(i: &[f32]) -> Option<(Order, u32)> {
-        let &[site, wide, deep, rough, seed, stage, bony, gore, far] = i.get(..INPUT)? else { return None };
+        let &[site, wide, deep, rough, seed, stage, bony, gore, far, gone] = i.get(..INPUT)? else { return None };
         if !(0.5..=16.0).contains(&wide) || !(0.5..=16.0).contains(&deep) {
             return None;
         }
         let cell = if far > 0.0 { COARSE } else { FINE };
         let (nx, nz) = ((wide / cell).round().max(2.0) as usize, (deep / cell).round().max(2.0) as usize);
-        let site = site::SITES.get(site as usize)?;
+        let number = site as usize;
+        if number > site::FOOT {
+            return None;
+        }
         let order = Order {
-            site,
+            // What a hand looks like inside does not differ from the forearm.
+            site: site::SITES.get(number).unwrap_or(&site::SITES[1]),
+            digits: (number >= site::HAND).then_some((gone as u32, number == site::FOOT)),
             wide,
             deep,
             rough: rough.clamp(0.0, 1.0),
@@ -80,6 +88,7 @@ pub fn end(input: &[f32], out: &mut [f32]) -> Option<usize> {
     let (order, stage) = Order::read(input)?;
     let mut mesh = Mesh { plain: order.gore == 0, ..Mesh::default() };
     let edges = match stage {
+        stage if order.digits.is_some() => digits::build(&order, stage, &mut mesh),
         0 => torn::build(&order, &mut mesh),
         stage => closed::build(&order, stage, &mut mesh),
     };
@@ -113,21 +122,32 @@ mod tests {
 
     #[test]
     fn every_end_is_whole_and_the_same_each_time() {
-        for site in 0..4 {
+        for site in 0..8 {
             for (wide, deep) in [(4.0, 4.0), (3.0, 4.0), (2.0, 2.0)] {
                 for stage in 0..4 {
                     for (bony, gore, far) in [(0.0, 2.0, 0.0), (1.0, 2.0, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 1.0)] {
                         for seed in 0..4 {
-                            let order = [site as f32, wide, deep, 0.3 * seed as f32, seed as f32, stage as f32, bony, gore, far];
+                            let order = [
+                                site as f32,
+                                wide,
+                                deep,
+                                0.3 * seed as f32,
+                                seed as f32,
+                                stage as f32,
+                                bony,
+                                gore,
+                                far,
+                                1.0 + 6.0 * seed as f32,
+                            ];
                             let all = made(order);
                             assert_eq!(all, made(order));
                             assert!(all.iter().all(|f| f.is_finite()));
                             let quads = quads(&all);
                             assert_eq!(quads.len(), all[0] as usize);
-                            assert!(quads.len() > 3 && quads.len() < 1200, "{order:?} has {} quads", quads.len());
+                            assert!(quads.len() > 3 && quads.len() < 1500, "{order:?} has {} quads", quads.len());
                             for q in quads {
                                 for c in q[..20].chunks_exact(5) {
-                                    assert!(c[1].abs() < 6.5 && (-2.5..=wide + 2.5).contains(&c[0]), "{order:?}: {c:?}");
+                                    assert!(c[1].abs() < 7.5 && (-2.5..=wide + 2.5).contains(&c[0]), "{order:?}: {c:?}");
                                     assert!((0.0..=1.0).contains(&c[3]) && (0.0..=1.0).contains(&c[4]));
                                 }
                                 assert!((q[20] * q[20] + q[21] * q[21] + q[22] * q[22] - 1.0).abs() < 0.01);
@@ -143,7 +163,7 @@ mod tests {
     #[test]
     fn nobody_can_look_into_the_limb() {
         for seed in 0..6 {
-            let all = made([seed as f32 % 4.0, 4.0, 4.0, 1.0, seed as f32, 0.0, 0.0, 2.0, 0.0]);
+            let all = made([seed as f32 % 4.0, 4.0, 4.0, 1.0, seed as f32, 0.0, 0.0, 2.0, 0.0, 0.0]);
             for i in 0..40 {
                 let (x, z) = (0.05 + 0.1 * i as f32, 0.05 + 0.1 * ((i * 7) % 40) as f32);
                 let over = quads(&all).iter().any(|q| {
@@ -158,18 +178,28 @@ mod tests {
 
     #[test]
     fn a_tear_is_rougher_than_a_cut_and_no_two_are_alike() {
-        let edge = |rough: f32, seed: f32| made([2.0, 4.0, 4.0, rough, seed, 0.0, 0.0, 2.0, 0.0])[HEAD..HEAD + 32].to_vec();
+        let edge = |rough: f32, seed: f32| made([2.0, 4.0, 4.0, rough, seed, 0.0, 0.0, 2.0, 0.0, 0.0])[HEAD..HEAD + 32].to_vec();
         let spread = |e: &[f32]| e.iter().fold(f32::MIN, |m, h| m.max(*h)) - e.iter().fold(f32::MAX, |m, h| m.min(*h));
         assert!(spread(&edge(0.0, 3.0)) < 0.3 && spread(&edge(1.0, 3.0)) > 0.9);
         assert_ne!(edge(1.0, 3.0), edge(1.0, 4.0));
         assert!(end(&[9.0; INPUT], &mut [0.0; 10]).is_none());
-        assert!(end(&[0.0, 4.0, 4.0, 1.0, 1.0, 0.0, 0.0, 2.0, 0.0], &mut [0.0; 10]).is_none(), "too little room");
+        assert!(end(&[0.0, 4.0, 4.0, 1.0, 1.0, 0.0, 0.0, 2.0, 0.0, 0.0], &mut [0.0; 10]).is_none(), "too little room");
     }
 
     #[test]
     fn without_gore_there_is_nothing_red() {
-        let all = made([1.0, 4.0, 4.0, 1.0, 5.0, 0.0, 0.0, 0.0, 0.0]);
+        let all = made([1.0, 4.0, 4.0, 1.0, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         assert!(quads(&all).iter().all(|q| q[24] == 1.0), "everything has the colour of the skin");
         assert!(all[HEAD + 32..HEAD + 64].iter().all(|wet| *wet == 0.0));
+    }
+
+    #[test]
+    fn every_missing_finger_leaves_a_gap_of_its_own() {
+        let short = |gone: f32| {
+            let all = made([6.0, 4.0, 4.0, 0.0, 1.0, 0.0, 0.0, 2.0, 0.0, gone]);
+            all[HEAD + 16..HEAD + 24].iter().filter(|high| **high < -1.0).count()
+        };
+        assert_eq!((short(0.0), short(31.0)), (0, 8));
+        assert!((1..=2).contains(&short(4.0)) && short(4.0) + short(2.0) == short(6.0));
     }
 }

@@ -119,7 +119,7 @@ final class Carry {
         }
         if (toss || !canHold(player)) return;
         var body = nearest(player);
-        if (body == null) return;
+        if (body == null || Pieces.take(player, body)) return;
         var fallen = Fallen.of(body);
         set(player, body, fallen != null && fallen.falling(FRESH) ? Mode.CATCH : Mode.DRAG);
     }
@@ -172,9 +172,10 @@ final class Carry {
         if (told != null) carrier.displayClientMessage(Component.translatable(told), true);
     }
 
-    private static float mass(LivingEntity body) {
+    static float mass(LivingEntity body) {
         var known = BodyBatch.SERVER.read(body);
-        return known == null ? 70 : known.mass();
+        float whole = known == null ? 70 : known.mass();
+        return Pieces.is(body) ? Pieces.mass(body, whole) : whole;
     }
 
     static void tick() {

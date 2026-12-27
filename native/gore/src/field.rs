@@ -68,6 +68,37 @@ impl Mesh {
         self.out.extend([light, f32::from(u8::from(look.tinted()))]);
     }
 
+    /// A box around `middle`.
+    pub(crate) fn block(&mut self, middle: P, size: P, look: Look) {
+        for axis in 0..3 {
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            for side in [-0.5, 0.5] {
+                let corner = |s: f32, t: f32| {
+                    let mut p = middle;
+                    p[axis] += side * size[axis];
+                    p[a] += s * size[a];
+                    p[b] += t * size[b];
+                    p
+                };
+                let (u, v) = (size[a] * TEXELS, size[b] * TEXELS);
+                let corners = [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)];
+                // Lit from above, as the columns are.
+                let light = if axis == 1 { 1.0 } else { 0.85 };
+                self.quad(corners, [[0.0, 0.0], [u, 0.0], [u, v], [0.0, v]], look, light, middle);
+            }
+        }
+    }
+
+    /// Something thick and soft that bends through `points`: a chain of short boxes.
+    pub(crate) fn tube(&mut self, points: &[P], thick: f32, look: Look) {
+        for (n, pair) in points.windows(2).enumerate() {
+            let middle = [0, 1, 2].map(|k| (pair[0][k] + pair[1][k]) / 2.0);
+            let bulge = if n % 2 == 0 { 1.0 } else { 0.86 };
+            let size = [0, 1, 2].map(|k| (pair[1][k] - pair[0][k]).abs() * 0.7 + thick * bulge);
+            self.block(middle, size, look);
+        }
+    }
+
     /// A thread or strip through `points`, `size` wide and thick, closed at its end.
     pub(crate) fn thread(&mut self, points: &[P], size: (f32, f32), look: Look) {
         let ring = |p: P, thin: f32| {

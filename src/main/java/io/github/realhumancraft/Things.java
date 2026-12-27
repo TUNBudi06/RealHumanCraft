@@ -10,7 +10,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -118,6 +121,25 @@ final class Things {
 
     static final Item WATCH = new Watches.Watch(Watches.Kind.TIME, 60), DIGITAL = new Watches.Watch(Watches.Kind.PULSE, 120), SMART = new Watches.Watch(Watches.Kind.SMART, 90);
 
+    /** A part of a body, as it was when someone picked it up. */
+    static final Item SEVERED = new Item(new Item.Properties().stacksTo(1)) {
+        @Override
+        public boolean hasCustomEntity(ItemStack stack) {
+            return true;
+        }
+
+        @Override
+        public Entity createEntity(Level level, Entity location, ItemStack stack) {
+            return Pieces.put(level, location, stack);
+        }
+
+        @Override
+        public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+            if (context.level() != null) lines.add(Component.translatable("realhumancraft.piece." + (Pieces.age(stack, context.level()) < Pieces.FRESH ? "fresh" : "old")).withStyle(ChatFormatting.GRAY));
+        }
+    };
+    static final EntityType<Remains> REMAINS = EntityType.Builder.<Remains>of(Remains::new, MobCategory.MISC).sized(0.6f, 1.8f).eyeHeight(1.62f).clientTrackingRange(8).build("remains");
+
     static void each(BiConsumer<String, Item> use) {
         use.accept("forceps", FORCEPS);
         use.accept("antidote", ANTIDOTE);
@@ -137,6 +159,8 @@ final class Things {
 
     static void register(RegisterEvent e) {
         each((name, item) -> e.register(Registries.ITEM, Injuries.id(name), () -> item));
+        e.register(Registries.ITEM, Injuries.id("severed_part"), () -> SEVERED);
+        e.register(Registries.ENTITY_TYPE, Injuries.id("remains"), () -> REMAINS);
         e.register(Registries.CREATIVE_MODE_TAB, Injuries.id("items"), () -> CreativeModeTab.builder().title(Component.literal("RealHumanCraft"))
                 .icon(() -> new ItemStack(FORCEPS)).displayItems((p, out) -> each((name, item) -> out.accept(item))).build());
     }

@@ -1,0 +1,55 @@
+package io.github.realhumancraft;
+
+import static io.github.realhumancraft.DevChecks.ARM_OFF;
+import static io.github.realhumancraft.DevChecks.CLOSE;
+import static io.github.realhumancraft.DevChecks.TREAT;
+
+import io.github.realhumancraft.DevChecks.Scene;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Pictures of wounds, stumps and what came off; see {@link DevChecks}. */
+final class GoreScenes {
+    private static final String CLEAN = "kill @e[type=!player]", DAY = "time set 2000", SWEEP = "bodysim corpses clear", CLEAR = "fill ~-9 ~ ~-9 ~9 ~4 ~9 minecraft:air";
+
+    /** Creatures side by side in front of the player, each cut at another place. */
+    private static String[] row(double far, String... cuts) {
+        List<String> all = new ArrayList<>(List.of("gore ALL", DAY, CLEAN, SWEEP, CLEAR));
+        for (int i = 0; i < cuts.length; i++) {
+            String[] words = cuts[i].split(" ");
+            all.add(String.format(Locale.ROOT, "summon %s ~%.2f ~ ~%.2f {NoAI:1b,Silent:1b,Tags:[\"k%d\"],Rotation:[180f,0f]}", words[0], (cuts.length - 1) * 0.5 - i, far, i));
+            for (int w = 1; w < words.length; w++) all.add("bodysim amputate %s @e[tag=k%d,limit=1]".formatted(words[w], i));
+        }
+        return all.toArray(String[]::new);
+    }
+
+    static final List<Scene> ALL = List.of(
+            new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
+            new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
+            new Scene("gore_dry", 40, "bodysim amputate left_upper_arm", "bodysim amputate right_forearm", CLOSE),
+            new Scene("gore_bandaged", 130, ARM_OFF, CLOSE, TREAT + "bandage"),
+            new Scene("gore_healed", 20, ARM_OFF, CLOSE, "bodysim pass 1500"),
+            new Scene("gore_mobs", 20, "time set 13500", "summon zombie ~-1 ~ ~2.5 {NoAI:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "summon skeleton ~1 ~ ~2.5 {NoAI:1b,Tags:[\"k\"],Rotation:[180f,0f]}",
+                    "bodysim amputate left_forearm @e[tag=k,type=zombie,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,type=skeleton,limit=1]"),
+            new Scene("gore_dead", 40, "kill @e[tag=k]"),
+            new Scene("gore_near", 10, "gore ALL", "time set 2000", "kill @e[type=!player]", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim amputate left_forearm @e[tag=k,limit=1]", "bodysim amputate right_upper_arm @e[tag=k,limit=1]"),
+            new Scene("gore_near_torn", 10, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blast 60 @e[tag=k,limit=1]", "bodysim hit right_forearm blast 60 @e[tag=k,limit=1]"),
+            new Scene("gore_near_plain", 10, "gore SKIN_ONLY", "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.1 ~ ~1.9 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blast 60 @e[tag=k,limit=1]", "bodysim amputate right_forearm @e[tag=k,limit=1]"),
+            new Scene("cut_arms", 3, row(2.4, "husk left_shoulder", "husk left_upper_arm", "husk left_elbow", "husk left_forearm", "husk left_wrist", "husk left_fingers")),
+            new Scene("cut_arms_then", 40),
+            new Scene("cut_legs", 3, row(3, "zombified_piglin left_hip", "zombified_piglin left_thigh", "zombified_piglin left_knee")),
+            new Scene("cut_legs_then", 40),
+            new Scene("cut_feet", 3, row(3, "zombified_piglin left_shin", "zombified_piglin left_ankle", "zombified_piglin left_toes")),
+            new Scene("cut_feet_then", 40),
+            new Scene("cut_middle", 3, row(3, "villager neck", "zombified_piglin waist", "cow neck", "iron_golem left_shoulder", "villager left_elbow")),
+            new Scene("cut_middle_then", 40),
+            new Scene("cut_self", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim amputate left_elbow", "bodysim amputate right_ear"),
+            new Scene("cut_self_then", 40, "pick up"),
+            new Scene("cut_bag_then", 10, "inventory"),
+            new Scene("cut_hang", 30, "close", "gore ALL", CLEAN, SWEEP, CLEAR, "bodysim hit left_forearm blunt 30", "bodysim hit right_upper_arm blunt 30"),
+            new Scene("cut_blast", 40, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "summon villager ~ ~ ~2.8 {NoAI:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_upper_arm blast 60 @e[tag=k,limit=1]", "bodysim hit right_shin blast 60 @e[tag=k,limit=1]"),
+            new Scene("cut_head", 30, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim amputate neck"));
+
+    private GoreScenes() {}
+}

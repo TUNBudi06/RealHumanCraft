@@ -63,6 +63,7 @@ public final class Skin {
         final Matrix4f[] places = new Matrix4f[12];
         Vec3 eyes = Vec3.ZERO;
         Object state, marks;
+        LivingEntity owner;
         int when = -FORGET, seen;
         boolean blank = true, waiting;
         final int number = ++last;
@@ -78,7 +79,7 @@ public final class Skin {
     }
 
     /** The picture for a player, or null for a whole and clean skin. */
-    private static Picture picture(AbstractClientPlayer player) {
+    private static Picture picture(LivingEntity player) {
         if (!ClientConfig.SKIN.get()) return null;
         var state = Injuries.of(player);
         var marks = Marks.of(player);
@@ -90,6 +91,7 @@ public final class Skin {
         }
         int now = player.tickCount;
         picture.seen = now;
+        picture.owner = player;
         // From far away nobody sees that a wound changed a second ago.
         int every = ClientConfig.skinTicks() * (player.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > FAR * FAR ? 4 : 1);
         if (Math.abs(now - picture.when) < every || !Engine.Part.SKIN.ready()) return picture;
@@ -109,8 +111,13 @@ public final class Skin {
         return TONES.computeIfAbsent(skin, s -> read(s, u, v));
     }
 
-    static int tone(AbstractClientPlayer player) {
-        return tone(player.getSkin().texture(), 21 / 128f, 27 / 128f);
+    /** What a player, or a part of one, looks like. */
+    static PlayerSkin of(LivingEntity body) {
+        return body instanceof Remains r ? PieceView.skin(r) : ((AbstractClientPlayer) body).getSkin();
+    }
+
+    static int tone(LivingEntity player) {
+        return tone(of(player).texture(), 21 / 128f, 27 / 128f);
     }
 
     private static int read(ResourceLocation skin, float u, float v) {
@@ -124,11 +131,11 @@ public final class Skin {
         }
     }
 
-    private static void paint(AbstractClientPlayer player, Picture picture, Map<String, Float> state, List<Marks.Mark> marks) {
+    private static void paint(LivingEntity player, Picture picture, Map<String, Float> state, List<Marks.Mark> marks) {
         long start = System.nanoTime();
         float blood = Math.min(1, ClientConfig.BLOOD.get() / 100f);
         int tone = tone(player);
-        var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255);
+        var input = FloatArrayList.of(of(player).model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255);
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));
@@ -192,9 +199,9 @@ public final class Skin {
     static void tick(Minecraft mc) {
         collect();
         PICTURES.entrySet().removeIf(e -> {
-            var player = mc.level.getPlayerByUUID(e.getKey());
-            // The own player counts from zero again after respawning.
-            if (player != null && Math.abs(player.tickCount - e.getValue().seen) < FORGET) return false;
+            var body = e.getValue().owner;
+            // Someone who respawned is another entity, whose picture goes on.
+            if ((!body.isRemoved() || body instanceof AbstractClientPlayer && mc.level.getPlayerByUUID(e.getKey()) != null) && Math.abs(body.tickCount - e.getValue().seen) < FORGET) return false;
             mc.getTextureManager().release(e.getValue().id);
             return true;
         });
@@ -222,18 +229,18 @@ public final class Skin {
         pose.popPose();
     }
 
-    static final class Layer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
-        Layer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> renderer) {
+    static final class Layer<T extends LivingEntity> extends RenderLayer<T, PlayerModel<T>> {
+        Layer(RenderLayerParent<T, PlayerModel<T>> renderer) {
             super(renderer);
         }
 
         @Override
-        public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, float a, float b, float partial, float c, float d, float e) {
+        public void render(PoseStack pose, MultiBufferSource buffers, int light, T player, float a, float b, float partial, float c, float d, float e) {
             draw(getParentModel(), pose, buffers, light, player);
         }
     }
 
-    private static void draw(PlayerModel<?> m, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
+    private static void draw(PlayerModel<?> m, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity player) {
         if (player.isInvisible()) return;
         var picture = picture(player);
         if (picture == null) return;
@@ -271,7 +278,7 @@ public final class Skin {
         }
         var limb = new PartPoser.Found(arm, Embedded.poseOf(arm, pose), -1);
         Embedded.draw(player, List.of(limb), pose, buffers, light);
-        Stumps.draw(limb, sleeve.visible, pose, buffers, light, player, player.getSkin().texture());
+        Stumps.draw(limb, sleeve.visible, true, pose, buffers, light, player, player.getSkin().texture());
         WatchView.arm(pose, buffers, light, player, arm, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
     }
 

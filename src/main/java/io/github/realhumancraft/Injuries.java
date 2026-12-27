@@ -119,13 +119,15 @@ final class Injuries {
         Kind kind = kind(e.getSource());
         if (kind == null) return;
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
-        boolean ours = Armor.ours(victim, e.getSource());
+        boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, e.getSource());
         var result = hit(victim, blow, ours);
         if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
         if (result != null && ours) {
             e.setNewDamage(blow.damage * result.letIn);
             if (Armor.afterHit(victim, e.getSource(), kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
         }
+        // Nobody lives on in two halves.
+        if (result != null && Pieces.ruined(of(victim)) && !headless) e.setNewDamage(victim.getMaxHealth() * 10);
         // For people the wound itself decides what happens next. Only someone who is already down is finished off.
         // A blow worth all health, such as a fall from a tower, still kills at once.
         if (victim instanceof Player && !Vitals.out(victim) && e.getNewDamage() < victim.getMaxHealth()) {
@@ -214,10 +216,11 @@ final class Injuries {
         Vitals.watch(victim);
         LAST_HIT.put(victim, result.region);
         if (victim instanceof Player) Marks.add(victim, anatomy, result, state, after);
+        Pieces.drop(victim, anatomy, state, after, blow);
         if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
         if (after.keySet().stream().anyMatch(k -> k.endsWith(".lost"))) Stuck.loseWith(victim);
         Bodies.afterHit(victim, blow.kind, result, blow.damage * 20 / victim.getMaxHealth());
-        if (victim instanceof Player) {
+        if (victim instanceof Player && victim.isAlive()) {
             Watches.afterHit(victim, result.region, blow.damage);
             if (victim instanceof Player p) Gait.letGo(p, state);
             boolean lostLimb = anatomy.regions().stream().anyMatch(r -> after.containsKey(r + ".lost") && !state.containsKey(r + ".lost"));
@@ -247,7 +250,7 @@ final class Injuries {
         state.keySet().stream().sorted(order).forEach(key -> {
             float value = state.get(key);
             int percent = Math.round(value * 100);
-            if (percent == 0) return;
+            if (percent == 0 || key.endsWith(".at")) return;
             if (key.startsWith("vital.")) return;
             int dot = key.indexOf('.');
             if (key.endsWith(Anatomy.LASTING)) {
@@ -263,12 +266,14 @@ final class Injuries {
                 regions.put(key.substring(0, dot), name(key.substring(0, dot)).append(": ").append(Component.translatable("realhumancraft.layer.lost")));
                 return;
             }
+            if (layer.equals("digits")) value = Integer.bitCount(Math.round(value * Limbs.FIVE));
             if (layer.equals("bone") && value >= 0.5f) layer = value >= 1 ? "broken" : "cracked";
             if (layer.equals("bone") && made == Bodies.Kind.METAL) layer = "dented";
             var line = regions.get(key.substring(0, dot));
             if (line == null) regions.put(key.substring(0, dot), line = name(key.substring(0, dot)).append(": "));
             else line.append(", ");
-            line.append(Component.translatable("realhumancraft.layer." + layer)).append(" " + percent + "%");
+            if (layer.equals("digits") && key.startsWith("head")) layer = "ears";
+            line.append(Component.translatable("realhumancraft.layer." + layer)).append(layer.equals("digits") ? " " + (int) value : layer.equals("hang") ? "" : " " + percent + "%");
         });
         lines.addAll(0, regions.values());
         return lines;

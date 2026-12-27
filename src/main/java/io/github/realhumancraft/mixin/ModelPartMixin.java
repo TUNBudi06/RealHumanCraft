@@ -23,16 +23,16 @@ abstract class ModelPartMixin implements PartPoser.Named {
     private float rhc$bend;
 
     @Unique
-    private Limbs.Cut rhc$cut;
+    private Limbs.Left rhc$left;
 
     @Override
-    public Limbs.Cut rhc$cut() {
-        return rhc$cut;
+    public Limbs.Left rhc$left() {
+        return rhc$left;
     }
 
     @Override
-    public void rhc$cut(Limbs.Cut cut) {
-        rhc$cut = cut;
+    public void rhc$left(Limbs.Left left) {
+        rhc$left = left;
     }
 
     @Override
@@ -62,7 +62,7 @@ abstract class ModelPartMixin implements PartPoser.Named {
 
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V", at = @At("HEAD"), cancellable = true)
     private void rhc$render(PoseStack pose, VertexConsumer out, int light, int overlay, int color, CallbackInfo ci) {
-        if (PartPoser.busy() || rhc$bend != 0 || rhc$cut != null) {
+        if (PartPoser.busy() || rhc$bend != 0 || rhc$left != null) {
             PartPoser.render((ModelPart) (Object) this, pose, out, light, overlay, color);
             ci.cancel();
         }

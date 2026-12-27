@@ -1,6 +1,6 @@
 //! One body while time passes: its state and the order in which everything happens.
 
-use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, LOST, MUSCLE, OPEN, STUCK};
+use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, HANG, LOST, MUSCLE, OPEN, STUCK};
 
 use crate::organ::Organ;
 use crate::tuning::{SLIME_GROWS, STEP};
@@ -141,7 +141,7 @@ impl<'a> Body<'a> {
     pub(crate) fn limp(&self) -> f32 {
         let weight: f32 = self.loads.iter().sum();
         let bad = |own: &[f32]| {
-            let useless = if own[LOST] > 0.0 {
+            let useless = if own[LOST] > 0.0 || own[HANG] > 0.0 {
                 1.0
             } else {
                 (0.8 * own[BONE] * f32::from(own[BONE] >= 0.5)).max(0.7 * own[MUSCLE] * f32::from(own[MUSCLE] >= 0.4))

@@ -8,11 +8,12 @@ use rhc_core::wound::*;
 use crate::armor::{Shell, SHELL};
 use crate::bounds::Bounds;
 use crate::kinds::*;
+use crate::sever::{Comes, FIVE};
 use crate::stance::{self, Pose, Stance};
 
 /// Floats per section of the buffers; must match Anatomy.java.
-const HEADER: usize = 21;
-const REGION: usize = 12;
+const HEADER: usize = 22;
+const REGION: usize = 13;
 const ORGAN: usize = 10;
 /// Floats in front of the state in the output of a blow.
 pub const RESULT: usize = 16;
@@ -28,22 +29,23 @@ const BACK_LIMIT: f32 = 3.0;
 /// Share of a dull blow through armour that costs health.
 const DULL: f32 = 0.5;
 
-struct Region {
+pub(crate) struct Region {
     bounds: Bounds,
     /// Strength of skin, muscle and bone; 0 when it has none.
-    layers: [f32; 3],
+    pub(crate) layers: [f32; 3],
     /// Share of a fall it carries.
     load: f32,
-    limb: bool,
+    pub(crate) comes: Comes,
+    pub(crate) leg: bool,
     shell: Shell,
     pose: Pose,
     /// The region that comes off together with this one.
-    beyond: Option<usize>,
+    pub(crate) beyond: Option<usize>,
 }
 
 impl Region {
     /// Bare bone or metal: nothing in it can bleed.
-    fn dry(&self) -> bool {
+    pub(crate) fn dry(&self) -> bool {
         self.layers[0] == 0.0 && self.layers[1] == 0.0
     }
     /// Its middle in the space of the body as it stands now.
@@ -52,8 +54,8 @@ impl Region {
     }
 }
 
-struct Organ {
-    region: usize,
+pub(crate) struct Organ {
+    pub(crate) region: usize,
     bounds: Bounds,
     strength: f32,
     /// In front of the bone.
@@ -61,12 +63,14 @@ struct Organ {
     load: f32,
 }
 
-struct Body<'a> {
-    regions: Vec<Region>,
-    organs: Vec<Organ>,
+pub(crate) struct Body<'a> {
+    pub(crate) regions: Vec<Region>,
+    pub(crate) organs: Vec<Organ>,
     /// CHANNELS per region, then one per organ; 0 is healthy, 1 is destroyed.
-    state: &'a mut [f32],
+    pub(crate) state: &'a mut [f32],
     width: f32,
+    /// Limbs come off wherever they were hit, instead of only in the middle.
+    pub(crate) all_places: bool,
 }
 
 fn add(value: &mut f32, amount: f32) {
@@ -141,25 +145,8 @@ impl Body<'_> {
         (self.wound(&KINDS[if kind_id == BITES { SEVER } else { kind_id }], r, sharp, ray), share)
     }
 
-    fn lost(&self, r: usize) -> bool {
+    pub(crate) fn lost(&self, r: usize) -> bool {
         self.state[r * CHANNELS + LOST] > 0.0
-    }
-
-    /// Takes a limb off, with everything further out. The stump bleeds. What a bite would be tells how badly it is torn.
-    fn sever(&mut self, r: usize, rough: f32) {
-        let mut next = Some(r).filter(|&r| self.regions[r].limb && !self.lost(r));
-        let dry = self.regions[r].dry();
-        while let Some(i) = next {
-            let own = &mut self.state[i * CHANNELS..][..CHANNELS];
-            own.fill(0.0);
-            own[LOST] = 1.0;
-            own[BITE] = rough;
-            own[BLEED] = f32::from(i == r && !dry);
-            for (k, _) in self.organs.iter().enumerate().filter(|(_, o)| o.region == i) {
-                self.state[self.regions.len() * CHANNELS + k] = 0.0;
-            }
-            next = self.regions[i].beyond;
-        }
     }
 }
 
@@ -243,7 +230,8 @@ impl Input<'_> {
                 bounds: bounds[i],
                 layers: [f[6], f[7], f[8]],
                 load: f[9],
-                limb: roles[i] > 0,
+                comes: Comes::read(f[12]),
+                leg: matches!(roles[i], stance::LEFT_LEG | stance::RIGHT_LEG),
                 shell: Shell::read(&shells[i * SHELL..]),
                 pose: poses[i],
                 // Only outwards, so a file can't make a circle.
@@ -288,8 +276,8 @@ pub fn poses(input: &[f32], output: &mut [f32]) -> Option<usize> {
 /// Input: kind, damage, posture (see stance.rs; 0 is upright), yaw in degrees, width, height,
 /// seed, aimed region or -1, origin xyz and direction xyz relative to the feet, regions, organs,
 /// how far it walked, how wide its steps are, yaw and pitch of the head against the body, how far
-/// the arms are held out. Then per region: box as fractions of the standing body (6), skin,
-/// muscle, bone, load, role, region beyond or -1. Then per organ: region, box (6), strength,
+/// the arms are held out, whether limbs come off anywhere. Then per region: box as fractions of the standing body (6),
+/// skin, muscle, bone, load, role, region beyond or -1, how it comes off (see sever.rs). Then per organ: region, box (6), strength,
 /// shallow, load. Then the armour over each region. For a limp body then a pose per region.
 /// Then the state: CHANNELS per region, the organs' damage and their lasting damage.
 ///
@@ -307,7 +295,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let regions = parts.len();
     let state = output.get_mut(RESULT..RESULT + old.len())?;
     state.copy_from_slice(old);
-    let mut body = Body { regions: parts, organs, state, width };
+    let mut body = Body { regions: parts, organs, state, width, all_places: head[21] > 0.0 };
 
     let aimed = usize::try_from(head[7] as i32).ok().filter(|&i| i < regions);
     let mut dice = Dice(head[6].to_bits().wrapping_mul(0x9e37_79b9) | 1);
@@ -317,7 +305,12 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     // What is gone can't be hit again.
     let aimed = aimed.map(|a| if body.lost(a) { any } else { a });
     if kind_id == SEVER {
-        body.sever(aimed?, CLEAN);
+        // Where it comes off instead of how hard the blow was; below zero the fingers, toes or ears that go.
+        if head[1] < 0.0 {
+            body.take_small(aimed?, (-head[1] * FIVE).round() as u32);
+        } else {
+            body.sever(aimed?, CLEAN, head[1].min(0.9));
+        }
         let place = frame.outside(body.regions[aimed?].middle());
         output[..RESULT].fill(0.0);
         output[0] = aimed? as f32;
@@ -357,7 +350,8 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                     sum += share;
                     got += share * passed;
                     if kind_id == BLAST && energy * share * passed >= BLOWS_OFF && body.state[i * CHANNELS + BONE] >= 1.0 {
-                        body.sever(i, 1.0);
+                        let (off, at) = body.place(i, dice.next());
+                        body.sever(off, 1.0, at);
                     }
                 }
             }
@@ -429,11 +423,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 }
             }
             through = kind.through && left > 0.0;
-            // Nothing but the joint holds a bare bone, so once broken the next blow takes it off.
-            let loose = body.regions[first].dry() && was_broken[first] && energy * let_in >= KNOCKS_OFF;
-            if loose || kind_id == CUT && energy * let_in >= CUTS_OFF && body.state[first * CHANNELS + BONE] >= 0.5 {
-                body.sever(first, if loose { BROKEN_OFF } else { CLEAN });
-            }
+            body.take_off(kind_id, first, spot, energy * let_in, was_broken[first]);
         }
     }
     let (out, leaves) = exit.filter(|_| through).map_or((-1.0, V3::default()), |(r, p)| (r as f32, p));
@@ -460,10 +450,10 @@ mod tests {
     /// A small person: head with brain, chest with heart and spine, left arm, left shin.
     #[rustfmt::skip]
     const REGIONS: [f32; 4 * REGION] = [
-        -0.4, 0.8, -0.4, 0.4, 1.0, 0.4,   1.5, 1.0, 7.0, 0.0, 0.0, -1.0,
-        -0.4, 0.4, -0.2, 0.4, 0.8, 0.2,   2.0, 5.0, 8.0, 0.0, 0.0, -1.0,
-         0.4, 0.4, -0.2, 0.8, 0.8, 0.2,   2.0, 5.0, 6.0, 0.0, 2.0, -1.0,
-         0.0, 0.0, -0.2, 0.4, 0.4, 0.2,   2.0, 5.0, 9.0, 1.0, 4.0, -1.0,
+        -0.4, 0.8, -0.4, 0.4, 1.0, 0.4,   1.5, 1.0, 7.0, 0.0, 0.0, -1.0, 0.0,
+        -0.4, 0.4, -0.2, 0.4, 0.8, 0.2,   2.0, 5.0, 8.0, 0.0, 0.0, -1.0, 0.0,
+         0.4, 0.4, -0.2, 0.8, 0.8, 0.2,   2.0, 5.0, 6.0, 0.0, 2.0, -1.0, 1.0,
+         0.0, 0.0, -0.2, 0.4, 0.4, 0.2,   2.0, 5.0, 9.0, 1.0, 4.0, -1.0, 1.0,
     ];
     #[rustfmt::skip]
     const ORGANS: [f32; 3 * ORGAN] = [
@@ -500,6 +490,7 @@ mod tests {
             input.extend(self.dir.array());
             input.extend([4.0, 3.0]);
             input.extend(self.stance);
+            input.push(1.0);
             input.extend(REGIONS);
             input.extend(ORGANS);
             (0..4).for_each(|r| input.extend(if self.armor == r { [15.0, 0.0, 0.0, 1.0, 1.0] } else { [0.0; 5] }));
@@ -613,7 +604,7 @@ mod tests {
         let mut blows = 0;
         while state[LEFT_ARM * CHANNELS + LOST] == 0.0 {
             let mut input = vec![0.0, 5.0, 0.0, 0.0, 0.6, 1.8, 7.0, LEFT_ARM as f32, f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0];
-            input.extend([0.0; 5]);
+            input.extend([0.0; 6]);
             input.extend(&bones);
             input.extend([0.0; 4 * SHELL]);
             input.extend(&state);
@@ -671,7 +662,8 @@ mod tests {
     fn poses_of_a_limp_body_come_from_its_ragdoll() {
         // The whole body lies on its back with the head to the north, one block up.
         let lying = Pose { turn: Quat::from_axes(v(1.0, 0.0, 0.0), v(0.0, 0.0, -1.0), v(0.0, 1.0, 0.0)), at: v(0.0, 1.0, 0.0) };
-        let mut input = vec![1.0, 6.0, 5.0, 77.0, 0.6, 1.8, 7.0, -1.0, 0.0, 3.0, -1.6, 0.0, -1.0, 0.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        let mut input =
+            vec![1.0, 6.0, 5.0, 77.0, 0.6, 1.8, 7.0, -1.0, 0.0, 3.0, -1.6, 0.0, -1.0, 0.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
         input.extend(REGIONS);
         input.extend(ORGANS);
         input.extend([0.0; 4 * SHELL]);

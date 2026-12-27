@@ -1,8 +1,9 @@
 //! What can be wrong with one region of a body. Each channel goes from 0, healthy, to 1.
 
 /// Bruise, cut, hole, burn, muscle, bone, bleeding, crooked bone, lost limb, bite, infection,
-/// zombie rot, withered flesh, something stuck in it, and how good the bandage around it still is.
-pub const CHANNELS: usize = 15;
+/// zombie rot, withered flesh, something stuck in it, how good the bandage around it still is, the share of it that
+/// stays where it came off, which fingers, toes or ears are gone, and whether it only hangs by its skin.
+pub const CHANNELS: usize = 18;
 pub const MUSCLE: usize = 4;
 pub const BONE: usize = 5;
 pub const BLEED: usize = 6;
@@ -14,6 +15,10 @@ pub const ROT: usize = 11;
 pub const WITHER: usize = 12;
 pub const STUCK: usize = 13;
 pub const BANDAGE: usize = 14;
+pub const AT: usize = 15;
+/// One bit for each of five, as a share of 31.
+pub const DIGITS: usize = 16;
+pub const HANG: usize = 17;
 /// Channels that open the skin.
 pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
 

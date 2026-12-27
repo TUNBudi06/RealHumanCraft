@@ -359,5 +359,18 @@
   "realhumancraft.gore.skin_only": "Without red: only the shape",
   "realhumancraft.gore.some": "Flesh and bone",
   "realhumancraft.gore.all": "Everything, with flaps and threads",
-  "realhumancraft.cost.gore": "Severed limbs"
+  "realhumancraft.cost.gore": "Severed limbs",
+  "realhumancraft.configuration.cutPlaces": "Limbs come off in many places",
+  "realhumancraft.configuration.pieces": "Severed parts per dimension",
+  "realhumancraft.configuration.pieceMinutes": "Minutes a severed part stays",
+  "realhumancraft.piece": "%1$s of %2$s",
+  "realhumancraft.piece.fresh": "Still warm. Drop or throw it to put it down",
+  "realhumancraft.piece.old": "Cold. Drop or throw it to put it down",
+  "realhumancraft.layer.digits": "missing fingers or toes:",
+  "realhumancraft.layer.ears": "missing ears:",
+  "realhumancraft.layer.hang": "hanging by its skin",
+  "death.attack.realhumancraft.dismembered": "%1$s was torn apart",
+  "death.attack.realhumancraft.dismembered.player": "%1$s was torn apart",
+  "item.realhumancraft.severed_part": "Severed part",
+  "entity.realhumancraft.remains": "Severed part"
 }

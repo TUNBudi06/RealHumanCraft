@@ -37,6 +37,7 @@ import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -64,6 +65,8 @@ public final class RealHumanCraftClient {
         });
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Things.REMAINS, PieceView.Renderer::new));
+        modBus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new PieceView.Item(), Things.SEVERED));
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, Injuries.id("feelings"), (g, delta) -> Feelings.draw(g, delta.getGameTimeDeltaPartialTick(false)));
@@ -116,7 +119,7 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
         NeoForge.EVENT_BUS.addListener(WatchView::onRender);
-        NeoForge.EVENT_BUS.addListener(Limbs::onRender);
+        
         NeoForge.EVENT_BUS.addListener(WatchView::onClick);
         DevChecks.start();
     }
@@ -128,7 +131,7 @@ public final class RealHumanCraftClient {
             // Minecraft's own arrows sit in random places.
             renderer.layers.removeIf(l -> l instanceof ArrowLayer);
             // Right on the skin, under armour and everything else.
-            ((List) renderer.layers).addFirst(new Skin.Layer(renderer));
+            ((List) renderer.layers).addFirst(new Skin.Layer<>(renderer));
             renderer.addLayer(new Embedded.Layer<>(renderer));
             renderer.addLayer(new Stumps<>(renderer));
             renderer.addLayer(new Battered<>(renderer));
@@ -138,8 +141,8 @@ public final class RealHumanCraftClient {
         for (var type : e.getEntityTypes()) {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
                 renderer.addLayer(new Embedded.Layer(renderer));
-                if (!(renderer.getModel() instanceof HumanoidModel)) continue;
                 renderer.addLayer(new Stumps(renderer));
+                if (!(renderer.getModel() instanceof HumanoidModel)) continue;
                 renderer.addLayer(new Battered(renderer));
             }
         }

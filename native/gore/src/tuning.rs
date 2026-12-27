@@ -53,3 +53,19 @@ pub(crate) const DEEP: f32 = 0.3;
 pub(crate) const DARKEST: f32 = 0.38;
 /// Texels of the gore picture for each pixel of the model.
 pub(crate) const TEXELS: f32 = 4.0;
+
+/// How long fingers and toes are, and how far a foot is made of toes.
+pub(crate) const FINGER: f32 = 2.0;
+pub(crate) const TOE: f32 = 1.0;
+pub(crate) const TOES_DEEP: f32 = 1.25;
+/// The windpipe: half its width and how far it stands out.
+pub(crate) const PIPE: (f32, f32) = (0.42, 0.5);
+/// How far down the sides of a neck go.
+pub(crate) const NECK: f32 = -1.6;
+/// Bowels that fall out: how many, how long and how thick.
+pub(crate) const BOWELS: i32 = 7;
+pub(crate) const BOWEL_LONG: (f32, f32) = (0.8, 3.4);
+pub(crate) const BOWEL_THICK: f32 = 0.85;
+/// Vertebrae that come out with a head that was torn off, from this roughness on.
+pub(crate) const VERTEBRAE: i32 = 4;
+pub(crate) const SPINE_FROM: f32 = 0.6;

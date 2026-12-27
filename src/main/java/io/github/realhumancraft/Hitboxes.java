@@ -13,7 +13,7 @@ import net.minecraft.world.phys.Vec3;
 /** A box for every region of a body, where it is right now. This tells Rust how the body stands; Rust does the rest. */
 final class Hitboxes {
     /** Must match hit.rs. */
-    static final int HEADER = 21, RESULT = 16;
+    static final int HEADER = 22, RESULT = 16;
     /** Postures in native/wounds/src/stance.rs. */
     private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5;
 
@@ -33,7 +33,7 @@ final class Hitboxes {
         var input = FloatArrayList.of(blow.kind().ordinal(), blow.damage() * 20 / body.getMaxHealth(), posture, yaw(body, posture), size.width(), size.height(),
                 seed, blow.aimed() == null ? -1 : anatomy.regions().indexOf(blow.aimed()), (float) from.x, (float) from.y, (float) from.z,
                 (float) way.x, (float) way.y, (float) way.z, anatomy.regions().size(), anatomy.organs(), walked, pace,
-                Mth.wrapDegrees(body.getYHeadRot() - body.yBodyRot), body.getXRot(), body instanceof Zombie || body instanceof AbstractSkeleton s && s.isAggressive() ? 1 : 0);
+                Mth.wrapDegrees(body.getYHeadRot() - body.yBodyRot), body.getXRot(), body instanceof Zombie || body instanceof AbstractSkeleton s && s.isAggressive() ? 1 : 0, ServerConfig.CUT_PLACES.get() ? 1 : 0);
         input.addElements(input.size(), anatomy.shape());
         if (armor) Armor.shells(body, anatomy, input);
         else input.addElements(input.size(), new float[anatomy.regions().size() * Armor.SHELL]);

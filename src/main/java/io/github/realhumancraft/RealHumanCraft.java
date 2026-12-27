@@ -9,6 +9,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -26,6 +27,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -65,10 +67,12 @@ public final class RealHumanCraft {
             e.register(Armor.Plate.MAP);
         });
         modBus.addListener(Things::register);
+        modBus.addListener((EntityAttributeCreationEvent e) -> e.put(Things.REMAINS, Mob.createMobAttributes().build()));
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .playToClient(Net.Keys.TYPE, Net.Keys.CODEC, (p, c) -> Net.receive(p))
                 .playToClient(Net.Change.TYPE, Net.Change.CODEC, (p, c) -> Net.receive(c.player().level(), p))
+                .playToClient(Anatomy.Files.TYPE, Anatomy.Files.CODEC, (p, c) -> Anatomy.FILES.receive(p.pages()))
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
@@ -109,10 +113,15 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
         listenForBodies();
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) ->
-                e.getRelevantPlayers().forEach(p -> PacketDistributor.sendToPlayer(p, Skeletons.payload(), Marks.Layout.of(Anatomy.of(p)))));
+                e.getRelevantPlayers().forEach(p -> {
+                    PacketDistributor.sendToPlayer(p, Skeletons.payload(), Marks.Layout.of(Anatomy.of(p)));
+                    // Whoever runs the world in the same program has them already.
+                    if (!p.server.isSingleplayerOwner(p.getGameProfile()) && p.connection.hasChannel(Anatomy.Files.TYPE)) PacketDistributor.sendToPlayer(p, new Anatomy.Files(Anatomy.FILES.pages()));
+                }));
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.getEntity().level().isClientSide) {
+                Pieces.died(e.getEntity(), e.getEntity().level());
                 Fallen.start(e.getEntity(), Dying.of(e.getEntity(), e.getSource()));
                 Journal.onDeath(e.getEntity(), e.getSource());
             }
@@ -126,6 +135,7 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.run();
             Cost.WEIGHT.since(start);
             timed(Cost.FALLEN, () -> {
+                Pieces.tick();
                 Tumbles.tick(e.getServer());
                 Fallen.tick(e.getServer());
             });
@@ -149,6 +159,7 @@ public final class RealHumanCraft {
             Dressing.clear();
             Journal.clear();
             Fallen.clear();
+            Pieces.clear();
             Net.clear();
             Vitals.clear();
             Cost.Side.SERVER.reset();
@@ -168,6 +179,7 @@ public final class RealHumanCraft {
     private static void listenForBodies() {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
+            if (!e.getLevel().isClientSide && e.loadedFromDisk() && e.getEntity() instanceof Mob m && !m.isAlive()) Pieces.back(m);
             if (!e.getLevel().isClientSide && !e.loadedFromDisk() && e.getEntity() instanceof AbstractArrow a) Gait.onShot(a);
             if (!e.getLevel().isClientSide && e.getEntity() instanceof FallingBlockEntity b) Tumbles.onFallingBlock(b);
         });
@@ -240,6 +252,12 @@ public final class RealHumanCraft {
                 // Otherwise Minecraft would go on and use it on yourself.
                 e.setCancellationResult(InteractionResult.CONSUME);
                 e.setCanceled(true);
+            }
+            if (e.getItemStack().isEmpty() && e.getTarget() instanceof LivingEntity piece && Pieces.is(piece) && !piece.isAlive() && !Vitals.useless(e.getEntity(), e.getHand())) {
+                if (e.getEntity() instanceof ServerPlayer p) Pieces.take(p, piece);
+                e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
+                e.setCanceled(true);
+                return;
             }
             if (Vitals.useless(e.getEntity(), e.getHand())
                     || e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity other && (Actions.help(p, other, e.getHand()) || Bodies.repair(p, other, e.getHand()))) e.setCanceled(true);

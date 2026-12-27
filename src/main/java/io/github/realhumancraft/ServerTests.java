@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -25,6 +27,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.FallingBlockEntity;
@@ -155,15 +160,21 @@ public final class ServerTests {
                     hits++;
                 }
             }
+            Set<String> reached = new HashSet<>();
             for (int i = 0; i < 60; i++, hits += anatomy.regions().size()) {
-                for (String region : anatomy.regions()) Injuries.hit(victim, new Injuries.Blow(Injuries.Kind.PROJECTILE, 5 * victim.getMaxHealth(), region, null, null));
+                for (String region : anatomy.regions()) {
+                    Injuries.hit(victim, new Injuries.Blow(Injuries.Kind.PROJECTILE, 5 * victim.getMaxHealth(), region, null, null));
+                    reached.addAll(Injuries.of(victim).keySet());
+                    // Enough of them shoot a limb off, with all that is in it.
+                    if (Vitals.get(victim, region + ".lost") > 0) victim.removeData(Injuries.STATE);
+                }
             }
             for (String organ : anatomy.keys().subList(anatomy.regions().size() * Anatomy.CHANNELS.size(), anatomy.keys().size() - anatomy.organs())) {
-                test.assertTrue(Injuries.of(victim).getOrDefault(organ, 0f) > 0, type + ": nothing ever reaches the " + organ);
+                test.assertTrue(reached.contains(organ), type + ": nothing ever reaches the " + organ);
             }
         }
         RealHumanCraft.LOG.info("{} hits on {} creatures, {} us per hit", hits, kinds, (System.nanoTime() - start) / 1000 / hits);
-        test.assertTrue(kinds > 80 && Anatomy.count() == 90, kinds + " creatures, " + Anatomy.count() + " files");
+        test.assertTrue(kinds > 80 && Anatomy.count() == 91, kinds + " creatures, " + Anatomy.count() + " files");
         test.succeed();
     }
 
@@ -293,7 +304,7 @@ public final class ServerTests {
     @GameTest(template = "empty")
     public static void disabilitiesLast(GameTestHelper test) {
         var player = person(test);
-        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_thigh", null, null));
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_thigh", null, null));
         wound(player, "eye_right");
         Vitals.stabilise(player);
         Vitals.live(List.of(player), 1200, 2, Vitals.NOTHING);
@@ -452,12 +463,12 @@ public final class ServerTests {
         while (Vitals.get(skeleton, "left_forearm.lost") == 0 && blows++ < 30) Injuries.hit(skeleton, blunt);
         test.assertTrue(blows > 2 && blows < 20 && Injuries.of(skeleton).keySet().stream().noneMatch(k -> k.endsWith(".bleed") || k.endsWith(".bruise")), blows + " blows: " + Injuries.of(skeleton));
         skeleton.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
-        Injuries.hit(skeleton, new Injuries.Blow(Injuries.Kind.SEVER, 1, "right_forearm", null, null));
+        Injuries.hit(skeleton, new Injuries.Blow(Injuries.Kind.SEVER, 0, "right_forearm", null, null));
         test.assertTrue(skeleton.getMainHandItem().isEmpty(), "holds a bow without a hand");
 
         var golem = test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, 1, 1, 1);
         Injuries.hit(golem, new Injuries.Blow(Injuries.Kind.BLAST, 40, "chest", null, null));
-        Injuries.hit(golem, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_forearm", null, null));
+        Injuries.hit(golem, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_forearm", null, null));
         float dent = Vitals.get(golem, "chest.bone");
         test.assertTrue(dent > 0 && Vitals.get(golem, "left_forearm.bleed") == 0, "no dent, or iron that bleeds: " + Injuries.of(golem));
         var smith = person(test);
@@ -508,7 +519,7 @@ public final class ServerTests {
         for (int i = 0; i < 8; i++) Watches.afterHit(back, "left_forearm", 5);
         var watch = Watches.on(back, HumanoidArm.LEFT);
         test.assertTrue(Watches.broken(watch) && !watch.isEmpty() && !Watches.works(watch, Watches.Kind.TIME), "blows on the wrist must break it, not take it away: " + watch);
-        Injuries.hit(back, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_forearm", null, null));
+        Injuries.hit(back, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_forearm", null, null));
         test.assertTrue(Watches.on(back, HumanoidArm.LEFT).isEmpty(), "worn on an arm that is gone");
         test.assertItemEntityPresent(Things.SMART, new BlockPos(1, 1, 1), 3);
         test.succeed();
@@ -792,20 +803,20 @@ public final class ServerTests {
         var player = person(test);
         var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
         double usual = speed.getValue();
-        for (String part : List.of("right_forearm", "left_shin")) Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 1, part, null, null));
+        for (String part : List.of("right_forearm", "left_shin")) Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 0, part, null, null));
         Vitals.stabilise(player);
         Vitals.live(List.of(player), 0.5f, 0, Vitals.NOTHING);
         test.assertTrue(speed.getValue() < 0.5 * usual && player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE) < 0.6, "hops too fast or hits too hard: " + Gait.of(player));
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.CRUTCH));
         test.assertTrue(Gait.of(player).way() == Gait.Way.CRUTCH && Gait.of(player).speed() > 0.5, "the crutch is no use: " + Gait.of(player));
-        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_forearm", null, null));
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_forearm", null, null));
         test.assertTrue(player.getMainHandItem().isEmpty() && Gait.of(player).way() == Gait.Way.HOP, "holds a crutch without hands");
 
         var zombie = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
         float tall = zombie.getBbHeight();
         // Minecraft asks for its size only after its first tick.
         test.runAfterDelay(2, () -> {
-            for (String part : List.of("right_forearm", "left_forearm", "left_shin")) Injuries.hit(zombie, new Injuries.Blow(Injuries.Kind.SEVER, 1, part, null, null));
+            for (String part : List.of("right_forearm", "left_forearm", "left_shin")) Injuries.hit(zombie, new Injuries.Blow(Injuries.Kind.SEVER, 0, part, null, null));
             Vitals.live(List.of(zombie), 0.5f, 0, Vitals.NOTHING);
             test.assertTrue(Vitals.crawls(zombie) && zombie.getBbHeight() < 0.5f * tall, "stands on one leg: " + Gait.of(zombie));
             var victim = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 1);
@@ -1017,6 +1028,73 @@ public final class ServerTests {
             }
             villager.discard();
             test.succeed();
+        });
+    }
+
+    /** Every place where a limb comes off leaves a stump and a part that lies there, which someone can pick up and put down. */
+    @GameTest(template = "empty", batch = "pieces", timeoutTicks = 120)
+    public static void whatComesOffFallsDown(GameTestHelper test) {
+        var level = test.getLevel();
+        Map<String, LivingEntity> cut = new HashMap<>();
+        for (var place : BodySimCommand.PLACES.keySet()) {
+            if (List.of("ear", "neck", "waist").contains(place)) continue;
+            var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+            BodySimCommand.sever(husk, "left_" + place);
+            cut.put(place, husk);
+            var pieces = level.getEntitiesOfClass(Husk.class, husk.getBoundingBox().inflate(2), e -> Pieces.is(e) && !e.getTags().contains("seen"));
+            test.assertTrue(pieces.size() == 1, place + " left " + pieces.size() + " pieces: " + Injuries.of(husk));
+            var piece = pieces.getFirst();
+            piece.addTag("seen");
+            test.assertTrue(!piece.isAlive() && Fallen.of(piece) != null && Injuries.of(piece).containsKey("chest.lost"), place + ": the piece is " + Injuries.of(piece));
+            float mass = Pieces.mass(piece, 70);
+            test.assertTrue(mass > 0.1 && mass < 14, place + " weighs " + mass + " kg");
+        }
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        BodySimCommand.sever(villager, "neck");
+        test.assertTrue(!villager.isAlive(), "someone lives without a head");
+        var head = level.getEntitiesOfClass(Villager.class, villager.getBoundingBox().inflate(2), Pieces::is).getFirst();
+        test.assertTrue(!Injuries.of(head).containsKey("head.lost") && Injuries.of(head).containsKey("chest.lost"), "the head is " + Injuries.of(head));
+        test.runAfterDelay(60, () -> {
+            cut.forEach((place, husk) -> test.assertTrue(husk.isAlive(), place + ": the husk did not stand it: " + Injuries.of(husk)));
+            test.assertTrue(Fallen.of(head) != null && head.getY() - test.absoluteVec(Vec3.ZERO).y < 2, "the head does not lie on the ground");
+            var before = Injuries.of(head);
+            head.addTag("again");
+            var player = person(test);
+            test.assertTrue(Pieces.take(player, head) && head.isRemoved(), "nobody can pick up a head");
+            var item = player.getMainHandItem();
+            test.assertTrue(item.is(Things.SEVERED), "the hand holds " + item);
+            var dropped = player.drop(item.copy(), false);
+            test.assertTrue(dropped != null, "it can't be dropped");
+            player.discard();
+            test.runAfterDelay(5, () -> {
+                var again = level.getEntitiesOfClass(Villager.class, villager.getBoundingBox().inflate(6), e -> e.getTags().contains("again"));
+                test.assertTrue(again.size() == 1 && Fallen.of(again.getFirst()) != null && Injuries.of(again.getFirst()).keySet().equals(before.keySet()), "back on the ground: " + again + ", was " + before);
+                again.forEach(Entity::discard);
+                cut.values().forEach(Entity::discard);
+                level.getEntitiesOfClass(Husk.class, villager.getBoundingBox().inflate(6), Pieces::is).forEach(Entity::discard);
+                villager.discard();
+                test.succeed();
+            });
+        });
+    }
+
+    /** A blade still cuts the dead, and the arm of a corpse falls next to it. */
+    @GameTest(template = "empty", batch = "pieces", timeoutTicks = 100)
+    public static void theDeadCanBeCutApart(GameTestHelper test) {
+        var level = test.getLevel();
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        villager.kill();
+        test.runAfterDelay(50, () -> {
+            for (int i = 0; i < 6; i++) Injuries.hit(villager, new Injuries.Blow(Injuries.Kind.CUT, 9, "left_forearm", null, null));
+            test.assertTrue(Injuries.of(villager).containsKey("left_forearm.lost"), "six cuts left " + Injuries.of(villager));
+            var piece = level.getEntitiesOfClass(Villager.class, villager.getBoundingBox().inflate(3), Pieces::is).getFirst();
+            test.runAfterDelay(20, () -> {
+                double far = piece.position().distanceTo(Fallen.of(villager).at(0));
+                test.assertTrue(far < 2.5, "the arm lies " + far + " blocks away");
+                piece.discard();
+                villager.discard();
+                test.succeed();
+            });
         });
     }
 }

@@ -41,6 +41,8 @@ final class Vitals {
             "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites",
             "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused",
             "vital.rush", "vital.spent", "vital.fitness", "vital.strength");
+    /** Rounds between two things that slip from a maimed hand at work, and until a hanging limb tears off on the run. */
+    private static final int SLIPS = 60, TEARS = 12;
     /** Set while someone lies on the floor to rest. */
     static final String REST = "vital.rest";
     /** Set while someone who is awake has been knocked over. */
@@ -101,7 +103,18 @@ final class Vitals {
     }
 
     static boolean armLost(LivingEntity entity, HumanoidArm arm) {
-        return get(entity, (arm == HumanoidArm.LEFT ? "left" : "right") + "_forearm.lost") > 0;
+        return armLost(Injuries.of(entity), arm);
+    }
+
+    /** Gone, hanging by its skin, or without enough fingers to hold anything. */
+    static boolean armLost(Map<String, Float> state, HumanoidArm arm) {
+        String side = arm == HumanoidArm.LEFT ? "left" : "right";
+        return state.containsKey(side + "_forearm.lost") || state.containsKey(side + "_forearm.hang") || state.containsKey(side + "_upper_arm.hang") || fingers(state, side) < 2;
+    }
+
+    /** Fingers left on a hand. */
+    static int fingers(Map<String, Float> state, String side) {
+        return 5 - Integer.bitCount(Math.round(state.getOrDefault(side + "_forearm.digits", 0f) * Limbs.FIVE));
     }
 
     /** What a hand can't do at all: its owner lies down, or it is gone. */
@@ -118,7 +131,7 @@ final class Vitals {
     /** An arm that can't help with eating: gone, broken or badly torn. */
     static boolean armHurt(LivingEntity entity) {
         for (String arm : new String[] {"left_upper_arm", "left_forearm", "right_upper_arm", "right_forearm"}) {
-            if (get(entity, arm + ".lost") > 0 || get(entity, arm + ".bone") >= 0.5f || get(entity, arm + ".muscle") >= 0.5f) return true;
+            if (get(entity, arm + ".lost") > 0 || get(entity, arm + ".hang") > 0 || get(entity, arm + ".bone") >= 0.5f || get(entity, arm + ".muscle") >= 0.5f) return true;
         }
         return false;
     }
@@ -356,6 +369,10 @@ final class Vitals {
         float health = condition * body.getMaxHealth();
         // Animals keep Minecraft's health points; wounds can only take them away.
         if (person ? Math.abs(health - body.getHealth()) > 0.01f : health < body.getHealth()) body.setHealth(Math.max(health, 0.01f));
+        if (death == 0 && Pieces.ruined(after)) {
+            fallApart(body);
+            return;
+        }
         if (death > 0) {
             var cause = ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id(CAUSES[death - 1]));
             body.hurt(body.damageSources().source(cause), Float.MAX_VALUE);
@@ -383,6 +400,12 @@ final class Vitals {
         }
     }
 
+    /** Nothing helps someone who has lost their head, not even a totem. */
+    static void fallApart(LivingEntity body) {
+        body.hurt(body.damageSources().source(ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id("dismembered"))), Float.MAX_VALUE);
+        if (body.isAlive()) body.kill();
+    }
+
     /** What a weak player can't do; what a maimed one can't is up to {@link Gait}. */
     private static void limit(ServerPlayer player, Map<String, Float> state) {
         float weak = Math.clamp(state.getOrDefault("vital.blood", 0f) * 1.6f + state.getOrDefault("vital.oxygen", 0f) * 0.5f - 0.15f, 0, 0.7f);
@@ -398,6 +421,11 @@ final class Vitals {
         var arm = player.clientInformation().mainHand();
         if (armLost(player, arm) && !armLost(player, arm.getOpposite())) arm = arm.getOpposite();
         if (player.getMainArm() != arm) player.setMainArm(arm);
+        // Few fingers let things slip, and what hangs by its skin tears off on the run.
+        boolean clumsy = fingers(state, arm == HumanoidArm.LEFT ? "left" : "right") < 4;
+        if (clumsy && player.swinging && player.getRandom().nextInt(SLIPS) == 0 && !player.getMainHandItem().isEmpty()) player.drop(true);
+        if (player.isSprinting() && player.getRandom().nextInt(TEARS) == 0) state.keySet().stream().filter(k -> k.endsWith(".hang")).findFirst().map(k -> k.substring(0, k.length() - 5))
+                .ifPresent(r -> Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, state.getOrDefault(r + ".at", 0f), r, null, null)));
         float lungs = (state.getOrDefault("lung_left", 0f) + state.getOrDefault("lung_right", 0f)) / 2;
         if (lungs > 0.15f && !down(player) && player.getRandom().nextInt(400 / EVERY) == 0) react(player, "cough_blood");
     }
@@ -448,6 +476,7 @@ final class Vitals {
         Injuries.of(from).forEach((key, value) -> {
             // A new body has old stumps.
             if (key.endsWith(".lost")) kept.put(key, GROWN_OVER);
+            if (key.endsWith(".at") || key.endsWith(".digits")) kept.put(key, value);
             if (key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
             // A damaged brain or heart would kill again at once.
             if (key.endsWith(Anatomy.LASTING) && !key.startsWith("brain") && !key.startsWith("heart")) {

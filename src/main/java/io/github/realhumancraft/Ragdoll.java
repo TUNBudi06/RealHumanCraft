@@ -78,6 +78,9 @@ final class Ragdoll {
     /** Ticks since the owner woke up, and how many it takes to become the standing model again. */
     int risen;
     static final int RISING = 20;
+    /** Least share of a part on either side of a joint, and the degrees something turns that hangs by its skin. */
+    private static final float SHORTEST = 0.12f;
+    private static final float[] LOOSE = {-120, -60, -80, 120, 60, 80};
     boolean asleep;
     /** Why it lies there, and the ticks its muscles have worked. */
     DeathPayload how;
@@ -110,12 +113,13 @@ final class Ragdoll {
         this.reach = entity.getBoundingBox().move(origin.reverse()).inflate(1.5);
     }
 
-    /** Returns null if Rust can't make a body from this creature. */
-    static Ragdoll create(LivingEntity entity, DeathPayload death, Vec3 topple, Skeleton skeleton) {
+    /** Returns null if Rust can't make a body from this creature. {@code owner} is the ragdoll it came off, if any. */
+    static Ragdoll create(LivingEntity entity, DeathPayload death, Vec3 topple, Skeleton skeleton, Ragdoll owner) {
         var r = new Ragdoll(entity);
         r.how = death;
         var found = findParts(entity, 1);
         var neutral = findNeutral(entity, found);
+        if (owner != null) found.parts.replaceAll(f -> new PartPoser.Found(f.part(), owner.pose(f, r.origin), f.ancestor()));
         int count = Math.max(1, found.parts.size());
 
         var in = new FloatArrayList();
@@ -142,7 +146,18 @@ final class Ragdoll {
             }
             var spec = skeleton.part(name(f.part()));
             int parent = spec == null ? -1 : indexOf(found.parts, spec.parent());
-            if (spec != null && spec.bend() != null) cuts[i] = min.y + (max.y - min.y) * spec.bend().at();
+            if (spec != null && spec.bend() != null) {
+                // Where the whole part would bend; what is left of it may not reach that far.
+                var left = Limbs.leftOf(f.part());
+                var box = left == null ? null : Limbs.box(f.part());
+                float top = box == null ? min.y : box.minY, high = (box == null ? max.y : box.maxY) - top;
+                if (left != null) max.y = top + high * left.to();
+                boolean hangs = left != null && left.hang() > 0;
+                float at = (top + high * (hangs ? left.hang() : spec.bend().at()) - min.y) / (max.y - min.y);
+                boolean bends = at > SHORTEST && at < 1 - SHORTEST;
+                spec = spec.bent(bends ? new Skeleton.Bend(at, hangs ? LOOSE : spec.bend().limits()) : null);
+                if (bends) cuts[i] = min.y + (max.y - min.y) * at;
+            }
             addPart(in, f.pose(), neutral.get(i), min.div(16), max.div(16), f.ancestor(), parent, spec, Orders.role(name(f.part())));
         }
 
@@ -169,6 +184,19 @@ final class Ragdoll {
         var head = r.names.get("head");
         if (head != null) r.head = head.pieces.getFirst().body;
         return r;
+    }
+
+    /** Where this body has the part that another one lost. */
+    private Matrix4f pose(PartPoser.Found f, Vec3 from) {
+        Slot slot = names.get(name(f.part()));
+        if (slot == null || soft) return f.pose();
+        pose(1);
+        Piece piece = slot.pieces.getFirst();
+        var left = Limbs.leftOf(f.part());
+        var box = Limbs.box(f.part());
+        boolean second = piece.lower >= 0 && left != null && box != null && box.minY + (box.maxY - box.minY) * left.from() >= piece.cut - 0.01f;
+        Vec3 way = origin.subtract(from);
+        return new Matrix4f().translation((float) way.x, (float) way.y, (float) way.z).mul(frame[second ? piece.lower : piece.body]).mul(second ? piece.lowerOffset : piece.offset);
     }
 
     /** Whether a part lies exactly where the bent one with the same body is, as a sleeve does. */

@@ -3,18 +3,23 @@ package io.github.realhumancraft;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.world.entity.LivingEntity;
@@ -34,9 +39,9 @@ import net.minecraft.world.phys.Vec3;
  */
 record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, float[] inner, float[] loads, Bodies.Kind body, int blood, List<String> keys) {
     static final int USUAL = -1, NONE = -2;
-    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck", "bandage");
+    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck", "bandage", "at", "digits", "hang");
     /** Floats per region in {@link #shape}; must match REGION in native/src/anatomy.rs. */
-    private static final int REGION = 12;
+    private static final int REGION = 13;
     private static final int ORGAN = 10;
     /** Added to an organ's name for damage that never heals. */
     static final String LASTING = ".lasting";
@@ -55,6 +60,18 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             return unpack(ByteBuffer.wrap(page).order(ByteOrder.LITTLE_ENDIAN));
         }
     };
+
+    /** For players whose own game has no data packs; everything they see of a body follows from these. */
+    record Files(Map<ResourceLocation, byte[]> pages) implements CustomPacketPayload {
+        static final Type<Files> TYPE = new Type<>(Injuries.id("anatomy"));
+        static final StreamCodec<ByteBuf, Files> CODEC = ByteBufCodecs.<ByteBuf, ResourceLocation, byte[], Map<ResourceLocation, byte[]>>map(
+                HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.BYTE_ARRAY).map(Files::new, Files::pages);
+
+        @Override
+        public Type<Files> type() {
+            return TYPE;
+        }
+    }
 
     /** Creatures share the names of what they have in common. */
     private static final Map<Object, Object> SHARED = new ConcurrentHashMap<>();
@@ -133,7 +150,7 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             inner[i] = names.indexOf(part.contains("leg") ? "belly" : part.startsWith("left_") || part.startsWith("right_") || part.equals("head") ? "chest" : "");
         }
         for (int i = 0; i < inner.length; i++) {
-            int beyond = (int) shape.getFloat(i * REGION + REGION - 1);
+            int beyond = (int) shape.getFloat(i * REGION + 11);
             if (beyond >= 0) inner[beyond] = i;
         }
         return inner;
@@ -176,6 +193,7 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             String part = GsonHelper.getAsString(r, "part", name);
             shape.add(role(part));
             shape.add(names.indexOf(GsonHelper.getAsString(r, "beyond", "")));
+            shape.add(comes(name, role(part), parts.stream().anyMatch(p -> p.endsWith("_leg") && role(p) < 6), GsonHelper.getAsString(words, "body", "").equals("metal")));
         }
         float[] inner = inner(names, parts, shape);
         var roles = new FloatArrayList();
@@ -209,6 +227,17 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         if (!left && !part.startsWith("right_")) return 0;
         int kind = part.endsWith("_arm") ? 2 : part.endsWith("front_leg") ? 6 : part.endsWith("_leg") ? 4 : 0;
         return kind == 0 ? 1 : left ? kind : kind + 1;
+    }
+
+    /** How a region comes off; must match Comes in sever.rs. */
+    private static int comes(String name, int role, boolean stands, boolean metal) {
+        if (role > 0) return !metal && (name.endsWith("forearm") || name.endsWith("shin")) ? 2 : 1;
+        return switch (name) {
+            case "neck" -> 3;
+            case "belly" -> stands ? 4 : 0;
+            case "head" -> 5;
+            default -> 0;
+        };
     }
 
     /** The file's own entries replace the template's; null removes one. */

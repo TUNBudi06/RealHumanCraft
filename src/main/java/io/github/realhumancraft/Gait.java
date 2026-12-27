@@ -63,6 +63,9 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
     private static final String[][] LEGS = {{"right_thigh", "right_shin"}, {"left_thigh", "left_shin"}}, ARMS = {{"right_upper_arm", "right_forearm"}, {"left_upper_arm", "left_forearm"}};
     private static final List<String> HURTS = List.of(".cut", ".hole", ".burn", ".bite", ".stuck");
 
+    /** What a leg without toes and a hand without fingers are worth, as damage of their muscles. */
+    private static final float TOES = 0.45f, FINGERS = 0.9f;
+
     private record Known(Map<String, Float> state, int crutch, Gait gait) {}
 
     /** The client's and the server's, since both know a body by the same number. */
@@ -99,19 +102,25 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         return worst;
     }
 
+    /** What hangs by its skin carries nothing, and nothing further out does. */
+    private static float gone(Map<String, Float> state, String part, String upper) {
+        boolean hangs = state.containsKey(part + ".hang") || state.containsKey(upper + ".hang");
+        return hangs ? 1 : state.getOrDefault(part + ".lost", 0f);
+    }
+
     private static Gait ask(LivingEntity body, Map<String, Float> state, int crutch) {
         var numbers = BUFFER.get();
         int at = 0;
         float[] in = new float[INPUT];
         for (var leg : LEGS) {
-            for (String part : leg) in[at++] = state.getOrDefault(part + ".lost", 0f);
+            for (String part : leg) in[at++] = gone(state, part, leg[0]);
             in[at++] = worst(state, leg, List.of(".bone"));
-            in[at++] = worst(state, leg, List.of(".muscle"));
+            in[at++] = Math.max(worst(state, leg, List.of(".muscle")), TOES * state.getOrDefault(leg[1] + ".digits", 0f));
             in[at++] = worst(state, leg, HURTS);
         }
         for (var arm : ARMS) {
-            for (String part : arm) in[at++] = state.getOrDefault(part + ".lost", 0f);
-            in[at++] = worst(state, arm, List.of(".bone", ".muscle"));
+            for (String part : arm) in[at++] = gone(state, part, arm[0]);
+            in[at++] = Math.max(worst(state, arm, List.of(".bone", ".muscle")), FINGERS * (1 - Vitals.fingers(state, arm[1].startsWith("left") ? "left" : "right") / 5f));
         }
         for (var e : state.entrySet()) if (e.getKey().startsWith("spine") && !e.getKey().endsWith(Anatomy.LASTING) && e.getValue() >= 0.7f) in[e.getKey().equals("spine_neck") ? 17 : 16] = 1;
         in[18] = crutch;
@@ -234,7 +243,7 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         for (var slot : List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND)) {
             var arm = slot == EquipmentSlot.MAINHAND ? player.getMainArm() : player.getMainArm().getOpposite();
             var held = player.getItemBySlot(slot);
-            if (held.isEmpty() || !Vitals.armLost(player, arm) || before.containsKey((arm == HumanoidArm.LEFT ? "left" : "right") + "_forearm.lost")) continue;
+            if (held.isEmpty() || !Vitals.armLost(player, arm) || Vitals.armLost(before, arm)) continue;
             player.setItemSlot(slot, ItemStack.EMPTY);
             player.drop(held, true, false);
         }

@@ -23,27 +23,27 @@ final class JavaEngine {
     static void hit(ByteBuffer in, ByteBuffer out, int room) {
         int regions = (int) in.getFloat(14 * 4), organs = (int) in.getFloat(15 * 4), aimed = (int) in.getFloat(7 * 4);
         int hit = aimed >= 0 ? aimed : Math.min(regions - 1, (int) (in.getFloat(6 * 4) * regions));
-        int shells = Hitboxes.HEADER + regions * 12 + organs * 10, state = shells + regions * (in.getFloat(2 * 4) == 5 ? 12 : 5);
+        int shells = Hitboxes.HEADER + regions * 13 + organs * 10, state = shells + regions * (in.getFloat(2 * 4) == 5 ? 12 : 5);
         // A quarter off for every six points; the real thing knows more about it.
         float letIn = 1 - Math.min(0.8f, in.getFloat((shells + hit * 5) * 4) * 0.04f), energy = in.getFloat(4) * letIn;
         for (int i = RESULT; i < room; i++) out.putFloat(i * 4, in.getFloat((state + i - RESULT) * 4));
         // The middle of the front, straight in, and not out again.
         for (int i = 0; i < RESULT; i++) out.putFloat(i * 4, new float[] {hit, 0, 0.5f, 0.5f, 1, 0, 0, -1, -1, 0, 0, 0, letIn, 0, in.getFloat(5 * 4) * 0.6f, 0}[i]);
         if (in.getFloat(0) == 7) {
-            out.putFloat((RESULT + hit * CHANNELS + 8) * 4, 1).putFloat((RESULT + hit * CHANNELS + 6) * 4, 1);
+            out.putFloat((RESULT + hit * CHANNELS + 8) * 4, 1).putFloat((RESULT + hit * CHANNELS + 6) * 4, 1).putFloat((RESULT + hit * CHANNELS + 15) * 4, 0.5f);
             return;
         }
         // Bruise, cut, hole, hole, cut, burn, bruise and bite for the kinds in Injuries.Kind; channel 4 is muscle, 6 bleeding.
         // Skeletons and golems have nothing but the hard part.
-        float hard = in.getFloat((Hitboxes.HEADER + hit * 12 + 8) * 4);
-        if (hard > 0 && in.getFloat((Hitboxes.HEADER + hit * 12 + 6) * 4) == 0) {
+        float hard = in.getFloat((Hitboxes.HEADER + hit * 13 + 8) * 4);
+        if (hard > 0 && in.getFloat((Hitboxes.HEADER + hit * 13 + 6) * 4) == 0) {
             int at = (RESULT + hit * CHANNELS + 5) * 4;
             out.putFloat(at, Math.min(1, out.getFloat(at) + energy * 0.4f / hard));
             return;
         }
         int skin = new int[] {0, 1, 2, 2, 1, 3, 0, 1, 9}[(int) in.getFloat(0)];
         for (int channel : skin == 1 || skin == 2 || skin == 9 ? new int[] {skin, 4, 6} : new int[] {skin, 4}) {
-            float strength = in.getFloat((Hitboxes.HEADER + hit * 12 + (channel == 4 ? 7 : 6)) * 4);
+            float strength = in.getFloat((Hitboxes.HEADER + hit * 13 + (channel == 4 ? 7 : 6)) * 4);
             int at = (RESULT + hit * CHANNELS + channel) * 4;
             if (strength > 0) out.putFloat(at, Math.min(1, out.getFloat(at) + energy * 0.4f / strength));
         }

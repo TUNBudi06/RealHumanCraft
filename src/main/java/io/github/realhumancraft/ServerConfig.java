@@ -7,8 +7,8 @@ final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue HEALING_SPEED, DYING_SECONDS;
-    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES;
-    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
+    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES;
+    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -36,6 +36,12 @@ final class ServerConfig {
         GHOST_MINUTES = b.comment("Minutes in which dead players can float around their corpse and be brought back to life; 0 for never").defineInRange("ghostMinutes", 5, 0, 600);
         b.translation("realhumancraft.configuration.tumbles");
         TUMBLES = b.comment("People can be knocked over, stumble, and be thrown from vehicles").define("tumbles", true);
+        b.translation("realhumancraft.configuration.cutPlaces");
+        CUT_PLACES = b.comment("Limbs come off at the shoulder, elbow, wrist and everywhere between; off for only their middle").define("cutPlaces", true);
+        b.translation("realhumancraft.configuration.pieces");
+        PIECES = b.comment("Most severed parts lying in each dimension; the oldest disappear first. 0 for none").defineInRange("pieces", 24, 0, 200);
+        b.translation("realhumancraft.configuration.pieceMinutes");
+        PIECE_MINUTES = b.comment("Minutes a severed part stays in the world").defineInRange("pieceMinutes", 10, 1, 600);
         SPEC = b.build();
     }
 

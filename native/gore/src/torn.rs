@@ -8,13 +8,22 @@ use std::f32::consts::TAU;
 
 pub(crate) fn build(o: &Order, mesh: &mut Mesh) -> [Edge; 2] {
     let skin = if o.bony { snapped(o) } else { flesh(o) };
-    skin.show(mesh, None);
+    skin.show(mesh, o.site.stands.then_some(NECK));
     if !o.bony && o.gore > 0 {
         for (n, bone) in o.site.bones.iter().enumerate() {
             broken_bone(o, n, *bone, mesh);
         }
-        vessel(o, 0, o.site.artery, Look::Artery, mesh);
-        vessel(o, 1, o.site.vein, Look::Vein, mesh);
+        vessel(o, 0, o.site.artery, VESSEL_CELL, Look::Artery, mesh);
+        vessel(o, 1, o.site.vein, VESSEL_CELL, Look::Vein, mesh);
+        if let Some(pipe) = o.site.pipe {
+            vessel(o, 2, pipe, PIPE.0 * 2.0 / 3.0, Look::Sinew, mesh);
+        }
+        if o.site.bowels {
+            bowels(o, BOWELS, mesh);
+        }
+        if o.site.stands && o.rough >= SPINE_FROM {
+            spine(o, mesh);
+        }
         if o.gore > 1 {
             strands(o, mesh);
             flaps(o, &skin, mesh);
@@ -51,7 +60,8 @@ fn flesh(o: &Order) -> Field {
     Field::new((0.0, 0.0), o.cell, o.nx, o.nz, |i, j| {
         let ring = i.min(j).min(o.nx - 1 - i).min(o.nz - 1 - j);
         if ring == 0 {
-            return Some(Cell { high: skin(o, i, j), top: Look::Rim, side: Look::Rim });
+            let side = if o.site.stands { Look::Plain } else { Look::Rim };
+            return Some(Cell { high: skin(o, i, j), top: Look::Rim, side });
         }
         let lumps = o.noise.fork(3);
         if ring == 1 && thick && lumps.smooth(i as f32 * 0.8, j as f32 * 0.8) < FATTY {
@@ -108,14 +118,49 @@ fn broken_bone(o: &Order, n: usize, ((x, z), radius): ((f32, f32), f32), mesh: &
 }
 
 /// A small tube that sticks out a little, open at its end.
-fn vessel(o: &Order, n: i32, (x, z): (f32, f32), look: Look, mesh: &mut Mesh) {
+fn vessel(o: &Order, n: i32, (x, z): (f32, f32), cell: f32, look: Look, mesh: &mut Mesh) {
     let long = o.noise.fork(60).between(n, range(VESSEL, o.rough));
-    let half = 1.5 * VESSEL_CELL;
-    let field = Field::new((x * o.wide - half, z * o.deep - half), (VESSEL_CELL, VESSEL_CELL), 3, 3, |i, j| {
+    let half = 1.5 * cell;
+    let field = Field::new((x * o.wide - half, z * o.deep - half), (cell, cell), 3, 3, |i, j| {
         let (high, look) = if (i, j) == (1, 1) { (long - 0.35, Look::Clot) } else { (long - 0.08 * ((i + 2 * j) % 3) as f32, look) };
         Some(Cell { high, top: look, side: look })
     });
     field.show(mesh, Some(range(MUSCLE, o.rough).0 - 2.0 * GAP));
+}
+
+/// Loops of bowel that fall out of the belly, the further the worse it is torn.
+fn bowels(o: &Order, count: i32, mesh: &mut Mesh) {
+    let noise = o.noise.fork(90);
+    for n in 0..count {
+        let of = |k: u32| noise.fork(k).at(n, 0);
+        let (x, z) = (o.wide * (0.16 + 0.68 * (n as f32 + of(1)) / count as f32), o.deep * (0.25 + 0.35 * of(2)));
+        let long = within(BOWEL_LONG, of(3) * (0.35 + 0.65 * o.rough));
+        // Up, over and back in again a little further on.
+        let points: Vec<[f32; 3]> = (0..=6)
+            .map(|k| {
+                let t = k as f32 / 6.0;
+                [x + (of(4) - 0.5) * 2.6 * t, -1.0 + (long + 1.0) * (t * std::f32::consts::PI).sin(), z + (of(5) - 0.5) * 1.8 * t]
+            })
+            .collect();
+        mesh.tube(&points, BOWEL_THICK * (0.8 + 0.4 * of(6)), Look::Rim);
+    }
+}
+
+/// Vertebrae that came along: each a body with a spike behind and one at each side, and a disc under it.
+fn spine(o: &Order, mesh: &mut Mesh) {
+    let ((x, z), _) = o.site.bones[0];
+    let (x, z) = (x * o.wide, z * o.deep);
+    for n in 0..VERTEBRAE {
+        let (t, y) = (n as f32 / VERTEBRAE as f32, 0.55 + 0.95 * n as f32);
+        // The chain bends as it hangs, and gets thinner.
+        let (wide, back) = (1.25 - 0.45 * t, z + 0.5 * t * t);
+        mesh.block([x, y, back], [wide, 0.62, wide], Look::Bone);
+        mesh.block([x, y + 0.42, back], [wide * 0.8, 0.24, wide * 0.8], Look::Sinew);
+        mesh.block([x, y - 0.1, back + wide * 0.85], [0.3, 0.3, 0.8], Look::Bone);
+        mesh.block([x, y, back + 0.1], [wide + 0.9, 0.24, 0.34], Look::Bone);
+    }
+    let end = 0.55 + 0.95 * VERTEBRAE as f32;
+    mesh.thread(&[[x, end - 0.6, z + 0.5], [x + 0.2, end + 0.5, z + 0.7], [x - 0.1, end + 1.3, z + 0.6]], (0.24, 0.24), Look::Sinew);
 }
 
 /// Threads of sinew and muscle that hang out of a tear.

@@ -118,8 +118,7 @@ final class Bodies {
     private static void letGo(Mob mob) {
         for (var slot : new EquipmentSlot[] {EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
             var held = mob.getItemBySlot(slot);
-            boolean right = slot == EquipmentSlot.MAINHAND == (mob.getMainArm() == HumanoidArm.RIGHT);
-            if (held.isEmpty() || Vitals.get(mob, (right ? "right" : "left") + "_forearm.lost") == 0) continue;
+            if (held.isEmpty() || !Vitals.armLost(mob, slot == EquipmentSlot.MAINHAND ? mob.getMainArm() : mob.getMainArm().getOpposite())) continue;
             mob.spawnAtLocation(held.copy());
             mob.setItemSlot(slot, ItemStack.EMPTY);
         }

@@ -176,7 +176,7 @@ public final class Ragdolls {
 
     private static void fall(LivingEntity entity, DeathPayload death, Vec3 topple) {
         try {
-            var r = Ragdoll.create(entity, death, topple, Skeletons.of(entity.getType()));
+            var r = Ragdoll.create(entity, death, topple, Skeletons.of(entity.getType()), Pieces.is(entity) ? owner(entity) : null);
             if (r == null) return;
             while (ALL.size() >= ClientConfig.ragdolls() && makeRoom()) { }
             ALL.add(r);
@@ -185,6 +185,12 @@ public final class Ragdolls {
             // A strange model from another mod must not end the game; vanilla's death shows instead.
             RealHumanCraft.LOG.error("No ragdoll for {}", entity.getType(), e);
         }
+    }
+
+    /** Whoever lies where a piece has just come off, or null if that body stands. */
+    private static Ragdoll owner(LivingEntity piece) {
+        return ALL.stream().filter(r -> r.entity != piece && (r.entity.getType() == piece.getType() || piece instanceof Remains && r.entity instanceof Player)
+                && r.entity.distanceToSqr(piece) < 0.3).min(Comparator.comparingDouble(r -> r.entity.distanceToSqr(piece))).orElse(null);
     }
 
     /** The farthest corpse goes first, then whoever only fainted; your own body never does. */
@@ -207,7 +213,7 @@ public final class Ragdolls {
             if (e instanceof LivingEntity l && !SINKING.containsKey(l) && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l.isAlive() && Vitals.limp(l) && !l.isSleeping()) && of(l) == null) onDeath(l, DeathPayload.quiet(l, DeathPayload.Manner.LIMP));
         }
         sink();
-        for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive());
+        for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive() && !Pieces.is(r.entity));
         if (!Engine.Part.RAGDOLLS.ready()) clear();
         // Someone may still be on the way down.
         if (ALL.isEmpty()) return;
@@ -276,6 +282,8 @@ public final class Ragdolls {
         if (r.entity instanceof EnderDragon) return r.entity.isRemoved();
         // As long as the server keeps the corpse, and your own view hangs on yours until you respawn.
         if (!r.entity.isRemoved()) return false;
+        // Picked up, or cleared away.
+        if (Pieces.is(r.entity)) return true;
         // A server that keeps no corpses takes them away at once; one that does has cleared this one up.
         return r.entity != mc.player && (++r.gone > ClientConfig.seconds() * 20 || r.gone == 1 && r.age > 60);
     }

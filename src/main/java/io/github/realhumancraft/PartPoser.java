@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.client.model.geom.ModelPart;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** Takes over model drawing: to note where every part is, or to put the parts where a ragdoll says. */
@@ -23,10 +24,10 @@ public final class PartPoser {
 
         void rhc$bend(float angle);
 
-        /** Where and how a limb was taken off, or null for a whole one. */
-        Limbs.Cut rhc$cut();
+        /** What is left of it, or null for a whole one. */
+        Limbs.Left rhc$left();
 
-        void rhc$cut(Limbs.Cut cut);
+        void rhc$left(Limbs.Left left);
     }
 
     /** A drawn part, its pose and the index of the drawn part it hangs from (-1: none). */
@@ -34,6 +35,8 @@ public final class PartPoser {
 
     static final class Capture {
         final List<Found> parts = new ArrayList<>();
+        /** The parts something came off, also those that are gone. */
+        final List<Found> cut = new ArrayList<>();
         /** Includes parts without cubes. */
         final Set<ModelPart> visited = new LinkedHashSet<>();
         private int ancestor = -1;
@@ -44,6 +47,8 @@ public final class PartPoser {
 
     /** Pixels from the shoulder to the elbow, and from the hip to the knee. */
     private static final float ELBOW = 4, KNEE = 6;
+    /** How far a limb that hangs by its skin turns, in radians. */
+    private static final float HANGS = 1.9f;
     /** The part this class is drawing right now looks after its bend itself. */
     private static boolean placing;
 
@@ -103,6 +108,27 @@ public final class PartPoser {
         return bend == 0 || y <= at ? pose : pose.translate(0, at, 0).rotateX(bend).translate(0, -at, 0);
     }
 
+    /** Turns what hangs by its skin so that it points down, as far as skin lets it. The pose is the one of its part. */
+    static void swing(ModelPart part, PoseStack.Pose pose) {
+        var left = Limbs.leftOf(part);
+        var box = Limbs.box(part);
+        float y = (box.minY + (box.maxY - box.minY) * left.hang()) / 16, x = (box.minX + box.maxX) / 32, z = box.maxZ / 16;
+        var down = pose.pose().invert(new Matrix4f()).transformDirection(new Vector3f(0, -1, 0)).normalize();
+        if (!down.isFinite()) return;
+        var turn = new Quaternionf().rotationTo(new Vector3f(0, 1, 0), down);
+        if (turn.angle() > HANGS) turn.slerp(new Quaternionf(), 1 - HANGS / turn.angle());
+        // Never quite straight: only the skin at the back holds it.
+        turn.rotateX(-0.35f);
+        pose.pose().translate(x, y, z).rotate(turn).translate(-x, -y, -z);
+        pose.normal().rotate(turn);
+    }
+
+    /** Moves the pose of a part to one of its ends. */
+    static void end(ModelPart part, float y, boolean hangs, PoseStack.Pose pose) {
+        if (hangs && ragdoll == null) swing(part, pose);
+        else bend(part, y + (hangs ? 0.01f : 0), pose);
+    }
+
     /** On a bent limb, moves {@code pose} to the half that {@code y} is on. */
     static void bend(ModelPart part, float y, PoseStack.Pose pose) {
         if (ragdoll == null) {
@@ -135,7 +161,8 @@ public final class PartPoser {
     }
 
     public static void render(ModelPart part, PoseStack pose, VertexConsumer out, int light, int overlay, int color) {
-        if (!part.visible || part.cubes.isEmpty() && part.children.isEmpty()) return;
+        var left = Limbs.leftOf(part);
+        if (!part.visible || left == null && part.cubes.isEmpty() && part.children.isEmpty()) return;
         pose.pushPose();
         placing = true;
         part.translateAndRotate(pose);
@@ -144,13 +171,22 @@ public final class PartPoser {
         if (capture != null) {
             int above = capture.ancestor;
             capture.visited.add(part);
+            if (left != null) capture.cut.add(new Found(part, new Matrix4f(pose.last().pose()), above));
             if (draws) {
                 capture.parts.add(new Found(part, new Matrix4f(pose.last().pose()), above));
                 capture.ancestor = capture.parts.size() - 1;
             }
-            for (ModelPart child : part.children.values()) render(child, pose, out, light, overlay, color);
+            if (left == null || !left.hidden()) for (ModelPart child : part.children.values()) render(child, pose, out, light, overlay, color);
             capture.ancestor = above;
+        } else if (left != null && left.hidden()) {
+            // Whatever sat on it is gone as well.
         } else if (ragdoll == null) {
+            if (left != null && left.hang() > 0) {
+                pose.pushPose();
+                swing(part, pose.last());
+                drawBoxes(Limbs.hanging(part, false), pose.last(), out, light, overlay, color);
+                pose.popPose();
+            }
             if (draws) {
                 float bend = bendOf(part);
                 if (bend == 0) {
@@ -179,9 +215,13 @@ public final class PartPoser {
         pose.popPose();
     }
 
+    private static void drawBoxes(List<ModelPart.Cube> cubes, PoseStack.Pose pose, VertexConsumer out, int light, int overlay, int color) {
+        drawHalf(cubes, Float.MAX_VALUE, false, pose, pose, out, light, overlay, color);
+    }
+
     private static void drawWhole(ModelPart part, PoseStack.Pose pose, VertexConsumer out, int light, int overlay, int color) {
         // Sodium draws boxes from its own copy, which knows nothing about torn sides.
-        if (Limbs.cutOf(part) != null) drawHalf(part, Float.MAX_VALUE, false, pose, pose, out, light, overlay, color);
+        if (Limbs.leftOf(part) != null) drawBoxes(part.cubes, pose, out, light, overlay, color);
         else for (var cube : part.cubes) cube.compile(pose, out, light, overlay, color);
     }
 
@@ -208,18 +248,22 @@ public final class PartPoser {
         pose.pushPose();
         var lower = pose.last();
         ragdoll.place(piece, true, lower);
-        drawHalves(part, piece.cut(), upper, lower, out, light, overlay, color);
+        var left = Limbs.leftOf(part);
+        if (left != null && left.hang() > 0) {
+            drawBoxes(part.cubes, upper, out, light, overlay, color);
+            drawBoxes(Limbs.hanging(part, false), lower, out, light, overlay, color);
+        } else drawHalves(part, piece.cut(), upper, lower, out, light, overlay, color);
         pose.popPose();
     }
 
     private static void drawHalves(ModelPart part, float cut, PoseStack.Pose upper, PoseStack.Pose lower, VertexConsumer out, int light, int overlay, int color) {
-        drawHalf(part, cut, false, upper, lower, out, light, overlay, color);
-        drawHalf(part, cut, true, lower, upper, out, light, overlay, color);
+        drawHalf(part.cubes, cut, false, upper, lower, out, light, overlay, color);
+        drawHalf(part.cubes, cut, true, lower, upper, out, light, overlay, color);
     }
 
-    private static void drawHalf(ModelPart part, float cut, boolean lower, PoseStack.Pose pose, PoseStack.Pose other, VertexConsumer out, int light, int overlay, int color) {
+    private static void drawHalf(List<ModelPart.Cube> cubes, float cut, boolean lower, PoseStack.Pose pose, PoseStack.Pose other, VertexConsumer out, int light, int overlay, int color) {
         Vector3f p = new Vector3f(), q = new Vector3f(), n = new Vector3f();
-        for (var cube : part.cubes) {
+        for (var cube : cubes) {
             for (var face : cube.polygons) {
                 pose.transformNormal(face.normal, n);
                 // Every face is a rectangle, so moving its corners to the cut keeps it a quad.

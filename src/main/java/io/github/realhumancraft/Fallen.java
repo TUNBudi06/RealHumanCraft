@@ -2,6 +2,7 @@ package io.github.realhumancraft;
 
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.floats.FloatArrays;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -20,6 +21,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -63,17 +65,20 @@ final class Fallen {
     /** Ticks after which a corpse begins to stiffen, is stiff, softens again and is soft. */
     private static final int[] RIGOR = {1200, 4800, 24000, 30000};
 
+    /** What is left of a bleeding after two seconds. */
+    private static final float DRAINS = 0.88f;
+
     final LivingEntity body;
     DeathPayload how;
+    private float[] like;
     private final Orders orders = new Orders();
     private final Map<String, Integer> sore = new HashMap<>();
     private Vec3 origin, last;
     private List<String> regions = List.of();
     private int[] bodyOf = {};
     private float[] places = {}, before = {};
-    /** How the body stood or lay when it became a ragdoll. */
-    private final Quaternionf stood = new Quaternionf();
-    private Vector3f stoodAt;
+    /** From a body at rest to how each region stood or lay when it became a ragdoll: a quaternion and a place. */
+    private float[] stood = {};
     private AABB reach;
     int id = -1;
     private int wait, age, acting, calm;
@@ -96,12 +101,26 @@ final class Fallen {
 
     /** Someone goes down now; everyone who sees it hears how. */
     static void start(LivingEntity body, DeathPayload how) {
+        start(body, how, null);
+    }
+
+    /** A corpse that was saved with the world lies there as it did, and goes on getting older. */
+    static void back(LivingEntity body, DeathPayload how) {
+        start(body, how);
+        if (!(ALL.get(body) instanceof Fallen f)) return;
+        f.last = body.position();
+        f.age = (int) Pieces.age(body, body.level());
+    }
+
+    /** @param like how the body it came off lay there, as {@link #poses} gives it, or null if it stood */
+    static void start(LivingEntity body, DeathPayload how, float[] like) {
         Net.now(body);
         Net.tell(body, how);
-        if (!body.isAddedToLevel() || !suits(body) || !body.isAlive() && ServerConfig.CORPSE_MINUTES.get() == 0) return;
+        if (!body.isAddedToLevel() || !suits(body) || !body.isAlive() && !Pieces.is(body) && ServerConfig.CORPSE_MINUTES.get() == 0) return;
         var f = ALL.computeIfAbsent(body, Fallen::new);
         boolean first = f.how == null;
         f.how = how;
+        f.like = like;
         f.acting = 0;
         f.age = 0;
         if (first) f.wait = body.onGround() ? how.manner().ticks : 0;
@@ -127,8 +146,17 @@ final class Fallen {
         f.strike(at, speed);
         Net.tell(target, new Struck(target.getId(), at, speed));
         if (attacker instanceof ServerPlayer p && p.getMainHandItem().isEmpty()) Vitals.react(p, "kick");
+        else if (attacker instanceof ServerPlayer p && !target.isAlive()) chop(p, target);
         target.level().playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_KNOCKBACK, attacker.getSoundSource(), 0.6f, 0.7f);
         return true;
+    }
+
+    /** The dead feel nothing, but weapons still do to them what they do. */
+    private static void chop(ServerPlayer attacker, LivingEntity target) {
+        var source = attacker.damageSources().playerAttack(attacker);
+        float damage = (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE) * attacker.getAttackStrengthScale(0.5f);
+        attacker.resetAttackStrengthTicker();
+        Injuries.hit(target, new Injuries.Blow(Injuries.kind(source), damage, null, attacker.getEyePosition(), attacker.getLookAngle()));
     }
 
     /** Clients let their ragdoll feel the same blow. */
@@ -180,8 +208,10 @@ final class Fallen {
 
     /** The oldest corpses go first, never a player's. */
     private static void makeRoom(Level level) {
-        var dead = ALL.values().stream().filter(f -> f.body.level() == level && !f.body.isAlive() && !(f.body instanceof Player)).toList();
-        dead.stream().limit(Math.max(0, dead.size() - ServerConfig.CORPSES.get())).forEach(Fallen::leave);
+        for (boolean pieces : new boolean[] {false, true}) {
+            var dead = ALL.values().stream().filter(f -> f.body.level() == level && !f.body.isAlive() && !(f.body instanceof Player) && Pieces.is(f.body) == pieces).toList();
+            dead.stream().limit(Math.max(0, dead.size() - (pieces ? ServerConfig.PIECES : ServerConfig.CORPSES).get())).forEach(Fallen::leave);
+        }
     }
 
     /** Takes all corpses out of a world except those of players. Returns how many. */
@@ -237,7 +267,7 @@ final class Fallen {
     private boolean over() {
         if (body.isRemoved()) return true;
         if (body.isAlive()) return !Vitals.limp(body);
-        return !(body instanceof Player) && age > ServerConfig.CORPSE_MINUTES.get() * 1200;
+        return !(body instanceof Player) && age > (Pieces.is(body) ? ServerConfig.PIECE_MINUTES : ServerConfig.CORPSE_MINUTES).get() * 1200;
     }
 
     /** From now on Minecraft does with it what it likes. */
@@ -286,6 +316,7 @@ final class Fallen {
         // Whoever stood until now goes on over the side or forward.
         double side = body.getRandom().nextBoolean() ? 1.5 : -1.5;
         Vec3 topple = lay() ? Vec3.ZERO : how.manner() == DeathPayload.Manner.TRIP ? back.scale(-2.6) : how.manner().ticks > 0 ? left.scale(side).add(back.scale(-0.8)) : Vec3.ZERO;
+        var all = new Quaternionf().setFromNormalized(new Matrix3f(left.toVector3f(), down.scale(-1).toVector3f(), back.scale(-1).toVector3f()));
         var in = new FloatArrayList();
         in.addAll(FloatArrayList.of(regions.size(), (float) width, (float) height, 0));
         add(in, speed);
@@ -299,13 +330,17 @@ final class Fallen {
             int i = anatomy.regions().indexOf(region), inner = (int) anatomy.inner()[i];
             float[] box = anatomy.box(i);
             double[] pivot = inner < 0 ? new double[] {(box[0] + box[3]) / 2, box[4], (box[2] + box[5]) / 2} : joint(region, box, anatomy.box(inner));
-            Vec3 at = feet.add(left.scale(pivot[0] * width)).add(down.scale(-pivot[1] * height)).add(back.scale(-pivot[2] * width));
-            for (int turn = 0; turn < 2; turn++) {
-                add(in, left);
-                add(in, down);
-                add(in, back);
-                if (turn == 0) add(in, at);
-            }
+            // What is missing at one end of it.
+            float at = Vitals.get(body, region + ".at");
+            if (at > 0) box[4] -= at * (box[4] - box[1]);
+            var turn = like == null ? all : quat(like, i * 7 - 3);
+            var foot = like == null ? feet.toVector3f() : new Vector3f(like[i * 7 + 4], like[i * 7 + 5], like[i * 7 + 6]);
+            stood = FloatArrays.grow(stood, (i + 1) * 7);
+            System.arraycopy(new float[] {turn.x, turn.y, turn.z, turn.w, foot.x, foot.y, foot.z}, 0, stood, i * 7, 7);
+            var axes = new Vector3f[] {turn.transform(new Vector3f(1, 0, 0)), turn.transform(new Vector3f(0, -1, 0)), turn.transform(new Vector3f(0, 0, -1))};
+            for (var axis : axes) add(in, new Vec3(axis));
+            add(in, new Vec3(turn.transform(new Vector3f((float) (pivot[0] * width), (float) (pivot[1] * height), (float) (pivot[2] * width))).add(foot)));
+            for (var axis : new Vec3[] {left, down, back}) add(in, axis);
             in.addAll(FloatArrayList.of((float) ((box[0] - pivot[0]) * width), (float) ((pivot[1] - box[4]) * height), (float) ((pivot[2] - box[5]) * width),
                     (float) ((box[3] - pivot[0]) * width), (float) ((pivot[1] - box[1]) * height), (float) ((pivot[2] - box[2]) * width), -1,
                     inner >= 0 && anatomy.parts().get(inner).equals(anatomy.parts().get(i)) ? regions.indexOf(anatomy.regions().get(inner)) : -1, 0, 1 | Orders.role(region)));
@@ -318,8 +353,6 @@ final class Fallen {
         for (int i = 0; i < bodyOf.length; i++) bodyOf[i] = (int) out[2 + i];
         places = Arrays.copyOfRange(out, 2 + regions.size(), 2 + regions.size() + 7 * (int) out[1]);
         before = places.clone();
-        stood.setFromNormalized(new Matrix3f(left.toVector3f(), down.scale(-1).toVector3f(), back.scale(-1).toVector3f()));
-        stoodAt = feet.toVector3f();
         reach = body.getBoundingBox().inflate(1.5);
         BY_ID.put(id, this);
         if (body instanceof Mob mob && !body.isAlive()) mob.setPersistenceRequired();
@@ -354,11 +387,12 @@ final class Fallen {
         if (id < 0) return null;
         var out = new FloatArrayList();
         Vec3 off = origin.subtract(body.position());
-        for (String region : anatomy.regions()) {
-            int i = Math.max(0, bodyOf(region)) * 7;
+        for (int r = 0; r < anatomy.regions().size(); r++) {
+            // Regions that are gone move with the first one.
+            int own = bodyOf(anatomy.regions().get(r)), i = Math.max(0, own) * 7, from = (own < 0 ? anatomy.regions().indexOf(regions.getFirst()) : r) * 7;
             var turn = quat(places, i).mul(quat(before, i).conjugate());
-            var at = new Vector3f(stoodAt).sub(before[i], before[i + 1], before[i + 2]).rotate(turn).add(places[i], places[i + 1], places[i + 2]).add(off.toVector3f());
-            turn.mul(stood);
+            var at = new Vector3f(stood[from + 4], stood[from + 5], stood[from + 6]).sub(before[i], before[i + 1], before[i + 2]).rotate(turn).add(places[i], places[i + 1], places[i + 2]).add(off.toVector3f());
+            turn.mul(quat(stood, from - 3));
             out.addAll(FloatArrayList.of(turn.x, turn.y, turn.z, turn.w, at.x, at.y, at.z));
         }
         return out.toFloatArray();
@@ -407,6 +441,17 @@ final class Fallen {
         float stiff = age < RIGOR[1] ? (age - RIGOR[0]) / (float) (RIGOR[1] - RIGOR[0]) : 1 - (age - RIGOR[2]) / (float) (RIGOR[3] - RIGOR[2]);
         stiff = Math.round(Math.clamp(stiff, 0, 1) * 10) / 10f;
         if (stiff != Vitals.get(body, "vital.rigor")) mark(body, "vital.rigor", stiff);
+        if (age % 40 == 0) drain();
+    }
+
+    /** Without a heart only what is left in the vessels runs out. */
+    private void drain() {
+        var state = Injuries.of(body);
+        if (state.entrySet().stream().noneMatch(e -> (e.getKey().endsWith(".bleed") || e.getKey().startsWith("artery")) && !e.getKey().endsWith(Anatomy.LASTING))) return;
+        state = Injuries.copy(state);
+        state.replaceAll((k, v) -> k.endsWith(".bleed") || k.startsWith("artery") && !k.endsWith(Anatomy.LASTING) ? v * DRAINS : v);
+        state.entrySet().removeIf(e -> (e.getKey().endsWith(".bleed") || e.getKey().startsWith("artery")) && e.getValue() < 0.03f);
+        body.setData(Injuries.STATE, state);
     }
 
     void strike(Vec3 at, Vec3 speed) {
@@ -432,7 +477,8 @@ final class Fallen {
         move(now.subtract(0, THICK, 0));
         if (!asleep) {
             hurt(result[from + 8], (int) result[from + 9]);
-            if (way.y * 20 < -CRUSHES) land(way.scale(20));
+            // An arm knocks nobody over.
+            if (way.y * 20 < -CRUSHES && !Pieces.is(body)) land(way.scale(20));
         }
         if (body.isAlive() && Vitals.get(body, Vitals.TUMBLE) > 0 && !Vitals.out(body)) rise(way);
     }
@@ -457,7 +503,7 @@ final class Fallen {
         sore.put(region, age + SORE);
         body.level().playSound(null, body.blockPosition(), lost > HARD ? SoundEvents.PLAYER_BIG_FALL : SoundEvents.PLAYER_SMALL_FALL, body.getSoundSource(), Math.min(1, lost / 9), 0.7f);
         float over = lost - (region.equals("head") ? HARD_HEAD : HARD);
-        if (over <= 0 || Carry.of(body) != null) return;
+        if (over <= 0 || Carry.of(body) != null || Pieces.is(body)) return;
         Injuries.hit(body, new Injuries.Blow(Injuries.Kind.BLUNT, over * HARM * body.getMaxHealth() / 20, region, null, null));
     }
 

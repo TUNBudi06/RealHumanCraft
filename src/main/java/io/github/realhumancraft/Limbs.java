@@ -1,71 +1,205 @@
 package io.github.realhumancraft;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.stream.Collectors;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.IronGolemModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import org.joml.Vector3f;
 
-/** Draws lost arms and legs as stumps, with whatever is worn over them. */
+/** What is left of each part of a body that something came off, drawn with whatever is worn over it. */
 public final class Limbs {
-    /** Pixels left of {@link #WHOLE} when the limb is off above and below the elbow or knee. */
-    private static final int SHORT = 4, HALF = 7;
-    private static final float WHOLE = 12;
-
     /**
-     * Where and how a limb was taken off. Everyone sees the same, because all of it follows from the state of the body.
+     * The end of a part. Everyone sees the same, because all of it follows from the state of the body.
      *
-     * @param site upper arm, forearm, thigh or shin, as in native/gore/src/site.rs
+     * @param site what is inside, as in native/gore/src/site.rs
      * @param rough from 0 for a clean cut to {@link #ROUGHEST}
      * @param stage 0 open, 1 grown over, 2 bandaged, 3 bandaged and bleeding
+     * @param gone  one bit for each finger or toe that is missing
      */
-    public record Cut(int site, int length, int rough, int seed, int stage, boolean bony) {}
+    public record Cut(int site, int rough, int seed, int stage, boolean bony, int gone) {
+        Cut other() {
+            return new Cut(site, rough, seed + SEEDS, stage, bony, gone);
+        }
+    }
 
-    static final int ROUGHEST = 3;
+    /**
+     * What is left of a part, in shares of its length from the top.
+     *
+     * @param upper the end at the top, or null; a head has its neck there
+     * @param lower the one at the bottom; for a part that is gone the stump on what it sat on
+     * @param hang  where it is cut almost through and hangs by its skin, or 0
+     */
+    public record Left(float from, float to, Cut upper, Cut lower, float hang, Cut torn) {
+        boolean hidden() {
+            return from >= to;
+        }
+
+        boolean head() {
+            return upper != null && upper.site == NECK || lower != null && lower.site == NECK;
+        }
+    }
+
+    static final int NECK = 4, WAIST = 5, HAND = 6, ROUGHEST = 3;
     /** Different ends of the same kind; more would only fill the memory. */
-    private static final int SEEDS = 16;
+    static final int SEEDS = 16;
+    /** Fingers of a hand, as bits. */
+    static final int FIVE = 31;
     /** From here a bandage is one and no leftover. */
     private static final float BANDAGED = 0.02f, BLEEDS = 0.02f;
 
-    /** The boxes of a limb as they came, and what is left of them. */
-    private record Boxes(List<ModelPart.Cube> whole, Map<Stumps.Key, List<ModelPart.Cube>> cut) {}
+    /** The boxes of a part as they came, and what is left of them. */
+    private record Boxes(List<ModelPart.Cube> whole, Map<Shape, List<ModelPart.Cube>> cut) {}
+
+    private record Shape(Left left, int gore, boolean lower) {}
+
+    private record Look(Map<String, Float> state, Map<String, Left> parts) {}
 
     private static final Map<ModelPart, Boxes> BOXES = new WeakHashMap<>();
+    private static final Map<LivingEntity, Look> LOOKS = new WeakHashMap<>();
+    /** The parts of models that do not belong to people, by name. */
+    private static final Map<EntityModel<?>, Map<String, ModelPart>> NAMED = new WeakHashMap<>();
+
+    // --- What is left --------------------------------------------------------
+
+    /** For each part of the model that is no longer whole what is left of it. */
+    static Map<String, Left> of(LivingEntity body) {
+        var state = Injuries.of(body);
+        var known = LOOKS.get(body);
+        if (known != null && known.state == state) return known.parts;
+        var parts = look(body, state);
+        LOOKS.put(body, new Look(state, parts));
+        return parts;
+    }
+
+    private static Map<String, Left> look(LivingEntity body, Map<String, Float> state) {
+        if (state.keySet().stream().noneMatch(k -> k.endsWith(".lost") || k.endsWith(".digits") || k.endsWith(".hang"))) return Map.of();
+        var anatomy = Anatomy.of(body);
+        if (anatomy == null) return Map.of();
+        boolean person = Gait.likePerson(body);
+        Map<String, List<String>> groups = new HashMap<>();
+        for (int i = 0; i < anatomy.regions().size(); i++) {
+            String region = anatomy.regions().get(i);
+            groups.computeIfAbsent(person ? Works.partOf(region) : anatomy.parts().get(i), p -> new ArrayList<>()).add(region);
+        }
+        Map<String, Left> result = new HashMap<>();
+        var eye = new Eye(state, body.getUUID().hashCode(), Bodies.of(body) == Bodies.Kind.BONE);
+        groups.forEach((part, regions) -> {
+            boolean limb = part.startsWith("left_") || part.startsWith("right_");
+            if (!limb && !part.equals("head") && !(person && part.equals("body"))) return;
+            var left = part.equals("head") ? head(eye) : along(eye, regions, part.equals("body") ? WAIST : part.endsWith("arm") ? 0 : regions.size() > 1 ? 2 : 3);
+            if (left != null) result.put(part, left);
+        });
+        return result;
+    }
+
+    private record Eye(Map<String, Float> state, int owner, boolean bony) {
+        boolean lost(String region) {
+            return state.containsKey(region + ".lost");
+        }
+
+        float of(String region, String channel) {
+            return state.getOrDefault(region + channel, 0f);
+        }
+
+        Cut cut(String region, int site) {
+            float piece = of(Pieces.PIECE, "");
+            int packed = (int) piece - 1, seed = (piece > 0 ? packed : owner) ^ region.hashCode();
+            boolean bleeds = of(region, ".bleed") > BLEEDS;
+            int stage = bony || piece > 0 ? 0 : of(region, ".bandage") > BANDAGED ? bleeds ? 3 : 2 : lost(region) && of(region, ".lost") <= Vitals.GROWN_OVER ? 1 : 0;
+            int rough = piece > 0 ? packed / SEEDS : Math.round(of(region, ".bite") * ROUGHEST);
+            return new Cut(site, Math.min(rough, ROUGHEST), Math.floorMod(seed, SEEDS), stage, bony, 0);
+        }
+    }
+
+    /** A head is there or not; what stays is the neck, on either side. */
+    private static Left head(Eye eye) {
+        boolean gone = eye.lost("head"), body = !eye.lost("chest");
+        if (gone) return new Left(1, 0, null, body ? eye.cut("neck", NECK) : null, 0, null);
+        return body ? null : new Left(0, 1, eye.cut("neck", NECK).other(), null, 0, null);
+    }
+
+    /** @param regions from the top down, each an equal share of the part */
+    private static Left along(Eye eye, List<String> regions, int site) {
+        int n = regions.size(), first = 0;
+        while (first < n && eye.lost(regions.get(first))) first++;
+        if (first == n) {
+            float at = eye.of(regions.getFirst(), ".at") / n;
+            return new Left(0, at, null, at > 0 ? eye.cut(regions.getFirst(), site) : null, 0, null);
+        }
+        String top = regions.get(first);
+        float hang = eye.of(top, ".hang") > 0 ? (first + eye.of(top, ".at")) / n : 0, from = hang > 0 ? 0 : (first + eye.of(top, ".at")) / n;
+        int last = first;
+        while (last + 1 < n && !eye.lost(regions.get(last + 1))) {
+            last++;
+            if (eye.of(regions.get(last), ".hang") > 0) hang = (last + eye.of(regions.get(last), ".at")) / n;
+        }
+        boolean off = last + 1 < n;
+        float to = off ? (last + 1 + eye.of(regions.get(last + 1), ".at")) / n : 1;
+        int inside = site + (n > 1 ? 1 : 0), gone = Math.round(eye.of(regions.get(last), ".digits") * FIVE);
+        var lower = off ? eye.cut(regions.get(last + 1), site == WAIST ? site : inside) : null;
+        if (gone > 0 && lower == null) {
+            var c = eye.cut(regions.get(last), HAND + (site < 2 ? 0 : 1));
+            lower = new Cut(c.site, c.rough, c.seed, c.stage, c.bony, gone);
+        }
+        boolean whole = from == 0 && lower == null && hang == 0;
+        if (whole && !eye.state.containsKey(Pieces.PIECE)) return null;
+        var upper = from > 0 || eye.state.containsKey(Pieces.PIECE) && site != WAIST ? eye.cut(top, site == WAIST || first == 0 ? site : inside).other() : null;
+        return new Left(from, to, upper, lower, hang, hang > 0 ? new Cut(site == WAIST ? site : hang * n < 1 ? site : inside, 2, 3, 0, eye.bony, 0) : null);
+    }
+
+    // --- Models --------------------------------------------------------------
 
     /** All players share one model, so this also puts back what the last one was missing. */
     public static void shorten(PlayerModel<?> model, LivingEntity body) {
         shorten((HumanoidModel<?>) model, body);
-        set(cutOf(model.leftArm), true, model.leftSleeve);
-        set(cutOf(model.rightArm), true, model.rightSleeve);
-        set(cutOf(model.leftLeg), true, model.leftPants);
-        set(cutOf(model.rightLeg), true, model.rightPants);
+        set(leftOf(model.body), true, model.jacket);
+        set(leftOf(model.leftArm), true, model.leftSleeve);
+        set(leftOf(model.rightArm), true, model.rightSleeve);
+        set(leftOf(model.leftLeg), true, model.leftPants);
+        set(leftOf(model.rightLeg), true, model.rightPants);
     }
 
     public static void shorten(HumanoidModel<?> model, LivingEntity body) {
-        set(cut(body, "left_upper_arm", "left_forearm"), false, model.leftArm);
-        set(cut(body, "right_upper_arm", "right_forearm"), false, model.rightArm);
-        set(cut(body, "left_thigh", "left_shin"), false, model.leftLeg);
-        set(cut(body, "right_thigh", "right_shin"), false, model.rightLeg);
+        var left = of(body);
+        set(left.get("head"), false, model.head);
+        set(hat(left.get("head")), true, model.hat);
+        set(left.get("body"), false, model.body);
+        set(left.get("left_arm"), false, model.leftArm);
+        set(left.get("right_arm"), false, model.rightArm);
+        set(left.get("left_leg"), false, model.leftLeg);
+        set(left.get("right_leg"), false, model.rightLeg);
     }
 
-    /** Golems have a model of their own, so their parts are squeezed instead of cut. */
-    static void onRender(RenderLivingEvent.Pre<?, ?> e) {
-        if (!(e.getRenderer().getModel() instanceof IronGolemModel<?> golem)) return;
-        var body = e.getEntity();
-        golem.root().getChild("left_arm").yScale = left(body, "left_upper_arm", "left_forearm");
-        golem.root().getChild("right_arm").yScale = left(body, "right_upper_arm", "right_forearm");
-        golem.root().getChild("left_leg").yScale = left(body, "left_thigh", "left_shin");
-        golem.root().getChild("right_leg").yScale = left(body, "right_thigh", "right_shin");
+    /** A second layer is hidden with the head, but has no neck of its own. */
+    private static Left hat(Left head) {
+        return head == null || !head.hidden() ? null : NOTHING;
+    }
+
+    /** Every model that is not built like a person's. */
+    public static void apply(EntityModel<?> model, LivingEntity body) {
+        if (model instanceof HumanoidModel<?>) return;
+        var left = of(body);
+        if (left.isEmpty() && !NAMED.containsKey(model)) return;
+        var parts = NAMED.computeIfAbsent(model, m -> PartPoser.capture(() -> m.renderToBuffer(new PoseStack(), Ragdoll.NOWHERE, 0, 0, -1)).visited.stream()
+                .collect(Collectors.toMap(p -> ((PartPoser.Named) (Object) p).rhc$name(), p -> p, (a, b) -> a)));
+        // Of a piece nothing is there but itself, what sits on it, and what holds it.
+        var kept = !Pieces.is(body) ? null : parts.entrySet().stream().filter(e -> left.get(e.getKey()) instanceof Left l && !l.hidden() || e.getKey().equals("arms") && Folded.any(left)).map(Map.Entry::getValue).toList();
+        parts.forEach((name, part) -> {
+            boolean there = kept == null || kept.stream().anyMatch(k -> k.getAllParts().anyMatch(p -> p == part) || part.getAllParts().anyMatch(p -> p == k));
+            set(there ? left.get(name) : NOTHING, false, part);
+        });
+        if (parts.get("arms") instanceof ModelPart arms) Folded.set(left, arms);
     }
 
     /** How bright a blaze still burns, 0 to 1. */
@@ -75,52 +209,67 @@ public final class Limbs {
 
     /** Armour takes over the pose of the body under it, and here also what is missing. */
     public static void follow(HumanoidModel<?> body, HumanoidModel<?> worn) {
-        set(cutOf(body.leftArm), true, worn.leftArm);
-        set(cutOf(body.rightArm), true, worn.rightArm);
-        set(cutOf(body.leftLeg), true, worn.leftLeg);
-        set(cutOf(body.rightLeg), true, worn.rightLeg);
+        set(hat(leftOf(body.head)), true, worn.head);
+        set(hat(leftOf(body.head)), true, worn.hat);
+        set(leftOf(body.body), true, worn.body);
+        set(leftOf(body.leftArm), true, worn.leftArm);
+        set(leftOf(body.rightArm), true, worn.rightArm);
+        set(leftOf(body.leftLeg), true, worn.leftLeg);
+        set(leftOf(body.rightLeg), true, worn.rightLeg);
     }
 
     public static boolean armLost(LivingEntity body, HumanoidArm arm) {
         return Vitals.armLost(body, arm);
     }
 
-    /** Share of a limb that is left. */
-    private static float left(LivingEntity body, String upper, String lower) {
-        return Vitals.get(body, upper + ".lost") > 0 ? SHORT / WHOLE : Vitals.get(body, lower + ".lost") > 0 ? HALF / WHOLE : 1;
+    static Left leftOf(ModelPart part) {
+        return ((PartPoser.Named) (Object) part).rhc$left();
     }
 
-    private static Cut cut(LivingEntity body, String upper, String lower) {
-        var state = Injuries.of(body);
-        boolean all = state.containsKey(upper + ".lost");
-        if (!all && !state.containsKey(lower + ".lost")) return null;
-        String gone = all ? upper : lower;
-        boolean bony = Bodies.of(body) == Bodies.Kind.BONE, bleeds = state.getOrDefault(gone + ".bleed", 0f) > BLEEDS;
-        int stage = bony ? 0 : state.getOrDefault(gone + ".bandage", 0f) > BANDAGED ? bleeds ? 3 : 2 : state.get(gone + ".lost") <= Vitals.GROWN_OVER ? 1 : 0;
-        return new Cut((upper.endsWith("arm") ? 0 : 2) + (all ? 0 : 1), all ? SHORT : HALF, Math.round(state.getOrDefault(gone + ".bite", 0f) * ROUGHEST),
-                Math.floorMod(body.getUUID().hashCode() ^ gone.hashCode(), SEEDS), stage, bony);
+    /** @param worn whether this is clothing over the part, which tears elsewhere */
+    private static void set(Left left, boolean worn, ModelPart part) {
+        if (left == null && leftOf(part) == null) return;
+        ((PartPoser.Named) (Object) part).rhc$left(left);
+        var boxes = BOXES.computeIfAbsent(part, l -> new Boxes(l.cubes, new HashMap<>()));
+        part.cubes = left == null ? boxes.whole : left.hidden() || boxes.whole.isEmpty() ? List.of() : cut(boxes, left, worn, false);
     }
 
-    static Cut cutOf(ModelPart limb) {
-        return ((PartPoser.Named) (Object) limb).rhc$cut();
+    /** The boxes below the place where a part hangs. */
+    static List<ModelPart.Cube> hanging(ModelPart part, boolean worn) {
+        var left = leftOf(part);
+        return left == null || left.hang == 0 ? List.of() : cut(BOXES.get(part), left, worn, true);
     }
 
-    /** @param worn whether this is clothing over the limb, which tears elsewhere */
-    private static void set(Cut cut, boolean worn, ModelPart limb) {
-        if (cut == null && cutOf(limb) == null) return;
-        ((PartPoser.Named) (Object) limb).rhc$cut(cut);
-        var boxes = BOXES.computeIfAbsent(limb, l -> new Boxes(l.cubes, new HashMap<>()));
-        if (cut == null || boxes.whole.isEmpty()) {
-            limb.cubes = boxes.whole;
-            return;
-        }
-        var key = Stumps.key(cut, boxes.whole.getFirst(), false);
-        limb.cubes = boxes.cut.computeIfAbsent(key, k -> boxes.whole.stream().map(c -> shell(c, cut.length, Stumps.end(k), worn)).toList());
+    /** The first box of a part as it was, or null. */
+    static ModelPart.Cube box(ModelPart part) {
+        var boxes = BOXES.get(part);
+        return boxes == null || boxes.whole.isEmpty() ? null : boxes.whole.getFirst();
     }
 
-    /** What is left of a box: its sides end where the skin or the cloth is torn, in as many columns as Rust says. */
-    private static ModelPart.Cube shell(ModelPart.Cube c, int length, Stumps.End end, boolean worn) {
-        float at = c.minY + length;
+    private static List<ModelPart.Cube> cut(Boxes boxes, Left left, boolean worn, boolean below) {
+        return boxes.cut.computeIfAbsent(new Shape(left, ClientConfig.GORE.get().ordinal(), below), k -> {
+            var box = boxes.whole.getFirst();
+            boolean hangs = left.hang > 0;
+            var upper = hangs && below ? left.torn.other() : left.upper;
+            var lower = hangs && !below ? left.torn : left.lower;
+            float from = hangs && below ? left.hang : left.from, to = hangs && !below ? left.hang : left.to;
+            var ends = new Stumps.End[] {end(left, upper, box), end(left, lower, box)};
+            return boxes.whole.stream().map(c -> shell(c, from, to, ends, worn)).toList();
+        });
+    }
+
+    private static Stumps.End end(Left left, Cut cut, ModelPart.Cube box) {
+        return cut == null || left.head() ? null : Stumps.end(Stumps.key(cut, box, false));
+    }
+
+    /**
+     * What is left of a box: its sides end where the skin or the cloth is torn, in as many columns as Rust says.
+     *
+     * @param ends at the top and at the bottom, or null where the box is whole
+     */
+    private static ModelPart.Cube shell(ModelPart.Cube c, float from, float to, Stumps.End[] ends, boolean worn) {
+        float high = c.minY + (c.maxY - c.minY) * from, low = c.minY + (c.maxY - c.minY) * to;
+        var any = ends[0] != null ? ends[0] : ends[1];
         List<ModelPart.Polygon> faces = new ArrayList<>();
         for (var face : c.polygons) {
             var n = face.normal;
@@ -130,23 +279,25 @@ public final class Limbs {
                 bottom = Math.max(bottom, v.pos.y);
             }
             if (bottom - top < 0.01f) {
+                var end = ends[n.y <= 0 ? 0 : 1];
+                if (end == null) faces.add(face);
                 // Without Rust a flat end has to do.
-                if (n.y <= 0) faces.add(face);
-                else if (end.flat()) faces.add(part(face, 0, 1, 0, 0, at, at));
+                else if (end.flat()) faces.add(part(face, 0, 1, 0, 0, n.y <= 0 ? high : low, n.y <= 0 ? high : low));
                 continue;
             }
             boolean across = Math.abs(n.z) > 0.5f;
-            int side = across ? n.z < 0 ? 0 : 1 : n.x < 0 ? 2 : 3, columns = end.columns(side);
+            int side = across ? n.z < 0 ? 0 : 1 : n.x < 0 ? 2 : 3, columns = any == null ? 1 : any.columns(side);
             for (int k = 0; k < columns; k++) {
-                faces.add(part(face, k / (float) columns, (k + 1) / (float) columns, top, bottom, top, at + end.high(side, k, worn)));
+                float up = Math.max(top, ends[0] == null ? high : high - ends[0].high(side, k, worn)), down = Math.min(bottom + 2, ends[1] == null ? low : low + ends[1].high(side, k, worn));
+                if (down > up) faces.add(part(face, k / (float) columns, (k + 1) / (float) columns, top, bottom, up, down));
             }
         }
-        var cube = new ModelPart.Cube(0, 0, c.minX, c.minY, c.minZ, c.maxX - c.minX, Math.min(length, c.maxY - c.minY), c.maxZ - c.minZ, 0, 0, 0, false, 64, 64, Set.of());
+        var cube = new ModelPart.Cube(0, 0, c.minX, high, c.minZ, c.maxX - c.minX, low - high, c.maxZ - c.minZ, 0, 0, 0, false, 64, 64, Set.of());
         cube.polygons = faces.toArray(ModelPart.Polygon[]::new);
         return cube;
     }
 
-    /** The piece of a side between two shares of its width that ends at {@code low}, with the same picture on it. */
+    /** The piece of a side between two shares of its width and two heights, with the same picture on it. */
     private static ModelPart.Polygon part(ModelPart.Polygon face, float from, float to, float top, float bottom, float high, float low) {
         var vs = face.vertices;
         boolean across = Math.abs(face.normal.z) > 0.5f;
@@ -175,6 +326,26 @@ public final class Limbs {
                     v.u + (beside.u - v.u) * s + (below.u - v.u) * t, v.v + (beside.v - v.v) * s + (below.v - v.v) * t);
         }
         return result;
+    }
+
+    private static final Left NOTHING = new Left(1, 0, null, null, 0, null);
+
+    /** The arms of villagers, which are folded into one part: two boxes at the sides and one across. */
+    private static final class Folded {
+        private static final Map<ModelPart, List<ModelPart.Cube>> WHOLE = new WeakHashMap<>();
+
+        /** Something of an arm is left on a piece. */
+        static boolean any(Map<String, Left> left) {
+            return !left.get("left_arm").hidden() || !left.get("right_arm").hidden();
+        }
+
+        static void set(Map<String, Left> left, ModelPart arms) {
+            if (leftOf(arms) == NOTHING) return;
+            boolean l = left.get("left_arm") != null && left.get("left_arm").to < 1, r = left.get("right_arm") != null && left.get("right_arm").to < 1;
+            var whole = WHOLE.computeIfAbsent(arms, a -> a.cubes);
+            // Both hands are in the box across, so it goes with either of them.
+            arms.cubes = !l && !r ? whole : whole.stream().filter(c -> c.minX < 0 == c.maxX > 0 ? false : !(c.minX >= 0 ? l && left.get("left_arm").to < 0.5f : r && left.get("right_arm").to < 0.5f)).toList();
+        }
     }
 
     private Limbs() {}
