@@ -34,15 +34,53 @@ const ROTTEN: Color = [52.0, 62.0, 38.0];
 const VEIN: Color = [46.0, 20.0, 52.0];
 const DEAD: Color = [26.0, 24.0, 28.0];
 
+pub(crate) const POINT: u32 = 0;
+pub(crate) const BLOB: u32 = 1;
+pub(crate) const AREA_KIND: u32 = 2;
+pub(crate) const HANDS: u32 = 3;
+
+/// One stroke of the brush; the shader reads the same.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub(crate) struct Stroke {
+    pub(crate) kind: u32,
+    pub(crate) seed: u32,
+    /// Place of points and blobs; first and last row of an area.
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    /// Radius of a blob, how rotten an area is, how bloody the hands are.
+    pub(crate) size: f32,
+    /// How dead an area is, otherwise how strongly it covers.
+    pub(crate) alpha: f32,
+    /// Red, green and blue, from the lowest byte up.
+    pub(crate) color: u32,
+    pub(crate) pad: u32,
+}
+
+/// Everything to paint on one player, part by part in the order of the strokes.
+#[derive(Clone, Default)]
+pub struct Plan {
+    pub(crate) slim: bool,
+    pub(crate) parts: [Vec<Stroke>; 6],
+}
+
 /// The four sides of one part as a strip that closes on itself: x runs from the back of the right
 /// side over the front and the left side to the back, y down from the top. In fine pixels.
 struct Strip<'a> {
-    pixels: &'a mut [u32],
-    at: [i32; 2],
-    outer: [i32; 2],
+    strokes: &'a mut Vec<Stroke>,
     width: i32,
     height: i32,
     depth: i32,
+}
+
+/// Width, height and depth of a part in fine pixels.
+pub(crate) fn measures(part: usize, slim: bool) -> [i32; 3] {
+    let [w, h, d] = PARTS[part].1;
+    [if slim && (part == 2 || part == 3) { 3 } else { w } * FINE, h * FINE, d * FINE]
+}
+
+fn packed(color: Color) -> u32 {
+    color[0] as u32 | (color[1] as u32) << 8 | (color[2] as u32) << 16
 }
 
 impl Strip<'_> {
@@ -54,34 +92,13 @@ impl Strip<'_> {
         if y < 0 || y >= self.height || alpha <= 0.0 {
             return;
         }
-        let x = x.rem_euclid(self.around());
-        for layer in [[0, 0], self.outer] {
-            let px = (self.at[0] + layer[0]) * FINE + x;
-            let py = (self.at[1] + layer[1]) * FINE + self.depth + y;
-            let Some(pixel) = self.pixels.get_mut((py * SIZE as i32 + px) as usize) else { continue };
-            // Minecraft's order in memory: red, green, blue, alpha.
-            let old = pixel.to_le_bytes().map(f32::from);
-            let under = old[3] / 255.0;
-            let a = alpha.min(1.0);
-            let all = a + under * (1.0 - a);
-            let mix = |i: usize| ((color[i] * a + old[i] * under * (1.0 - a)) / all).round() as u8;
-            *pixel = u32::from_le_bytes([mix(0), mix(1), mix(2), (all * 255.0).round() as u8]);
-        }
+        let x = x.rem_euclid(self.around()) as f32;
+        self.strokes.push(Stroke { kind: POINT, x, y: y as f32, alpha: alpha.min(1.0), color: packed(color), ..Stroke::default() });
     }
 
     /// A patch with ragged edges.
     fn blob(&mut self, c: [f32; 2], radius: f32, color: Color, alpha: f32, seed: u32) {
-        let r = radius.ceil() as i32 + 1;
-        for dy in -r..=r {
-            for dx in -r..=r {
-                let (x, y) = (c[0].floor() as i32 + dx, c[1].floor() as i32 + dy);
-                let far = ((x as f32 + 0.5 - c[0]).powi(2) + (y as f32 + 0.5 - c[1]).powi(2)).sqrt();
-                let edge = radius * (0.7 + 0.6 * noise(x, y, seed));
-                if far <= edge {
-                    self.blend(x, y, color, alpha * (0.75 + 0.25 * noise(x, y, seed ^ 77)));
-                }
-            }
-        }
+        self.strokes.push(Stroke { kind: BLOB, seed, x: c[0], y: c[1], size: radius, alpha, color: packed(color), pad: 0 });
     }
 
     /// Where a point on the surface is on the strip.
@@ -123,21 +140,12 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
     ((h ^ (h >> 15)) >> 8) as f32 / (1 << 24) as f32
 }
 
-/// One part's strip, and the pull of the earth on it.
-fn strip<'a>(pixels: &'a mut [u32], head: &[f32], parts: &[f32], part: f32) -> (Strip<'a>, V3) {
-    let i = (part as usize).min(PARTS.len() - 1);
-    let (at, [w, h, d], outer) = PARTS[i];
-    let w = if head[0] > 0.0 && (i == 2 || i == 3) { 3 } else { w };
-    (Strip { pixels, at, outer, width: w * FINE, height: h * FINE, depth: d * FINE }, V3::from(&parts[i * PART..]))
-}
-
 /// Input: 1 for thin arms, blood on the hands; per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
 /// bottom as shares of its height from below, infection, rot, withered flesh; then per mark: part,
 /// place on it (xyz from 0 to 1), kind (0 bruise, 1 cut, 2 hole, 3 burn, 4 bite), size, what is
 /// left of the wound (0 is a scar), bleeding, infection, seed.
-/// Output: SIZE x SIZE pixels.
-pub fn paint(input: &[f32], pixels: &mut [u32]) -> Option<usize> {
+pub fn plan(input: &[f32]) -> Option<Plan> {
     let (head, rest) = input.split_at_checked(HEADER)?;
     let (parts, rest) = rest.split_at_checked(PARTS.len() * PART)?;
     let (count, rest) = rest.split_first()?;
@@ -145,32 +153,19 @@ pub fn paint(input: &[f32], pixels: &mut [u32]) -> Option<usize> {
     if marks.len() % MARK != 0 || !input.iter().all(|f| f.is_finite()) {
         return None;
     }
-    let pixels = pixels.get_mut(..SIZE * SIZE)?;
-    pixels.fill(0);
+    let mut plan = Plan { slim: head[0] > 0.0, ..Plan::default() };
 
     for a in areas.chunks_exact(AREA) {
-        let (mut s, _) = strip(pixels, head, parts, a[0]);
-        let h = s.height as f32;
-        let (top, bottom) = (((1.0 - a[1]) * h).round() as i32, ((1.0 - a[2]) * h).round() as i32);
-        for y in top..bottom {
-            for x in 0..s.around() {
-                // Coarse patches with fine grain, growing together as it gets worse.
-                let patch = 0.6 * noise(x / 4, y / 4, 11) + 0.25 * noise(x / 2, y / 2, 12) + 0.15 * noise(x, y, 13);
-                if a[4] > 0.05 && patch < a[4] * 1.1 {
-                    s.blend(x, y, ROTTEN, 0.35 + 0.5 * a[4]);
-                }
-                if a[4] > 0.05 && a[4] < 0.95 && (patch - a[4] * 1.1).abs() < 0.04 {
-                    s.blend(x, y, VEIN, 0.7);
-                }
-                if a[5] > 0.02 && patch < a[5] * 1.1 {
-                    s.blend(x, y, DEAD, 0.55 + 0.4 * a[5]);
-                }
-            }
-        }
+        let part = (a[0] as usize).min(PARTS.len() - 1);
+        let h = measures(part, plan.slim)[1] as f32;
+        let (top, bottom) = (((1.0 - a[1]) * h).round(), ((1.0 - a[2]) * h).round());
+        plan.parts[part].push(Stroke { kind: AREA_KIND, x: top, y: bottom, size: a[4], alpha: a[5], ..Stroke::default() });
     }
 
     for m in marks.chunks_exact(MARK) {
-        let (mut s, pull) = strip(pixels, head, parts, m[0]);
+        let part = (m[0] as usize).min(PARTS.len() - 1);
+        let ([width, height, depth], pull) = (measures(part, plan.slim), V3::from(&parts[part * PART..]));
+        let mut s = Strip { strokes: &mut plan.parts[part], width, height, depth };
         let at = s.place(v(m[1], m[2], m[3]));
         let (size, left, bleeds, germs, seed) = (m[5].clamp(0.0, 1.0), m[6].clamp(0.0, 1.0), m[7], m[8], m[9] as u32);
         let open = left > 0.0 && m[4] >= 1.0;
@@ -269,20 +264,126 @@ pub fn paint(input: &[f32], pixels: &mut [u32]) -> Option<usize> {
     }
 
     if head[1] > 0.0 {
-        for part in [2.0, 3.0] {
-            let (mut s, _) = strip(pixels, head, parts, part);
-            for y in s.height * 7 / 12..s.height {
-                for x in 0..s.around() {
-                    let down = (y - s.height * 7 / 12) as f32 / (s.height * 5 / 12) as f32;
-                    if noise(x / 2, y / 2, 21) * 0.7 + noise(x, y, 22) * 0.3 < head[1] * (0.25 + 0.6 * down) {
-                        s.blend(x, y, FRESH, 0.75);
+        for part in [2, 3] {
+            plan.parts[part].push(Stroke { kind: HANDS, size: head[1], ..Stroke::default() });
+        }
+    }
+    Some(plan)
+}
+
+/// The picture while it is painted here instead of on a graphics card; skin.wgsl does the same.
+struct Canvas<'a> {
+    pixels: &'a mut [u32],
+    at: [i32; 2],
+    outer: [i32; 2],
+    around: i32,
+    height: i32,
+    depth: i32,
+}
+
+impl Canvas<'_> {
+    fn blend(&mut self, x: i32, y: i32, color: u32, alpha: f32) {
+        if y < 0 || y >= self.height || alpha <= 0.0 {
+            return;
+        }
+        let x = x.rem_euclid(self.around);
+        for layer in [[0, 0], self.outer] {
+            let px = (self.at[0] + layer[0]) * FINE + x;
+            let py = (self.at[1] + layer[1]) * FINE + self.depth + y;
+            let Some(pixel) = self.pixels.get_mut((py * SIZE as i32 + px) as usize) else { continue };
+            // Minecraft's order in memory: red, green, blue, alpha.
+            let (old, color) = (pixel.to_le_bytes().map(f32::from), color.to_le_bytes().map(f32::from));
+            let under = old[3] / 255.0;
+            let a = alpha.min(1.0);
+            let all = a + under * (1.0 - a);
+            let mix = |i: usize| ((color[i] * a + old[i] * under * (1.0 - a)) / all).round() as u8;
+            *pixel = u32::from_le_bytes([mix(0), mix(1), mix(2), (all * 255.0).round() as u8]);
+        }
+    }
+
+    fn stroke(&mut self, s: &Stroke) {
+        match s.kind {
+            POINT => self.blend(s.x as i32, s.y as i32, s.color, s.alpha),
+            BLOB => {
+                let r = s.size.ceil() as i32 + 1;
+                for dy in -r..=r {
+                    for dx in -r..=r {
+                        let (x, y) = (s.x.floor() as i32 + dx, s.y.floor() as i32 + dy);
+                        let far = ((x as f32 + 0.5 - s.x).powi(2) + (y as f32 + 0.5 - s.y).powi(2)).sqrt();
+                        let edge = s.size * (0.7 + 0.6 * noise(x, y, s.seed));
+                        if far <= edge {
+                            self.blend(x, y, s.color, s.alpha * (0.75 + 0.25 * noise(x, y, s.seed ^ 77)));
+                        }
+                    }
+                }
+            }
+            AREA_KIND => {
+                let (rot, dead) = (s.size, s.alpha);
+                for y in s.x as i32..s.y as i32 {
+                    for x in 0..self.around {
+                        // Coarse patches with fine grain, growing together as it gets worse.
+                        let patch = 0.6 * noise(x / 4, y / 4, 11) + 0.25 * noise(x / 2, y / 2, 12) + 0.15 * noise(x, y, 13);
+                        if rot > 0.05 && patch < rot * 1.1 {
+                            self.blend(x, y, packed(ROTTEN), 0.35 + 0.5 * rot);
+                        }
+                        if rot > 0.05 && rot < 0.95 && (patch - rot * 1.1).abs() < 0.04 {
+                            self.blend(x, y, packed(VEIN), 0.7);
+                        }
+                        if dead > 0.02 && patch < dead * 1.1 {
+                            self.blend(x, y, packed(DEAD), 0.55 + 0.4 * dead);
+                        }
+                    }
+                }
+            }
+            _ => {
+                for y in self.height * 7 / 12..self.height {
+                    for x in 0..self.around {
+                        let down = (y - self.height * 7 / 12) as f32 / (self.height * 5 / 12) as f32;
+                        if noise(x / 2, y / 2, 21) * 0.7 + noise(x, y, 22) * 0.3 < s.size * (0.25 + 0.6 * down) {
+                            self.blend(x, y, packed(FRESH), 0.75);
+                        }
                     }
                 }
             }
         }
     }
-    Some(SIZE * SIZE)
 }
+
+/// Where each part starts in the picture, and the way to its outer layer.
+fn canvas<'a>(pixels: &'a mut [u32], part: usize, slim: bool) -> Canvas<'a> {
+    let (at, _, outer) = PARTS[part];
+    let [width, height, depth] = measures(part, slim);
+    Canvas { pixels, at, outer, around: 2 * (width + depth), height, depth }
+}
+
+/// Paints everything on the CPU: SIZE x SIZE pixels.
+pub fn paint(plan: &Plan) -> Vec<u32> {
+    let mut pixels = vec![0; SIZE * SIZE];
+    for (part, strokes) in plan.parts.iter().enumerate() {
+        let mut canvas = canvas(&mut pixels, part, plan.slim);
+        strokes.iter().for_each(|s| canvas.stroke(s));
+    }
+    pixels
+}
+
+/// For each pixel of the picture its part, column and row on that part's strip, a byte each; `NOWHERE` for the rest.
+pub(crate) fn places(slim: bool) -> Vec<u32> {
+    let mut places = vec![NOWHERE; SIZE * SIZE];
+    for part in 0..PARTS.len() {
+        let c = canvas(&mut places, part, slim);
+        for layer in [[0, 0], c.outer] {
+            for y in 0..c.height {
+                for x in 0..c.around {
+                    let (px, py) = ((c.at[0] + layer[0]) * FINE + x, (c.at[1] + layer[1]) * FINE + c.depth + y);
+                    c.pixels[(py * SIZE as i32 + px) as usize] = part as u32 | (x as u32) << 8 | (y as u32) << 16;
+                }
+            }
+        }
+    }
+    places
+}
+
+pub(crate) const NOWHERE: u32 = u32::MAX;
 
 #[cfg(test)]
 mod tests {
@@ -297,9 +398,7 @@ mod tests {
         input.push(areas.len() as f32);
         input.extend(areas.iter().flatten());
         input.extend(marks.iter().flatten());
-        let mut out = vec![7; SIZE * SIZE];
-        assert_eq!(paint(&input, &mut out), Some(SIZE * SIZE));
-        out
+        paint(&plan(&input).unwrap())
     }
     /// Painted pixels in a rectangle of the skin, in skin pixels.
     fn painted(p: &[u32], x: usize, y: usize, w: usize, h: usize) -> usize {
@@ -341,8 +440,8 @@ mod tests {
         assert!(rot(0.2) > 0 && rot(0.9) > 2 * rot(0.2));
         let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0]], &[]);
         assert!(painted(&p, 16, 59, 16, 5) == 0 && painted(&p, 32, 60, 16, 4) > 20, "blood on the hands, no rot below the knee");
-        assert_eq!(paint(&[0.0; 5], &mut [0; SIZE * SIZE]), None);
-        assert_eq!(paint(&[0.0; 27], &mut [0; 9]), None);
+        assert!(plan(&[0.0; 5]).is_none());
+        assert!(plan(&[f32::NAN; 27]).is_none());
     }
 
     #[test]

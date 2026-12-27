@@ -5,9 +5,10 @@ Semua hitungan mod ada di `native/`. Java cuma menyiapkan data, memanggil Rust s
 ## Crate dan hubungannya
 
 ```
-Java (NativeEngine) ──> ffi ──┬──> physiology ──┐
-                              ├──> wounds ──────┼──> core
-                              └──> ragdoll ─────┘
+Java (NativeEngine) ──> ffi ──┬──> physiology ──> core
+                              ├──> wounds ──────> core, gpu
+                              ├──> ragdoll ─────> core, gpu
+                              └──> cache
 ```
 
 Panah berarti "memakai". `physiology`, `wounds`, dan `ragdoll` tidak saling kenal, jadi satu bagian bisa diubah tanpa menyentuh yang lain.
@@ -15,12 +16,13 @@ Panah berarti "memakai". `physiology`, `wounds`, dan `ragdoll` tidak saling kena
 | Crate | Tugas | Isi |
 |---|---|---|
 | `core` | Yang dipakai bersama | `math` vektor dan putaran, `bodies` berat dan gerak tubuh, `wound` daftar jenis kerusakan |
-| `wounds` | Akibat satu pukulan, dan lukanya di kulit | `hit` lapisan dan organ yang kena, `kinds` sifat tiap jenis pukulan, `bounds` ukuran bagian tubuh, `skin` melukis luka |
+| `wounds` | Akibat satu pukulan, dan lukanya di kulit | `hit` lapisan dan organ yang kena, `kinds` sifat tiap jenis pukulan, `bounds` ukuran bagian tubuh, `skin` menyusun sapuan kuas dan melukis di CPU, `skin.wgsl` melukis di GPU, `studio` mengatur antreannya |
 | `physiology` | Yang terjadi pada tubuh seiring waktu | `body` urutan satu langkah, lalu satu file per hal: `wounds`, `blood`, `oxygen`, `mind`, `needs`, `poison`, `infection`, `death`. `organ` daftar organ, `vitals` urutan nilai tubuh, `tuning` semua angka setelan |
-| `ragdoll` | Tubuh yang jatuh | `rig` menyusun badan, `solver` hitungan CPU, `gpu` dan `ragdoll.wgsl` hitungan GPU, `world` menyimpan semuanya dan memilih CPU atau GPU |
-| `ffi` | Satu-satunya pintu dari Java | `lib` fungsi yang dipanggil Java, `panics` penahan error. Hasilnya file `rhc_native` yang ikut di dalam jar |
+| `ragdoll` | Tubuh yang jatuh | `rig` menyusun badan, `solver` hitungan CPU, `gpu` dan `ragdoll.wgsl` hitungan GPU, `world` menyimpan semuanya dan membagi kerjanya |
+| `gpu` | Semua kartu grafis | `card` mencari kartu, tiap kartu punya thread dan antrean sendiri, `device` menjalankan program di satu kartu dan memakai ulang buffernya, `schedule` membagi kerja menurut pilihan pemain dan kecepatan kartu |
+| `cache` | Data statis di disk | Menulis file terkompilasi dan membacanya lewat memory-map |
+| `ffi` | Satu-satunya pintu dari Java | `lib` fungsi yang dipanggil Java, `panics` penahan error, `memory` penghitung RAM. Hasilnya file `rhc_native` yang ikut di dalam jar |
 
-- **Kode GPU masih di dalam `ragdoll`**, karena baru ragdoll yang memakainya. Di langkah A7, saat kulit juga dilukis di GPU, bagian umumnya dipindah ke crate sendiri.
 - **Infeksi dan racun** adalah modul di `physiology`, bukan crate sendiri: keduanya mengubah nilai tubuh yang sama di setiap langkah.
 
 ## Kalau Rust error

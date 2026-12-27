@@ -191,5 +191,13 @@
   "realhumancraft.memory.rust": "Rust: %s MB now, %s MB at most",
   "realhumancraft.memory.bodies": "Wounds of %s creatures: %s KB, limit %s MB",
   "realhumancraft.memory.cache": "Compiled data on disk: %s KB. Creature kinds loaded: %s of %s",
-  "realhumancraft.configuration.bodyMemory": "Memory for wounded creatures (MB)"
+  "realhumancraft.configuration.bodyMemory": "Memory for wounded creatures (MB)",
+  "realhumancraft.compute.split": "Both cards, by hand",
+  "realhumancraft.gpu.draws": " (draws the game)",
+  "realhumancraft.gpu.idle": ": not needed yet",
+  "realhumancraft.gpu.failed": ": stopped after an error",
+  "realhumancraft.gpu.load": ": %s%% of the ragdolls, %s ms per tick, %s%% busy, %s MB",
+  "realhumancraft.gpu.together": "both together",
+  "realhumancraft.configuration.split": "Share for the discrete card (percent)",
+  "realhumancraft.configuration.videoMemory": "Video memory for this mod (MB)"
 }

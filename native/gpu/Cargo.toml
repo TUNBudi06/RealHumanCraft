@@ -1,0 +1,11 @@
+[package]
+name = "rhc_gpu"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "metal", "dx12", "wgsl"] }
+
+[lints]
+workspace = true

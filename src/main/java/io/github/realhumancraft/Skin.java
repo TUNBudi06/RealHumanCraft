@@ -41,7 +41,8 @@ public final class Skin {
     private static final Map<UUID, Picture> PICTURES = new HashMap<>();
     private static final ByteBuffer OUT = Engine.buffer(SIZE * SIZE);
     private static ByteBuffer in = Engine.buffer(1024);
-    /** Average cost of one painting. */
+    private static int last;
+    /** Average cost of one painting for the game's own thread. */
     static double micros;
 
     private static final class Picture {
@@ -51,7 +52,8 @@ public final class Skin {
         final Vector3f[] pulls = new Vector3f[6], painted = new Vector3f[6];
         Object state, marks;
         int when = -EVERY, seen;
-        boolean blank = true;
+        boolean blank = true, waiting;
+        final int number = ++last;
 
         Picture(UUID owner) {
             id = Injuries.id("wounds/" + owner);
@@ -106,22 +108,37 @@ public final class Skin {
         }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
-        int written = NativeEngine.skinPaint(in, input.size(), OUT, SIZE * SIZE);
-        if (written != SIZE * SIZE) {
-            Engine.Part.SKIN.failed(written);
+        int result = NativeEngine.skinAdd(picture.number, in, input.size());
+        picture.waiting = result == 0;
+        if (result < 0) {
+            Engine.Part.SKIN.failed(result);
             // Painted again after the rest.
             picture.state = null;
-            return;
         }
-        NativeImage image = picture.texture.getPixels();
-        picture.blank = true;
-        for (int i = 0; i < SIZE * SIZE; i++) {
-            int color = OUT.getInt(i * 4);
-            picture.blank &= color == 0;
-            image.setPixelRGBA(i % SIZE, i / SIZE, color);
-        }
-        picture.texture.upload();
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.1);
+    }
+
+    /** Shows every picture that has been finished since the last tick. */
+    private static void collect() {
+        if (PICTURES.isEmpty() || !Engine.Part.SKIN.ready()) return;
+        var game = Ragdolls.game();
+        int result = NativeEngine.skinTick(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy(), game.onIntegrated());
+        for (var picture : PICTURES.values()) {
+            if (result < 0) picture.state = null;
+            if (!picture.waiting || result < 0) continue;
+            result = NativeEngine.skinTake(picture.number, OUT, SIZE * SIZE);
+            if (result != SIZE * SIZE) continue;
+            picture.waiting = false;
+            NativeImage image = picture.texture.getPixels();
+            picture.blank = true;
+            for (int i = 0; i < SIZE * SIZE; i++) {
+                int color = OUT.getInt(i * 4);
+                picture.blank &= color == 0;
+                image.setPixelRGBA(i % SIZE, i / SIZE, color);
+            }
+            picture.texture.upload();
+        }
+        if (result < 0) Engine.Part.SKIN.failed(result);
     }
 
     private static float of(Map<String, Float> state, String region, String channel) {
@@ -135,6 +152,7 @@ public final class Skin {
     }
 
     static void tick(Minecraft mc) {
+        collect();
         PICTURES.entrySet().removeIf(e -> {
             var player = mc.level.getPlayerByUUID(e.getKey());
             // The own player counts from zero again after respawning.

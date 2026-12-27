@@ -84,3 +84,35 @@ Batas umur untuk mayat, riwayat pasien, dan noda darah dibuat bersama fiturnya, 
 | Hapus folder `realhumancraft/cache` lalu buka dunia | Folder dibuat lagi, semuanya jalan seperti biasa |
 
 Cache pathfinding, resep obat, dan klip animasi masuk ke rak yang sama saat fiturnya dibuat.
+
+## A7: dua GPU bekerja bersamaan
+
+- **Tiap kartu punya pekerja sendiri** di Rust, jadi mengirim dan menunggu GPU tidak lagi menahan game. Waktu tiap kartu diukur terus, dan yang melambat mendapat bagian lebih kecil.
+- **Otomatis** memakai kartu yang tidak sedang menggambar game untuk ragdoll. Mulai 600 ragdoll dipakai dua-duanya. Di setelan mod ada juga: dua kartu dengan persentase sendiri, cuma iGPU, cuma dGPU, dan cuma CPU.
+- **Kartu yang error** berhenti dipakai, dan kerjanya pindah ke kartu lain atau CPU di tick yang sama.
+- **Batas memori video** 512 MB, bisa diatur. Pemakaian sebenarnya beberapa MB.
+- **Luka di kulit** dilukis di luar thread game. Thread game sekarang terpakai 0,08 md per lukisan, sebelumnya 0,26 md.
+
+Hasil ukur di laptop ini, dalam milidetik (terblokir / hasil kembali). CPU menahan game selama angkanya.
+
+| Ragdoll | CPU | Intel | RTX 2050 | Berdua |
+|---|---|---|---|---|
+| 10 | 0,24 | 0,02 / 4,6 | 0,02 / 1,3 | 0,02 / 1,3 |
+| 200 | 0,98 | 0,08 / 4,8 | 0,07 / 2,3 | 0,08 / 4,8 |
+| 1000 | 3,36 | 0,50 / 7,3 | 0,41 / 8,6 | 0,61 / 6,1 |
+
+Jadi dua kartu untuk satu pekerjaan baru menguntungkan kalau ragdollnya sangat banyak.
+
+| Lukisan luka sekaligus | CPU | Intel | RTX 2050 |
+|---|---|---|---|
+| 1 | 0,13 | 0,75 | 0,38 |
+| 16 | 1,20 | 5,16 | 3,32 |
+| 64 | 4,66 | 9,98 | 10,00 |
+
+Melukis luka di GPU kalah karena hasilnya harus dikirim balik. Mode otomatis melukis di CPU, dan GPU dipakai kalau kamu memilih satu kartu atau pembagian manual.
+
+| Coba | Yang harus terjadi |
+|---|---|
+| `/bodysim gpu` atau F7 | Dua kartu dengan bagian kerja, waktu, kesibukan, dan memorinya |
+| `/bodysim gpu bench` | Tabel seperti di atas untuk laptopmu |
+| Setelan mod, Tempat hitung: Dua kartu, lalu bunuh 10 mob | Dua kartu tampil bekerja di F7 |

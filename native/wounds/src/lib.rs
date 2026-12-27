@@ -4,3 +4,4 @@ mod bounds;
 pub mod hit;
 mod kinds;
 pub mod skin;
+pub mod studio;

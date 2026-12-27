@@ -59,8 +59,14 @@ final class NativeEngine {
     /** Time passing for many bodies; the buffers are described at tick() in native/src/vitals.rs. Returns the floats written. */
     static native int bodiesLive(ByteBuffer input, int used, ByteBuffer output, int room);
 
-    /** Paints the wounds of one player; described at paint() in native/src/skin.rs. Returns the pixels written. */
-    static native int skinPaint(ByteBuffer input, int used, ByteBuffer output, int room);
+    /** Notes the wounds of one player for painting; described at plan() in native/wounds/src/skin.rs. */
+    static native int skinAdd(int id, ByteBuffer input, int used);
+
+    /** Paints what was noted, away from this thread. */
+    static native int skinTick(int mode, int percent, boolean busy, boolean onIntegrated);
+
+    /** Returns the pixels written, 0 while the picture is not ready. */
+    static native int skinTake(int id, ByteBuffer output, int room);
 
     // Ragdolls; the buffers are described at the functions of the same purpose in native/src/world.rs.
     static native int ragdollAdd(ByteBuffer input, int used, ByteBuffer output, int room);
@@ -70,6 +76,12 @@ final class NativeEngine {
     static native int ragdollRemove(int id);
 
     static native String graphicsCards();
+
+    /** Most bytes on a card with its own memory. */
+    static native void graphicsLimit(long bytes);
+
+    /** Five floats for each card and one for all; described at graphicsLoad() in native/ffi/src/lib.rs. */
+    static native int graphicsLoad(ByteBuffer output, int room);
 
     static native int ragdollBench(ByteBuffer output, int room);
 

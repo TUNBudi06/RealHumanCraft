@@ -34,14 +34,55 @@ public final class Ragdolls {
 
     /** Names of the graphics cards, "i" or "d" in front; null until the search is done. */
     static volatile String[] cards;
-    /** Card used last tick, or -1 for the CPU. */
-    static int card = -1;
+    /** Cards that got work last tick, one bit each; 0 for the CPU alone. */
+    static int used;
     static double micros;
 
+    private static final ByteBuffer LOAD = Engine.buffer(64);
     private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(4096);
 
     public static Ragdoll of(Entity entity) {
         return BY_ENTITY.get(entity);
+    }
+
+    /**
+     * What the game itself asks of the graphics cards.
+     *
+     * @param onIntegrated the integrated card draws the picture
+     */
+    record Game(boolean busy, boolean onIntegrated) {}
+
+    static Game game() {
+        return new Game(Shaders.active() || Minecraft.getInstance().getFps() < 40, Hardware.INTEGRATED);
+    }
+
+    /** What the panel shows about one card. */
+    record Load(int state, double share, double millis, double megabytes, double busy) {}
+
+    static List<Load> loads = List.of();
+    /** Pictures of wounds painted on a graphics card. */
+    static int painted;
+    private static double[] worked = {};
+    private static long asked;
+
+    /** Asks the cards how they are doing, once a second. */
+    private static void measure() {
+        if (cards == null || !Engine.Part.RAGDOLLS.ready() || System.nanoTime() - asked < 1_000_000_000L) return;
+        double seconds = (System.nanoTime() - asked) / 1e9;
+        asked = System.nanoTime();
+        NativeEngine.graphicsLimit(ClientConfig.VIDEO_MEMORY.get() * 1024L * 1024);
+        int room = cards.length * 5 + 1;
+        if (NativeEngine.graphicsLoad(LOAD, 64) != room) return;
+        if (worked.length != cards.length) worked = new double[cards.length];
+        List<Load> now = new ArrayList<>();
+        for (int i = 0; i < cards.length; i++) {
+            int at = i * 20;
+            double all = LOAD.getFloat(at + 16);
+            now.add(new Load((int) LOAD.getFloat(at), LOAD.getFloat(at + 4), LOAD.getFloat(at + 8), LOAD.getFloat(at + 12) / (1 << 20), (all - worked[i]) / seconds));
+            worked[i] = all;
+        }
+        loads = List.copyOf(now);
+        painted = (int) LOAD.getFloat((room - 1) * 4);
     }
 
     static void findCards() {
@@ -86,6 +127,7 @@ public final class Ragdolls {
     }
 
     static void tick(Minecraft mc) {
+        measure();
         // Catches deaths the server didn't announce, such as the dragon's.
         for (Entity e : mc.level.entitiesForRendering()) {
             if (e instanceof LivingEntity l && ((e instanceof EnderDragon d ? d.dragonDeathTime : l.deathTime) == 1 || l instanceof Player && l.isAlive() && Vitals.out(l) && !l.isSleeping())) onDeath(l, DeathPayload.quiet(l));
@@ -97,8 +139,8 @@ public final class Ragdolls {
         }
 
         Vec3 camera = mc.gameRenderer.getMainCamera().getPosition();
-        boolean busy = Shaders.active() || mc.getFps() < 40;
-        var input = FloatArrayList.of(ClientConfig.COMPUTE.get().ordinal(), busy ? 1 : 0);
+        var game = game();
+        var input = FloatArrayList.of(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy ? 1 : 0, game.onIntegrated ? 1 : 0);
         int room = 3;
         for (var r : ALL) {
             input.add(r.id);
@@ -120,7 +162,7 @@ public final class Ragdolls {
         float[] result = new float[written];
         out.asFloatBuffer().get(result);
         micros += (result[0] - micros) * 0.1;
-        card = (int) result[1];
+        used = (int) result[1];
         int at = 3;
         // Rust keeps them in the order they were added, as ALL does.
         for (var r : ALL) {

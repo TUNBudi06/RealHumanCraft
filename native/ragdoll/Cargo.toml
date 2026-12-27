@@ -7,7 +7,7 @@ publish.workspace = true
 [dependencies]
 rhc_core.workspace = true
 rayon.workspace = true
-wgpu = { version = "31", default-features = false, features = ["std", "vulkan", "metal", "dx12", "wgsl"] }
+rhc_gpu.workspace = true
 
 [lints]
 workspace = true

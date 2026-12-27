@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -127,9 +128,9 @@ public final class RealHumanCraftClient {
 
     private static int listCards(CommandSourceStack source) {
         String[] cards = Ragdolls.cards;
-        source.sendSystemMessage(text("gpu.mode", ClientConfig.COMPUTE.get().getTranslatedName(), cardName(Ragdolls.card)));
+        source.sendSystemMessage(text("gpu.mode", ClientConfig.COMPUTE.get().getTranslatedName(), workers()));
         for (int i = 0; cards != null && i < cards.length; i++) {
-            source.sendSystemMessage(text(cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
+            source.sendSystemMessage(cardLine(i));
         }
         return cards == null ? 0 : cards.length;
     }
@@ -143,12 +144,14 @@ public final class RealHumanCraftClient {
             int written = NativeEngine.ragdollBench(out, 256);
             int cards = Ragdolls.cards == null ? 0 : Ragdolls.cards.length;
             Minecraft.getInstance().execute(() -> {
-                for (int i = 0; i < written; i += 2 + 2 * cards) {
+                for (int i = 0; i < written; i += 4 + 2 * cards) {
                     var line = text("gpu.bench", (int) out.getFloat(i * 4), BodySimCommand.num(out.getFloat(i * 4 + 4)));
                     for (int c = 0; c < cards; c++) {
                         int at = (i + 2 + 2 * c) * 4;
                         line.append(text("gpu.benchCard", cardName(c), BodySimCommand.num(out.getFloat(at)), BodySimCommand.num(out.getFloat(at + 4))));
                     }
+                    int all = (i + 2 + 2 * cards) * 4;
+                    if (cards > 1) line.append(text("gpu.benchCard", text("gpu.together"), BodySimCommand.num(out.getFloat(all)), BodySimCommand.num(out.getFloat(all + 4))));
                     source.sendSystemMessage(line);
                 }
             });
@@ -156,6 +159,22 @@ public final class RealHumanCraftClient {
         run.setDaemon(true);
         run.start();
         return 1;
+    }
+
+    /** Everything that computed ragdolls in the last tick. */
+    private static String workers() {
+        var names = IntStream.range(0, Ragdolls.cards == null ? 0 : Ragdolls.cards.length).filter(i -> (Ragdolls.used >> i & 1) != 0).mapToObj(RealHumanCraftClient::cardName).toList();
+        return names.isEmpty() ? "CPU" : String.join(" + ", names);
+    }
+
+    private static Component cardLine(int card) {
+        var line = text(Ragdolls.cards[card].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(card));
+        if (Ragdolls.cards[card].startsWith("i") == Hardware.INTEGRATED) line.append(text("gpu.draws"));
+        if (card >= Ragdolls.loads.size()) return line;
+        var load = Ragdolls.loads.get(card);
+        if (load.state() < 2) return line.append(text("gpu.idle"));
+        if (load.state() > 2) return line.append(text("gpu.failed"));
+        return line.append(text("gpu.load", Math.round(load.share() * 100), BodySimCommand.num(load.millis()), Math.round(load.busy() * 100), BodySimCommand.num(load.megabytes())));
     }
 
     private static String cardName(int card) {
@@ -179,9 +198,9 @@ public final class RealHumanCraftClient {
                     BodySimCommand.num(body.momentum())));
         }
 
-        lines.add(text("panel.ragdolls", Ragdolls.ALL.size(), BodySimCommand.num(Ragdolls.micros / 1000), cardName(Ragdolls.card)));
+        lines.add(text("panel.ragdolls", Ragdolls.ALL.size(), BodySimCommand.num(Ragdolls.micros / 1000), workers()));
         for (int i = 0; Ragdolls.cards != null && i < Ragdolls.cards.length; i++) {
-            lines.add(text(Ragdolls.cards[i].startsWith("i") ? "gpu.integrated" : "gpu.discrete", cardName(i)));
+            lines.add(cardLine(i));
         }
 
         lines.add(text("panel.net", BodySimCommand.num(Arrays.stream(Net.Traffic.values()).mapToDouble(t -> t.in).sum() / 1024)));

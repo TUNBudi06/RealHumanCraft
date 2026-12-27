@@ -1,16 +1,19 @@
-//! All ragdolls of one client, stepped together once per tick on the CPU or a graphics card.
+//! All ragdolls of one client, stepped together once per tick on the CPU, a graphics card or several.
 
+use std::collections::HashSet;
 use std::time::Instant;
 
 use rayon::prelude::*;
 
-use crate::gpu::{self, Card, Job, Outcome};
+use crate::gpu::{self, Flight};
 use crate::rig;
 use crate::solver::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, TICK};
 use rhc_core::math::{v, V3};
+use rhc_gpu::schedule::{balance, shares, Game, Mode, Worth};
+use rhc_gpu::{cards, known_cards, Card, Outcome};
 
-/// Awake ragdolls from which "automatic" hands the work to a graphics card. See docs/tahap-2.md.
-const GPU_FROM: usize = 30;
+/// Awake ragdolls from which "automatic" uses a graphics card, and all of them. See docs/tahap-a.md.
+const WORTH: Worth = Worth { one: 12, all: 600 };
 /// Ticks a graphics card may be late before the CPU takes over, and for how long.
 const LATE: u32 = 4;
 const COOL_DOWN: u32 = 200;
@@ -91,18 +94,32 @@ impl Ragdoll {
     }
 }
 
+/// One graphics card as the ragdolls see it.
+struct Lane {
+    flight: Option<Flight>,
+    cool_down: u32,
+    /// Its part when all cards should finish together.
+    speed: f32,
+    /// Its part of the last tick, and the seconds it needed for its last work.
+    share: f32,
+    seconds: f32,
+}
+
+impl Lane {
+    const NEW: Lane = Lane { flight: None, cool_down: 0, speed: 0.5, share: 0.0, seconds: 0.0 };
+}
+
 #[derive(Default)]
 pub struct World {
     ragdolls: Vec<Ragdoll>,
     last_id: u32,
-    job: Option<Job>,
-    late: u32,
-    cool_down: u32,
+    /// In the order of the cards.
+    lanes: Vec<Lane>,
 }
 
 impl World {
     pub const fn new() -> World {
-        World { ragdolls: vec![], last_id: 0, job: None, late: 0, cool_down: 0 }
+        World { ragdolls: vec![], last_id: 0, lanes: vec![] }
     }
 
     /// Writes the body count, each part's body and each body's place. Returns the new id.
@@ -139,50 +156,21 @@ impl World {
 
     pub fn clear(&mut self) {
         self.ragdolls.clear();
-        self.job = None;
+        self.lanes.iter_mut().for_each(|l| l.flight = None);
     }
 
-    /// Input: mode, busy, then per ragdoll: id, distance, water, box count (-1: unchanged), boxes.
-    /// Output: microseconds, card (-1: CPU), ragdolls, then per ragdoll: id, asleep, reach, bodies, places.
-    /// Returns the floats written.
+    /// Input: mode, percent for the discrete card, busy, 1 if the integrated card draws the game, then per
+    /// ragdoll: id, distance, water, box count (-1: unchanged), boxes.
+    /// Output: microseconds, cards that got work (one bit each), ragdolls, then per ragdoll: id, asleep, reach,
+    /// bodies, places. Returns the floats written.
     pub fn tick(&mut self, input: &[f32], out: &mut [f32]) -> Option<usize> {
         let start = Instant::now();
-        let (mode, busy) = (*input.first()? as u32, *input.get(1)? != 0.0);
-        self.read(&input[2..])?;
+        let (head, rest) = input.split_at_checked(4)?;
+        self.read(rest)?;
+        self.collect();
+        let used = self.hand_out(Mode::read(head[0], head[1]), Game { busy: head[2] != 0.0, on_integrated: head[3] != 0.0 }, known_cards());
 
-        let card = self.choose(mode, busy);
-        if let Some(job) = &self.job {
-            match job.check(false) {
-                Outcome::Done(states) => {
-                    let mut at = 0;
-                    for &(id, n) in &job.ids {
-                        if let Some(r) = self.ragdolls.iter_mut().find(|r| r.id == id) {
-                            r.accept(&states[at..at + n]);
-                        }
-                        at += n;
-                    }
-                    self.job = None;
-                    self.late = 0;
-                }
-                Outcome::Waiting if self.late < LATE => self.late += 1,
-                _ => {
-                    self.job = None;
-                    self.late = 0;
-                    self.cool_down = COOL_DOWN;
-                }
-            }
-        }
-        let gpu = card.and_then(|(_, c)| c.ready()).filter(|_| self.cool_down == 0);
-        self.cool_down = self.cool_down.saturating_sub(1);
-        let on_card = gpu.is_some();
-        if self.job.is_none() {
-            match gpu {
-                Some(gpu) => self.job = Some(gpu.start(self.ragdolls.iter().filter(|r| !r.asleep()))),
-                None => step_on_cpu(&mut self.ragdolls),
-            }
-        }
-
-        *out.get_mut(1)? = if on_card { card?.0 as f32 } else { -1.0 };
+        *out.get_mut(1)? = used as f32;
         *out.get_mut(2)? = self.ragdolls.len() as f32;
         let mut at = 3;
         for r in &self.ragdolls {
@@ -199,6 +187,78 @@ impl World {
         }
         out[0] = start.elapsed().as_secs_f32() * 1e6;
         Some(at)
+    }
+
+    /// Takes over whatever the cards have finished.
+    fn collect(&mut self) {
+        let mut seconds = vec![0.0; self.lanes.len()];
+        for (lane, seconds) in self.lanes.iter_mut().zip(&mut seconds) {
+            lane.cool_down = lane.cool_down.saturating_sub(1);
+            let Some(flight) = &mut lane.flight else { continue };
+            match flight.ticket.check() {
+                Outcome::Done(bytes, spent) => {
+                    let states: Vec<State> = rhc_gpu::numbers(&bytes);
+                    let mut at = 0;
+                    for &(id, n) in &flight.ids {
+                        if let Some(r) = self.ragdolls.iter_mut().find(|r| r.id == id) {
+                            r.accept(&states[at..at + n]);
+                        }
+                        at += n;
+                    }
+                    (lane.flight, lane.seconds, *seconds) = (None, spent, spent);
+                }
+                Outcome::Waiting if flight.late < LATE => flight.late += 1,
+                _ => (lane.flight, lane.cool_down) = (None, COOL_DOWN),
+            }
+        }
+        let mut speeds: Vec<f32> = self.lanes.iter().map(|l| l.speed).collect();
+        balance(&mut speeds, &seconds);
+        self.lanes.iter_mut().zip(speeds).for_each(|(l, s)| l.speed = s);
+    }
+
+    /// Starts the next tick on the cards, and does the rest here. Returns the cards in use, one bit each.
+    fn hand_out(&mut self, mode: Mode, game: Game, cards: &'static [Card]) -> u32 {
+        self.lanes.resize_with(cards.len(), || Lane::NEW);
+        let away: HashSet<u32> = self.lanes.iter().filter_map(|l| l.flight.as_ref()).flat_map(|f| f.ids.iter().map(|i| i.0)).collect();
+        let awake = self.ragdolls.iter().filter(|r| !r.asleep()).count();
+        let integrated: Vec<bool> = cards.iter().map(|c| c.integrated).collect();
+        let speeds: Vec<f32> = self.lanes.iter().map(|l| l.speed).collect();
+        let mut parts = shares(mode, game, awake, WORTH, &integrated, &speeds);
+        for ((part, lane), card) in parts.iter_mut().zip(&self.lanes).zip(cards) {
+            if *part > 0.0 && (lane.cool_down > 0 || !card.ready()) {
+                *part = 0.0;
+            }
+        }
+        // What a broken card should have done goes to the others.
+        let all: f32 = parts.iter().sum();
+        let here: Vec<&Ragdoll> = self.ragdolls.iter().filter(|r| !r.asleep() && !away.contains(&r.id)).collect();
+        let (mut at, mut used, mut sent) = (0, 0, HashSet::new());
+        for (i, lane) in self.lanes.iter_mut().enumerate() {
+            lane.share = if all > 0.0 { parts[i] / all } else { 0.0 };
+            if lane.flight.is_some() {
+                used |= 1 << i;
+                continue;
+            }
+            let last = parts[i + 1..].iter().all(|p| *p == 0.0);
+            let count = if last && lane.share > 0.0 { here.len() } else { (lane.share * awake as f32).round() as usize };
+            let mine = &here[at..(at + count).min(here.len())];
+            if mine.is_empty() {
+                continue;
+            }
+            if let Some(flight) = gpu::start(&cards[i], mine) {
+                sent.extend(mine.iter().map(|r| r.id));
+                lane.flight = Some(flight);
+                used |= 1 << i;
+                at += mine.len();
+            }
+        }
+        step_on_cpu(&mut self.ragdolls, |r| !away.contains(&r.id) && !sent.contains(&r.id));
+        used
+    }
+
+    /// For each card the part of the work it got last, and the milliseconds its last work took.
+    pub fn load(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
+        self.lanes.iter().map(|l| [l.share, l.seconds * 1000.0])
     }
 
     fn read(&mut self, mut input: &[f32]) -> Option<()> {
@@ -238,29 +298,10 @@ impl World {
         }
         Some(())
     }
-
-    fn choose(&self, mode: u32, busy: bool) -> Option<(usize, &'static Card)> {
-        let awake = self.ragdolls.iter().filter(|r| !r.asleep()).count();
-        choose(mode, busy, awake, gpu::known_cards().iter().map(|c| c.integrated)).map(|i| (i, &gpu::known_cards()[i]))
-    }
 }
 
-/// Mode: 0 automatic, 1 integrated, 2 discrete, 3 CPU. Takes and returns positions in the card list.
-fn choose(mode: u32, busy: bool, awake: usize, integrated: impl ExactSizeIterator<Item = bool> + Clone) -> Option<usize> {
-    let cards = integrated.len();
-    if awake == 0 || cards == 0 || mode == 3 || (mode == 0 && awake < GPU_FROM) {
-        return None;
-    }
-    // A single busy card is already the bottleneck; more work would cost frames.
-    if mode == 0 && busy && cards == 1 {
-        return None;
-    }
-    let want_integrated = mode == 1 || (mode == 0 && busy);
-    integrated.clone().position(|i| i == want_integrated).or(Some(0))
-}
-
-fn step_on_cpu(ragdolls: &mut [Ragdoll]) {
-    let mut awake: Vec<&mut Ragdoll> = ragdolls.iter_mut().filter(|r| !r.asleep()).collect();
+fn step_on_cpu(ragdolls: &mut [Ragdoll], mine: impl Fn(&Ragdoll) -> bool) {
+    let mut awake: Vec<&mut Ragdoll> = ragdolls.iter_mut().filter(|r| !r.asleep() && mine(r)).collect();
     if awake.len() < 4 {
         awake.iter_mut().for_each(|r| r.advance());
     } else {
@@ -278,44 +319,64 @@ fn write_places(states: &[State], out: &mut [f32]) {
 
 pub const BENCH_COUNTS: [usize; 5] = [1, 10, 50, 200, 1000];
 
-/// Per count: count, CPU ms, then for each card the ms it blocks the game and the ms until its result is back.
+/// Per count: count, CPU ms, then for each card and for all together the ms they block the game and until all is back.
 pub fn bench() -> Vec<f32> {
+    const ROUNDS: usize = 20;
     let mut out = vec![];
     for count in BENCH_COUNTS {
         let mut crowd: Vec<Ragdoll> = (0..count).map(sample).collect();
-        let rounds = 20;
-        step_on_cpu(&mut crowd);
+        step_on_cpu(&mut crowd, |_| true);
         let start = Instant::now();
-        for _ in 0..rounds {
-            step_on_cpu(&mut crowd);
+        for _ in 0..ROUNDS {
+            step_on_cpu(&mut crowd, |_| true);
             crowd.iter_mut().for_each(|r| (r.still, r.slow) = (0, 0));
         }
         out.push(count as f32);
-        out.push(start.elapsed().as_secs_f32() * 1000.0 / rounds as f32);
-        for card in gpu::cards() {
-            let (mut blocked, mut back) = (f32::NAN, f32::NAN);
-            if let Some(gpu) = card.open() {
-                gpu.start(crowd.iter()).check(true);
-                (blocked, back) = (0.0, 0.0);
-                for _ in 0..rounds {
-                    let start = Instant::now();
-                    let job = gpu.start(crowd.iter());
-                    blocked += start.elapsed().as_secs_f32() * 1000.0 / rounds as f32;
-                    if !matches!(job.check(true), Outcome::Done(_)) {
-                        back = f32::NAN;
-                    }
-                    back += start.elapsed().as_secs_f32() * 1000.0 / rounds as f32;
-                }
-            }
-            out.extend([blocked, back]);
+        out.push(start.elapsed().as_secs_f32() * 1000.0 / ROUNDS as f32);
+        let all: Vec<&Ragdoll> = crowd.iter().collect();
+        let open: Vec<&'static Card> = cards().iter().filter(|c| c.open()).collect();
+        for card in cards() {
+            out.extend(time(&all, if card.open() { std::slice::from_ref(&card) } else { &[] }, ROUNDS));
         }
+        out.extend(time(&all, if open.len() > 1 { &open } else { &[] }, ROUNDS));
     }
     out
 }
 
-#[cfg(test)]
-pub fn samples(count: usize) -> Vec<Ragdoll> {
-    (0..count).map(sample).collect()
+/// Average ms until everything was sent, and until everything was back.
+fn time(crowd: &[&Ragdoll], cards: &[&'static Card], rounds: usize) -> [f32; 2] {
+    let mut speeds = vec![1.0 / cards.len() as f32; cards.len()];
+    let (mut blocked, mut back) = (0.0, 0.0);
+    // The first rounds find out how fast each card is.
+    for round in 0..rounds * 2 {
+        let start = Instant::now();
+        let mut at = 0;
+        let mut flights = vec![];
+        for (i, (card, speed)) in cards.iter().zip(&speeds).enumerate() {
+            let end = if i + 1 == cards.len() { crowd.len() } else { (at + (speed * crowd.len() as f32) as usize).min(crowd.len()) };
+            flights.push((i, (end > at).then(|| gpu::start(card, &crowd[at..end])).flatten()));
+            at = end;
+        }
+        let sent = start.elapsed().as_secs_f32();
+        let mut seconds = vec![0.0; cards.len()];
+        for (i, flight) in flights {
+            match flight.map(|f| f.ticket.wait()) {
+                Some(Outcome::Done(_, spent)) => seconds[i] = spent,
+                Some(_) => return [f32::NAN; 2],
+                None => {}
+            }
+        }
+        balance(&mut speeds, &seconds);
+        if round >= rounds {
+            blocked += sent * 1000.0 / rounds as f32;
+            back += start.elapsed().as_secs_f32() * 1000.0 / rounds as f32;
+        }
+    }
+    if cards.is_empty() {
+        [f32::NAN; 2]
+    } else {
+        [blocked, back]
+    }
 }
 
 /// A falling person over a floor and a step, for the benchmark and the tests.
@@ -521,22 +582,8 @@ mod tests {
         assert!(rig::build(&data).is_none(), "not a number");
         let mut w = World::new();
         let mut out = [0.0; 64];
-        assert!(w.tick(&[3.0, 0.0, 1.0, 0.0, 0.0, 5.0], &mut out).is_none(), "boxes missing");
-        assert_eq!(w.tick(&[3.0, 0.0], &mut out), Some(3));
-    }
-
-    #[test]
-    fn work_goes_to_the_right_card() {
-        let two = [false, true].into_iter();
-        assert_eq!(choose(0, false, GPU_FROM, two.clone()), Some(0));
-        assert_eq!(choose(0, true, GPU_FROM, two.clone()), Some(1), "shaders busy on the big card");
-        assert_eq!(choose(0, false, 5, two.clone()), None, "too little work");
-        assert_eq!(choose(1, false, 1, two.clone()), Some(1));
-        assert_eq!(choose(2, true, 1, two.clone()), Some(0));
-        assert_eq!(choose(3, false, 999, two), None);
-        assert_eq!(choose(0, true, GPU_FROM, [true].into_iter()), None, "only card is busy");
-        assert_eq!(choose(2, false, 1, [true].into_iter()), Some(0), "takes what there is");
-        assert_eq!(choose(0, false, 999, [].into_iter()), None);
+        assert!(w.tick(&[3.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 5.0], &mut out).is_none(), "boxes missing");
+        assert_eq!(w.tick(&[3.0, 0.0, 0.0, 0.0], &mut out), Some(3));
     }
 
     #[test]
@@ -548,8 +595,8 @@ mod tests {
     #[test]
     #[ignore]
     fn print_benchmark() {
-        println!("count, cpu ms, then blocked/back ms for {:?}", gpu::cards().iter().map(|c| &c.name).collect::<Vec<_>>());
-        for row in bench().chunks(2 + 2 * gpu::cards().len()) {
+        println!("count, cpu ms, then blocked/back ms for {:?} and all together", cards().iter().map(|c| &c.name).collect::<Vec<_>>());
+        for row in bench().chunks(4 + 2 * cards().len()) {
             println!("{row:.3?}");
         }
     }
@@ -557,18 +604,47 @@ mod tests {
     /// Passes without doing anything on a machine without a graphics card.
     #[test]
     fn graphics_cards_agree_with_the_cpu() {
-        for card in gpu::cards() {
-            let gpu = card.open().unwrap_or_else(|| panic!("{} did not open", card.name));
+        for card in cards() {
+            assert!(card.open(), "{} did not open", card.name);
             let mut crowd: Vec<Ragdoll> = (0..20).map(sample).collect();
             // While falling the two must match closely; after impacts rounding makes them drift apart.
             for _ in 0..4 {
-                let Outcome::Done(states) = gpu.start(crowd.iter()).check(true) else { panic!("{} failed", card.name) };
-                step_on_cpu(&mut crowd);
-                for (a, b) in crowd.iter().flat_map(|r| &r.states).zip(&states) {
+                let flight = gpu::start(card, &crowd.iter().collect::<Vec<_>>()).unwrap();
+                let Outcome::Done(bytes, _) = flight.ticket.wait() else { panic!("{} failed", card.name) };
+                step_on_cpu(&mut crowd, |_| true);
+                for (a, b) in crowd.iter().flat_map(|r| &r.states).zip(rhc_gpu::numbers::<State>(&bytes)) {
                     assert!((a.pos - b.pos).len() < 0.005, "{}: {:?} {:?}", card.name, a.pos, b.pos);
                 }
             }
             println!("{} agrees", card.name);
+        }
+    }
+
+    /// Every ragdoll must move in every tick, whichever way the work is divided.
+    #[test]
+    fn cards_and_cpu_share_one_crowd() {
+        let game = Game { busy: false, on_integrated: false };
+        cards().iter().for_each(|c| assert!(c.open(), "{} did not open", c.name));
+        for mode in [Mode::Split(0.5), Mode::Split(0.0), Mode::Discrete, Mode::Integrated, Mode::Cpu] {
+            let mut w = World { ragdolls: (0..50).map(sample).collect(), ..World::new() };
+            let mut used = 0;
+            // Later the first feet are on the floor.
+            for _ in 0..3 {
+                let before: Vec<f32> = w.ragdolls.iter().map(|r| r.states[0].pos.y).collect();
+                used |= w.hand_out(mode, game, cards());
+                while w.lanes.iter().any(|l| l.flight.is_some()) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    w.lanes.iter_mut().filter_map(|l| l.flight.as_mut()).for_each(|f| f.late = 0);
+                    w.collect();
+                }
+                assert!(w.ragdolls.iter().zip(before).all(|(r, y)| r.states[0].pos.y < y), "someone hangs in the air with {mode:?}");
+            }
+            let wanted = match mode {
+                Mode::Cpu => 0,
+                Mode::Split(s) if s > 0.0 => cards().len() as u32,
+                _ => cards().len().min(1) as u32,
+            };
+            assert_eq!(used.count_ones(), wanted, "{mode:?}");
         }
     }
 }

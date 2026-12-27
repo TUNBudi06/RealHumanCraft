@@ -4,22 +4,28 @@ mod memory;
 mod panics;
 
 use jni::objects::{JByteBuffer, JClass, JString};
-use jni::sys::{jint, jlong, jstring};
+use jni::sys::{jboolean, jint, jlong, jstring};
 use jni::JNIEnv;
 use panics::{guarded, Part, PANICKED};
 use rhc_cache::Shelves;
 use rhc_core::bodies;
-use rhc_ragdoll::{gpu, world};
-use rhc_wounds::{hit, skin};
+use rhc_gpu::schedule::{Game, Mode};
+use rhc_ragdoll::world;
+use rhc_wounds::{hit, skin, studio::Studio};
 use std::panic::catch_unwind;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 static SHELVES: LazyLock<Mutex<Shelves>> = LazyLock::new(Mutex::default);
+static STUDIO: LazyLock<Mutex<Studio>> = LazyLock::new(Mutex::default);
 static WORLD: Mutex<world::World> = Mutex::new(world::World::new());
 
 fn world() -> MutexGuard<'static, world::World> {
     WORLD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn studio() -> MutexGuard<'static, Studio> {
+    STUDIO.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn shelves() -> MutexGuard<'static, Shelves> {
@@ -100,22 +106,54 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodiesLive(
     })
 }
 
-/// Paints the wounds of one player over the skin. Returns the pixels written.
+/// Notes the wounds of one player for painting; see rhc_wounds::skin::plan.
 #[no_mangle]
-pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinPaint(
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinAdd(
     env: JNIEnv,
     _: JClass,
+    id: jint,
     input: JByteBuffer,
     used: jint,
+) -> jint {
+    guarded(Part::Skin, || {
+        let plan = skin::plan(floats(&env, &input, used.try_into().ok()?)?)?;
+        studio().add(id, plan);
+        Some(0)
+    })
+}
+
+/// Starts what was noted. The numbers are those in front of a ragdoll tick.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinTick(
+    _: JNIEnv,
+    _: JClass,
+    mode: jint,
+    percent: jint,
+    busy: jboolean,
+    on_integrated: jboolean,
+) -> jint {
+    let game = Game { busy: busy != 0, on_integrated: on_integrated != 0 };
+    guarded(Part::Skin, || {
+        studio().tick(Mode::read(mode as f32, percent as f32), game);
+        Some(0)
+    })
+}
+
+/// Fetches a finished picture. Returns the pixels written, 0 while it is not ready.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinTake(
+    env: JNIEnv,
+    _: JClass,
+    id: jint,
     output: JByteBuffer,
     room: jint,
 ) -> jint {
     guarded(Part::Skin, || {
-        let input = floats(&env, &input, used.try_into().ok()?)?;
-        let output = floats_mut(&env, &output, room.try_into().ok()?)?;
-        // SAFETY: both are four bytes and any bits are a valid colour.
-        let pixels = unsafe { std::slice::from_raw_parts_mut(output.as_mut_ptr().cast::<u32>(), output.len()) };
-        skin::paint(input, pixels)?.try_into().ok()
+        let Some(pixels) = studio().take(id) else { return Some(0) };
+        let to = checked::<u32>(&env, &output, room.try_into().ok()?).filter(|_| pixels.len() <= room as usize)?;
+        // SAFETY: the size was just checked, and our own memory can't overlap a buffer of Java's.
+        unsafe { to.copy_from_nonoverlapping(pixels.as_ptr(), pixels.len()) };
+        pixels.len().try_into().ok()
     })
 }
 
@@ -169,10 +207,39 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollRemove(
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsCards(env: JNIEnv, _: JClass) -> jstring {
     let names = catch_unwind(|| {
-        let line = |c: &gpu::Card| format!("{}{}", if c.integrated { 'i' } else { 'd' }, c.name);
-        gpu::cards().iter().map(line).collect::<Vec<_>>().join("\n")
+        let line = |c: &rhc_gpu::Card| format!("{}{}", if c.integrated { 'i' } else { 'd' }, c.name);
+        rhc_gpu::cards().iter().map(line).collect::<Vec<_>>().join("\n")
     });
     text(&env, names.unwrap_or_default())
+}
+
+/// Most bytes our buffers may take on a card with its own memory.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLimit(_: JNIEnv, _: JClass, bytes: jlong) {
+    rhc_gpu::set_limit(bytes.max(0) as u64);
+}
+
+/// For each card: its state (0 unused, 1 opening, 2 ready, 3 failed), its part of the ragdolls from 0 to 1, the
+/// milliseconds of its last work, bytes in use on it and the seconds it has worked in all; then the pictures cards
+/// painted. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsLoad(
+    env: JNIEnv,
+    _: JClass,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Ragdolls, || {
+        let loads: Vec<[f32; 2]> = world().load().collect();
+        let mut all = vec![];
+        for (i, card) in rhc_gpu::known_cards().iter().enumerate() {
+            let [share, millis] = loads.get(i).copied().unwrap_or_default();
+            all.extend([f32::from(card.state()), share, millis, card.memory() as f32, card.worked().as_secs_f32()]);
+        }
+        all.push(studio().on_cards as f32);
+        floats_mut(&env, &output, room.try_into().ok()?)?.get_mut(..all.len())?.copy_from_slice(&all);
+        all.len().try_into().ok()
+    })
 }
 
 /// Compares CPU and graphics cards; takes a few seconds. Returns the floats written.

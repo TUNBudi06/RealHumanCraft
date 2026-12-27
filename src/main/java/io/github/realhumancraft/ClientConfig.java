@@ -9,9 +9,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.TranslatableEnum;
 
 final class ClientConfig {
-    /** The order matches the mode numbers in native/src/world.rs. */
+    /** The order matches the mode numbers in native/gpu/src/schedule.rs. */
     enum Compute implements TranslatableEnum {
-        AUTO, INTEGRATED_GPU, DISCRETE_GPU, CPU;
+        AUTO, INTEGRATED_GPU, DISCRETE_GPU, CPU, SPLIT;
 
         @Override
         public Component getTranslatedName() {
@@ -21,7 +21,7 @@ final class ClientConfig {
 
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA;
-    static final ModConfigSpec.IntValue MAX, SECONDS;
+    static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
 
@@ -37,6 +37,10 @@ final class ClientConfig {
         SECONDS = b.comment("Seconds before a ragdoll disappears").defineInRange("ragdollSeconds", 30, 1, 3600);
         b.translation("realhumancraft.configuration.compute");
         COMPUTE = b.comment("Where ragdolls are calculated").defineEnum("compute", Compute.AUTO);
+        b.translation("realhumancraft.configuration.split");
+        SPLIT = b.comment("Percent of the work for the discrete card when compute is SPLIT").defineInRange("split", 70, 0, 100);
+        b.translation("realhumancraft.configuration.videoMemory");
+        VIDEO_MEMORY = b.comment("Most megabytes this mod uses on a graphics card with its own memory; beyond that the other card or the CPU works").defineInRange("videoMemory", 512, 0, 8192);
         b.translation("realhumancraft.configuration.exceptMobs");
         EXCEPT = b.comment("Creatures without ragdoll, such as minecraft:cow").defineListAllowEmpty("exceptMobs", List.of(), () -> "", String.class::isInstance);
         b.translation("realhumancraft.configuration.onlyMobs");

@@ -580,10 +580,11 @@ final class DevChecks {
             if (r.age > 40 && r.lowest() < -0.1 - (r.origin.y - Math.floor(r.origin.y))) TROUBLE.add(kind + " sank to " + r.lowest());
         }
         worstMicros = Math.max(worstMicros, Ragdolls.micros);
-        // A third of the creatures on the CPU, then on each kind of graphics card.
-        var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.DISCRETE_GPU, ClientConfig.Compute.INTEGRATED_GPU);
+        // A third of the creatures on the CPU, then on all graphics cards at once, then on the slowest.
+        var modes = List.of(ClientConfig.Compute.CPU, ClientConfig.Compute.SPLIT, ClientConfig.Compute.INTEGRATED_GPU);
         if (age < LIFE - 1) ClientConfig.COMPUTE.set(modes.get(Math.min(2, n * 3 / (kinds.size() * EVERY))));
-        USED.add(Ragdolls.card);
+        for (int i = 0; i < 8; i++) if ((Ragdolls.used >> i & 1) != 0) USED.add(i);
+        if (Ragdolls.used == 0) USED.add(-1);
         if (age == LIFE - 21) for (var r : Ragdolls.ALL) WAS.put(r, r.position());
         if (age == LIFE - 1) {
             var missing = new ArrayList<>(kinds);

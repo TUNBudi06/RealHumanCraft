@@ -67,7 +67,7 @@ public final class ServerTests {
                 case BODIES -> NativeEngine.step(in, out, 1);
                 case HITS -> NativeEngine.bodyHit(in, 5, out, 64);
                 case VITALS -> NativeEngine.bodiesLive(in, 5, out, 64);
-                case SKIN -> NativeEngine.skinPaint(in, 5, out, 64);
+                case SKIN -> NativeEngine.skinAdd(0, in, 5);
                 case RAGDOLLS -> NativeEngine.ragdollTick(in, 5, out, 64);
                 case CACHE -> NativeEngine.cacheRead(0, "minecraft:cow", in, 0);
             };

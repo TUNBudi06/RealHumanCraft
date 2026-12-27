@@ -191,5 +191,13 @@
   "realhumancraft.memory.rust": "Rust: %s MB sekarang, paling banyak %s MB",
   "realhumancraft.memory.bodies": "Luka %s makhluk: %s KB, batas %s MB",
   "realhumancraft.memory.cache": "Data terkompilasi di disk: %s KB. Jenis makhluk yang dimuat: %s dari %s",
-  "realhumancraft.configuration.bodyMemory": "Memori untuk makhluk terluka (MB)"
+  "realhumancraft.configuration.bodyMemory": "Memori untuk makhluk terluka (MB)",
+  "realhumancraft.compute.split": "Dua kartu, dibagi manual",
+  "realhumancraft.gpu.draws": " (menggambar game)",
+  "realhumancraft.gpu.idle": ": belum dibutuhkan",
+  "realhumancraft.gpu.failed": ": berhenti karena error",
+  "realhumancraft.gpu.load": ": %s%% ragdoll, %s ms per tick, sibuk %s%%, %s MB",
+  "realhumancraft.gpu.together": "berdua",
+  "realhumancraft.configuration.split": "Bagian untuk kartu diskret (persen)",
+  "realhumancraft.configuration.videoMemory": "Memori video untuk mod ini (MB)"
 }

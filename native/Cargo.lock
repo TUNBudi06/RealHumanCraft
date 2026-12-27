@@ -806,12 +806,20 @@ name = "rhc_core"
 version = "0.1.0"
 
 [[package]]
+name = "rhc_gpu"
+version = "0.1.0"
+dependencies = [
+ "wgpu",
+]
+
+[[package]]
 name = "rhc_native"
 version = "0.1.0"
 dependencies = [
  "jni",
  "rhc_cache",
  "rhc_core",
+ "rhc_gpu",
  "rhc_physiology",
  "rhc_ragdoll",
  "rhc_wounds",
@@ -831,14 +839,16 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "rhc_core",
- "wgpu",
+ "rhc_gpu",
 ]
 
 [[package]]
 name = "rhc_wounds"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "rhc_core",
+ "rhc_gpu",
 ]
 
 [[package]]

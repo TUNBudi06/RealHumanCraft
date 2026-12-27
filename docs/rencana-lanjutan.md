@@ -1,6 +1,6 @@
 # Rencana fitur lanjutan
 
-Status: **urutan disetujui**. Langkah A1 sampai A6 selesai, berikutnya A7.
+Status: **urutan disetujui**. Langkah A1 sampai A7 selesai, berikutnya A8.
 
 ## Posisi sekarang
 
@@ -46,7 +46,7 @@ Tahap lama 8 dan 9 (semua animasi, kamera, suara, HUD) tidak lagi jadi tahap sen
 | **A4 selesai** | Jenis tubuh: tulang, logam, api, lendir, mayat hidup | `/bodysim hit` ke skeleton, golem, blaze, slime, zombie |
 | **A5 selesai** | Kiriman data cuma perubahan, batas umur data, perintah bersih-bersih | `/bodysim net`, `/bodysim data` |
 | **A6 selesai** | Cache data statis di disk, batas RAM | `/bodysim memory` |
-| A7 | Dua GPU sekaligus, luka kulit dilukis di GPU, batas VRAM | `/bodysim gpu` |
+| **A7 selesai** | Dua GPU sekaligus, luka kulit dilukis di GPU, batas VRAM | `/bodysim gpu` |
 | A8 | Preset laptop dan PC, peringatan shader pack | Layar config |
 | A9 | Gerakan prosedural: IK, pegas, napas, variasi | Jalan di tangga, berdiri diam |
 | A10 | CUDA, cuma kalau terbukti lebih cepat dari wgpu | `/bodysim gpu bench` |
@@ -56,7 +56,7 @@ Tiap langkah dilaporkan waktu tick, FPS, dan RAM-nya, dan tahap B menunggu kamu 
 ## Yang perlu kamu tahu
 
 - **Sudah ada:** semua pintu masuk dari Java ke Rust sudah menahan panic, hasil ditentukan server, ada pilihan iGPU/dGPU/CPU dengan pindah otomatis, dan tes Rust jalan tiap build. Itu tinggal diperluas.
-- **Belum sesuai aturan baru:** ragdoll memakai satu GPU pada satu waktu dan luka kulit dilukis di CPU.
+- **Belum sesuai aturan baru:** ragdoll sudah bisa memakai dua GPU dan luka kulit dilukis di CPU.
 - **Buffer bersama:** memakai ByteBuffer. FFM di Java 21 masih harus dinyalakan pemain secara manual.
 - **Shader:** kamu pernah minta tes tanpa shader pack. Peringatan shader di bagian 7 berarti aku perlu satu kali tes dengan shader pack. Aku tidak memasangnya tanpa izinmu.
 - **Target 2 ms** dengan 20 pemain dan 100 mob belum pernah diukur. Angka sekarang dari satu pemain.

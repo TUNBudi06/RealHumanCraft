@@ -1,0 +1,217 @@
+//! Finds the cards and hands them work.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+
+use crate::device::{wait, Device};
+use crate::Task;
+
+pub const NEW: u8 = 0;
+const OPENING: u8 = 1;
+pub const READY: u8 = 2;
+pub const FAILED: u8 = 3;
+
+/// Bytes our buffers may take on a card with its own memory.
+static LIMIT: AtomicU64 = AtomicU64::new(512 << 20);
+static CARDS: OnceLock<Vec<Card>> = OnceLock::new();
+
+pub fn set_limit(bytes: u64) {
+    LIMIT.store(bytes, Relaxed);
+}
+
+type Order = (Task, Sender<Outcome>);
+
+pub struct Card {
+    pub name: String,
+    pub integrated: bool,
+    pub(crate) adapter: wgpu::Adapter,
+    state: AtomicU8,
+    /// Bytes of our buffers on it.
+    memory: AtomicU64,
+    /// Nanoseconds it has worked for us since the start.
+    worked: AtomicU64,
+    orders: Mutex<Option<Sender<Order>>>,
+}
+
+pub enum Outcome {
+    Waiting,
+    /// The last buffer, and the seconds the card needed from getting the task to handing it back.
+    Done(Vec<u8>, f32),
+    Failed,
+}
+
+/// Belongs to a task on its way.
+pub struct Ticket(Receiver<Outcome>);
+
+impl Ticket {
+    /// Never blocks.
+    pub fn check(&self) -> Outcome {
+        match self.0.try_recv() {
+            Ok(outcome) => outcome,
+            Err(TryRecvError::Empty) => Outcome::Waiting,
+            Err(TryRecvError::Disconnected) => Outcome::Failed,
+        }
+    }
+
+    pub fn wait(&self) -> Outcome {
+        self.0.recv_timeout(Duration::from_secs(10)).unwrap_or(Outcome::Failed)
+    }
+}
+
+/// The usable graphics cards. The first call takes a moment; make it off the game thread.
+pub fn cards() -> &'static [Card] {
+    CARDS.get_or_init(|| catch_unwind(find).unwrap_or_default())
+}
+
+/// The cards if they have been looked up already.
+pub fn known_cards() -> &'static [Card] {
+    CARDS.get().map_or(&[], Vec::as_slice)
+}
+
+fn find() -> Vec<Card> {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::VULKAN | wgpu::Backends::METAL | wgpu::Backends::DX12;
+    let instance = wgpu::Instance::new(desc);
+    let mut found: Vec<Card> = vec![];
+    for adapter in wait(instance.enumerate_adapters(wgpu::Backends::all())) {
+        let info = adapter.get_info();
+        let integrated = info.device_type == wgpu::DeviceType::IntegratedGpu;
+        // Software adapters are slower than our own CPU path. On Windows a card shows up once per backend.
+        let real = integrated || info.device_type == wgpu::DeviceType::DiscreteGpu;
+        if real && !found.iter().any(|c| c.name == info.name) {
+            found.push(Card::new(info.name, integrated, adapter));
+        }
+    }
+    found
+}
+
+impl Card {
+    fn new(name: String, integrated: bool, adapter: wgpu::Adapter) -> Card {
+        let (state, memory, worked) = (AtomicU8::new(NEW), AtomicU64::new(0), AtomicU64::new(0));
+        Card { name, integrated, adapter, state, memory, worked, orders: Mutex::new(None) }
+    }
+
+    pub fn state(&self) -> u8 {
+        self.state.load(Relaxed)
+    }
+
+    pub fn memory(&self) -> u64 {
+        self.memory.load(Relaxed)
+    }
+
+    pub fn worked(&self) -> Duration {
+        Duration::from_nanos(self.worked.load(Relaxed))
+    }
+
+    /// True when it takes tasks. The first time it starts opening the card instead of waiting for it.
+    pub fn ready(&'static self) -> bool {
+        if self.state.compare_exchange(NEW, OPENING, Relaxed, Relaxed).is_ok() {
+            let (sender, orders) = channel();
+            *self.orders.lock().unwrap_or_else(PoisonError::into_inner) = Some(sender);
+            std::thread::Builder::new().name("rhc-gpu".into()).spawn(move || self.work(orders)).is_err().then(|| self.fail());
+        }
+        self.state() == READY
+    }
+
+    /// Like `ready`, but waits for the card to open.
+    pub fn open(&'static self) -> bool {
+        while !self.ready() && self.state() == OPENING {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        self.state() == READY
+    }
+
+    /// Hands over a task and returns at once; `None` when the card can't take it.
+    pub fn send(&self, task: Task) -> Option<Ticket> {
+        let size: usize = task.buffers.iter().map(Vec::len).sum();
+        if self.state() != READY || !self.integrated && self.memory() + size as u64 > LIMIT.load(Relaxed) {
+            return None;
+        }
+        let (reply, result) = channel();
+        let orders = self.orders.lock().unwrap_or_else(PoisonError::into_inner);
+        orders.as_ref()?.send((task, reply)).ok()?;
+        Some(Ticket(result))
+    }
+
+    fn fail(&self) {
+        self.state.store(FAILED, Relaxed);
+        self.memory.store(0, Relaxed);
+    }
+
+    /// The card's own thread: one task after the other until something breaks.
+    fn work(&self, orders: Receiver<Order>) {
+        // Whoever still waits for a result learns of a failure because the other end of the ticket is gone.
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let mut device = Device::open(&self.adapter)?;
+            self.state.store(READY, Relaxed);
+            while let Ok((task, reply)) = orders.recv() {
+                let start = Instant::now();
+                let result = device.run(&task)?;
+                let spent = start.elapsed();
+                self.worked.fetch_add(spent.as_nanos() as u64, Relaxed);
+                self.memory.store(device.memory(), Relaxed);
+                // Nobody waits any more after a tidy-up.
+                let _ = reply.send(Outcome::Done(result, spent.as_secs_f32()));
+            }
+            Some(())
+        }));
+        self.fail();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{append, numbers, Program};
+
+    static DOUBLE: Program = Program {
+        name: "double",
+        wgsl: "@group(0) @binding(0) var<storage, read> by: array<f32>;
+            @group(0) @binding(1) var<storage, read_write> data: array<f32>;
+            @compute @workgroup_size(16) fn main(@builtin(global_invocation_id) id: vec3u) { data[id.x] *= by[0]; }",
+    };
+
+    fn double(count: usize, by: f32) -> Task {
+        let (mut factor, mut data) = (vec![], vec![]);
+        append(&mut factor, &[by]);
+        append(&mut data, &(0..count).map(|i| i as f32).collect::<Vec<_>>());
+        Task { program: &DOUBLE, buffers: vec![factor, data], groups: count as u32 / 16 }
+    }
+
+    /// Passes without doing anything on a machine without a graphics card.
+    #[test]
+    fn all_cards_work_at_the_same_time_and_reuse_their_buffers() {
+        let open: Vec<&Card> = cards().iter().filter(|c| c.open()).collect();
+        for count in [1600, 160, 3200] {
+            let tickets: Vec<Ticket> = open.iter().map(|c| c.send(double(count, 2.0)).unwrap()).collect();
+            for (card, ticket) in open.iter().zip(tickets) {
+                let Outcome::Done(bytes, seconds) = ticket.wait() else { panic!("{} failed", card.name) };
+                let result: Vec<f32> = numbers(&bytes);
+                assert!(result.len() == count && result.iter().enumerate().all(|(i, x)| *x == 2.0 * i as f32), "{}", card.name);
+                assert!(seconds > 0.0 && card.memory() < 200_000, "{}: {} bytes", card.name, card.memory());
+            }
+        }
+    }
+
+    #[test]
+    fn a_broken_card_reports_failure_and_the_others_go_on() {
+        static WRONG: Program = Program { name: "wrong", wgsl: "this is no shader" };
+        for found in cards() {
+            // Not the shared one: the other tests need that.
+            let card: &'static Card = Box::leak(Box::new(Card::new(found.name.clone(), found.integrated, found.adapter.clone())));
+            if !card.open() {
+                continue;
+            }
+            assert!(matches!(card.send(double(160, 3.0)).unwrap().wait(), Outcome::Done(..)));
+            let broken = card.send(Task { program: &WRONG, ..double(160, 1.0) }).unwrap();
+            assert!(matches!(broken.wait(), Outcome::Failed), "{}", card.name);
+            while card.state() != FAILED {
+                std::thread::yield_now();
+            }
+            assert!(card.send(double(160, 3.0)).is_none() && !card.ready(), "{} takes work after failing", card.name);
+        }
+    }
+}
