@@ -34,7 +34,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 24, OUTPUT = 31;
+    static final int INPUT = 25, OUTPUT = 31;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -127,6 +127,7 @@ public final class Motion {
         to.add(body.isCrouching() ? 1 : 0);
         to.add(falls ? body.isAlive() ? 1 : 2 : Ragdolls.of(body) != null ? 3 : 0);
         to.add(body.isAlive() ? Vitals.get(body, "vital.weak") : 0);
+        to.add(Works.strain(body));
     }
 
     /** On its own feet, dead or alive. */
@@ -230,9 +231,11 @@ public final class Motion {
             leg.xRot += o.at(15 + i * 2, partial);
             PartPoser.bend(leg, o.at(16 + i * 2, partial) + (keyed == null ? 0 : Reactions.bend(keyed, i == 0 ? "rightLeg" : "leftLeg", partial)));
         }
+        Works.arms(body, m, partial);
         pose.translate(0, o.at(19, partial) / 16, 0);
         // Shoulders right under the eyes would hide what the hands do.
-        if (FirstPersonMode.isFirstPersonPass()) pose.translate(0, 0.05f * o.at(20, partial), 0.05f * o.at(20, partial));
+        float hands = Works.hides(body) ? 1 : o.at(20, partial);
+        if (FirstPersonMode.isFirstPersonPass()) pose.translate(0, 0.05f * hands, 0.05f * hands);
         smooth(body, m, pose, partial);
         m.hat.copyFrom(m.head);
         if (m instanceof PlayerModel<?> p) {
@@ -242,6 +245,11 @@ public final class Motion {
             p.rightPants.copyFrom(p.rightLeg);
             p.leftPants.copyFrom(p.leftLeg);
         }
+    }
+
+    /** The moment of the picture that is being drawn. */
+    static double now() {
+        return drawn;
     }
 
     /** A new picture of the world begins. */

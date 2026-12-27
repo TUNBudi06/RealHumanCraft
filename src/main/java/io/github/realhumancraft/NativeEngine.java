@@ -104,6 +104,12 @@ final class NativeEngine {
     /** Smooths the pose in the buffer for the picture at {@code time} in seconds. Returns 1, or 0 when Rust doesn't know this body. */
     static native int motionPose(int id, int key, double time, ByteBuffer pose);
 
+    /** Hands and tool of someone who treats a wound, in place; see Works.java and native/motion/src/work.rs. */
+    static native int motionWork(ByteBuffer buffer);
+
+    /** Share of a treatment that has arrived after a share of its time, in thousandths. */
+    static native int workDone(int kind, float time);
+
     /** Bytes: 0 held by Rust now, 1 the most ever, 2 compiled data on disk. */
     static native long memory(int what);
 

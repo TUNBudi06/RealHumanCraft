@@ -1,5 +1,6 @@
 package io.github.realhumancraft;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.core.Holder;
@@ -177,6 +178,21 @@ final class Bodies {
             if (e.getValue() <= most || !e.getKey().endsWith(".bleed")) continue;
             most = e.getValue();
             worst = e.getKey().substring(0, e.getKey().length() - ".bleed".length());
+        }
+        return worst;
+    }
+
+    /** The region that needs a bandage most, or null; one with a good bandage has to wait. */
+    static String toBandage(LivingEntity body) {
+        var anatomy = Anatomy.of(body);
+        String worst = null;
+        float most = 0.05f;
+        for (String region : anatomy == null ? List.<String>of() : anatomy.regions()) {
+            float need = 2 * Vitals.get(body, region + ".bleed");
+            for (String wound : List.of(".cut", ".hole", ".burn", ".bite", ".infection")) need = Math.max(need, Vitals.get(body, region + wound));
+            if (need <= most || Vitals.get(body, region + ".bandage") > 0.6f) continue;
+            most = need;
+            worst = region;
         }
         return worst;
     }

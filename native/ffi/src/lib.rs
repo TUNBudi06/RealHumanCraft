@@ -150,6 +150,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPose(
     result
 }
 
+/// Where hands and tools are during a piece of medical work, in place: rhc_motion::work. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionWork(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let input = floats(&env, &buffer, rhc_motion::WORK_IN)?.to_vec();
+        rhc_motion::work(&input, floats_mut(&env, &buffer, rhc_motion::WORK_OUT)?)?;
+        rhc_motion::WORK_OUT.try_into().ok()
+    })
+}
+
+/// Share of a treatment that has arrived, in thousandths, after a share of its time.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_workDone(_: JNIEnv, _: JClass, kind: jint, time: jfloat) -> jint {
+    guarded(Part::Motion, || Some((rhc_motion::done(rhc_motion::Kind::of(kind as f32)?, time) * 1000.0) as jint))
+}
+
 /// Notes the wounds of one player for painting; see rhc_wounds::skin::plan.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinAdd(

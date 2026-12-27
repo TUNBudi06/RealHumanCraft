@@ -9,7 +9,9 @@ Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`), ger
 
 **Masih kaku atau kurang pas:**
 - Panah di betis tidak bisa dijangkau tangan, jadi tangannya hanya menunjuk ke sana.
-- FPP saat memegang panah di perut atau kaki: tangannya di luar layar, yang terlihat ujung bahu.
+- FPP saat memegang panah di perut atau kaki: tangannya di luar layar, yang terlihat ujung bahu. Saat mencabutnya sudah terlihat.
+- Kantong infus menembus sedikit punggung tangan yang mengangkatnya.
+- Membantu pemain pingsan yang tergeletak belum pernah dites dengan dua orang.
 - Tangan hanya mengikuti letak panah. "Pegang luka" masih selalu ke perut.
 - Naik blok sambil berjalan belum menyesuaikan kaki; baru saat berdiri (langkah tahap 7).
 
@@ -30,6 +32,20 @@ Ditambahkan di atas semua animasi lain, untuk pemain dan mob berbentuk manusia (
 | Lutut meredam pendaratan | FPP + TPP | Mendarat | dites |
 | Kaki menapak beda tinggi | TPP | Berdiri di tepi slab atau tangga | dites |
 | Tangan memegang panah di tempatnya | FPP + TPP | Panah menancap, tangan kosong | dites |
+
+## Item medis (tahap 1.3)
+
+Tangan, alat, dan jarum dihitung Rust dari waktu saja (`native/motion/src/work.rs`), jadi FPP, TPP, dan server selalu sama. Postur badannya dari Blockbench (`treat_arm`, `treat_body`, `treat_leg`, `treat_other` di `art-source/player_stageB.bbmodel`), alatnya dari `syringe`, `epinephrine`, `drip_bag`, dan `bandage.bbmodel`. Efek masuk sedikit demi sedikit; kalau diserang, bergerak, atau ganti barang, sisanya tidak masuk. Lama tiap orang berbeda sedikit.
+
+| Item | Tahapan | Tempat | Detik | FPP/TPP | Ke diri / orang lain | Status |
+|---|---|---|---|---|---|---|
+| Pereda nyeri | buka tutup, arahkan, tusuk, tekan pelan, tahan, cabut, usap | otot lengan atas | 4.8 | FPP + TPP | dites / dites (villager) | dites |
+| Booster | sama | lemak perut | 4.8 | FPP + TPP | dites / jadi | dites |
+| Epinefrin | buka tutup, ayun, tekan, tahan, cabut, usap | paha luar, tembus celana | 3.3 | FPP + TPP | dites / jadi | dites |
+| Infus dan kantong darah | tusuk, angkat kantong, tunggu habis, turunkan, cabut | lipatan siku | 9.5 | FPP + TPP | dites / dites (domba) | dites |
+| Perban | 4 putaran, ikat dengan dua tarikan | luka terparah | 6 | FPP + TPP | dites / jadi | dites |
+| Lepas perban lama | dibuka pelan, lalu dipasang yang baru | sama | 3.3 | FPP + TPP | dites / jadi | dites |
+| Cabut benda | genggam, 2-6 tarikan pelan sambil tahan napas, keluar, tekan luka | tempat benda | 1.7 + dalamnya | FPP + TPP | dites / jadi | dites |
 
 ## Gerak dan postur
 
@@ -167,19 +183,19 @@ Ditambahkan di atas semua animasi lain, untuk pemain dan mob berbentuk manusia (
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Perban / kasa: buka lalu balut | FPP + TPP | Tahan klik kanan | 3.0 | ya | 6 | belum |
+| Perban / kasa: buka lalu balut | FPP + TPP | Tahan klik kanan | 3.0 | ya | 6 | jadi, lihat Item medis |
 | Torniket: pasang lalu kencangkan | FPP + TPP | Tahan klik kanan | 3.5 | ya | 6 | belum |
 | Bidai: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
 | Kotak P3K: buka, bersihkan, balut | FPP + TPP | Tahan klik kanan | 7.0 | ya | 6 | belum |
 | Antiseptik: oles | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | belum |
-| Tang / alat cabut | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
+| Tang / alat cabut | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Item medis |
 | Kit jahit: jahit luka | FPP + TPP | Tahan klik kanan | 6.0 | ya | 6 | belum |
-| Pereda nyeri: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | belum |
-| Adrenalin: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | belum |
+| Pereda nyeri: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | jadi, lihat Item medis |
+| Adrenalin: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | jadi, lihat Item medis |
 | Antibiotik: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
 | Obat penawar zombie | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | belum |
 | Imunosupresan: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
-| Kantong darah / infus: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
+| Kantong darah / infus: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Item medis |
 | Medkit bedah: perbaiki organ | FPP + TPP | Tahan klik kanan | 15.0 | ya | 6 | belum |
 | Prostetik: pasang dan lepas | FPP + TPP | Tahan klik kanan | 5.0 | ya | 6 | belum |
 | Kruk: ambil dan simpan | FPP + TPP | Ganti ke/dari kruk | 0.8 | ya | 6 | belum |
@@ -188,19 +204,19 @@ Ditambahkan di atas semua animasi lain, untuk pemain dan mob berbentuk manusia (
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Perban / kasa: buka lalu balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.0 | ya | 6 | belum |
+| Perban / kasa: buka lalu balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.0 | ya | 6 | jadi, lihat Item medis |
 | Torniket: pasang lalu kencangkan (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.5 | ya | 6 | belum |
 | Bidai: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
 | Kotak P3K: buka, bersihkan, balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 7.0 | ya | 6 | belum |
 | Antiseptik: oles (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | belum |
-| Tang / alat cabut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
+| Tang / alat cabut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Item medis |
 | Kit jahit: jahit luka (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 6.0 | ya | 6 | belum |
-| Pereda nyeri: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | belum |
-| Adrenalin: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | belum |
+| Pereda nyeri: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | jadi, lihat Item medis |
+| Adrenalin: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | jadi, lihat Item medis |
 | Antibiotik: minum (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 1.6 | ya | 6 | belum |
 | Obat penawar zombie (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | belum |
 | Imunosupresan: minum (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 1.6 | ya | 6 | belum |
-| Kantong darah / infus: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
+| Kantong darah / infus: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Item medis |
 | Medkit bedah: perbaiki organ (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 15.0 | ya | 6 | belum |
 | Prostetik: pasang dan lepas (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 5.0 | ya | 6 | belum |
 

@@ -306,13 +306,14 @@ public final class ServerTests {
         // It never ticks, so the blow would stay fresh forever and break off every action.
         victim.hurtTime = 0;
         int now = level.getServer().getTickCount();
-        test.assertTrue(Actions.start(victim, victim, Actions.Kind.SNAP), "could not snap it");
+        test.assertTrue(Actions.start(victim, victim, Actions.Kind.SNAP, InteractionHand.MAIN_HAND), "could not snap it");
         Actions.tick(now + 200);
         test.assertTrue(Stuck.of(victim).size() == 1 && !Stuck.of(victim).getFirst().whole(), "the tip must stay");
-        Actions.start(victim, victim, Actions.Kind.TOOL);
+        victim.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.FORCEPS));
+        Actions.start(victim, victim, Actions.Kind.PULL, InteractionHand.MAIN_HAND);
         Actions.tick(now + 400);
         test.assertTrue(Stuck.of(victim).isEmpty() && Vitals.get(victim, "chest.stuck") == 0, "tongs don't get the tip");
-        Actions.start(back, back, Actions.Kind.PULL);
+        Actions.start(back, back, Actions.Kind.PULL, InteractionHand.MAIN_HAND);
         Actions.tick(now + 400);
         test.assertTrue(Stuck.of(back).isEmpty() && back.getInventory().contains(new ItemStack(Items.ARROW)) && Vitals.get(back, "chest.bleed") > 0.3f, "pulling by hand: " + Injuries.of(back));
 
@@ -321,6 +322,48 @@ public final class ServerTests {
         victim.setData(Injuries.STATE, new HashMap<>(Map.of("vital.protein", 0f)));
         Vitals.live(List.of(victim), 1, 0, Vitals.NOTHING);
         test.assertTrue(Marks.of(victim).stream().anyMatch(m -> m.region().equals("left_forearm") && m.peak() == 0), "no scar is left: " + Marks.of(victim));
+        Actions.clear();
+        test.succeed();
+    }
+
+    /** Nothing works at once, breaking off leaves a part of it, and an old bandage comes off before the new one. */
+    @GameTest(template = "empty")
+    public static void treatmentsTakeTimeAndHalfIsHalf(GameTestHelper test) {
+        int now = test.getLevel().getServer().getTickCount();
+        for (var item : List.of(Things.PAINKILLER, Things.EPINEPHRINE, Things.BOOSTER, Things.SALINE, Things.BLOOD_BAG)) {
+            var kind = ((Things.Treatment) item).kind;
+            String vital = switch (kind) {
+                case PAINKILLER -> "vital.numb";
+                case EPINEPHRINE -> "vital.adrenaline";
+                case BOOSTER -> "vital.boost";
+                case SALINE -> "vital.saline";
+                default -> "vital.transfused";
+            };
+            float[] got = new float[2];
+            for (int i = 0; i < 2; i++) {
+                var player = person(test);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+                test.assertTrue(Actions.start(player, player, kind, InteractionHand.MAIN_HAND), "could not start " + kind);
+                Actions.tick(now + kind.ticks / 10);
+                test.assertTrue(Vitals.get(player, vital) == 0 && !player.getMainHandItem().isEmpty(), kind + " works at once");
+                Actions.tick(now + kind.ticks / 2);
+                // The first one walks away in the middle.
+                if (i == 0) player.setPos(player.position().add(2, 0, 0));
+                // Nobody works at exactly the same pace.
+                Actions.tick(now + kind.ticks * 6 / 5);
+                test.assertTrue(!Actions.busy(player) && player.getMainHandItem().isEmpty(), kind + " is not over or not used up");
+                got[i] = Vitals.get(player, vital);
+            }
+            test.assertTrue(got[0] > 0.1f * got[1] && got[0] < 0.9f * got[1], "%s: %s broken off, %s whole".formatted(kind, got[0], got[1]));
+        }
+        var player = person(test);
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("left_forearm.bleed", 0.5f, "left_forearm.cut", 0.4f, "left_forearm.bandage", 0.4f)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+        Actions.start(player, player, Actions.Kind.BANDAGE, InteractionHand.MAIN_HAND);
+        Actions.tick(now + Actions.Kind.UNWRAP.ticks * 6 / 5);
+        test.assertTrue(Vitals.get(player, "left_forearm.bandage") == 0 && !player.getMainHandItem().isEmpty(), "the old bandage comes off first: " + Injuries.of(player));
+        Actions.tick(now + Actions.Kind.BANDAGE.ticks * 6 / 5);
+        test.assertTrue(Vitals.get(player, "left_forearm.bandage") == 1 && player.getMainHandItem().isEmpty(), "the new one is not on: " + Injuries.of(player));
         Actions.clear();
         test.succeed();
     }

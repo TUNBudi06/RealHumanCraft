@@ -58,6 +58,7 @@ public final class RealHumanCraftClient {
             e.register(WatchView.LOOK);
         });
         modBus.addListener(RealHumanCraftClient::addLayers);
+        modBus.addListener(Works::models);
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, Injuries.id("feelings"), (g, delta) -> Feelings.draw(g, delta.getGameTimeDeltaPartialTick(false)));
@@ -79,7 +80,9 @@ public final class RealHumanCraftClient {
             if (PartPoser.drawingRagdoll()) e.setCanRender(TriState.FALSE);
         });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
-            if (e.getLevel().isClientSide()) Ragdolls.clear();
+            if (!e.getLevel().isClientSide()) return;
+            Ragdolls.clear();
+            Works.clear();
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")
                 .then(literal("gpu").executes(c -> listCards(c.getSource()))
@@ -104,6 +107,7 @@ public final class RealHumanCraftClient {
             ((List) renderer.layers).addFirst(new Skin.Layer(renderer));
             renderer.addLayer(new Embedded.Layer<>(renderer));
             renderer.addLayer(new WatchView.Layer(renderer));
+            renderer.addLayer(new Works.Layer(renderer));
         }
         for (var type : e.getEntityTypes()) {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) renderer.addLayer(new Embedded.Layer(renderer));
@@ -122,6 +126,7 @@ public final class RealHumanCraftClient {
         if (Minecraft.getInstance().isPaused()) return;
         Ragdolls.tick(Minecraft.getInstance());
         Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));
+        Works.tick(Minecraft.getInstance());
         Reactions.tick(Minecraft.getInstance());
         Motion.tick(Minecraft.getInstance());
         Senses.tick(Minecraft.getInstance());

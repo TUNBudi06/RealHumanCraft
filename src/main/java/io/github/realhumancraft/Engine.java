@@ -102,6 +102,14 @@ final class Engine {
         JavaEngine.live(in, used, out);
     }
 
+    /** Share of a treatment that has arrived after a share {@code time} of its time; without Rust it follows the clock. */
+    static float workDone(int kind, float time) {
+        int result = Part.MOTION.ready() ? NativeEngine.workDone(kind, time) : -1;
+        if (result >= 0) return result / 1000f;
+        if (Part.MOTION.ready()) Part.MOTION.failed(result);
+        return kind < 2 ? (float) Math.floor(time) : time;
+    }
+
     /** Tells players once about every part that failed; client and server both ask. */
     static void report(Consumer<Component> tell) {
         for (Part part; (part = TROUBLE.poll()) != null; ) tell.accept(Component.translatable("realhumancraft.trouble", part.title(), REST));

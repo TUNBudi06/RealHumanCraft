@@ -38,17 +38,17 @@ import org.joml.Vector3f;
 /** Plays the files in assets/realhumancraft/player_animations: on the model others see, and on your own hands and view. */
 public final class Reactions {
     /** These finish before anything else may start. */
-    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "wake_front", "get_up", "pull", "pull_broken", "snap", "vomit");
+    private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "wake_front", "get_up", "snap", "vomit");
     private static final String BURNING = "burning";
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
     /** These bring the whole body down, so your eyes go exactly where the head goes. */
-    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor");
+    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor", "treat_leg");
     /** Work for the whole body: what it did before stops for as long. */
-    static final Set<String> WORK = Set.of("pull", "pull_broken", "snap", "pull_tool", "pull_other", "vomit");
+    static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "pull", "pull_broken", "snap", "pull_tool", "pull_other");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;
@@ -136,7 +136,7 @@ public final class Reactions {
             layer.mirror.setEnabled(mirrored(player, next));
             layer.additive.strength = DRIFTING.contains(next) ? -1 : 1;
             // Getting up is an animation of its own.
-            boolean rises = LOW.contains(now) && !now.equals("kneel");
+            boolean rises = LOW.contains(now) && !now.equals("kneel") && !now.equals("treat_leg");
             if (!next.isEmpty()) start(layer, next, 5);
             else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(rises ? 1 : 5, Ease.INOUTSINE), null);
         }
@@ -150,6 +150,8 @@ public final class Reactions {
         if (Vitals.get(player, Vitals.REST) > 0) return "lie_floor";
         if (player.isSleeping()) return Vitals.injured(player) ? "lie_bed" : "";
         if (WORK.contains(playing(layer(player, REACTION)))) return "";
+        String work = Works.posture(player);
+        if (!work.isEmpty()) return work;
         boolean busy = player.swinging || player.isUsingItem();
         if (player.isUsingItem() && !Vitals.armHurt(player)) {
             if (player.getUseItem().is(Things.ANTIDOTE)) return "drink_antidote";
@@ -175,6 +177,7 @@ public final class Reactions {
     }
 
     static boolean mirrored(AbstractClientPlayer player, String name) {
+        if (name.startsWith("treat_")) return Works.mirrored(player);
         if (name.equals("arm_lost")) return !Vitals.armLost(player, HumanoidArm.RIGHT);
         // The other hand has to reach an arrow in the right arm.
         if (name.equals("hold_stuck")) return !Vitals.armLost(player, HumanoidArm.LEFT)
@@ -236,7 +239,9 @@ public final class Reactions {
             var layer = layer(player, name);
             if (!layer.isActive()) continue;
             layer.setupAnim(partial);
-            sum = sum.add(layer.get3DTransform(part, type, partial, Vec3f.ZERO));
+            var one = layer.get3DTransform(part, type, partial, Vec3f.ZERO);
+            // The mirror also turns bends around, but a knee bends the same way on both sides.
+            sum = sum.add(type == TransformType.BEND && layer.mirror.isEnabled() ? new Vec3f(one.getX(), -one.getY(), one.getZ()) : one);
         }
         return sum;
     }
@@ -261,7 +266,10 @@ public final class Reactions {
         float turn = (float) Math.toDegrees(strength);
         angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (head.getZ() - body.getZ()) * turn);
         if (!low) angles.add(0, sway[1] * turn, sway[0] * turn);
-        if (!low) return drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
+        if (!low) {
+            Vec3 eyes = drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
+            return Works.look(player, eyes, angles, partial);
+        }
 
         Vec3 feet = player.getPosition(partial);
         Vec3 eyes = feet.add(0, PIVOT + drop + TO_EYES * Math.cos(lean), 0)
@@ -269,7 +277,8 @@ public final class Reactions {
         // Never through a wall behind you.
         Vec3 middle = feet.add(0, 0.4, 0);
         var wall = player.level().clip(new ClipContext(middle, eyes, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
-        return wall.getType() == HitResult.Type.MISS ? eyes : wall.getLocation().lerp(middle, 0.15);
+        eyes = wall.getType() == HitResult.Type.MISS ? eyes : wall.getLocation().lerp(middle, 0.15);
+        return Works.look(player, eyes, angles, partial);
     }
 
     /** First person: the hand follows the same arm movement that others see. */

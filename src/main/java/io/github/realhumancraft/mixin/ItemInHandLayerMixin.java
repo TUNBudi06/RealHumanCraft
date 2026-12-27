@@ -3,6 +3,7 @@ package io.github.realhumancraft.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.realhumancraft.Limbs;
 import io.github.realhumancraft.Skin;
+import io.github.realhumancraft.Works;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -25,6 +26,6 @@ abstract class ItemInHandLayerMixin {
 
     @Inject(method = "renderArmWithItem", at = @At("HEAD"), cancellable = true)
     private void rhc$noHand(LivingEntity body, ItemStack item, ItemDisplayContext context, HumanoidArm arm, PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
-        if (Limbs.armLost(body, arm)) ci.cancel();
+        if (Limbs.armLost(body, arm) || Works.hides(body)) ci.cancel();
     }
 }

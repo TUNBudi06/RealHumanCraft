@@ -440,6 +440,18 @@ final class Ragdoll {
     }
 
     /** Eye position, and yaw, pitch and roll in degrees; null without a head. */
+    /** From the pixels of a part, where it lies now, to the world seen from {@code from}; null if there is no such part. */
+    Matrix4f on(String part, float y, Vec3 from, float partial) {
+        Slot slot = names.get(part);
+        if (slot == null || soft) return null;
+        pose(partial);
+        Piece piece = slot.pieces.getFirst();
+        boolean second = piece.lower >= 0 && y > piece.cut;
+        Vec3 way = origin.subtract(from);
+        return new Matrix4f().translation((float) way.x, (float) way.y, (float) way.z).mul(frame[second ? piece.lower : piece.body])
+                .mul(second ? piece.lowerOffset : piece.offset).scale(1 / 16f);
+    }
+
     Vec3 headView(float partial, Vector3f angles) {
         if (head < 0) return null;
         pose(partial);

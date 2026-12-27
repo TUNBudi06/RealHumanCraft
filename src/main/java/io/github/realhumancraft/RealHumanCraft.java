@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -63,6 +64,7 @@ public final class RealHumanCraft {
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
+                .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
                 .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
@@ -169,6 +171,11 @@ public final class RealHumanCraft {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
+            if (e.getItemStack().getItem() instanceof Things.Treatment && e.getTarget() instanceof LivingEntity) {
+                // Otherwise Minecraft would go on and use it on yourself.
+                e.setCancellationResult(InteractionResult.CONSUME);
+                e.setCanceled(true);
+            }
             if (Vitals.useless(e.getEntity(), e.getHand())
                     || e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity other && (Actions.help(p, other, e.getHand()) || Bodies.repair(p, other, e.getHand()))) e.setCanceled(true);
         });

@@ -835,6 +835,9 @@ dependencies = [
 [[package]]
 name = "rhc_motion"
 version = "0.1.0"
+dependencies = [
+ "rhc_core",
+]
 
 [[package]]
 name = "rhc_native"

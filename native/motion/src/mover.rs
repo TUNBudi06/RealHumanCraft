@@ -34,6 +34,9 @@ impl Now<'_> {
     fn weak(&self) -> f32 {
         self.0[23].clamp(0.0, 1.0)
     }
+    fn strain(&self) -> f32 {
+        self.0[24].clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Default)]
@@ -69,6 +72,8 @@ pub struct Mover {
     target: [f32; 3],
     fall: Option<Fall>,
     weak: Weak,
+    /// How much of a held breath is in the chest.
+    held: Spring,
 }
 
 impl Mover {
@@ -95,6 +100,7 @@ impl Mover {
         let strength = self.strength.step(input[1], BLEND, 0.0).clamp(0.0, 1.0);
 
         let breath = self.breathe(input[8], v[0]);
+        let breath = self.hold_breath(&now, breath);
         self.collapse(&now);
         self.stagger(&now);
         self.shift_weight(&now);
@@ -116,9 +122,34 @@ impl Mover {
         self.legs(&now, out);
         out[24] = self.dip.at * strength;
         self.sway(&now, out);
+        if now.strain() > 0.0 {
+            self.strain(&now, out);
+        }
         out[..20].iter_mut().for_each(|x| *x *= strength);
         self.reach(&now, strength, breath, out);
         self.last = v;
+    }
+
+    /// Whoever strains stops breathing, chest full, and is short of breath after it.
+    fn hold_breath(&mut self, now: &Now, breath: f32) -> f32 {
+        let holds = now.strain() > STRAINS;
+        if holds {
+            self.exertion = (self.exertion + 0.35 / TICKS).min(0.7);
+            self.breath = 0.4;
+        }
+        let held = self.held.step(f32::from(holds), BLEND, 0.0).clamp(0.0, 1.0);
+        breath + (CHEST.1 * 0.7 - breath) * held
+    }
+
+    /// The whole body is tense: it trembles a little and leans away from the pull.
+    fn strain(&mut self, now: &Now, out: &mut [f32]) {
+        let much = now.strain();
+        for (k, size) in [(3, 0.012), (4, 0.03), (6, 0.025), (8, 0.02), (11, 0.02)] {
+            out[k] += much * self.between((-size, size));
+        }
+        out[2] -= 0.05 * much;
+        out[4] += 0.10 * much;
+        out[28] -= 0.5 * much;
     }
 
     fn collapse(&mut self, now: &Now) {

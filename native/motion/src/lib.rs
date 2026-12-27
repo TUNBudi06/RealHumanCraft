@@ -8,13 +8,15 @@ mod pose;
 mod spring;
 mod tuning;
 mod weak;
+mod work;
 
 use mover::Mover;
 pub use pose::POSE;
 use std::collections::HashMap;
+pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 24;
+pub const INPUT: usize = 25;
 pub const OUTPUT: usize = 31;
 
 /// Everyone in view, by the number of their entity.

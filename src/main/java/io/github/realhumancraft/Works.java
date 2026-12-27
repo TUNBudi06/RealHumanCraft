@@ -1,0 +1,421 @@
+package io.github.realhumancraft;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ModelEvent;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * Shows someone who treats a wound, their own or another's. This finds out where on the body the work is; Rust
+ * (native/motion/src/work.rs) says where both hands and the tool are at that moment. The posture under it is an
+ * animation from Blockbench. Your own eyes and everyone else see the same pose.
+ */
+public final class Works {
+    /** Must match WORK_IN and WORK_OUT in Rust. */
+    private static final int SIZE = 24;
+    /** Places in what Rust answers. */
+    private static final int TIP = 10, FIXED = 13, FREE = 14, CAP = 17, PLUNGER = 18, SLIDE = 19, STRAIN = 20, LOOK = 21, SHOWN = 22;
+    /** Size of a tool in the hand compared to its model, its pixels from tip to hand, and how far down a plunger goes. */
+    private static final float TOOL = 0.85f, PRESSED = 4.3f, BAG = 0.65f, ROLL = 0.7f;
+    /** Pixels from the middle of a hand up to the tool on its fingers, and to its tip; must match LIFT and TOOL in Rust. */
+    private static final float LIFT = 2.4f, REACH = 6;
+    /** Minecraft draws people a little smaller than their pixels. */
+    private static final float PERSON = 0.9375f / 16;
+    /** The steepest look down. */
+    private static final float STEEP = 89;
+    /** Blocks your head leans forward to see your own body. */
+    private static final float LEAN = 0.2f;
+
+    private static final class Work {
+        final Actions.Working what;
+        final double since = Motion.clock;
+        /** What Rust said for the last picture, and where the work was in it, in pixels of the model. */
+        final float[] now = new float[SIZE];
+        final Vector3f site = new Vector3f();
+        boolean drawn;
+
+        Work(Actions.Working what) {
+            this.what = what;
+        }
+
+        float time(double clock) {
+            return (float) ((clock - since) * 20 / what.ticks());
+        }
+    }
+
+    /** @param at in the pixels of the part, {@code out} of the skin and {@code along} the limb */
+    record Spot(String part, Vector3f at, Vector3f out, Vector3f along, float thick, float wide) {}
+
+    private static final Map<Integer, Work> ALL = new HashMap<>();
+    private static final ByteBuffer BUFFER = Engine.buffer(SIZE);
+
+    static void receive(Actions.Working what) {
+        if (what.ticks() == 0) ALL.remove(what.entity());
+        else ALL.put(what.entity(), new Work(what));
+    }
+
+    static void tick(Minecraft mc) {
+        ALL.entrySet().removeIf(e -> e.getValue().time(Motion.clock) >= 1 || mc.level.getEntity(e.getKey()) == null);
+    }
+
+    static void clear() {
+        ALL.clear();
+    }
+
+    private static Work of(Entity body) {
+        return body == null ? null : ALL.get(body.getId());
+    }
+
+    // --- What the rest of the body does ------------------------------------------
+
+    /** The animation under the work, or "". */
+    static String posture(LivingEntity body) {
+        var w = of(body);
+        if (w == null || !Engine.Part.MOTION.ready()) return "";
+        String region = w.what.region();
+        if (w.what.target() != w.what.entity()) return low(body.level().getEntity(w.what.target()), body) ? "treat_leg" : "treat_other";
+        if (region.contains("arm")) return "treat_arm";
+        return region.contains("thigh") || region.contains("shin") ? "treat_leg" : "treat_body";
+    }
+
+    /** Whoever has to be helped lies there, or is no bigger than a sheep. */
+    private static boolean low(Entity target, LivingEntity helper) {
+        return target instanceof LivingEntity body && (Ragdolls.of(body) != null || Vitals.down(body) || body.getBbHeight() < 0.75f * helper.getBbHeight());
+    }
+
+    static boolean mirrored(LivingEntity body) {
+        var w = of(body);
+        if (w == null) return false;
+        boolean leg = posture(body).equals("treat_leg") && w.what.target() == w.what.entity();
+        return leg ? w.what.region().startsWith("left_") : w.what.left();
+    }
+
+    /** How hard someone strains right now, holding their breath: 0 to 1. */
+    static float strain(LivingEntity body) {
+        var w = of(body);
+        return w == null || !w.drawn ? 0 : w.now[STRAIN];
+    }
+
+    /** The tool is drawn here, not where Minecraft holds items. */
+    public static boolean hides(LivingEntity body) {
+        var w = of(body);
+        return w != null && w.what.kind().work > 1 && Engine.Part.MOTION.ready();
+    }
+
+    /** How far the arrow that is being pulled has come out of {@code body}, in pixels. */
+    static float slide(LivingEntity body, Stuck arrow) {
+        for (var w : ALL.values()) {
+            if (w.what.target() != body.getId() || w.what.kind().work > 1 || w.what.kind().work < 0) continue;
+            var helper = body.level().getEntity(w.what.entity());
+            if (helper instanceof LivingEntity l && arrow == Actions.next(body, !l.getMainHandItem().is(Things.TONGS))) return w.now[SLIDE];
+        }
+        return 0;
+    }
+
+    // --- Where the work is ---------------------------------------------------------
+
+    /** The usual place on a region of a person. A tool in the left hand comes from the other side. */
+    private static Spot spot(Actions.Kind kind, String region, boolean left) {
+        float side = region.startsWith("left_") ? 1 : -1, hand = left ? 1 : -1;
+        boolean needle = kind.isItem() && kind != Actions.Kind.BANDAGE;
+        var down = new Vector3f(0, 1, 0);
+        String limb = side > 0 ? "left_" : "right_";
+        if (region.contains("upper_arm")) return new Spot(limb + "arm", new Vector3f(side * 1.4f, 2.6f, -2), new Vector3f(side * 0.35f, 0, -1), down, 2, 2);
+        if (region.contains("forearm")) return new Spot(limb + "arm", new Vector3f(side, needle ? 4.6f : 7, -2), new Vector3f(0, 0, -1), down, 2, 2);
+        if (region.contains("thigh")) return needle ? new Spot(limb + "leg", new Vector3f(side * 2, 3.6f, -0.8f), new Vector3f(side, 0, -0.55f), down, 2, 2)
+                : new Spot(limb + "leg", new Vector3f(0, 3.5f, -2), new Vector3f(0, 0, -1), down, 2, 2);
+        if (region.contains("shin")) return new Spot(limb + "leg", new Vector3f(0, 8.4f, -2), new Vector3f(0, 0, -1), down, 2, 2);
+        return switch (region) {
+            case "head" -> new Spot("head", new Vector3f(0, -5.5f, -4), new Vector3f(0, 0, -1), down, 4, 4);
+            case "neck" -> new Spot("head", new Vector3f(0, -0.4f, -3), new Vector3f(0, 0, -1), down, 3, 3);
+            case "chest" -> new Spot("body", new Vector3f(hand * 0.5f, 4.5f, -2), new Vector3f(0, 0, -1), down, 2, 4);
+            default -> new Spot("body", new Vector3f(needle ? hand * 2.2f : hand * 0.5f, 9.3f, -2), new Vector3f(0, 0, -1), down, 2, 4);
+        };
+    }
+
+    private static ModelPart part(HumanoidModel<?> m, String name) {
+        return switch (name) {
+            case "head" -> m.head;
+            case "left_arm" -> m.leftArm;
+            case "right_arm" -> m.rightArm;
+            case "left_leg" -> m.leftLeg;
+            case "right_leg" -> m.rightLeg;
+            default -> m.body;
+        };
+    }
+
+    /** From a part's pixels to the model's. */
+    private static Matrix4f place(ModelPart p, float y) {
+        var m = new Matrix4f().translation(p.x, p.y, p.z).rotateZYX(p.zRot, p.yRot, p.xRot);
+        return PartPoser.bend(p, y, m);
+    }
+
+    /** From a model's pixels to the world, seen from {@code from}. */
+    private static Matrix4f world(LivingEntity body, Vec3 from, float partial) {
+        Vec3 at = body.getPosition(partial).subtract(from);
+        float size = PERSON * body.getScale();
+        return new Matrix4f().translation((float) at.x, (float) at.y, (float) at.z)
+                .rotateY((float) Math.toRadians(180 - Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot))).scale(-size, -size, size).translate(0, -24.016f, 0);
+    }
+
+    /** Fills in site, out, along, thickness and width as Rust wants them; false when nothing is there. */
+    private static boolean locate(Work w, LivingEntity body, HumanoidModel<?> m, float partial, Vector3f[] to, float[] size) {
+        var target = w.what.target() == body.getId() ? body : body.level().getEntity(w.what.target()) instanceof LivingEntity l ? l : null;
+        if (target == null) return false;
+        var arrow = w.what.kind().work < 2 ? Embedded.place(target, Actions.next(target, !body.getMainHandItem().is(Things.TONGS))) : null;
+        var spot = arrow != null ? arrow : spot(w.what.kind(), w.what.region(), w.what.left());
+        size[0] = spot.thick;
+        size[1] = spot.wide;
+        Matrix4f there;
+        if (target == body) there = place(part(m, spot.part), spot.at.y);
+        else {
+            Vec3 from = body.getPosition(partial);
+            var back = world(body, from, partial).invert();
+            var lies = Ragdolls.of(target);
+            var on = lies == null ? standing(target, spot, from, partial) : lies.on(spot.part, spot.at.y, from, partial);
+            if (on == null) {
+                // No person: about where a person has it, on the side that is turned to the helper.
+                Vec3 way = from.subtract(target.position()).multiply(1, 0, 1).normalize();
+                Vec3 at = target.getPosition(partial).subtract(from).add(0, target.getBbHeight() * height(w.what.region()), 0).add(way.scale(target.getBbWidth() * 0.4));
+                if (w.what.region().contains("arm")) at = at.add(way.yRot((float) Math.PI / 2).scale(target.getBbWidth() * (w.what.region().startsWith("left_") ? 0.55 : -0.55)));
+                to[0] = back.transformPosition(at.toVector3f());
+                to[1] = back.transformDirection(way.toVector3f()).normalize();
+                to[2] = new Vector3f(0, 1, 0);
+                return true;
+            }
+            there = back.mul(on);
+        }
+        to[0] = there.transformPosition(new Vector3f(spot.at));
+        to[1] = there.transformDirection(new Vector3f(spot.out)).normalize();
+        to[2] = there.transformDirection(new Vector3f(spot.along)).normalize();
+        return true;
+    }
+
+    private static double height(String region) {
+        return region.equals("head") ? 0.88 : region.contains("arm") || region.equals("chest") ? 0.66 : region.contains("thigh") || region.contains("shin") ? 0.25 : 0.5;
+    }
+
+    private static Matrix4f standing(LivingEntity target, Spot spot, Vec3 from, float partial) {
+        if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(target) instanceof LivingEntityRenderer<?, ?> r) || !(r.getModel() instanceof HumanoidModel<?> model)) return null;
+        var rest = part(model, spot.part).getInitialPose();
+        return world(target, from, partial).translate(rest.x, rest.y, rest.z);
+    }
+
+    // --- Moving the arms -------------------------------------------------------------
+
+    /** Turns the arms of someone at work, after everything else has moved them. */
+    static void arms(LivingEntity body, HumanoidModel<?> m, float partial) {
+        var w = of(body);
+        if (w == null || !Engine.Part.MOTION.ready()) return;
+        var place = new Vector3f[3];
+        float[] size = new float[2];
+        if (!locate(w, body, m, partial, place, size)) return;
+        w.site.set(place[0]);
+        float time = Mth.clamp(w.time(Motion.now()), 0, 1);
+        boolean other = !Vitals.armLost(body, w.what.left() ? HumanoidArm.RIGHT : HumanoidArm.LEFT);
+        boolean onIt = w.what.target() == w.what.entity() && w.what.region().startsWith(w.what.left() ? "right_" : "left_") && w.what.region().contains("arm");
+        var in = BUFFER.asFloatBuffer();
+        in.put(new float[] {w.what.kind().work, time, time * w.what.ticks() / 20f, w.what.left() ? 1 : 0, !other ? -1 : onIt ? 0 : 1});
+        for (var v : place) in.put(v.x).put(v.y).put(v.z);
+        in.put(m.rightArm.x).put(m.rightArm.y).put(m.rightArm.z).put(m.leftArm.x).put(m.leftArm.y).put(m.leftArm.z);
+        in.put(w.what.depth() * 16).put(size[0]).put(size[1]).put(0);
+        int written = NativeEngine.motionWork(BUFFER);
+        if (written != SIZE) {
+            Engine.Part.MOTION.failed(written);
+            return;
+        }
+        BUFFER.asFloatBuffer().get(w.now);
+        w.drawn = true;
+        for (int i = 0; i < 2; i++) {
+            var arm = i == 0 ? m.rightArm : m.leftArm;
+            float much = w.now[i * 5];
+            arm.xRot = Mth.lerp(much, arm.xRot, w.now[i * 5 + 1]);
+            arm.yRot = Mth.lerp(much, arm.yRot, w.now[i * 5 + 2]);
+            arm.zRot = Mth.lerp(much, arm.zRot, w.now[i * 5 + 3]);
+            PartPoser.bend(arm, Mth.lerp(much, PartPoser.bendOf(arm), -w.now[i * 5 + 4]));
+        }
+    }
+
+    /** First person: turns your view towards what your hands do. */
+    static Vec3 look(LivingEntity body, Vec3 eyes, Vector3f angles, float partial) {
+        var w = of(body);
+        if (w == null || !w.drawn || w.now[LOOK] <= 0) return eyes;
+        if (own(w)) eyes = eyes.add(Vec3.directionFromRotation(0, Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot)).scale(LEAN * w.now[LOOK]));
+        Vec3 way = new Vec3(world(body, eyes, partial).transformPosition(new Vector3f(w.site)));
+        float much = w.now[LOOK], facing = (float) Math.toRadians(Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
+        // Nobody turns around to look at their own belly.
+        Vec3 ahead = own(w) ? way.add(-Math.sin(facing) * 2 * LEAN, 0, Math.cos(facing) * 2 * LEAN) : way;
+        float yaw = (float) Math.toDegrees(Math.atan2(-ahead.x, ahead.z)), pitch = (float) Math.toDegrees(-Math.atan2(way.y, way.horizontalDistance()));
+        angles.x += Mth.wrapDegrees(yaw - angles.x) * much;
+        angles.y += (Math.min(pitch, STEEP) - angles.y) * much;
+        return eyes;
+    }
+
+    private static boolean own(Work w) {
+        return w.what.target() == w.what.entity();
+    }
+
+    /** First person: the parts of your own body that you work on, which the animation library leaves out. */
+    static List<ModelPart> bare(LivingEntity body, PlayerModel<?> m) {
+        var w = of(body);
+        if (w == null || !own(w) || !Engine.Part.MOTION.ready() || w.what.region().contains("arm")) return List.of();
+        String region = w.what.region();
+        if (region.equals("head") || region.equals("neck")) return List.of();
+        return List.of(m.body, m.jacket, m.leftLeg, m.leftPants, m.rightLeg, m.rightPants);
+    }
+
+    // --- Drawing the tool --------------------------------------------------------------
+
+    /** Every part of a tool is a model of its own. */
+    static void models(ModelEvent.RegisterAdditional e) {
+        Minecraft.getInstance().getResourceManager().listResources("models/item/work", p -> p.getNamespace().equals(RealHumanCraft.ID) && p.getPath().endsWith(".json"))
+                .keySet().forEach(p -> e.register(ModelResourceLocation.standalone(p.withPath(p.getPath().substring("models/".length(), p.getPath().length() - ".json".length())))));
+    }
+
+    static final class Layer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+        Layer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void render(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, float a, float b, float partial, float c, float d, float e) {
+            Works.draw(getParentModel(), pose, buffers, light, player);
+        }
+    }
+
+    static void draw(PlayerModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
+        var w = of(player);
+        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1) return;
+        new Drawing(w, pose, buffers, light, model).draw();
+    }
+
+    /** One picture of a tool. Everything is in the pixels of the model. */
+    private record Drawing(Work w, PoseStack pose, MultiBufferSource buffers, int light, PlayerModel<?> model) {
+        private Vector3f hand(boolean left) {
+            var arm = left ? model.leftArm : model.rightArm;
+            return place(arm, 9).transformPosition(new Vector3f(left ? 1 : -1, 9, 0));
+        }
+
+        private Vector3f read(int at) {
+            return new Vector3f(w.now[at], w.now[at + 1], w.now[at + 2]);
+        }
+
+        void draw() {
+            var hand = hand(w.what.left()).sub(0, LIFT, 0);
+            String name = switch (w.what.kind()) {
+                case BLOOD -> "blood_bag";
+                case UNWRAP -> "bandage";
+                default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
+            };
+            float pressed = w.now[PLUNGER];
+            var free = read(FREE);
+            if (name.equals("bandage")) {
+                bandage(hand, free, pressed);
+                return;
+            }
+            boolean bag = w.what.kind().work == 4;
+            var tip = new Vector3f(hand).add(new Vector3f(free).mul(REACH)).lerp(read(TIP), w.now[FIXED]);
+            var way = bag ? free : new Vector3f(tip).sub(hand).normalize();
+            if (bag) {
+                hang(hand, name, pressed);
+                part(name + "_needle", tip, way, TOOL, 0, 1, 1);
+                ribbon(new Vector3f(hand).add(0, 13.6f * BAG, 0), new Vector3f(tip).sub(new Vector3f(way).mul(4.4f * TOOL)), new Vector3f(0.35f, 0, 0), 2.5f, name.equals("blood_bag") ? 0xFF6B0B0E : 0xFFD8E8F0);
+                return;
+            }
+            part(name + "_body", tip, way, TOOL, 0, 1, 1);
+            if (w.what.kind().work == 2) {
+                part(name + "_liquid", tip, way, TOOL, 3.3f * pressed, 1, Math.max(0.02f, 1 - pressed));
+                part(name + "_plunger", tip, way, TOOL, -PRESSED * pressed, 1, 1);
+            }
+            if (w.now[CAP] == 0) part(name + "_cap", tip, way, TOOL, 0, 1, 1);
+            else if (w.now[CAP] == 1) part(name + "_cap", hand(!w.what.left()).sub(0, LIFT, 0), way, TOOL, -1.2f, 1, 1);
+        }
+
+        /** @param tip where the lowest point of the part goes, {@code way} where it points, {@code up} pixels along itself */
+        private void part(String name, Vector3f tip, Vector3f way, float size, float up, float wide, float high) {
+            pose.pushPose();
+            pose.translate(tip.x / 16, tip.y / 16, tip.z / 16);
+            pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, -1, 0), way));
+            pose.scale(size, size, size);
+            pose.translate(0, up / 16, 0);
+            pose.scale(wide, high, wide);
+            pose.translate(-0.5, 0, -0.5);
+            model(name);
+            pose.popPose();
+        }
+
+        private void model(String name) {
+            var mc = Minecraft.getInstance();
+            var baked = mc.getModelManager().getModel(ModelResourceLocation.standalone(Injuries.id("item/work/" + name)));
+            mc.getItemRenderer().renderModelLists(baked, ItemStack.EMPTY, light, OverlayTexture.NO_OVERLAY, pose, buffers.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS)));
+        }
+
+        /** The bag hangs straight down from the hand and gets empty. */
+        private void hang(Vector3f hand, String name, float empty) {
+            pose.pushPose();
+            pose.translate(hand.x / 16, hand.y / 16, hand.z / 16);
+            pose.mulPose(Axis.ZP.rotationDegrees(180));
+            pose.scale(BAG, BAG, BAG);
+            pose.translate(-0.5, -14.8 / 16, -0.5);
+            model(name + "_body");
+            pose.translate(0, 3.2 / 16 * empty, 0);
+            pose.scale(1, Math.max(0.02f, 1 - empty), 1);
+            model(name + "_liquid");
+            pose.popPose();
+        }
+
+        private void bandage(Vector3f hand, Vector3f along, float gone) {
+            float wide = ROLL * (1 - 0.55f * gone);
+            pose.pushPose();
+            pose.translate(hand.x / 16, hand.y / 16, hand.z / 16);
+            pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, -1, 0), along));
+            pose.scale(wide, ROLL, wide);
+            pose.translate(-0.5, -0.5, -0.5);
+            model("bandage_body");
+            pose.popPose();
+            if (gone > 0.02f && gone < 0.98f) ribbon(hand, w.site, new Vector3f(along).mul(1.5f), 0, 0xFFE4DDCD);
+        }
+
+        /** A band or tube between two points that hangs down by {@code sag} pixels in the middle. */
+        private void ribbon(Vector3f from, Vector3f to, Vector3f half, float sag, int color) {
+            var out = buffers.getBuffer(RenderType.leash());
+            var at = pose.last().pose();
+            for (var way : sag > 0 ? List.of(half, new Vector3f(0, 0, half.x)) : List.of(half)) {
+                for (int i = 0; i <= 12; i++) {
+                    float t = i / 12f;
+                    var p = new Vector3f(from).lerp(to, t).add(0, sag * 4 * t * (1 - t), 0);
+                    out.addVertex(at, (p.x - way.x) / 16, (p.y - way.y) / 16, (p.z - way.z) / 16).setColor(color).setLight(light);
+                    out.addVertex(at, (p.x + way.x) / 16, (p.y + way.y) / 16, (p.z + way.z) / 16).setColor(color).setLight(light);
+                }
+            }
+        }
+    }
+
+    private Works() {}
+}

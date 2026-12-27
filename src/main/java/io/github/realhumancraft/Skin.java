@@ -206,8 +206,15 @@ public final class Skin {
     /** Your own body in first person, where the animation library leaves out every layer but the one with the held items. */
     public static void drawOwnBody(EntityModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, Entity entity) {
         if (!FirstPersonMode.isFirstPersonPass() || !(entity instanceof LocalPlayer player) || !(model instanceof PlayerModel<?> m)) return;
+        var bare = Works.bare(player, m);
+        for (var part : bare) {
+            part.visible = true;
+            part.render(pose, buffers.getBuffer(RenderType.entityTranslucent(player.getSkin().texture())), light, OverlayTexture.NO_OVERLAY);
+        }
         draw(m, pose, buffers, light, player);
         Embedded.draw(m, pose, buffers, light, player);
+        for (var part : bare) part.visible = false;
+        Works.draw(m, pose, buffers, light, player);
         WatchView.both(m, pose, buffers, light, player);
     }
 

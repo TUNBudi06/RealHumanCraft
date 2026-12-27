@@ -28,7 +28,7 @@ final class Things {
     static final TagKey<Item> TONGS = TagKey.create(Registries.ITEM, Injuries.id("tongs"));
 
     /** A tool or medicine that says in its tooltip what it is for. */
-    private static class Thing extends Item {
+    static class Thing extends Item {
         Thing(Properties properties) {
             super(properties);
         }
@@ -74,17 +74,36 @@ final class Things {
         }
     }
 
+    /** Something that is given to a body step by step; see {@link Actions}. */
+    static final class Treatment extends Thing {
+        final Actions.Kind kind;
+
+        Treatment(Actions.Kind kind) {
+            super(new Properties().stacksTo(16));
+            this.kind = kind;
+        }
+
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            if (player instanceof ServerPlayer p) Actions.start(p, p, kind, hand);
+            return InteractionResultHolder.consume(player.getItemInHand(hand));
+        }
+    }
+
     static final Item FORCEPS = new Thing(new Item.Properties().durability(64)) {
         @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             var stack = player.getItemInHand(hand);
             if (Stuck.of(player).isEmpty()) return InteractionResultHolder.pass(stack);
-            if (player instanceof ServerPlayer p && Actions.start(p, p, Actions.Kind.TOOL)) stack.hurtAndBreak(1, p, LivingEntity.getSlotForHand(hand));
+            if (player instanceof ServerPlayer p) Actions.start(p, p, Actions.Kind.PULL, hand);
             return InteractionResultHolder.consume(stack);
         }
     };
     static final Item ANTIDOTE = new Medicine(UseAnim.DRINK, body -> Poison.cure(body, 0.1f, 0.6f, 0.1f));
     static final Item CHARCOAL = new Medicine(UseAnim.EAT, body -> Poison.cure(body, 0.7f, 0.15f, 1));
+
+    static final Item BANDAGE = new Treatment(Actions.Kind.BANDAGE), PAINKILLER = new Treatment(Actions.Kind.PAINKILLER), EPINEPHRINE = new Treatment(Actions.Kind.EPINEPHRINE),
+            BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
     static final Item WATCH = new Watches.Watch(Watches.Kind.TIME, 60), DIGITAL = new Watches.Watch(Watches.Kind.PULSE, 120), SMART = new Watches.Watch(Watches.Kind.SMART, 90);
 
@@ -92,6 +111,12 @@ final class Things {
         use.accept("forceps", FORCEPS);
         use.accept("antidote", ANTIDOTE);
         use.accept("activated_charcoal", CHARCOAL);
+        use.accept("bandage", BANDAGE);
+        use.accept("painkiller", PAINKILLER);
+        use.accept("epinephrine", EPINEPHRINE);
+        use.accept("booster", BOOSTER);
+        use.accept("saline", SALINE);
+        use.accept("blood_bag", BLOOD_BAG);
         use.accept("watch", WATCH);
         use.accept("digital_watch", DIGITAL);
         use.accept("smartwatch", SMART);

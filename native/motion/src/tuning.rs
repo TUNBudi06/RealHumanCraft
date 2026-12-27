@@ -97,3 +97,23 @@ pub const KNEE_GIVES: f32 = 42.0;
 /// Seconds a hand holds on to a wall, and stays away from it.
 pub const HOLDS_WALL: (f32, f32) = (2.0, 5.0);
 pub const LETS_GO: (f32, f32) = (0.8, 2.5);
+
+/// Where the elbow of a right arm wants to be while it works: outward is -x, down is y, back is z.
+pub const ELBOWS: [f32; 3] = [-0.55, 0.5, 0.7];
+/// Seconds in which the hands start and end a piece of work.
+pub const WORK_BLEND: f32 = 0.35;
+/// Pixels from the fingers to the tip of a tool, from the middle of the hand up to those fingers, how deep a needle goes, and circles per second of the rub at the end.
+pub const TOOL: f32 = 6.0;
+pub const LIFT: f32 = 2.4;
+pub const NEEDLE_IN: f32 = 0.7;
+pub const RUBS: f32 = 1.6;
+/// Turns of a bandage, and of taking an old one off.
+pub const WRAPS: f32 = 4.0;
+pub const UNWRAPS: f32 = 2.5;
+/// Pulling: where on the shaft the hand is, how much of it comes along at the end, tugs per pixel, and when a bad one snaps.
+pub const GRIP: f32 = 3.0;
+pub const SHAFT: f32 = 6.0;
+pub const TUGS_PER_PIXEL: f32 = 1.1;
+pub const BREAKS_AT: f32 = 0.55;
+/// Strain from which nobody breathes any more.
+pub const STRAINS: f32 = 0.3;

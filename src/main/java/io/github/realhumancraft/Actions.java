@@ -16,30 +16,63 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
 
-/** Things a player does to a body that take a while: pulling out arrows and the like. Runs on the server. */
+/**
+ * Things a player does to a body that take a while: pulling out arrows, injections, bandages, drips. Runs on the server.
+ * How far each phase is, Rust knows (native/motion/src/work.rs); a treatment arrives bit by bit, so whoever is hit or
+ * walks off keeps only what had arrived by then.
+ */
 final class Actions {
-    /** @param ticks until the arrow gives way; the movement goes on a little after that
-     *  @param stops walking or being hit breaks it off */
     enum Kind {
-        PULL("pull", 12, false), BREAK("pull_broken", 10, false), SNAP("snap", 15, false), TOOL("pull_tool", 68, true), OTHER("pull_other", 67, true);
+        PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65),
+        /** Quick, and an animation of its own. */
+        SNAP(-1, 15);
 
-        final String animation;
+        /** Its number in Rust. */
+        final int work;
         final int ticks;
-        final boolean stops;
 
-        Kind(String animation, int ticks, boolean stops) {
-            this.animation = animation;
+        Kind(int work, int ticks) {
+            this.work = work;
             this.ticks = ticks;
-            this.stops = stops;
+        }
+
+        /** Something from a hand is used up. */
+        boolean isItem() {
+            return work > 1 && this != UNWRAP;
         }
     }
 
-    private record Running(Kind kind, LivingEntity target, int end, Vec3 place) {}
+    /**
+     * Tells everyone who can see it what a player starts to do, or that it is over when {@code ticks} is 0.
+     *
+     * @param left  the left hand holds the tool
+     * @param depth of an arrow under the skin, in blocks
+     */
+    record Working(int entity, int target, Kind kind, String region, int ticks, boolean left, float depth) implements CustomPacketPayload {
+        static final Type<Working> TYPE = new Type<>(Injuries.id("working"));
+        static final StreamCodec<ByteBuf, Working> CODEC = Net.Traffic.REACTIONS.counted(StreamCodec.of((buf, w) -> {
+            ByteBufCodecs.VAR_INT.encode(buf, w.entity);
+            ByteBufCodecs.VAR_INT.encode(buf, w.target);
+            ByteBufCodecs.VAR_INT.encode(buf, w.kind.ordinal());
+            ByteBufCodecs.STRING_UTF8.encode(buf, w.region);
+            ByteBufCodecs.VAR_INT.encode(buf, w.ticks);
+            buf.writeBoolean(w.left);
+            buf.writeFloat(w.depth);
+        }, buf -> new Working(ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), Kind.values()[ByteBufCodecs.VAR_INT.decode(buf)],
+                ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), buf.readBoolean(), buf.readFloat())));
+
+        @Override
+        public Type<Working> type() {
+            return TYPE;
+        }
+    }
 
     /** What the key for arrows asks for: pull one out, or only snap off its shaft. */
     record Grab(boolean snap) implements CustomPacketPayload {
@@ -52,9 +85,33 @@ final class Actions {
         }
     }
 
+    private static final class Running {
+        final LivingEntity target;
+        final Working what;
+        final int start, slot;
+        final InteractionHand hand;
+        final Vec3 place;
+        /** Share of the time and of the treatment so far. */
+        float time, done;
+        boolean used;
+
+        Running(ServerPlayer player, LivingEntity target, Working what, InteractionHand hand) {
+            this.target = target;
+            this.what = what;
+            this.hand = hand;
+            start = player.server.getTickCount();
+            slot = player.getInventory().selected;
+            place = player.position();
+        }
+    }
+
     static final DustParticleOptions BLOOD = new DustParticleOptions(new Vector3f(0.45f, 0, 0), 1);
     /** How often a shaft breaks when it is pulled by hand. */
     private static final float BREAKS = 0.3f;
+    /** Ticks to pull out the least deep arrow, and more for each block of depth. */
+    private static final float SHALLOW = 34, DEEPER = 260;
+    /** What a whole dose adds: painkiller above 1 is too much; the bags as shares of all blood. */
+    private static final float NUMBS = 0.7f, SALINE = 0.12f, BLOOD_BAG = 0.3f;
 
     private static final Map<ServerPlayer, Running> RUNNING = new HashMap<>();
 
@@ -70,55 +127,162 @@ final class Actions {
         var all = Stuck.of(player);
         if (all.isEmpty()) return;
         if (all.stream().noneMatch(Stuck::whole)) player.displayClientMessage(Component.translatable("realhumancraft.needsTool"), true);
-        else start(player, player, snap ? Kind.SNAP : player.getRandom().nextFloat() < BREAKS ? Kind.BREAK : Kind.PULL);
+        else start(player, player, snap ? Kind.SNAP : player.getRandom().nextFloat() < BREAKS ? Kind.BREAK : Kind.PULL, InteractionHand.MAIN_HAND);
     }
 
     /** Returns false if it can't start now. */
-    static boolean start(ServerPlayer player, LivingEntity target, Kind kind) {
+    static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand) {
         if (busy(player) || !hasHand(player)) return false;
-        float pace = Vitals.pace(player);
-        RUNNING.put(player, new Running(kind, target, player.server.getTickCount() + Math.round(kind.ticks / pace), player.position()));
-        Vitals.react(player, kind.animation, pace);
+        boolean left = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT);
+        // A hand that is gone leaves the work to the other one.
+        if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) left = !left;
+        var arrow = kind.work >= 0 && kind.work <= 1 ? next(target, bare(player)) : null;
+        if (kind.work >= 0 && kind.work <= 1 && arrow == null) return false;
+        String region = arrow != null ? arrow.region() : place(kind, target, left);
+        if (region == null) {
+            player.displayClientMessage(Component.translatable("realhumancraft.noWound"), true);
+            return false;
+        }
+        boolean own = target == player && region.contains("arm");
+        if (own && region.startsWith(left ? "left_" : "right_")) {
+            // No hand reaches its own arm.
+            left = !left;
+            if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) return false;
+        }
+        if (kind == Kind.BANDAGE && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
+        float ticks = arrow == null ? kind.ticks : SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f), pace = Vitals.pace(player);
+        var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth());
+        RUNNING.put(player, new Running(player, target, what, hand));
+        if (kind == Kind.SNAP) Vitals.react(player, "snap", pace);
+        else PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, what);
         return true;
+    }
+
+    /** Where a treatment goes, or null when there is nothing to treat. */
+    private static String place(Kind kind, LivingEntity body, boolean left) {
+        var anatomy = Anatomy.of(body);
+        if (anatomy == null) return null;
+        String own = left ? "left_" : "right_", other = left ? "right_" : "left_";
+        List<String> wished = switch (kind) {
+            case PAINKILLER -> List.of(other + "upper_arm", own + "thigh", other + "thigh");
+            case BOOSTER -> List.of("belly");
+            case EPINEPHRINE -> List.of(own + "thigh", other + "thigh", "belly");
+            case SALINE, BLOOD -> List.of(other + "forearm", own + "thigh", other + "thigh");
+            case BANDAGE -> Bodies.toBandage(body) instanceof String wound ? List.of(wound) : List.of();
+            default -> anatomy.regions();
+        };
+        var found = wished.stream().filter(r -> anatomy.regions().contains(r) && Vitals.get(body, r + ".lost") == 0 || kind == Kind.BANDAGE).findFirst();
+        return found.orElse(kind == Kind.BANDAGE ? null : anatomy.regions().getFirst());
     }
 
     static void tick(int now) {
         if (RUNNING.isEmpty()) return;
         for (var player : List.copyOf(RUNNING.keySet())) {
             var r = RUNNING.get(player);
-            boolean gone = player.isRemoved() || !player.isAlive() || !hasHand(player) || r.target.isRemoved() || r.target.distanceTo(player) > 4;
-            // Just hit: Minecraft counts down from ten.
-            if (gone || r.kind.stops && (player.hurtTime >= 9 || player.position().distanceTo(r.place) > 0.6)) {
-                RUNNING.remove(player);
-                if (!player.isRemoved()) Vitals.react(player, "");
-            } else if (now >= r.end) {
-                RUNNING.remove(player);
-                finish(player, r);
+            if (r == null) continue;
+            if (stops(player, r)) {
+                stop(player, r);
+                continue;
             }
+            float before = r.time;
+            r.time = Math.min(1, (now - r.start) / (float) r.what.ticks);
+            hear(player, r.what.kind, before, r.time);
+            float done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
+            if (done > r.done) {
+                if (!r.used) use(player, r);
+                r.used = true;
+                treat(player, r, done - r.done);
+                r.done = done;
+            }
+            if (r.time < 1) continue;
+            RUNNING.remove(player);
+            // The old one is off, now the new one.
+            if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand);
         }
     }
 
-    private static void finish(ServerPlayer player, Running r) {
-        switch (r.kind) {
-            case PULL -> draw(player, r.target, true, 0.5f);
-            case BREAK, SNAP -> snap(r.target, r.kind == Kind.BREAK ? 0.4f : 0.08f);
-            case TOOL -> draw(player, r.target, false, 0.08f);
-            case OTHER -> draw(player, r.target, !player.getMainHandItem().is(Things.TONGS), player.getMainHandItem().is(Things.TONGS) ? 0.08f : 0.3f);
+    private static boolean stops(ServerPlayer player, Running r) {
+        if (player.isRemoved() || !player.isAlive() || !hasHand(player) || !r.target.isAlive() || r.target.distanceTo(player) > 3.5) return true;
+        if (r.what.kind == Kind.SNAP) return false;
+        // Just hit, and not before it began: Minecraft counts down from ten.
+        return player.hurtTime >= 9 && player.server.getTickCount() > r.start + 2 || player.position().distanceTo(r.place) > 0.6 || player.getInventory().selected != r.slot
+                || !r.used && r.what.kind.isItem() && !(player.getItemInHand(r.hand).getItem() instanceof Things.Treatment);
+    }
+
+    private static void stop(ServerPlayer player, Running r) {
+        RUNNING.remove(player);
+        // Half a pull still tears.
+        if (r.what.kind.work == 0 && r.done == 0 && r.time > 0.2f) open(r.target, r.what.region, r.time * 0.25f);
+        if (player.isRemoved()) return;
+        var w = r.what;
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Working(w.entity, w.target, w.kind, w.region, 0, w.left, 0));
+        player.displayClientMessage(Component.translatable(r.done > 0 && w.kind.isItem() ? "realhumancraft.partly" : "realhumancraft.stopped"), true);
+    }
+
+    private static void use(ServerPlayer player, Running r) {
+        if (r.what.kind.isItem()) player.getItemInHand(r.hand).consume(1, player);
+        else if (r.what.kind.work == 0 && !bare(player)) player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+    }
+
+    private static void hear(ServerPlayer player, Kind kind, float before, float now) {
+        if (kind == Kind.BANDAGE || kind == Kind.UNWRAP) {
+            if ((int) (before * 8) < (int) (now * 8)) sound(player, SoundEvents.WOOL_PLACE);
+        } else if (kind.work > 1) {
+            if (before < 0.14f && now >= 0.14f) sound(player, SoundEvents.ITEM_FRAME_REMOVE_ITEM);
+            if (kind == Kind.EPINEPHRINE && before < 0.38f && now >= 0.38f) sound(player, SoundEvents.TRIPWIRE_CLICK_ON);
         }
     }
 
-    /** Takes the newest arrow out; bare hands get no hold on a tip. */
-    private static void draw(ServerPlayer player, LivingEntity body, boolean bare, float tear) {
+    /** {@code share} of the whole treatment arrives. */
+    private static void treat(ServerPlayer player, Running r, float share) {
+        var body = r.target;
+        String bandage = r.what.region + ".bandage";
+        switch (r.what.kind) {
+            case PULL -> draw(player, body, bare(player));
+            case BREAK, SNAP -> snap(body, r.what.kind == Kind.BREAK ? 0.4f : 0.08f);
+            case PAINKILLER -> add(body, "vital.numb", NUMBS * share, 2);
+            case EPINEPHRINE -> add(body, "vital.adrenaline", share, 1);
+            case BOOSTER -> add(body, "vital.boost", share, 1);
+            case SALINE -> add(body, "vital.saline", SALINE * share, 0.5f);
+            case BLOOD -> add(body, "vital.transfused", BLOOD_BAG * share, 0.6f);
+            case BANDAGE -> add(body, bandage, share, 1);
+            case UNWRAP -> add(body, bandage, -Vitals.get(body, bandage) * share / (1 - r.done), 1);
+        }
+    }
+
+    private static void add(LivingEntity body, String key, float by, float most) {
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
+        float now = Math.min(most, state.getOrDefault(key, 0f) + by);
+        if (now > 0.001f) state.put(key, now);
+        else state.remove(key);
+        body.setData(Injuries.STATE, state);
+        Vitals.watch(body);
+    }
+
+    private static boolean bare(ServerPlayer player) {
+        return !player.getMainHandItem().is(Things.TONGS);
+    }
+
+    /** The one that comes out next: the newest that fingers or tongs can hold on to, or null. */
+    static Stuck next(LivingEntity body, boolean bare) {
+        for (var s : Stuck.of(body).reversed()) if (!bare || s.whole()) return s;
+        return null;
+    }
+
+    /** Takes an arrow out. The deeper it was, the more it tears and hurts. */
+    private static void draw(ServerPlayer player, LivingEntity body, boolean bare) {
+        var one = next(body, bare);
+        if (one == null) return;
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
-        for (int i = all.size() - 1; i >= 0; i--) {
-            var one = all.get(i);
-            if (bare && !one.whole()) continue;
-            all.remove(i);
-            Stuck.set(body, all);
-            open(body, one.region(), tear);
-            if (one.whole() && one.returns()) player.getInventory().placeItemBackInInventory(one.item().copy());
-            sound(body, SoundEvents.SLIME_BLOCK_BREAK);
-            return;
+        all.remove(all.lastIndexOf(one));
+        Stuck.set(body, all);
+        open(body, one.region(), bare ? 0.35f + one.depth() : 0.06f + 0.4f * one.depth());
+        add(body, "vital.pain", (bare ? 0.3f : 0.15f) + one.depth(), Math.max(0.7f, Vitals.get(body, "vital.pain")));
+        if (one.whole() && one.returns()) player.getInventory().placeItemBackInInventory(one.item().copy());
+        sound(body, SoundEvents.SLIME_BLOCK_BREAK);
+        if (body instanceof ServerPlayer other && other != player) {
+            var anatomy = Anatomy.of(body);
+            Vitals.react(other, "hit_" + anatomy.parts().get(anatomy.regions().indexOf(one.region())));
         }
     }
 
@@ -151,11 +315,12 @@ final class Actions {
 
     /** Right click on another body: true if there was something to do. */
     static boolean help(ServerPlayer player, LivingEntity other, InteractionHand hand) {
+        if (player.getItemInHand(hand).getItem() instanceof Things.Treatment t) return start(player, other, t.kind, hand);
         boolean tool = player.getItemInHand(hand).is(Things.TONGS);
         if (!tool && !(player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty())) return false;
         var all = Stuck.of(other);
         if (all.isEmpty() || !tool && all.stream().noneMatch(Stuck::whole)) return false;
-        return start(player, other, Kind.OTHER);
+        return start(player, other, Kind.PULL, hand);
     }
 
     static void clear() {

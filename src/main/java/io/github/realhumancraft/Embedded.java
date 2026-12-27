@@ -123,6 +123,7 @@ final class Embedded {
                 pose.last().pose().normal(pose.last().normal());
                 pose.translate(spot.at.x, spot.at.y, spot.at.z);
                 pose.mulPose(spot.turn);
+                pose.translate(0, 0, -Works.slide(body, s) / 16);
                 if (s.whole()) pose.translate(0, 0, s.depth() - TIP);
                 else {
                     // Only a stump of the shaft looks out.
@@ -134,6 +135,16 @@ final class Embedded {
                 break;
             }
         }
+    }
+
+    /** Where on the body one is, for whoever pulls it out; null when it isn't known yet. */
+    static Works.Spot place(LivingEntity body, Stuck s) {
+        var spot = s == null ? null : SPOTS.get(Key.of(body, s));
+        if (spot == null) return null;
+        var out = new Vector3f(0, 0, -1).rotate(spot.turn);
+        // The other hand presses beside it, up or down the limb.
+        var along = new Vector3f(0, 1, 0).sub(new Vector3f(out).mul(out.y));
+        return new Works.Spot(((PartPoser.Named) (Object) spot.part).rhc$name(), new Vector3f(spot.at).mul(16), out, along.length() < 0.1f ? new Vector3f(1, 0, 0) : along.normalize(), 2, 2);
     }
 
     /** Where a hand takes hold of the shaft of the last one, in the pixels of a model that stands at rest, or null. */

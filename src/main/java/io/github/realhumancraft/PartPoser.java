@@ -92,6 +92,12 @@ public final class PartPoser {
         }
     }
 
+    /** The same in pixels, for a limb that is only looked at. */
+    static Matrix4f bend(ModelPart part, float y, Matrix4f pose) {
+        float bend = bendOf(part), at = joint(bend);
+        return bend == 0 || y <= at ? pose : pose.translate(0, at, 0).rotateX(bend).translate(0, -at, 0);
+    }
+
     /** On a bent limb, moves {@code pose} to the half that {@code y} is on. */
     static void bend(ModelPart part, float y, PoseStack.Pose pose) {
         if (ragdoll == null) {

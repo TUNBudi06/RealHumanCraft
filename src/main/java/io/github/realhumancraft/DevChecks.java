@@ -33,6 +33,8 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.BedBlock;
@@ -211,6 +213,8 @@ final class DevChecks {
                 mc.player.setYRot(0);
                 mc.player.setXRot(outside ? 20 : 10);
             }
+            // Whoever gets help would stand in the way of the camera.
+            if (outside && (scene.name.equals("treat_other") || scene.name.equals("treat_low"))) mc.player.setYRot(50);
             play(mc, scene, n);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
             if (outside && scene.name.equals("leg_lost")) {
@@ -305,7 +309,7 @@ final class DevChecks {
     /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
     private record Scene(String name, int ticks, String... commands) {}
 
-    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ";
+    private static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ";
     private static final List<Scene> SCENES = List.of(
             new Scene("watch_left_look", 22, WEAR + "smartwatch left", WEAR + "watch right", "look"),
             new Scene("dizzy", 24, "bodysim set blood 85"),
@@ -332,6 +336,10 @@ final class DevChecks {
             new Scene("lie_bed", 14, CUT, CLOSE, "time set 12600", "bed"),
             new Scene("lie_floor", 50, "time set 2000", "lie"),
             new Scene("get_up", 20, "rise"),
+            new Scene("treat_body", 125, CUT, TREAT + "bandage"),
+            new Scene("treat_arm", 125, "bodysim hit left_forearm cut 5", TREAT + "bandage"),
+            new Scene("treat_other", 100, "summon villager ~ ~ ~1.1 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", TREAT + "painkiller other"),
+            new Scene("treat_leg", 125, "kill @e[tag=d]", "bodysim hit right_shin cut 5", TREAT + "bandage"),
             // Without Rust there is no ragdoll, so the keyframes show it.
             new Scene("collapse", 34, "bodysim engine java", "bodysim faint 4"),
             new Scene("faint", 44, "bodysim engine rust", "bodysim faint 3"),
@@ -346,11 +354,14 @@ final class DevChecks {
             new Scene("stuck", 20, "bodysim embed arrow chest", "bodysim embed arrow left_thigh", "bodysim embed trident belly", "bodysim embed arrow right_forearm"),
             new Scene("stuck_arm", 20, "bodysim embed arrow right_forearm", CLOSE),
             new Scene("snapped", 45, "bodysim embed arrow chest", "snap"),
-            new Scene("pull_grip", 9, ARROW, REACT + "pull"),
-            new Scene("pull_out", 14, ARROW, REACT + "pull"),
-            new Scene("pull_broken", 11, ARROW, REACT + "pull_broken"),
-            new Scene("pull_tool", 40, "item replace entity @s weapon.mainhand with realhumancraft:forceps", ARROW, REACT + "pull_tool"),
-            new Scene("pull_other", 40, "item replace entity @s weapon.mainhand with realhumancraft:forceps", REACT + "pull_other"),
+            new Scene("pull", 74, ARROW, CLOSE, TREAT + "pull"),
+            new Scene("pull_tool", 74, "bodysim embed arrow left_thigh", CLOSE, TREAT + "pull forceps"),
+            new Scene("treat_painkiller", 100, TREAT + "painkiller"),
+            new Scene("treat_booster", 100, TREAT + "booster"),
+            new Scene("treat_epinephrine", 70, TREAT + "epinephrine"),
+            new Scene("treat_saline", 195, TREAT + "saline"),
+            new Scene("treat_again", 70, "bodysim hit left_forearm cut 5", "old bandage", TREAT + "bandage"),
+            new Scene("treat_low", 60, "kill @e[tag=d]", "summon sheep ~ ~ ~1.2 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[90f,0f]}", TREAT + "saline other"),
             new Scene("stuck_chest", 6, REACT + "stuck_chest"),
             new Scene("stuck_left_arm", 7, REACT + "stuck_left_arm"),
             new Scene("stuck_right_leg", 6, REACT + "stuck_right_leg"),
@@ -398,6 +409,19 @@ final class DevChecks {
     private static final Set<String> SHOWN = new HashSet<>();
     private static double lowest = 9;
 
+    /** Takes something into the hand and starts to use it, on the creature with the tag "d" if the last word is "other". */
+    private static void treat(MinecraftServer server, String[] words) {
+        server.execute(() -> {
+            var p = server.getPlayerList().getPlayers().getFirst();
+            String item = words[words.length > 2 && !words[2].equals("other") ? 2 : 1];
+            p.setItemInHand(InteractionHand.MAIN_HAND, item.equals("pull") ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(item))));
+            var kind = p.getMainHandItem().getItem() instanceof Things.Treatment t ? t.kind : Actions.Kind.PULL;
+            LivingEntity target = !words[words.length - 1].equals("other") ? p
+                    : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.isAlive() && e.getTags().contains("d")).getFirst();
+            Actions.start(p, target, kind, InteractionHand.MAIN_HAND);
+        });
+    }
+
     /** Puts the player into a scene; {@code n} counts from its start. */
     private static void play(Minecraft mc, Scene scene, int n) {
         var player = mc.player;
@@ -427,6 +451,10 @@ final class DevChecks {
                 String[] words = command.split(" ");
                 server.execute(() -> Watches.put(server.getPlayerList().getPlayers().getFirst(), words[2].equals("left") ? HumanoidArm.LEFT : HumanoidArm.RIGHT,
                         new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1])))));
+                continue;
+            }
+            if (command.startsWith(TREAT)) {
+                treat(server, command.split(" "));
                 continue;
             }
             if (command.startsWith(REACT)) {
@@ -460,6 +488,12 @@ final class DevChecks {
                     p.serverLevel().setBlockAndUpdate(foot.north(), bed.setValue(BedBlock.PART, BedPart.HEAD));
                     p.startSleeping(foot.north());
                 });
+                case "old bandage" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var state = Injuries.copy(Injuries.of(p));
+                    state.put("left_forearm.bandage", 0.4f);
+                    p.setData(Injuries.STATE, state);
+                });
                 case "lie" -> KeyMapping.click(Senses.LIE.getKey());
                 case "rise" -> KeyMapping.click(Senses.LIE.getKey());
                 // Not as a packet: those arrive after what comes next.
@@ -472,7 +506,7 @@ final class DevChecks {
     }
 
     /** Loops show at once; only pictures wait until they are in full swing. */
-    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote");
+    private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote", "treat_body", "treat_arm", "treat_other", "treat_leg");
 
     private static int length(Scene scene) {
         return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 24 : 6);
