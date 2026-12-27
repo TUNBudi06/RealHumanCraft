@@ -105,6 +105,8 @@ final class Things {
     static final Item BANDAGE = new Treatment(Actions.Kind.BANDAGE), PAINKILLER = new Treatment(Actions.Kind.PAINKILLER), EPINEPHRINE = new Treatment(Actions.Kind.EPINEPHRINE),
             BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
+    static final Item CRUTCH = new Thing(new Item.Properties().stacksTo(1));
+
     static final Item WATCH = new Watches.Watch(Watches.Kind.TIME, 60), DIGITAL = new Watches.Watch(Watches.Kind.PULSE, 120), SMART = new Watches.Watch(Watches.Kind.SMART, 90);
 
     static void each(BiConsumer<String, Item> use) {
@@ -117,6 +119,7 @@ final class Things {
         use.accept("booster", BOOSTER);
         use.accept("saline", SALINE);
         use.accept("blood_bag", BLOOD_BAG);
+        use.accept("crutch", CRUTCH);
         use.accept("watch", WATCH);
         use.accept("digital_watch", DIGITAL);
         use.accept("smartwatch", SMART);

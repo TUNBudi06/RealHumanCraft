@@ -293,5 +293,8 @@
   "realhumancraft.configuration.corpseMinutes": "Lama mayat tinggal (menit)",
   "realhumancraft.configuration.corpses": "Mayat paling banyak per dimensi",
   "realhumancraft.corpses": "%s mayat dibersihkan",
-  "realhumancraft.configuration.tumbles": "Orang bisa terjatuh saat masih hidup"
+  "realhumancraft.configuration.tumbles": "Orang bisa terjatuh saat masih hidup",
+  "realhumancraft.needs_both_hands": "Ini butuh dua tangan.",
+  "item.realhumancraft.crutch": "Kruk",
+  "item.realhumancraft.crutch.help": "Pegang untuk berjalan dengan kaki yang sakit atau hilang."
 }

@@ -2,6 +2,8 @@
 //! hand that finds its target. Only for the eye; the server never sees any of it.
 
 mod fall;
+mod gait;
+mod hobble;
 mod limbs;
 mod mover;
 mod pose;
@@ -10,6 +12,7 @@ mod tuning;
 mod weak;
 mod work;
 
+pub use gait::{gait, GAIT_IN, GAIT_OUT};
 use mover::Mover;
 pub use pose::POSE;
 use rhc_pace::wide::wide;
@@ -17,8 +20,8 @@ use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 25;
-pub const OUTPUT: usize = 31;
+pub const INPUT: usize = 31;
+pub const OUTPUT: usize = hobble::CRAWL + hobble::CRAWL_OUT;
 
 /// Everyone in view, by the number of their entity.
 #[derive(Default)]

@@ -1,6 +1,7 @@
 package io.github.realhumancraft;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.nio.ByteBuffer;
@@ -34,7 +35,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 25, OUTPUT = 31;
+    static final int INPUT = 31, OUTPUT = 49;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -42,7 +43,13 @@ public final class Motion {
     private static final int FAR = 40;
     /** Middle of a foot beside the middle of the body, and the deepest step it feels for, in blocks. */
     private static final double FOOT = 0.12, DEEP = 0.55;
+    /** From which of Rust's numbers on someone on the belly is described; see crawl() in native/motion/src/hobble.rs. */
+    private static final int CRAWL = 31;
+    /** How far ahead of the middle of the body the hands of someone on the belly find the ground, in blocks. */
+    private static final double AHEAD = 0.75;
     private static final float HIP = 12;
+    /** Where Minecraft puts the feet of a model, in blocks. */
+    private static final float FEET = 1.501f;
 
     /** What Rust said for the last two ticks, to draw everything in between. */
     private record Moves(float[] before, float[] now, boolean left) {
@@ -121,8 +128,10 @@ public final class Motion {
                 Vitals.get(body, "vital.oxygen") * 2, Math.min(1, Math.max(Vitals.get(body, "vital.blood") * 2, Vitals.sick(body))),
                 limp(body, "right"), limp(body, "left"), aims || body.swinging && rightHand ? 1 : 0, aims || body.swinging && !rightHand ? 1 : 0));
         boolean stands = upright && body.onGround() && !body.isBaby() && dx * dx + dz * dz < 1e-4;
-        to.add(stands ? ground(body, yaw, -FOOT) : 0);
-        to.add(stands ? ground(body, yaw, FOOT) : 0);
+        var gait = Gait.of(body);
+        boolean crawls = gait.way().low() && body.isAlive() && !Vitals.down(body) && !body.isInWater() && !body.isPassenger() && !body.isSleeping();
+        to.add(crawls ? ahead(body, yaw, -FOOT * 2) : stands ? ground(body, yaw, -FOOT) : 0);
+        to.add(crawls ? ahead(body, yaw, FOOT * 2) : stands ? ground(body, yaw, FOOT) : 0);
         var hand = hand(body, player, yaw);
         if (hand == null) to.addAll(FloatArrayList.of(0, 0, 0, 0));
         else to.addAll(FloatArrayList.of(hand.which, hand.at.x + (hand.which % 2 == 0 ? -5 : 5), hand.at.y - 2, hand.at.z));
@@ -131,6 +140,8 @@ public final class Motion {
         to.add(falls ? (body.isAlive() ? 1 : 2) + 10 * Ragdolls.manner(body).ordinal() : Ragdolls.of(body) != null ? 3 : 0);
         to.add(body.isAlive() ? Vitals.get(body, "vital.weak") : 0);
         to.add(Works.strain(body));
+        to.addAll(FloatArrayList.of(gait.way().low() && !crawls ? 0 : gait.way().ordinal(), gait.right(), gait.left(), Gait.crutch(body),
+                Vitals.armLost(body, HumanoidArm.RIGHT) ? 1 : 0, Vitals.armLost(body, HumanoidArm.LEFT) ? 1 : 0));
     }
 
     /** On its own feet, dead or alive. */
@@ -197,6 +208,47 @@ public final class Motion {
         return hit.getType() == HitResult.Type.MISS ? 0 : (float) Math.min(0, hit.getLocation().y - body.getY());
     }
 
+    /** The same for the hand of someone on the belly, which can also reach up a step. */
+    private static float ahead(LivingEntity body, double yaw, double side) {
+        double s = body.getScale(), x = (Math.cos(yaw) * side - Math.sin(yaw) * AHEAD) * s, z = (Math.sin(yaw) * side + Math.cos(yaw) * AHEAD) * s;
+        var from = new Vec3(body.getX() + x, body.getY() + DEEP + 0.1, body.getZ() + z);
+        var hit = body.level().clip(new ClipContext(from, from.subtract(0, 2 * DEEP + 0.1, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, body));
+        return hit.getType() == HitResult.Type.MISS || hit.isInside() ? 0 : (float) (hit.getLocation().y - body.getY());
+    }
+
+    /** On the belly everything but the breath comes from Rust, whatever Minecraft makes of it. */
+    private static void crawl(LivingEntity body, HumanoidModel<?> m, Moves o, PoseStack pose, float low, float partial) {
+        // Players are laid down by Minecraft itself; everyone else has to be here, the same way.
+        if (!(body instanceof AbstractClientPlayer)) {
+            pose.translate(0, FEET, 0);
+            pose.scale(-1, -1, 1);
+            pose.mulPose(Axis.XP.rotationDegrees(-90 * low));
+            pose.translate(0, -low, 0.3f * low);
+            pose.scale(-1, -1, 1);
+            pose.translate(0, -FEET, 0);
+        }
+        pose.mulPose(Axis.YP.rotation(low * o.at(CRAWL + 16, partial)));
+        // Shoulders right beside the eyes would hide everything else.
+        if (FirstPersonMode.isFirstPersonPass()) pose.translate(0, -0.1f * low, -0.16f * low);
+        m.head.xRot = Mth.lerp(low, m.head.xRot, o.at(CRAWL + 15, partial) + 0.6f * (float) Math.toRadians(body.getXRot()));
+        m.body.yRot = Mth.lerp(low, m.body.yRot, o.at(CRAWL + 17, partial));
+        float strikes = Mth.sin(body.getAttackAnim(partial) * Mth.PI);
+        for (int i = 0; i < 2; i++) {
+            var arm = i == 0 ? m.rightArm : m.leftArm;
+            var leg = i == 0 ? m.rightLeg : m.leftLeg;
+            int a = CRAWL + 1 + i * 4, l = CRAWL + 9 + i * 3;
+            boolean works = body.getMainArm() == HumanoidArm.RIGHT == (i == 0);
+            arm.xRot = Mth.lerp(low, arm.xRot, o.at(a, partial) - (works ? 0.7f * strikes : 0));
+            arm.yRot = Mth.lerp(low, arm.yRot, o.at(a + 1, partial));
+            arm.zRot = Mth.lerp(low, arm.zRot, o.at(a + 2, partial));
+            PartPoser.bend(arm, Mth.lerp(low, PartPoser.bendOf(arm), -o.at(a + 3, partial)));
+            leg.xRot = Mth.lerp(low, leg.xRot, o.at(l, partial));
+            leg.yRot = Mth.lerp(low, leg.yRot, 0);
+            leg.zRot = Mth.lerp(low, leg.zRot, o.at(l + 1, partial));
+            PartPoser.bend(leg, Mth.lerp(low, PartPoser.bendOf(leg), o.at(l + 2, partial)));
+        }
+    }
+
     /** After every other animation: the last touch before the model is drawn. */
     public static void apply(LivingEntity body, EntityModel<?> model, PoseStack pose, float partial) {
         if (!(model instanceof HumanoidModel<?> m)) return;
@@ -234,6 +286,8 @@ public final class Motion {
             leg.xRot += o.at(15 + i * 2, partial);
             PartPoser.bend(leg, o.at(16 + i * 2, partial) + (keyed == null ? 0 : Reactions.bend(keyed, i == 0 ? "rightLeg" : "leftLeg", partial)));
         }
+        float low = o.at(CRAWL, partial);
+        if (low > 0.005f) crawl(body, m, o, pose, low, partial);
         Works.arms(body, m, partial);
         pose.translate(0, o.at(19, partial) / 16, 0);
         // Shoulders right under the eyes would hide what the hands do.

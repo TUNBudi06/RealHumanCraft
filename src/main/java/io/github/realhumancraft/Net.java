@@ -298,9 +298,9 @@ final class Net {
         Traffic.BODIES.received.add(change.data.length + WRAPPING);
         if (!(level.getEntity(change.entity) instanceof LivingEntity entity)) return;
         var after = apply(change.whole ? Map.of() : Injuries.of(entity), change.data, LEARNT);
-        boolean lay = Vitals.limp(entity);
+        boolean lay = Vitals.limp(entity) || Vitals.crawls(entity);
         entity.setData(Injuries.STATE, after);
-        if (lay != Vitals.limp(entity)) entity.refreshDimensions();
+        if (lay != (Vitals.limp(entity) || Vitals.crawls(entity))) entity.refreshDimensions();
     }
 
     static Map<String, Float> apply(Map<String, Float> before, byte[] data, List<String> names) {

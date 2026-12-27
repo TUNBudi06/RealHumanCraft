@@ -94,6 +94,8 @@ public final class RealHumanCraft {
             e.addListener(Skeletons.FILES);
             e.addListener(Anatomy.FILES);
         });
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, Gait::onIncoming);
+        NeoForge.EVENT_BUS.addListener(Gait::onUse);
         NeoForge.EVENT_BUS.addListener(Armor::onIncoming);
         NeoForge.EVENT_BUS.addListener(Armor::onWear);
         NeoForge.EVENT_BUS.addListener(Armor::onShield);
@@ -195,6 +197,7 @@ public final class RealHumanCraft {
             if (e.getEntity() instanceof ServerPlayer p && Vitals.injured(p) && !Vitals.out(p)) Vitals.react(p, "get_up");
         });
         NeoForge.EVENT_BUS.addListener((AttackEntityEvent e) -> {
+            if (Gait.kick(e)) return;
             if (Vitals.useless(e.getEntity(), InteractionHand.MAIN_HAND)) e.setCanceled(true);
             else if (e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity body && Fallen.struck(p, body) && !body.isAlive()) e.setCanceled(true);
         });

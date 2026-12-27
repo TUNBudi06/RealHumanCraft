@@ -29,11 +29,16 @@ pub fn reach(to: [f32; 3]) -> (f32, f32, f32) {
 /// The same for work anywhere around the body, with the elbow down, back and a little outward: (x, y, z, elbow).
 /// `side` is 1 for the right arm and -1 for the left one.
 pub fn work_reach(to: V3, side: f32) -> [f32; 4] {
+    reach_with(to, side, ELBOWS)
+}
+
+/// The same with the elbow anywhere.
+pub fn reach_with(to: V3, side: f32, elbows: [f32; 3]) -> [f32; 4] {
     let way = to.unit_or(v(0.0, 1.0, 0.0));
     let d = to.len().clamp(FOREARM - UPPER_ARM + 0.5, FOREARM + UPPER_ARM - 0.01);
     let elbow = ((d * d - UPPER_ARM * UPPER_ARM - FOREARM * FOREARM) / (2.0 * UPPER_ARM * FOREARM)).clamp(-1.0, 1.0).acos();
     let off = (FOREARM * elbow.sin()).atan2(UPPER_ARM + FOREARM * elbow.cos());
-    let pole = v(ELBOWS[0] * side, ELBOWS[1], ELBOWS[2]);
+    let pole = v(elbows[0] * side, elbows[1], elbows[2]);
     let aside = (pole - way * pole.dot(way)).unit_or(v(0.0, 0.0, 1.0));
     // The upper arm leaves the line towards the elbow; the forearm bends to the arm's own front, back to the line.
     let down = way * off.cos() + aside * off.sin();

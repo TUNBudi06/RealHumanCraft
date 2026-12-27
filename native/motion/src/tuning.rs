@@ -107,6 +107,8 @@ pub const LETS_GO: (f32, f32) = (0.8, 2.5);
 
 /// Where the elbow of a right arm wants to be while it works: outward is -x, down is y, back is z.
 pub const ELBOWS: [f32; 3] = [-0.55, 0.5, 0.7];
+/// The same for someone on the belly: out to the side, only a little up.
+pub const CRAWL_ELBOWS: [f32; 3] = [-1.0, 0.25, 0.3];
 /// Seconds in which the hands start and end a piece of work.
 pub const WORK_BLEND: f32 = 0.35;
 /// Pixels from the fingers to the tip of a tool, from the middle of the hand up to those fingers, how deep a needle goes, and circles per second of the rub at the end.
@@ -124,3 +126,34 @@ pub const TUGS_PER_PIXEL: f32 = 1.1;
 pub const BREAKS_AT: f32 = 0.55;
 /// Strain from which nobody breathes any more.
 pub const STRAINS: f32 = 0.3;
+
+/// Broken from here; how useless torn muscles and pain alone make a leg, and from where it carries nobody.
+pub const BROKEN: f32 = 0.5;
+pub const TORN: f32 = 0.8;
+pub const SORE: f32 = 0.55;
+pub const USELESS: f32 = 0.85;
+/// Shares of the usual speed: what the worse and the better leg cost, and what is left on one leg, on a crutch, on the belly.
+pub const LIMPS: f32 = 0.65;
+pub const LIMPS_TOO: f32 = 0.2;
+pub const HOPS: f32 = 0.42;
+pub const CRUTCHES: f32 = 0.62;
+/// Minecraft itself crawls at a third of its usual speed, on top of these.
+pub const CRAWLS: f32 = 0.55;
+pub const ONE_ARMED: f32 = 0.55;
+pub const PUSHES: f32 = 0.16;
+/// Shares of the usual jump. One leg just gets onto a block.
+pub const LIMP_JUMPS: f32 = 0.08;
+pub const HOP_JUMPS: f32 = 0.92;
+/// Share of its skill that a hand has which never did the work.
+pub const OTHER_HAND: f32 = 0.55;
+
+/// Hops per second, how high they are in pixels, and the share of one spent in the air.
+pub const HOP: f32 = 2.1;
+pub const HOP_HIGH: f32 = 3.4;
+pub const HOP_AIR: f32 = 0.55;
+/// Someone on the belly: shoulder above the ground, how far ahead and behind it a hand is on the ground, and how high it is lifted, in pixels.
+pub const BELLY: f32 = 5.1;
+pub const STROKE: (f32, f32) = (6.8, -1.6);
+pub const HAND_LIFT: f32 = 3.0;
+/// Share of a stroke for which a hand stays on the ground, with two arms and with one.
+pub const PLANTED: (f32, f32) = (0.55, 0.72);

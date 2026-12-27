@@ -127,7 +127,7 @@ final class Bodies {
 
     /** After each round of time: how a wounded creature moves, and how big a slime still is. */
     static void live(LivingEntity body, Map<String, Float> state, float slow) {
-        change(body, Attributes.MOVEMENT_SPEED, -slow);
+        if (!Gait.likePerson(body)) change(body, Attributes.MOVEMENT_SPEED, -slow);
         var made = of(body);
         if (made == Kind.SLIME) change(body, Attributes.SCALE, -0.5f * state.getOrDefault("body.muscle", 0f));
     }

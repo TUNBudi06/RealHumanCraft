@@ -460,6 +460,12 @@ final class DevChecks {
             new Scene("die_legs", 5, CLOSE, "manner LEGS", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
             new Scene("trip_husk", 6, "kill @e[type=!player]", "bodysim corpses clear", "summon husk ~1.4 ~ ~-0.2 {Silent:1b,Tags:[\"d\"],Rotation:[0f,0f],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d},{id:\"minecraft:generic.follow_range\",base:0d}]}"),
             new Scene("die_trip", 6, CLOSE, "manner TRIP", "damage @e[tag=d,limit=1] 1000 minecraft:generic"),
+            new Scene("limp", 24, "time set 2000", "kill @e[type=!player]", "bodysim corpses clear", "fill ~-9 ~ ~-9 ~9 ~4 ~9 minecraft:air", "bodysim hit left_thigh blunt 16", "walk"),
+            new Scene("hop", 25, "bodysim amputate left_shin", "bodysim stabilize", "walk"),
+            new Scene("crutch", 26, "bodysim amputate left_shin", "bodysim stabilize", "item replace entity @s weapon.mainhand with realhumancraft:crutch", "walk"),
+            new Scene("crawl", 34, "bodysim amputate left_shin", "bodysim amputate right_thigh", "bodysim stabilize", "low", "walk"),
+            new Scene("crawl_husk", 30, "kill @e[type=!player]", "tp @s ~ ~ ~ ~ 0", "summon husk ~1 ~ ~3 {Silent:1b,Tags:[\"d\"],Rotation:[90f,0f],attributes:[{id:\"minecraft:generic.follow_range\",base:0d}]}", "bodysim amputate left_shin @e[tag=d,limit=1]", "summon husk ~-1 ~ ~3 {Silent:1b,Tags:[\"k\"],Rotation:[-90f,0f],attributes:[{id:\"minecraft:generic.follow_range\",base:0d}]}", "bodysim hit left_thigh blunt 16 @e[tag=k,limit=1]"),
+            new Scene("push", 34, "kill @e[type=!player]", "bodysim amputate left_shin", "bodysim amputate right_shin", "bodysim amputate left_forearm", "bodysim amputate right_forearm", "bodysim stabilize", "low", "walk"),
             new Scene("tumble", 16, "kill @e[type=!player]", "tumble"),
             new Scene("boxes", 12, "time set 13500", "kill @e[type=!player]", "bodysim corpses clear", "boxes", "summon zombie ~-2 ~ ~4 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon cow ~ ~ ~4.5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[110f,0f]}",
                     "summon spider ~2.6 ~ ~5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon villager ~0.6 ~ ~2.6 {Silent:1b,Tags:[\"k\"],Rotation:[90f,0f]}"),
@@ -530,6 +536,7 @@ final class DevChecks {
             }
             switch (command) {
                 case "look" -> KeyMapping.click(WatchView.LOOK.getKey());
+                case "low" -> player.setXRot(mc.options.getCameraType().isFirstPerson() ? 5 : -28);
                 case "forward" -> mc.options.keyUp.setDown(true);
                 case "walk", "run" -> {
                     mc.options.keyUp.setDown(true);

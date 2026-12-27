@@ -125,7 +125,7 @@ final class Carry {
     }
 
     private static boolean canHold(ServerPlayer player) {
-        return !Vitals.down(player) && !player.isSpectator() && player.isAlive() && !Actions.busy(player) && !Vitals.crawls(player)
+        return !Vitals.down(player) && !player.isSpectator() && player.isAlive() && !Actions.busy(player) && Gait.of(player).way() == Gait.Way.WALK
                 && !(Vitals.armLost(player, HumanoidArm.LEFT) && Vitals.armLost(player, HumanoidArm.RIGHT));
     }
 

@@ -293,5 +293,8 @@
   "realhumancraft.configuration.corpseMinutes": "Minutes a corpse stays",
   "realhumancraft.configuration.corpses": "Most corpses in each dimension",
   "realhumancraft.corpses": "Cleared %s corpses",
-  "realhumancraft.configuration.tumbles": "People can fall while they live"
+  "realhumancraft.configuration.tumbles": "People can fall while they live",
+  "realhumancraft.needs_both_hands": "This takes two hands.",
+  "item.realhumancraft.crutch": "Crutch",
+  "item.realhumancraft.crutch.help": "Hold it to walk on a bad or missing leg."
 }

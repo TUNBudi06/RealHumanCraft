@@ -118,11 +118,13 @@ public final class Senses {
         if (tries && !Vitals.out(player) && Vitals.get(player, Vitals.REST) > 0) PacketDistributor.sendToServer(new Vitals.LieDown(false));
         // Someone weak doesn't always go where they want to.
         if (tries && Vitals.get(player, "vital.weak") > 0.1f && !Vitals.down(player)) input.leftImpulse += Mth.clamp(Motion.stagger(player), -0.8f, 0.8f);
-        if (Vitals.down(player) || ROOTED.contains(Reactions.playing(player))) {
+        var gait = Gait.of(player);
+        if (gait.way().low() && player.onGround()) input.jumping = false;
+        if (gait.way() == Gait.Way.STILL || Vitals.down(player) || ROOTED.contains(Reactions.playing(player))) {
             input.forwardImpulse = input.leftImpulse = 0;
             input.jumping = input.shiftKeyDown = false;
             player.setSprinting(false);
-        } else if (Vitals.get(player, "vital.oxygen") > 0.25f || Vitals.get(player, "vital.blood") > 0.2f || Vitals.get(player, "vital.carbs") >= 1 || Vitals.crawls(player) || Carry.by(player) != null) {
+        } else if (Vitals.get(player, "vital.oxygen") > 0.25f || Vitals.get(player, "vital.blood") > 0.2f || Vitals.get(player, "vital.carbs") >= 1 || gait.way() != Gait.Way.WALK || Math.max(gait.right(), gait.left()) > 0.35f || Carry.by(player) != null) {
             // Just too slow for Minecraft to start a sprint.
             input.forwardImpulse = Math.min(input.forwardImpulse, 0.79f);
             player.setSprinting(false);
@@ -132,6 +134,8 @@ public final class Senses {
     static void onUse(InputEvent.InteractionKeyMappingTriggered e) {
         // Whoever has a body on the shoulder throws it.
         if (e.isAttack() && Carry.by(Minecraft.getInstance().player) != null) PacketDistributor.sendToServer(new Carry.Ask(true));
+        // Without hands one can still kick.
+        if (e.isAttack() && Gait.armless(Minecraft.getInstance().player) && !Vitals.down(Minecraft.getInstance().player)) return;
         if (e.isPickBlock() || !Vitals.useless(Minecraft.getInstance().player, e.getHand())) return;
         e.setSwingHand(false);
         e.setCanceled(true);

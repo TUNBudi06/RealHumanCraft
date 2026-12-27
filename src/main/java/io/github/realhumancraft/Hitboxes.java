@@ -43,7 +43,7 @@ final class Hitboxes {
 
     private static int posture(LivingEntity body) {
         if (body.getPose() == Pose.SLEEPING || Vitals.get(body, Vitals.REST) > 0) return SUPINE;
-        if (body.isVisuallySwimming() || body.getPose() == Pose.FALL_FLYING) return PRONE;
+        if (body.isVisuallySwimming() || body.getPose() == Pose.FALL_FLYING || Vitals.crawls(body)) return PRONE;
         if (body.isPassenger()) return SEATED;
         return body.isCrouching() ? CROUCHED : UPRIGHT;
     }

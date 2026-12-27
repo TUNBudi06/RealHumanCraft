@@ -1,6 +1,7 @@
 //! One body that stands, walks, lands and gets tired.
 
 use crate::fall::{self, Fall, LIES};
+use crate::hobble::{Hobble, Legs, Step};
 use crate::limbs::{reach, reach_down, stand};
 use crate::pose::Poser;
 use crate::spring::Spring;
@@ -36,6 +37,9 @@ impl Now<'_> {
     }
     fn strain(&self) -> f32 {
         self.0[24].clamp(0.0, 1.0)
+    }
+    fn hobbles(&self) -> Legs {
+        Legs::read(&self.0[25..])
     }
 }
 
@@ -74,6 +78,7 @@ pub struct Mover {
     weak: Weak,
     /// How much of a held breath is in the chest.
     held: Spring,
+    hobble: Hobble,
 }
 
 impl Mover {
@@ -122,11 +127,15 @@ impl Mover {
         self.legs(&now, out);
         out[24] = self.dip.at * strength;
         self.sway(&now, out);
+        let (phase, amount) = now.gait();
+        let hobbles = now.hobbles();
+        self.hobble.walk(&hobbles, &Step { phase, amount, on_ground: now.on_ground() }, out);
         if now.strain() > 0.0 {
             self.strain(&now, out);
         }
         out[..20].iter_mut().for_each(|x| *x *= strength);
         self.reach(&now, strength, breath, out);
+        self.hobble.crawl(&hobbles, v[0], input[5], [input[14], input[15]], breath, out);
         self.last = v;
     }
 
@@ -179,7 +188,7 @@ impl Mover {
         out[3] += 0.09 * side + 0.05 * self.weak.stagger.at;
         out[4] += 0.12 * weak + 0.08 * forth;
         out[6] -= 0.08 * side;
-        out[25..].fill(0.0);
+        out[25..31].fill(0.0);
         if let Some(fall) = &mut self.fall {
             fall.add_to(out);
             fall.show(now.falls() == LIES, out);
@@ -210,6 +219,11 @@ impl Mover {
             self.until_shift = self.between(SHIFT_EVERY) / (1.0 + weak);
             let side = if self.tilt > 0.0 { -1.0 } else { 1.0 };
             self.tilt = side * self.between(SHIFT_TILT) * (1.0 + weak);
+            // Never for long on a leg that hurts.
+            let (worse, bad) = now.hobbles().worse();
+            if bad > 0.2 {
+                self.tilt = -worse * self.tilt.abs();
+            }
             self.look = self.between((-0.06, 0.06));
         }
         let stands = if now.on_ground() && !now.crouches() { now.still() } else { 0.0 };

@@ -109,10 +109,9 @@ final class Vitals {
         return down(player) || armLost(player, arm) || Carry.by(player) != null;
     }
 
-    /** Legs that carry nobody: one is gone, or the spine is cut. */
+    /** Legs that carry nobody. */
     static boolean crawls(LivingEntity entity) {
-        return Injuries.of(entity).entrySet().stream().anyMatch(e -> e.getKey().startsWith("spine") && e.getValue() >= 0.7f
-                || e.getKey().endsWith("_shin.lost") && e.getValue() > 0);
+        return Gait.of(entity).way().low();
     }
 
     /** An arm that can't help with eating: gone, broken or badly torn. */
@@ -315,7 +314,10 @@ final class Vitals {
                     else after.remove(key);
                 }
             }
-            if (job.entity instanceof Player) stain(job.entity, after, seconds);
+            if (job.entity instanceof ServerPlayer p) {
+                stain(p, after, seconds);
+                Gait.learn(p, after, seconds);
+            }
             Marks.heal(job.entity, after, seconds);
             apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
             at += 3;
@@ -353,6 +355,7 @@ final class Vitals {
             return;
         }
         if (!person) Bodies.live(body, after, slow);
+        if (person || Gait.likePerson(body)) Gait.apply(body);
         if (!person && !after.containsKey(TUMBLE) && !after.containsKey("vital.oxygen") && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")) {
             body.removeData(Injuries.STATE);
             WOUNDED.remove(body);
@@ -370,13 +373,10 @@ final class Vitals {
         }
     }
 
-    /** What a weak or maimed player can't do. How they walk belongs to stage 7. */
+    /** What a weak player can't do; what a maimed one can't is up to {@link Gait}. */
     private static void limit(ServerPlayer player, Map<String, Float> state) {
         float weak = Math.clamp(state.getOrDefault("vital.blood", 0f) * 1.6f + state.getOrDefault("vital.oxygen", 0f) * 0.5f - 0.15f, 0, 0.7f);
-        for (String part : new String[] {"left_thigh", "right_thigh", "left_shin", "right_shin"}) weak = Math.max(weak, 0.35f * state.getOrDefault(part + ".stuck", 0f));
         weak = Math.max(weak, 0.5f * state.getOrDefault("vital.weak", 0f));
-        // Cut that high, the spine moves neither legs nor arms.
-        if (state.getOrDefault("spine_neck", 0f) >= 0.7f) weak = 0.85f;
         var speed = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (weak > 0) speed.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("weak"), -weak, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         else speed.removeModifier(Injuries.id("weak"));
@@ -433,7 +433,7 @@ final class Vitals {
     static void keepDisabilities(Player from, Player to) {
         Map<String, Float> kept = new HashMap<>();
         Injuries.of(from).forEach((key, value) -> {
-            if (key.endsWith(".lost") || key.endsWith(".crooked")) kept.put(key, value);
+            if (key.endsWith(".lost") || key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
             // A damaged brain or heart would kill again at once.
             if (key.endsWith(Anatomy.LASTING) && !key.startsWith("brain") && !key.startsWith("heart")) {
                 kept.put(key, value);
@@ -456,6 +456,7 @@ final class Vitals {
         // Minecraft makes the dead tiny at once.
         if (falling(body)) return body.getType().getDimensions().scale(body.getScale());
         if (body instanceof Player) return down(body) ? EntityDimensions.scalable(0.6f, 0.6f).withEyeHeight(0.4f).scale(body.getScale()) : normal;
+        if (body.isAlive() && !limp(body) && crawls(body)) return EntityDimensions.scalable(normal.width() / body.getScale(), 0.6f).scale(body.getScale());
         if (body.isAlive() ? !limp(body) : Bodies.of(body) == Bodies.Kind.SLIME) return normal;
         // Lying there it is as long as it was tall, more or less; a box can't turn with it.
         var stood = body.getType().getDimensions();
@@ -464,7 +465,7 @@ final class Vitals {
 
     /** Runs on both sides, since the state may arrive at any moment. */
     static void checkSize(Player player) {
-        // Minecraft's own crawling, until stage 7 brings one for every injury.
+        // Minecraft's own crawling, for its box and its eyes.
         boolean crawls = crawls(player) && !down(player);
         if (crawls != (player.getForcedPose() == Pose.SWIMMING)) player.setForcedPose(crawls ? Pose.SWIMMING : null);
         // Turning the head must not turn someone who lies on the floor.

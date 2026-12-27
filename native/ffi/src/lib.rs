@@ -329,6 +329,12 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionWork(env
     })
 }
 
+/// How a body gets about with what it has left, in place: rhc_motion::gait. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyGait(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Bodies, || rhc_motion::gait(floats_mut(&env, &buffer, rhc_motion::GAIT_IN)?)?.try_into().ok())
+}
+
 /// Share of a treatment that has arrived, in thousandths, after a share of its time.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_workDone(_: JNIEnv, _: JClass, kind: jint, time: jfloat) -> jint {

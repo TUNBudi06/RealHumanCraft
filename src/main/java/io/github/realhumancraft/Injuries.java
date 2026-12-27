@@ -219,6 +219,7 @@ final class Injuries {
         Bodies.afterHit(victim, blow.kind, result, blow.damage * 20 / victim.getMaxHealth());
         if (victim instanceof Player) {
             Watches.afterHit(victim, result.region, blow.damage);
+            if (victim instanceof Player p) Gait.letGo(p, state);
             boolean lostLimb = anatomy.regions().stream().anyMatch(r -> after.containsKey(r + ".lost") && !state.containsKey(r + ".lost"));
             String animation = lostLimb ? "limb_lost" : switch (blow.kind) {
                 case BLAST -> "stagger";

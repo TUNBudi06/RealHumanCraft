@@ -294,7 +294,7 @@ public final class ServerTests {
         Vitals.live(List.of(player), 1200, 2, Vitals.NOTHING);
         var state = Injuries.of(player);
         test.assertTrue(state.containsKey("left_thigh.lost") && state.containsKey("left_shin.lost") && state.getOrDefault("eye_right", 0f) > 0.9f, "healed what never heals: " + state);
-        test.assertTrue(Vitals.crawls(player) && !Vitals.bleeding(player), "one leg must crawl");
+        test.assertTrue(Gait.of(player).way() == Gait.Way.HOP && !Vitals.bleeding(player), "one leg must hop: " + Gait.of(player));
 
         // Leaving the game and coming back.
         var saved = player.saveWithoutId(new CompoundTag());
@@ -778,6 +778,34 @@ public final class ServerTests {
                 villager.discard();
                 test.succeed();
             });
+        });
+    }
+
+    /** Whoever lost arms or legs gets about, works and fights with the rest. */
+    @GameTest(template = "empty")
+    public static void everyoneUsesWhatIsLeft(GameTestHelper test) {
+        var player = person(test);
+        var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        double usual = speed.getValue();
+        for (String part : List.of("right_forearm", "left_shin")) Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 1, part, null, null));
+        Vitals.stabilise(player);
+        Vitals.live(List.of(player), 0.5f, 0, Vitals.NOTHING);
+        test.assertTrue(speed.getValue() < 0.5 * usual && player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE) < 0.6, "hops too fast or hits too hard: " + Gait.of(player));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.CRUTCH));
+        test.assertTrue(Gait.of(player).way() == Gait.Way.CRUTCH && Gait.of(player).speed() > 0.5, "the crutch is no use: " + Gait.of(player));
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 1, "left_forearm", null, null));
+        test.assertTrue(player.getMainHandItem().isEmpty() && Gait.of(player).way() == Gait.Way.HOP, "holds a crutch without hands");
+
+        var zombie = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        float tall = zombie.getBbHeight();
+        // Minecraft asks for its size only after its first tick.
+        test.runAfterDelay(2, () -> {
+            for (String part : List.of("right_forearm", "left_forearm", "left_shin")) Injuries.hit(zombie, new Injuries.Blow(Injuries.Kind.SEVER, 1, part, null, null));
+            Vitals.live(List.of(zombie), 0.5f, 0, Vitals.NOTHING);
+            test.assertTrue(Vitals.crawls(zombie) && zombie.getBbHeight() < 0.5f * tall, "stands on one leg: " + Gait.of(zombie));
+            var victim = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 1);
+            test.assertTrue(!victim.hurt(zombie.damageSources().mobAttack(zombie), 3) && Injuries.of(victim).isEmpty(), "hits without arms");
+            test.succeed();
         });
     }
 
