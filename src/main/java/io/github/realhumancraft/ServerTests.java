@@ -1,5 +1,7 @@
 package io.github.realhumancraft;
 
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.resources.ResourceLocation;
 import com.google.gson.JsonElement;
 import com.mojang.authlib.GameProfile;
@@ -845,6 +847,84 @@ public final class ServerTests {
         }
     }
 
+    /** A plate needs its time until it saves anyone; one that is taken away before that never did. */
+    @GameTest(template = "empty")
+    public static void armourTakesTimeToPutOn(GameTestHelper test) {
+        var player = person(test);
+        player.tickCount = 10;
+        Supplier<Float> saves = () -> {
+            var shells = new it.unimi.dsi.fastutil.floats.FloatArrayList();
+            Armor.shells(player, Anatomy.of(player), shells);
+            return shells.getFloat(Anatomy.of(player).regions().indexOf("chest") * Armor.SHELL);
+        };
+        var plate = new ItemStack(Items.IRON_CHESTPLATE);
+        player.setItemSlot(EquipmentSlot.CHEST, plate);
+        Dressing.onChange(new LivingEquipmentChangeEvent(player, EquipmentSlot.CHEST, ItemStack.EMPTY, plate));
+        var boots = new ItemStack(Items.IRON_BOOTS);
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+        Dressing.onChange(new LivingEquipmentChangeEvent(player, EquipmentSlot.FEET, ItemStack.EMPTY, boots));
+        test.assertTrue(Dressing.waits(player, EquipmentSlot.CHEST) && saves.get() == 0, "protects at once: " + saves.get());
+        for (int i = 0; i < 70; i++) Dressing.tick();
+        test.assertTrue(!Dressing.waits(player, EquipmentSlot.CHEST) && Dressing.waits(player, EquipmentSlot.FEET) && saves.get() > 10, "the plate isn't on, or the boots already are: " + saves.get());
+        player.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+        Dressing.onChange(new LivingEquipmentChangeEvent(player, EquipmentSlot.FEET, boots, ItemStack.EMPTY));
+        Dressing.tick();
+        test.assertTrue(!Dressing.busy(player) && Vitals.get(player, Dressing.KEY) == 0, "still busy with boots that are gone");
+        test.succeed();
+    }
+
+    /** Wounds tear and stain what someone wears; a cauldron and a thread put it right. */
+    @GameTest(template = "empty")
+    public static void clothesTearStainAndGetClean(GameTestHelper test) {
+        var player = person(test);
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.CUT, 6, "chest", null, null));
+        Vitals.live(List.of(player), 10, 0, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(player, Clothes.STAIN + "chest") > 0.1f && "chest".equals(Clothes.torn(player)), "clean and whole: " + Injuries.of(player) + Marks.of(player));
+        test.assertTrue(Injuries.describe(Injuries.of(player)).stream().noneMatch(l -> l.getString().contains("stain")), "stains are listed as wounds");
+        Vitals.stabilise(player);
+        var at = test.absolutePos(new BlockPos(1, 1, 2));
+        test.getLevel().setBlockAndUpdate(at, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
+        test.assertTrue(Clothes.wash(player, InteractionHand.MAIN_HAND, at) && Actions.busy(player), "does not wash");
+        Actions.tick(player.server.getTickCount() + 1000);
+        test.assertTrue(Vitals.get(player, Clothes.STAIN + "chest") == 0 && test.getLevel().getBlockState(at).getValue(LayeredCauldronBlock.LEVEL) == 2, "still dirty: " + Injuries.of(player));
+        test.assertTrue(!Clothes.wash(player, InteractionHand.MAIN_HAND, at), "washes clean clothes");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STRING, 2));
+        Clothes.sew(player, InteractionHand.MAIN_HAND);
+        Actions.tick(player.server.getTickCount() + 1000);
+        test.assertTrue(Clothes.torn(player) == null && !Marks.of(player).isEmpty() && player.getMainHandItem().getCount() == 1, "not sewn: " + Marks.of(player));
+        test.succeed();
+    }
+
+    /** A blow wakes the body's own adrenaline, habits pay off, and a bad hand shoots badly and works slowly. */
+    @GameTest(template = "empty")
+    public static void bodiesAnswerDangerAndHabit(GameTestHelper test) {
+        var player = person(test);
+        var arrow = EntityType.ARROW.create(test.getLevel());
+        arrow.setPos(player.position().add(0, 1.2, 0.5));
+        arrow.setDeltaMovement(0, 0, -1.5);
+        player.hurt(test.getLevel().damageSources().arrow(arrow, null), 3);
+        Vitals.live(List.of(player), 1, 0, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(player, "vital.rush") > 0.5f, "no adrenaline: " + Injuries.of(player));
+
+        var fit = person(test);
+        double before = fit.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        fit.setData(Injuries.STATE, Injuries.copy(java.util.Map.of("vital.strength", 1f, "vital.fitness", 1f)));
+        fit.setSprinting(true);
+        Gait.apply(fit);
+        test.assertTrue(fit.getAttributeValue(Attributes.ATTACK_DAMAGE) > before * 1.1 && Gait.load(fit, 70) < 60, "training is good for nothing");
+
+        for (boolean hurt : new boolean[] {false, true}) {
+            var archer = person(test);
+            if (hurt) wound(archer, (Gait.usual(archer) == HumanoidArm.LEFT ? "left" : "right") + "_forearm.bone");
+            var shot = EntityType.ARROW.create(test.getLevel());
+            shot.setOwner(archer);
+            shot.setDeltaMovement(0, 0, 3);
+            Gait.onShot(shot);
+            test.assertTrue(shot.getDeltaMovement().equals(new Vec3(0, 0, 3)) != hurt && Gait.pace(archer) < 0.95f == hurt, "hurt: " + hurt + ", way " + shot.getDeltaMovement() + ", pace " + Gait.pace(archer));
+        }
+        test.succeed();
+    }
+
     /** What kills someone decides how they go down. */
     @GameTest(template = "empty")
     public static void everyDeathLooksDifferent(GameTestHelper test) {
@@ -896,7 +976,7 @@ public final class ServerTests {
             muscle[i] = Vitals.get(victim, "chest.muscle");
             var plate = victim.getItemBySlot(EquipmentSlot.CHEST);
             test.assertTrue(victim.getItemBySlot(EquipmentSlot.HEAD).getDamageValue() == 0, "a hit on the chest wears out the helmet");
-            test.assertTrue(i == 0 || plate.isDamaged() && Armor.dents(plate).size() == 1 && Armor.dents(plate).getFirst().region().equals("chest"), "no hole in the plate: " + Armor.dents(plate));
+            test.assertTrue(i == 0 || plate.isDamaged() && Armor.dents(plate).stream().filter(m -> m.kind() == 2).count() == 1 && Armor.dents(plate).getLast().region().equals("chest"), "no hole in the plate: " + Armor.dents(plate));
             if (i == 0) continue;
             var copy = ItemStack.parseOptional(test.getLevel().registryAccess(), (CompoundTag) plate.save(test.getLevel().registryAccess()));
             test.assertTrue(Armor.dents(copy).equals(Armor.dents(plate)), "holes are lost when saved");

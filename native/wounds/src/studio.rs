@@ -117,15 +117,21 @@ fn send(card: &'static Card, plans: &[(i32, Plan)]) -> Option<Ticket> {
 
 /// A player with some of everything.
 fn wounded(i: usize) -> Plan {
-    let mut input = vec![(i % 2) as f32, 0.7 * (i % 3) as f32 / 2.0];
+    let mut input = vec![(i % 2) as f32, 0.7 * (i % 3) as f32 / 2.0, 200.0, 150.0, 120.0];
     (0..6).for_each(|_| input.extend([0.2, -0.9, 0.1, 1.0]));
     input.extend([
-        3.0, 4.0, 1.0, 0.5, 0.3, 0.6, 0.0, 0.0, 0.0, 2.0, 0.9, 0.1, 0.0, 0.0, 0.5, 0.0, 0.0, 3.0, 0.6, 0.1, 0.0, 0.0, 0.0, 0.7, 0.5,
+        3.0, 4.0, 1.0, 0.5, 0.3, 0.6, 0.0, 0.0, 0.0, 0.5, 2.0, 0.9, 0.1, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 3.0, 0.6, 0.1, 0.0, 0.0, 0.0, 0.7,
+        0.5, 1.0,
     ]);
     for m in 0..12 {
         let n = (m + i) as f32;
         input.extend([(m % 6) as f32, 0.1 + 0.07 * n % 0.9, 0.2 + 0.11 * n % 0.7, 1.0, (m % 5) as f32, 0.6]);
-        input.extend([[1.0, 0.7, 0.3, 0.0][m % 4], [0.6, 0.0][m % 2], [0.0, 0.5, 0.0][m % 3], 100.0 + n]);
+        input.extend([
+            [1.0, 0.7, 0.3, 0.0][m % 4],
+            [0.6, 0.0][m % 2],
+            [0.0, 0.5, 0.0][m % 3],
+            100.0 + n + if m % 2 == 0 { (1 << 21) as f32 } else { 0.0 },
+        ]);
     }
     plan(&input).expect("the sample player is valid")
 }

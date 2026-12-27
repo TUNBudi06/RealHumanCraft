@@ -39,7 +39,8 @@ final class Vitals {
     static final List<String> KEYS = List.of("vital.blood", "vital.oxygen", "vital.pain", "vital.trauma", "vital.protein", "vital.carbs",
             "vital.vitamins", "vital.water", "vital.sleep", "vital.out", "vital.concussion", "vital.pulse", "vital.pressure", "vital.hurt",
             "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites",
-            "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused");
+            "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused",
+            "vital.rush", "vital.spent", "vital.fitness", "vital.strength");
     /** Set while someone lies on the floor to rest. */
     static final String REST = "vital.rest";
     /** Set while someone who is awake has been knocked over. */
@@ -55,7 +56,7 @@ final class Vitals {
     /** Rounds between two looks at a creature far from everyone. */
     private static final int FAR_ROUNDS = 4;
     /** Must match HEADER in native/src/vitals.rs. */
-    private static final int HEADER = 17;
+    private static final int HEADER = 19;
     private static final String[] CAUSES = {"bled_out", "organ_failure", "suffocated", "blood_poisoning", "zombie_infection"};
 
     /** Creatures with wounds, and when they last got one; whole ones cost nothing. */
@@ -257,6 +258,11 @@ final class Vitals {
         return out;
     }
 
+    /** Something has wounded them in the last two seconds; Minecraft forgets it after that. */
+    private static boolean inDanger(LivingEntity body) {
+        return body.getLastDamageSource() != null && Injuries.kind(body.getLastDamageSource()) != null;
+    }
+
     /** Writes everyone into {@link #in} as Rust reads it. */
     private static Batch gather(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
         List<Job> jobs = new ArrayList<>();
@@ -276,7 +282,8 @@ final class Vitals {
             input.addAll(FloatArrayList.of(0, seconds, person ? 1 : Bodies.of(e).number,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
                     Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
-                    meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60));
+                    meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,
+                    person && inDanger(e) ? 1 : 0, person && (e.swinging || Carry.by(e) != null) ? 1 : 0));
             input.addElements(input.size(), anatomy.roles());
             input.addElements(input.size(), anatomy.inner());
             input.addElements(input.size(), anatomy.loads());
@@ -316,6 +323,7 @@ final class Vitals {
             }
             if (job.entity instanceof ServerPlayer p) {
                 stain(p, after, seconds);
+                Clothes.live(p, after, seconds);
                 Gait.learn(p, after, seconds);
                 Ghost.live(p, after);
             }
@@ -487,6 +495,7 @@ final class Vitals {
         Map<String, Float> state = new HashMap<>();
         if (hunger > 0) for (String need : new String[] {"protein", "carbs"}) state.put("vital." + need, hunger);
         player.setData(Injuries.STATE, state);
+        player.sendSystemMessage(Component.translatable("realhumancraft.handed", Component.translatable("options.mainHand." + (Gait.usual(player) == HumanoidArm.LEFT ? "left" : "right"))));
         for (var effect : List.copyOf(player.getActiveEffects())) {
             var poison = effect.getEffect().getData(Poison.EFFECTS);
             if (poison == null) continue;
@@ -506,6 +515,8 @@ final class Vitals {
         if (List.of("fever", "venom", "food", "zombie").stream().anyMatch(v -> state.getOrDefault("vital." + v, 0f) > 0.05f)) {
             lines.add(Component.translatable("realhumancraft.illness", 100 - left(state, "fever"), 100 - left(state, "venom"), 100 - left(state, "food"), 100 - left(state, "zombie")));
         }
+        lines.add(Component.translatable("realhumancraft.habits", 100 - left(state, "fitness"), 100 - left(state, "strength")));
+        if (state.containsKey("vital.rush")) lines.add(Component.translatable("realhumancraft.rush", 100 - left(state, "rush"), left(state, "spent")));
         if (state.containsKey("vital.out")) lines.add(Component.translatable("realhumancraft.unconscious", Math.round(state.get("vital.out"))));
         return lines;
     }

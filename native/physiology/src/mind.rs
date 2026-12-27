@@ -6,7 +6,7 @@ use crate::vitals::*;
 
 impl Body<'_> {
     pub(crate) fn feel(&mut self, ache: f32) {
-        let dull = 1.0 - NUMBS * self.v[NUMB].min(1.0);
+        let dull = (1.0 - NUMBS * self.v[NUMB].min(1.0)) * (1.0 - RUSH_HIDES * self.v[RUSH]);
         toward(&mut self.v[PAIN], (1.0 - (-ache).exp()) * dull, 0.5, if dull < 0.9 { 0.15 } else { 0.05 });
     }
 

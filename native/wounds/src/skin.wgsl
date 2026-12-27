@@ -23,9 +23,11 @@ const POINT = 0u;
 const BLOB = 1u;
 const AREA = 2u;
 const WRAP = 4u;
+const STAIN = 5u;
 const CLOTH = vec3f(226.0, 219.0, 203.0);
 const FOLD = vec3f(178.0, 168.0, 148.0);
 const SOAKED = vec3f(116.0, 16.0, 14.0);
+const DRIED = vec3f(88.0, 14.0, 10.0);
 const FRESH = vec3f(150.0, 8.0, 8.0);
 const ROTTEN = vec3f(52.0, 62.0, 38.0);
 const VEIN = vec3f(46.0, 20.0, 52.0);
@@ -77,6 +79,10 @@ fn stroke(s: Stroke, x: i32, y: i32, around: i32, height: i32) {
         blend(floor(select(CLOTH, FOLD, fold == 0) * grain), 1.0);
         let patch_ = 0.6 * noise(x / 4, y / 4, 33u) + 0.25 * noise(x / 2, y / 2, 34u) + 0.15 * noise(x, y, 35u);
         if (patch_ < s.size) { blend(SOAKED, 0.75); }
+    } else if (s.kind == STAIN) {
+        if (y < i32(s.x) || y >= i32(s.y)) { return; }
+        let patch_ = 0.55 * noise(x / 5, y / 6, 41u) + 0.3 * noise(x / 2, y / 3, 42u) + 0.15 * noise(x, y, 43u);
+        if (patch_ < s.size * 0.8) { blend(DRIED, 0.4 + 0.35 * noise(x, y, 44u)); }
     } else {
         let from_ = height * 7 / 12;
         if (y < from_) { return; }

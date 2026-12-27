@@ -27,6 +27,10 @@ final class Marks {
     private static final int MOST = 48;
     /** In a seed: a torn way out; must match native/wounds/src/skin.rs. */
     private static final int TORN = 1 << 20;
+    /** In a seed: the clothes over it are torn; must match the same file. */
+    private static final int BARES = 1 << 21;
+    /** Hands stick out of the sleeves, up to this share of an arm. */
+    private static final float SLEEVE = 0.3f;
 
     /**
      * @param spot place on the part of the skin, 0 to 1: x to the left, y up, z to the front
@@ -57,6 +61,15 @@ final class Marks {
 
         String key() {
             return region + "." + KINDS.get(kind);
+        }
+
+        /** There is a hole in the clothes. */
+        boolean bares() {
+            return (seed & BARES) != 0;
+        }
+
+        Mark sewn() {
+            return new Mark(region, part, kind, spot, size, peak, seed & ~BARES);
         }
 
         /** 1 for a fresh wound, 0 for a scar. */
@@ -139,7 +152,8 @@ final class Marks {
 
     static Mark mark(Layout.Area area, int kind, Vec3 spot, float size, float peak, RandomSource random) {
         double y = area.bottom + Math.clamp(spot.y, 0.05, 0.95) * (area.top - area.bottom);
-        return new Mark(area.region, area.part, kind, new Vec3(spot.x, y, spot.z), Math.min(size, 1), peak, random.nextInt(1 << 20));
+        boolean clothed = kind > 0 && area.part > 0 && !(PARTS.get(area.part).endsWith("arm") && y < SLEEVE);
+        return new Mark(area.region, area.part, kind, new Vec3(spot.x, y, spot.z), Math.min(size, 1), peak, random.nextInt(1 << 20) | (clothed ? BARES : 0));
     }
 
     /** Somewhere on the four sides. */
@@ -175,7 +189,7 @@ final class Marks {
     }
 
     static void keepScars(LivingEntity from, LivingEntity to) {
-        var scars = of(from).stream().map(m -> new Mark(m.region, m.part, m.kind, m.spot, m.size, 0, m.seed)).filter(m -> m.kind > 0 && m.size >= 0.12f).toList();
+        var scars = of(from).stream().map(m -> new Mark(m.region, m.part, m.kind, m.spot, m.size, 0, m.seed & ~BARES)).filter(m -> m.kind > 0 && m.size >= 0.12f).toList();
         if (!scars.isEmpty()) to.setData(MARKS, scars);
     }
 

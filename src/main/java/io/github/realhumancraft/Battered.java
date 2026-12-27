@@ -18,7 +18,7 @@ import org.joml.Vector3f;
 /** Dents, cuts, holes and soot, drawn on the armour where it was hit. */
 final class Battered<T extends LivingEntity, M extends EntityModel<T>> extends RenderLayer<T, M> {
     private static final ResourceLocation PICTURE = Injuries.id("textures/entity/dents.png");
-    private static final int LOOKS = 4;
+    private static final int LOOKS = 5;
     /** Pixels armour stands off the skin, for trousers and for the rest, and a mark off the armour. */
     private static final float INNER = 0.5f, OUTER = 1, OFF = 0.04f;
     /** Half of the width of a mark in pixels: at least, and as much more for the worst. */
@@ -33,7 +33,7 @@ final class Battered<T extends LivingEntity, M extends EntityModel<T>> extends R
         if (body.isInvisible()) return;
         List<PartPoser.Found> parts = null;
         for (var slot : Armor.SLOTS) {
-            for (var mark : Armor.dents(body.getItemBySlot(slot))) {
+            for (var mark : Armor.dents(Dressing.worn(body, slot))) {
                 if (parts == null) parts = PartPoser.capture(() -> getParentModel().renderToBuffer(pose, Ragdoll.NOWHERE, 0, 0, -1)).parts;
                 String name = Marks.PARTS.get(mark.part());
                 for (var f : parts) {

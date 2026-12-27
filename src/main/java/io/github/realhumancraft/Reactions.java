@@ -49,7 +49,7 @@ public final class Reactions {
     static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;
@@ -107,6 +107,8 @@ public final class Reactions {
         String now = playing(layer);
         if (LOCKED.contains(now) && !LOCKED.contains(name)) return;
         if (name.isEmpty()) {
+            // Only what goes on until someone says so.
+            if (!now.startsWith("wear_")) return;
             layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(5, Ease.INOUTSINE), null);
             return;
         }
@@ -196,7 +198,7 @@ public final class Reactions {
         // A body from a data pack may have parts without a reaction of their own.
         if (!(PlayerAnimationRegistry.getAnimation(Injuries.id(name)) instanceof KeyframeAnimation data)) return;
         var player = new KeyframeAnimationPlayer(data);
-        if (BOTH_ARMS.contains(name) || name.startsWith("watch_")) {
+        if (BOTH_ARMS.contains(name) || name.startsWith("watch_") || name.startsWith("wear_")) {
             player.setFirstPersonMode(FirstPersonMode.THIRD_PERSON_MODEL).setFirstPersonConfiguration(new FirstPersonConfiguration(true, true, true, true));
         }
         if (fade == 0) layer.setAnimation(player);

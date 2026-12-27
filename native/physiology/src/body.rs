@@ -23,6 +23,10 @@ pub(crate) struct Now {
     pub(crate) no_air: bool,
     /// Seconds from the last bite to death by the zombie infection.
     pub(crate) rotting: f32,
+    /// Hurt a moment ago.
+    pub(crate) danger: bool,
+    /// Hits, digs or carries something heavy.
+    pub(crate) works: bool,
 }
 
 pub(crate) struct Body<'a> {
@@ -115,6 +119,10 @@ impl<'a> Body<'a> {
         self.lose_blood(&care, toll.loss);
         self.drip();
         self.wear_off();
+        if person {
+            self.rush();
+            self.get_used();
+        }
         let pressure = self.pressure();
         self.breathe(pressure);
         let pain_before = self.v[PAIN];

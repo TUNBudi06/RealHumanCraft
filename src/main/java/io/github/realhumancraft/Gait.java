@@ -17,8 +17,10 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
@@ -53,6 +55,10 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
     /** Mobs don't slow down by themselves on the belly, as players do. */
     private static final float MOB_CRAWLS = 0.5f;
     /** Damage of a kick and of a shove with the shoulder, by whoever has no hands, and how far they push. */
+    /** What the best trained body does better: running, and hitting, digging and carrying. */
+    private static final float FAST = 0.08f, STRONG = 0.15f, CARRIES = 0.3f;
+    /** Radians a shot goes astray, and the pace that is left, with the worst hand. */
+    private static final float ASTRAY = 0.16f, SLOW_HANDS = 0.5f;
     private static final float KICK = 2.5f, SHOVE = 0.5f, PUSH = 0.6f;
     private static final String[][] LEGS = {{"right_thigh", "right_shin"}, {"left_thigh", "left_shin"}}, ARMS = {{"right_upper_arm", "right_forearm"}, {"left_upper_arm", "left_forearm"}};
     private static final List<String> HURTS = List.of(".cut", ".hole", ".burn", ".bite", ".stuck");
@@ -146,6 +152,11 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         change(body, Attributes.JUMP_STRENGTH, gait.jump - 1);
         change(body, Attributes.ATTACK_DAMAGE, gait.strength - 1);
         change(body, Attributes.BLOCK_BREAK_SPEED, gait.strength - 1);
+        if (person) {
+            better(body, Attributes.MOVEMENT_SPEED, body.isSprinting() ? FAST * Vitals.get(body, "vital.fitness") : 0);
+            better(body, Attributes.ATTACK_DAMAGE, STRONG * Vitals.get(body, "vital.strength"));
+            better(body, Attributes.BLOCK_BREAK_SPEED, STRONG * Vitals.get(body, "vital.strength"));
+        }
         // Arms can pull a body up one block, where legs would jump.
         var step = body.getAttribute(Attributes.STEP_HEIGHT);
         if (gait.way == Way.CRAWL && step != null) step.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("gait"), 0.45, AttributeModifier.Operation.ADD_VALUE));
@@ -158,6 +169,30 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         if (attribute == null) return;
         if (by < -0.01f) attribute.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("gait"), by, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
         else attribute.removeModifier(Injuries.id("gait"));
+    }
+
+    private static void better(LivingEntity body, Holder<Attribute> what, float by) {
+        var attribute = body.getAttribute(what);
+        if (by > 0.002f) attribute.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("habit"), by, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        else attribute.removeModifier(Injuries.id("habit"));
+    }
+
+    /** What a load feels like to someone who is used to carrying. */
+    static float load(LivingEntity body, float mass) {
+        return mass / (1 + CARRIES * Vitals.get(body, "vital.strength"));
+    }
+
+    /** How fast the hands work, 1 for sound ones. */
+    static float pace(LivingEntity body) {
+        return SLOW_HANDS + (1 - SLOW_HANDS) * of(body).sure;
+    }
+
+    /** An unsteady hand misses. */
+    static void onShot(AbstractArrow shot) {
+        if (!(shot.getOwner() instanceof ServerPlayer p) || shot.tickCount > 0 || of(p).sure > 0.98f) return;
+        Vec3 way = shot.getDeltaMovement();
+        double off = (1 - of(p).sure) * ASTRAY * way.length();
+        shot.setDeltaMovement(way.add(p.getRandom().nextGaussian() * off, p.getRandom().nextGaussian() * off, p.getRandom().nextGaussian() * off));
     }
 
     /** The other hand learns by doing. Returns what it knows after {@code seconds}. */

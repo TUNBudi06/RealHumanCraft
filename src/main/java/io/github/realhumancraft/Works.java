@@ -99,7 +99,7 @@ public final class Works {
         var w = of(body);
         if (w == null || !Engine.Part.MOTION.ready()) return "";
         String region = w.what.region();
-        if (w.what.kind() == Actions.Kind.CPR) return "cpr";
+        if (w.what.kind().work < 0) return w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
         if (w.what.target() != w.what.entity()) return low(body.level().getEntity(w.what.target()), body) ? "treat_leg" : "treat_other";
         if (region.contains("arm")) return "treat_arm";
         return region.contains("thigh") || region.contains("shin") ? "treat_leg" : "treat_body";
@@ -245,7 +245,7 @@ public final class Works {
         float time = Mth.clamp(w.time(Motion.now()), 0, 1);
         if (w.what.kind().work < 0) {
             // The animation has the arms; only your eyes follow them.
-            w.now[LOOK] = Mth.clamp(Math.min(time, 1 - time) * 12, 0, 1);
+            w.now[LOOK] = w.what.kind() == Actions.Kind.WASH ? 0 : Mth.clamp(Math.min(time, 1 - time) * 12, 0, 1);
             w.drawn = true;
             return;
         }

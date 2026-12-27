@@ -101,6 +101,7 @@ public final class Motion {
             float[] now = new float[OUTPUT];
             out.asFloatBuffer().get(i * OUTPUT, now);
             var last = moves.get(bodies.get(i).getId());
+            Vapour.breathe(bodies.get(i), last == null ? 0 : last.now[0] - now[0]);
             float hand = input.getFloat(i * INPUT + 16);
             next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand % 2 == 0));
         }

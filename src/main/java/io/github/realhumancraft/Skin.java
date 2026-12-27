@@ -1,5 +1,6 @@
 package io.github.realhumancraft;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
@@ -30,6 +31,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 /** Wounds and scars over a player's skin. Rust paints the picture from {@link Marks}; nothing but the marks is ever sent. */
 public final class Skin {
@@ -46,6 +48,9 @@ public final class Skin {
     private static final ByteBuffer OUT = Engine.buffer(SIZE * SIZE);
     private static ByteBuffer in = Engine.buffer(1024);
     private static int last;
+    /** The colour of the cheeks of each skin, for the holes in the clothes. */
+    private static final Map<ResourceLocation, Integer> TONES = new HashMap<>();
+    private static final int USUAL_TONE = 0x7896C8;
     /** Average cost of one painting for the game's own thread. */
     static double micros;
 
@@ -79,7 +84,7 @@ public final class Skin {
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
         if (picture == null) {
-            boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.equals(Vitals.HANDS));
+            boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
             if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
@@ -99,23 +104,35 @@ public final class Skin {
         return picture;
     }
 
+    private static int tone(ResourceLocation skin) {
+        Minecraft.getInstance().getTextureManager().getTexture(skin).bind();
+        int wide = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        if (wide < 64) return USUAL_TONE;
+        try (var image = new NativeImage(wide, GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT), false)) {
+            image.downloadTexture(0, false);
+            return image.getPixelRGBA(wide * 21 / 128, wide * 27 / 128);
+        }
+    }
+
     private static void paint(AbstractClientPlayer player, Picture picture, Map<String, Float> state, List<Marks.Mark> marks) {
         long start = System.nanoTime();
-        var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * Math.min(1, ClientConfig.BLOOD.get() / 100f));
+        float blood = Math.min(1, ClientConfig.BLOOD.get() / 100f);
+        int tone = TONES.computeIfAbsent(player.getSkin().texture(), Skin::tone);
+        var input = FloatArrayList.of(player.getSkin().model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255);
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));
         }
-        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither") || state.containsKey(a.region() + ".bandage")).toList();
+        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither") || state.containsKey(a.region() + ".bandage") || state.containsKey(Clothes.STAIN + a.region())).toList();
         input.add(sick.size());
         for (var a : sick) {
             input.addAll(FloatArrayList.of(a.part(), a.top(), a.bottom(), of(state, a.region(), "infection"), of(state, a.region(), "rot"), of(state, a.region(), "wither"),
-                    of(state, a.region(), "bandage"), of(state, a.region(), "bleed")));
+                    of(state, a.region(), "bandage"), of(state, a.region(), "bleed"), state.getOrDefault(Clothes.STAIN + a.region(), 0f) * blood));
         }
         for (var m : marks) {
             Vec3 at = m.spot();
             input.addAll(FloatArrayList.of(m.part(), (float) at.x, (float) at.y, (float) at.z, m.kind(), m.size(), m.left(state),
-                    m.peak() > 0 ? of(state, m.region(), "bleed") * Math.min(1, ClientConfig.BLOOD.get() / 100f) : 0, of(state, m.region(), "infection"), m.seed()));
+                    m.peak() > 0 ? of(state, m.region(), "bleed") * blood : 0, of(state, m.region(), "infection"), m.seed()));
         }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());

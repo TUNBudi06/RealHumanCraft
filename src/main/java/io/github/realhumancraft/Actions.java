@@ -19,6 +19,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.joml.Vector3f;
@@ -32,7 +33,7 @@ final class Actions {
     enum Kind {
         PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Quick, and an animation of its own. */
-        SNAP(-1, 15), CPR(-1, 170);
+        SNAP(-1, 15), CPR(-1, 170), WASH(-1, 90), SEW(-1, 110);
 
         /** Its number in Rust. */
         final int work;
@@ -137,7 +138,7 @@ final class Actions {
 
     /** Returns false if it can't start now. */
     static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand) {
-        if (busy(player) || !hasHand(player)) return false;
+        if (busy(player) || Dressing.busy(player) || !hasHand(player)) return false;
         boolean left = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT);
         // A hand that is gone leaves the work to the other one.
         if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) left = !left;
@@ -155,7 +156,7 @@ final class Actions {
             if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) return false;
         }
         if (kind == Kind.BANDAGE && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
-        float ticks = arrow == null ? kind.ticks : SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f), pace = Vitals.pace(player);
+        float ticks = arrow == null ? kind.ticks : SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f), pace = Vitals.pace(player) * Gait.pace(player);
         var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth());
         RUNNING.put(player, new Running(player, target, what, hand));
         if (kind == Kind.SNAP) Vitals.react(player, "snap", pace);
@@ -170,7 +171,8 @@ final class Actions {
         String own = left ? "left_" : "right_", other = left ? "right_" : "left_";
         List<String> wished = switch (kind) {
             case PAINKILLER -> List.of(other + "upper_arm", own + "thigh", other + "thigh");
-            case BOOSTER -> List.of("belly");
+            case BOOSTER, WASH -> List.of("belly");
+            case SEW -> Clothes.torn(body) instanceof String hole ? List.of(hole) : List.of();
             case EXAMINE, CPR -> List.of("chest");
             case EPINEPHRINE -> List.of(own + "thigh", other + "thigh", "belly");
             case SALINE, BLOOD -> List.of(other + "forearm", own + "thigh", other + "thigh");
@@ -235,7 +237,9 @@ final class Actions {
     }
 
     private static void hear(ServerPlayer player, Kind kind, float before, float now) {
-        if (kind == Kind.BANDAGE || kind == Kind.UNWRAP) {
+        if (kind == Kind.WASH) {
+            if ((int) (before * 6) < (int) (now * 6)) sound(player, SoundEvents.PLAYER_SWIM);
+        } else if (kind == Kind.BANDAGE || kind == Kind.UNWRAP || kind == Kind.SEW) {
             if ((int) (before * 8) < (int) (now * 8)) sound(player, SoundEvents.WOOL_PLACE);
         } else if (kind.work > 1) {
             if (before < 0.14f && now >= 0.14f) sound(player, SoundEvents.ITEM_FRAME_REMOVE_ITEM);
@@ -249,6 +253,12 @@ final class Actions {
         String bandage = r.what.region + ".bandage";
         switch (r.what.kind) {
             case EXAMINE -> {}
+            case WASH -> Clothes.washed(player, 1);
+            case SEW -> {
+                if (!player.getItemInHand(r.hand).is(Items.STRING)) return;
+                player.getItemInHand(r.hand).consume(1, player);
+                Clothes.sewn(player, r.what.region);
+            }
             case CPR -> {
                 if (body instanceof ServerPlayer p && Ghost.revive(p)) player.displayClientMessage(Component.translatable("realhumancraft.revived", p.getDisplayName()), true);
             }

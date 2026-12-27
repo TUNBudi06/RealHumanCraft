@@ -4,6 +4,7 @@
 mod blood;
 mod body;
 mod death;
+mod habit;
 mod infection;
 mod mind;
 mod needs;
@@ -21,7 +22,7 @@ use tuning::STEP;
 use vitals::*;
 
 /// Floats in front of each body; must match Vitals.java.
-const HEADER: usize = 17;
+const HEADER: usize = 19;
 /// Floats behind the state of each body in the output.
 const RESULT: usize = 3;
 /// Bodies from which handing the work out costs less than doing it alone.
@@ -33,7 +34,7 @@ type Job<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32], &'a mut [f32]);
 /// Input: per body: length of this record, seconds, kind (see `Now`), effort,
 /// rest, pressing, healing speed, healed and harmed by others (shares of all health), no air,
 /// protein, carbs, vitamins and water taken in, regions, organs, seconds the zombie infection
-/// takes; then per organ its role and region; per region the next one towards the torso or -1; per region its share of the weight; then the wounds, the organs' damage, their lasting damage and the vitals.
+/// takes, danger, hard work; then per organ its role and region; per region the next one towards the torso or -1; per region its share of the weight; then the wounds, the organs' damage, their lasting damage and the vitals.
 /// Output: per body the same values again, then the condition from 0 to 1, the cause of death and how much slower it walks.
 pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let mut jobs: Vec<Job> = vec![];
@@ -52,6 +53,7 @@ pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
             || !head[1..14].iter().all(|f| f.is_finite())
             || head[16].is_nan()
             || head[16] <= 0.0
+            || !head[17..].iter().all(|f| f.is_finite())
         {
             return None;
         }
@@ -81,6 +83,8 @@ fn live((head, roles, inner, loads, own): &mut Job) {
             speed: head[6].max(0.0),
             no_air: head[9] > 0.0,
             rotting: head[16],
+            danger: head[17] > 0.0,
+            works: head[18] > 0.0,
         },
         roles,
         inner,
@@ -149,6 +153,8 @@ mod tests {
         state: Vec<f32>,
         rest: f32,
         pressing: f32,
+        danger: f32,
+        works: f32,
         condition: f32,
         death: u32,
     }
@@ -157,7 +163,7 @@ mod tests {
         fn with(values: &[(usize, f32)]) -> Person {
             let mut state = vec![0.0; SIZE];
             values.iter().for_each(|(i, x)| state[*i] = *x);
-            Person { state, rest: 0.0, pressing: 0.0, condition: 1.0, death: 0 }
+            Person { state, rest: 0.0, pressing: 0.0, danger: 0.0, works: 0.0, condition: 1.0, death: 0 }
         }
         fn record(&self, seconds: f32) -> Vec<f32> {
             let mut r = vec![
@@ -178,6 +184,8 @@ mod tests {
                 REGIONS as f32,
                 ORGANS as f32,
                 2400.0,
+                self.danger,
+                self.works,
             ];
             r.extend(ROLES);
             r.extend([-1.0, 0.0]);
@@ -401,6 +409,42 @@ mod tests {
 
         let after = |bag: usize| Person::with(&[(V + BLOOD, 0.35), (V + bag, 0.3)]).live(100.0).state[V + BLOOD];
         assert!(after(TRANSFUSED) < 0.05 && (0.08..0.13).contains(&after(SALINE)), "{} {}", after(TRANSFUSED), after(SALINE));
+    }
+
+    #[test]
+    fn pain_waits_for_the_end_of_the_danger_and_adrenaline_runs_out() {
+        let hurt = [(BONE, 1.0), (MUSCLE, 1.0)];
+        let calm = Person::with(&hurt).live(20.0).state[V + PAIN];
+        let mut p = Person { danger: 1.0, ..Person::with(&hurt) };
+        p.live(20.0);
+        assert!(p.state[V + PAIN] < 0.5 * calm && p.state[V + RUSH] > 0.5, "{} {calm}", p.state[V + PAIN]);
+        p.danger = 0.0;
+        p.live(30.0);
+        assert!(p.state[V + PAIN] > 0.8 * calm && p.state[V + RUSH] == 0.0, "{}", p.state[V + PAIN]);
+        // A fight that never ends uses it up.
+        p.danger = 1.0;
+        p.live(150.0);
+        assert!(p.state[V + RUSH] < 0.15 && p.state[V + SPENT] > 0.8, "{} {}", p.state[V + RUSH], p.state[V + SPENT]);
+        p.danger = 0.0;
+        p.live(700.0);
+        assert_eq!(p.state[V + SPENT], 0.0);
+        assert_eq!(Person::with(&[]).live(60.0).state[V + RUSH], 0.0);
+    }
+
+    #[test]
+    fn a_body_gets_used_to_what_it_does() {
+        let mut p = Person { works: 1.0, ..Person::with(&[]) };
+        p.live(1800.0);
+        let strong = p.state[V + STRENGTH];
+        assert!((0.5..0.8).contains(&strong) && p.state[V + FITNESS] == 0.0, "{strong}");
+        p.works = 0.0;
+        p.live(1800.0);
+        assert!(p.state[V + STRENGTH] < strong && p.state[V + STRENGTH] > 0.7 * strong);
+        let mut runs = Person::with(&[]).record(600.0);
+        runs[3] = 2.0;
+        let mut out = vec![0.0; SIZE + RESULT];
+        tick(&runs, &mut out).unwrap();
+        assert!(out[V + FITNESS] > 0.2 && out[V + STRENGTH] == 0.0);
     }
 
     #[test]

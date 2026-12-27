@@ -28,6 +28,19 @@ pub(crate) const ADRENALINE_LASTS: f32 = 90.0;
 pub(crate) const BOOST_LASTS: f32 = 300.0;
 /// Share of the pain a full dose takes away.
 pub(crate) const NUMBS: f32 = 0.85;
+/// Share of the pain that waits while the body's own adrenaline is at its highest.
+pub(crate) const RUSH_HIDES: f32 = 0.75;
+/// Seconds until it is all used up, until it fades after the danger, and until there is as much again.
+pub(crate) const RUSH_HOLDS: f32 = 60.0;
+pub(crate) const RUSH_FADES: f32 = 15.0;
+pub(crate) const RUSH_RETURNS: f32 = 600.0;
+
+/// Seconds of running or hard work until most of it is learnt, and of idling until it is lost again.
+pub(crate) const TRAINS: f32 = 1800.0;
+pub(crate) const UNTRAINS: f32 = 14400.0;
+/// Food and water a runner saves who is fully trained.
+pub(crate) const TRAINED_SAVES: f32 = 0.25;
+
 /// Shares of all blood that flow in per second, and what salt water alone can't make up for.
 pub(crate) const DRIPS: f32 = 0.004;
 pub(crate) const SALINE_LEAVES: f32 = 0.12;

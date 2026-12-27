@@ -349,5 +349,9 @@
   "realhumancraft.ghost.left": "You are a ghost. Someone can bring you back for %s:%s",
   "realhumancraft.ghost.keys": "Move, jump and sneak to float · Esc to respawn",
   "item.realhumancraft.stethoscope": "Stethoscope",
-  "item.realhumancraft.stethoscope.help": "Listens to a body, alive or dead, and tells what is wrong with it"
+  "item.realhumancraft.stethoscope.help": "Listens to a body, alive or dead, and tells what is wrong with it",
+  "realhumancraft.handed": "You use your %s hand. A bad wound there costs you aim, speed and strength. You can choose the other one in Options, Skin Customization, Main Hand.",
+  "realhumancraft.habits": "Fitness %s%%, strength %s%%",
+  "realhumancraft.rush": "Adrenaline holds back the pain: %s%%, %s%% left",
+  "realhumancraft.nothing_torn": "Nothing is torn."
 }

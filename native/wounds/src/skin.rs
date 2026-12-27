@@ -5,9 +5,9 @@ use rhc_core::math::{v, V3};
 /// Pixels along each side; skins have half as many, so a wound can be finer than the skin.
 pub const SIZE: usize = 128;
 const FINE: i32 = 2;
-const HEADER: usize = 2;
+const HEADER: usize = 5;
 const PART: usize = 4;
-const AREA: usize = 8;
+const AREA: usize = 9;
 const MARK: usize = 10;
 
 /// Where each part starts on the skin, its width, height and depth, and the way to its outer layer.
@@ -36,6 +36,8 @@ const DEAD: Color = [26.0, 24.0, 28.0];
 const CLOTH: Color = [226.0, 219.0, 203.0];
 const FOLD: Color = [178.0, 168.0, 148.0];
 const SOAKED: Color = [116.0, 16.0, 14.0];
+const DRIED: Color = [88.0, 14.0, 10.0];
+const THREAD: Color = [30.0, 26.0, 26.0];
 
 /// Colours of a bruise from fresh to nearly gone, and what is left of it when each begins.
 const BRUISE: [(f32, Color); 5] = [
@@ -54,8 +56,11 @@ pub(crate) const BLOB: u32 = 1;
 pub(crate) const AREA_KIND: u32 = 2;
 pub(crate) const HANDS: u32 = 3;
 pub(crate) const WRAP: u32 = 4;
+pub(crate) const STAIN: u32 = 5;
 /// In the seed of a mark: the way out of a shot, which is torn.
 const TORN: u32 = 1 << 20;
+/// In the seed of a mark: the clothes over it are torn.
+const BARES: u32 = 1 << 21;
 
 /// One stroke of the brush; the shader reads the same.
 #[repr(C)]
@@ -66,7 +71,8 @@ pub(crate) struct Stroke {
     /// Place of points and blobs; first and last row of an area.
     pub(crate) x: f32,
     pub(crate) y: f32,
-    /// Radius of a blob, how rotten an area is, how bloody the hands are, how soaked a bandage is.
+    /// Radius of a blob, how rotten an area is, how bloody the hands are, how soaked a bandage is, how
+    /// stained the clothes are.
     pub(crate) size: f32,
     /// How dead an area is, how good a bandage still is, otherwise how strongly it covers.
     pub(crate) alpha: f32,
@@ -158,9 +164,9 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
     ((h ^ (h >> 15)) >> 8) as f32 / (1 << 24) as f32
 }
 
-/// Input: 1 for thin arms, blood on the hands; per part the pull of the earth in the part's own
+/// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue); per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
-/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding; then per mark: part,
+/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes; then per mark: part,
 /// place on it (xyz from 0 to 1), kind (0 bruise, 1 cut, 2 hole, 3 burn, 4 bite), size, what is
 /// left of the wound (0 is a scar), bleeding, infection, seed.
 pub fn plan(input: &[f32]) -> Option<Plan> {
@@ -178,6 +184,9 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         let h = measures(part, plan.slim)[1] as f32;
         let (top, bottom) = (((1.0 - a[1]) * h).round(), ((1.0 - a[2]) * h).round());
         plan.parts[part].push(Stroke { kind: AREA_KIND, x: top, y: bottom, size: a[4], alpha: a[5], ..Stroke::default() });
+        if a[8] > 0.02 {
+            plan.parts[part].push(Stroke { kind: STAIN, x: top, y: bottom, size: a[8].min(1.0), ..Stroke::default() });
+        }
     }
 
     for m in marks.chunks_exact(MARK) {
@@ -187,6 +196,12 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         let at = s.place(v(m[1], m[2], m[3]));
         let (size, left, bleeds, germs, seed) = (m[5].clamp(0.0, 1.0), m[6].clamp(0.0, 1.0), m[7], m[8], m[9] as u32);
         let open = left > 0.0 && m[4] >= 1.0;
+        if seed & BARES != 0 {
+            // A hole in the clothes with dark, frayed edges, and skin in it.
+            let wide = 2.5 + 4.0 * size;
+            s.blob(at, wide + 1.2, THREAD, 0.8, seed ^ 12);
+            s.blob(at, wide, [head[2], head[3], head[4]], 1.0, seed ^ 12);
+        }
         if open && germs > 0.15 {
             s.blob(at, 2.5 + 4.0 * size * germs, SWOLLEN, 0.25 + 0.4 * germs, seed ^ 5);
         }
@@ -410,6 +425,16 @@ impl Canvas<'_> {
                     }
                 }
             }
+            STAIN => {
+                for y in s.x as i32..s.y as i32 {
+                    for x in 0..self.around {
+                        let patch = 0.55 * noise(x / 5, y / 6, 41) + 0.3 * noise(x / 2, y / 3, 42) + 0.15 * noise(x, y, 43);
+                        if patch < s.size * 0.8 {
+                            self.blend(x, y, packed(DRIED), 0.4 + 0.35 * noise(x, y, 44));
+                        }
+                    }
+                }
+            }
             _ => {
                 for y in self.height * 7 / 12..self.height {
                     for x in 0..self.around {
@@ -465,7 +490,7 @@ mod tests {
     use super::*;
 
     fn picture(hands: f32, pull: [f32; 3], areas: &[[f32; AREA]], marks: &[[f32; MARK]]) -> Vec<u32> {
-        let mut input = vec![0.0, hands];
+        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0];
         for _ in 0..PARTS.len() {
             input.extend(pull);
             input.push(1.0);
@@ -511,22 +536,33 @@ mod tests {
 
     #[test]
     fn rot_grows_in_its_own_area_and_bad_input_is_refused() {
-        let rot = |r| painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, r, 0.0, 0.0, 0.0]], &[]), 16, 52, 16, 6);
+        let rot = |r| painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, r, 0.0, 0.0, 0.0, 0.0]], &[]), 16, 52, 16, 6);
         assert!(rot(0.2) > 0 && rot(0.9) > 2 * rot(0.2));
-        let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0]], &[]);
+        let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]], &[]);
         assert!(painted(&p, 16, 59, 16, 5) == 0 && painted(&p, 32, 60, 16, 4) > 20, "blood on the hands, no rot below the knee");
         assert!(plan(&[0.0; 5]).is_none());
-        assert!(plan(&[f32::NAN; 27]).is_none());
+        assert!(plan(&[f32::NAN; 30]).is_none());
     }
 
     #[test]
     fn a_bandage_covers_the_wound_and_blood_comes_through() {
         let cut = [2.0, 0.5, 0.25, 1.0, 1.0, 0.6, 1.0, 0.0, 0.0, 3.0];
         let red = |p: &[u32]| p.iter().filter(|c| **c >> 24 > 0 && (**c & 255) > 2 * (**c >> 8 & 255)).count();
-        let arm = |bandage, bleeds| picture(0.0, DOWN, &[[2.0, 0.5, 0.0, 0.0, 0.0, 0.0, bandage, bleeds]], &[cut]);
+        let arm = |bandage, bleeds| picture(0.0, DOWN, &[[2.0, 0.5, 0.0, 0.0, 0.0, 0.0, bandage, bleeds, 0.0]], &[cut]);
         assert!(red(&arm(0.0, 0.0)) > 8 && red(&arm(1.0, 0.0)) == 0, "covered");
         assert!(red(&arm(1.0, 0.5)) > 30, "soaked");
         assert!(painted(&arm(0.3, 0.0), 32, 48, 16, 16) < painted(&arm(1.0, 0.0), 32, 48, 16, 16), "a worn one slips");
+    }
+
+    #[test]
+    fn clothes_are_stained_and_torn_over_the_wound() {
+        let stain = |much| painted(&picture(0.0, DOWN, &[[1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, much]], &[]), 16, 20, 24, 6);
+        assert!(stain(0.0) == 0 && stain(0.3) > 20 && stain(1.0) > 2 * stain(0.3), "{} {}", stain(0.3), stain(1.0));
+        let skin = |seed: u32| {
+            let p = picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 1.0, 0.5, 0.0, 0.0, 0.0, seed as f32]]);
+            p.iter().filter(|c| **c >> 24 > 100 && **c & 255 > 185).count()
+        };
+        assert!(skin(3 | BARES) > skin(3) + 20, "{} {}", skin(3 | BARES), skin(3));
     }
 
     #[test]
@@ -563,10 +599,10 @@ mod tests {
             0.0,
             DOWN,
             &[
-                [0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0],
-                [2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0],
-                [3.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.4],
-                [4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.2, 0.0],
+                [0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0],
+                [2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+                [3.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.4, 0.0],
+                [4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0],
             ],
             &marks,
         );

@@ -67,7 +67,7 @@ impl Body<'_> {
         let heart = self.average(Organ::Heart);
         let v = &mut *self.v;
         v[PULSE] = 70.0
-            * (1.0 + 1.6 * v[BLOOD] + 0.5 * v[PAIN] + 0.35 * self.now.effort + 0.3 * v[FEVER] + 0.6 * v[ADRENALINE])
+            * (1.0 + 1.6 * v[BLOOD] + 0.5 * v[PAIN] + 0.35 * self.now.effort + 0.3 * v[FEVER] + 0.6 * v[ADRENALINE].max(v[RUSH]))
             * (1.0 - 0.6 * heart)
             * if self.now.rest > 0 { 0.85 } else { 1.0 };
         v[PRESSURE] = 93.0 * pressure;

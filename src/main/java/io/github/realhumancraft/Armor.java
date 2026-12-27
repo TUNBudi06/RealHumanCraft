@@ -52,10 +52,14 @@ final class Armor {
     /** Share of Minecraft's armour points that a full set has in each of them. */
     private static final float[] SHARES = {0.15f, 0.4f, 0.3f, 0.15f};
     private static final int PIECES = 4, MOST = 16;
+    /** The look of blood on a piece, after the four kinds of damage. */
+    static final int BLOOD = 4;
     /** Must match SHELL in armor.rs. */
     static final int SHELL = 5;
     /** Blow from which something dull leaves a dent, and a shield no longer saves the arm; and what the arm gets of the rest. */
     private static final float DENTS_FROM = 3, HEAVY = 7, INTO_ARM = 0.4f;
+    /** Share of a blow that has to come through for blood on the armour. */
+    private static final float BLEEDS = 0.15f;
     /** Below this share of a blow it was the armour that decided. */
     private static final float HELD = 0.75f;
 
@@ -103,13 +107,13 @@ final class Armor {
         for (String region : anatomy.regions()) {
             float[] best = {0, 0, 0, 1, 1};
             for (int i = 0; i < PIECES; i++) {
-                if (stacks[i].isEmpty()) continue;
+                if (stacks[i].isEmpty() || Dressing.waits(body, SLOTS.get(i))) continue;
                 var plate = plate(stacks[i]);
                 if (plate.covers.isEmpty() ? !covers(SLOTS.get(i), region) : !plate.covers.contains(region)) continue;
                 float points = plate.points >= 0 ? plate.points : Math.min(30, worth[i][0] / SHARES[i]);
                 if (points <= best[0]) continue;
                 float holes = 0;
-                for (var m : dents(stacks[i])) if (m.kind() > 0 && m.region().equals(region)) holes += m.size() * 0.5f;
+                for (var m : dents(stacks[i])) if (m.kind() > 0 && m.kind() != BLOOD && m.region().equals(region)) holes += m.size() * 0.5f;
                 best = new float[] {points, plate.tough >= 0 ? plate.tough : worth[i][1] * PIECES, holes, plate.sharp, plate.blunt};
             }
             best[0] += Math.max(0, hide);
@@ -148,12 +152,16 @@ final class Armor {
         if (kind == Injuries.Kind.FALL || kind == Injuries.Kind.SEVER) return false;
         boolean held = false;
         for (var slot : SLOTS) {
-            var stack = body.getItemBySlot(slot);
+            var stack = Dressing.worn(body, slot);
             if (stack.isEmpty() || !(everywhere(kind) || over(stack, slot, result.region()))) continue;
             var dents = new ArrayList<>(dents(stack));
             var mark = dent(body, slot, stack, kind, result, damage);
-            if (mark != null) dents.add(mark);
-            if (dents.size() > MOST) dents.removeFirst();
+            if (mark != null) {
+                // What came through leaves blood around the hole.
+                if ((mark.kind() == 1 || mark.kind() == 2) && result.letIn() > BLEEDS && Bodies.of(body) == Bodies.Kind.FLESH) dents.add(new Marks.Mark(mark.region(), mark.part(), BLOOD, mark.spot(), Math.min(1, mark.size() + 0.3f), 0, mark.seed()));
+                dents.add(mark);
+            }
+            while (dents.size() > MOST) dents.removeFirst();
             if (!everywhere(kind) && stack.canBeHurtBy(source)) stack.hurtAndBreak((int) Math.max(1, damage / 4), body, slot);
             if (!stack.isEmpty() && mark != null) stack.set(DENTS, List.copyOf(dents));
             held |= result.letIn() < HELD;

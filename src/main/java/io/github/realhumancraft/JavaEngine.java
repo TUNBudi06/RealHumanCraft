@@ -58,7 +58,7 @@ final class JavaEngine {
             int length = (int) in.getFloat(at * 4), regions = (int) in.getFloat((at + 14) * 4), organs = (int) in.getFloat((at + 15) * 4);
             float seconds = in.getFloat((at + 1) * 4);
             boolean undead = in.getFloat((at + 2) * 4) >= 2;
-            int state = at + 17 + organs * 2 + regions * 2, size = at + length - state, v = regions * CHANNELS + organs * 2;
+            int state = at + 19 + organs * 2 + regions * 2, size = at + length - state, v = regions * CHANNELS + organs * 2;
             float[] s = new float[size];
             for (int i = 0; i < size; i++) s[i] = in.getFloat((state + i) * 4);
             float loss = 0;

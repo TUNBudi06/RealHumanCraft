@@ -152,10 +152,11 @@ final class Carry {
         else SERVER.put(body, new Hold(carrier, body, mode, mass, body.level().getGameTime()));
         Net.tell(carrier, new Told(carrier.getId(), body.getId(), mode.ordinal(), mass));
         var speed = carrier.getAttribute(Attributes.MOVEMENT_SPEED);
+        float load = Gait.load(carrier, mass);
         float slow = switch (mode) {
-            case DRAG -> Math.clamp(0.3f + mass / 260, 0.35f, 0.8f);
+            case DRAG -> Math.clamp(0.3f + load / 260, 0.35f, 0.8f);
             case CATCH -> 0.8f;
-            case SHOULDER -> Math.clamp(0.12f + mass / 260, 0.15f, 0.6f);
+            case SHOULDER -> Math.clamp(0.12f + load / 260, 0.15f, 0.6f);
             default -> 0;
         };
         if (slow > 0) speed.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("carry"), -slow, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));

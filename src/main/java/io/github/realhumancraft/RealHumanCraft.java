@@ -11,7 +11,9 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.UseAnim;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -131,6 +133,7 @@ public final class RealHumanCraft {
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
                 Ghost.tick();
+                Dressing.tick();
             });
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
             timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
@@ -143,6 +146,7 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.begin();
             Actions.clear();
             Ghost.clear();
+            Dressing.clear();
             Journal.clear();
             Fallen.clear();
             Net.clear();
@@ -164,6 +168,7 @@ public final class RealHumanCraft {
     private static void listenForBodies() {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
+            if (!e.getLevel().isClientSide && !e.loadedFromDisk() && e.getEntity() instanceof AbstractArrow a) Gait.onShot(a);
             if (!e.getLevel().isClientSide && e.getEntity() instanceof FallingBlockEntity b) Tumbles.onFallingBlock(b);
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.StartTracking e) -> {
@@ -180,7 +185,11 @@ public final class RealHumanCraft {
             if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
             Watches.onClone(e.getOriginal(), e.getEntity());
         });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> Vitals.moveIn((ServerPlayer) e.getEntity()));
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
+            Vitals.moveIn((ServerPlayer) e.getEntity());
+            Dressing.settle((ServerPlayer) e.getEntity());
+        });
+        NeoForge.EVENT_BUS.addListener(Dressing::onChange);
         NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {
             // Asked for the first time from inside the constructor, before there is any data.
             if (e.getEntity() instanceof LivingEntity l && l.tickCount > 0) e.setNewSize(Vitals.size(l, e.getNewSize()));
@@ -217,9 +226,14 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+            else if (Clothes.wash(e.getEntity(), e.getHand(), e.getPos())) {
+                e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
+                e.setCanceled(true);
+            }
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem e) -> {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+            else if (e.getEntity() instanceof ServerPlayer p && e.getItemStack().is(Items.STRING)) Clothes.sew(p, e.getHand());
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
             if ((e.getItemStack().getItem() instanceof Things.Treatment || e.getItemStack().is(Things.STETHOSCOPE)) && e.getTarget() instanceof LivingEntity) {

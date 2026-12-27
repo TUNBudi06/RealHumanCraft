@@ -40,6 +40,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -216,7 +217,7 @@ final class DevChecks {
                 mc.player.setXRot(outside ? 20 : 10);
             }
             // Whoever gets help would stand in the way of the camera.
-            if (outside && (scene.name.equals("treat_other") || scene.name.equals("treat_low"))) mc.player.setYRot(50);
+            if (outside && List.of("treat_other", "treat_low", "wash").contains(scene.name)) mc.player.setYRot(50);
             if (outside && List.of("faint", "wake", "dies").contains(scene.name) && Ragdolls.of(mc.player) != null) {
                 // From the side and above: straight ahead the body falls into the camera.
                 mc.player.setYRot(75);
@@ -477,6 +478,17 @@ final class DevChecks {
             new Scene("ghost_floats", 40, "back"),
             new Scene("ghost_back", 12, "bodysim revive @s"),
             new Scene("ghost_done", 30),
+            new Scene("vapour", 150, "time set 2000", "kill @e[type=!player]", "bodysim corpses clear", "fill ~-9 ~ ~-9 ~9 ~4 ~9 minecraft:air", "fillbiome ~-12 ~-2 ~-12 ~12 ~10 ~12 minecraft:snowy_plains",
+                    "summon villager ~-0.7 ~ ~1.6 {Silent:1b,NoAI:1b,Tags:[\"d\"],Rotation:[90f,0f]}"),
+            new Scene("wear_on", 40, "time set 2000", "tp @e[type=villager] ~ -200 ~", "bodysim corpses clear", "item replace entity @s armor.chest with minecraft:iron_chestplate"),
+            new Scene("wear_done", 50),
+            new Scene("wear_head", 16, "item replace entity @s armor.head with minecraft:iron_helmet"),
+            new Scene("wear_legs", 30, "item replace entity @s armor.legs with minecraft:iron_leggings"),
+            new Scene("wear_feet", 26, "item replace entity @s armor.feet with minecraft:iron_boots"),
+            new Scene("clothes", 20, "bodysim hit chest cut 6", "bodysim hit left_forearm cut 5", "bodysim hit left_upper_arm pierce 4", "bodysim hit right_thigh cut 6", "bodysim pass 25"),
+            new Scene("wash", 40, "bodysim hit chest cut 6", "bodysim hit left_forearm cut 5", "bodysim pass 25", CLOSE, "wash"),
+            new Scene("sew", 50, "fill ~-2 ~ ~-2 ~2 ~ ~2 minecraft:air", "bodysim hit chest cut 6", "bodysim pass 25", CLOSE, "sew"),
+            new Scene("sewn", 90),
             new Scene("tumble", 16, "kill @e[type=!player]", "tumble"),
             new Scene("boxes", 12, "time set 13500", "kill @e[type=!player]", "bodysim corpses clear", "boxes", "summon zombie ~-2 ~ ~4 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon cow ~ ~ ~4.5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[110f,0f]}",
                     "summon spider ~2.6 ~ ~5 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[150f,0f]}", "summon villager ~0.6 ~ ~2.6 {Silent:1b,Tags:[\"k\"],Rotation:[90f,0f]}"),
@@ -506,7 +518,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done").contains(scene.name) || scene.name.startsWith("die_");
+        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn").contains(scene.name) || scene.name.startsWith("die_");
         if (n == 0 && !follows) {
             if (mc.screen instanceof DeathView.Notes) mc.setScreen(null);
             mc.options.keyUse.setDown(false);
@@ -565,6 +577,18 @@ final class DevChecks {
                                 "summon %s ~%d ~ ~%d {Silent:1b,Tags:[\"c\"]}".formatted(kind, i % 10 * 2 - 9, 5 + i / 10 * 2));
                     }
                 });
+                case "wash" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var at = p.blockPosition().south();
+                    p.serverLevel().setBlockAndUpdate(at, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
+                    p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    Clothes.wash(p, InteractionHand.MAIN_HAND, at);
+                });
+                case "sew" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STRING));
+                    Clothes.sew(p, InteractionHand.MAIN_HAND);
+                });
                 case "stay" -> GhostView.stay();
                 case "notes" -> mc.setScreen(new DeathView.Notes(mc.screen, DeathView.last));
                 case "inventory" -> mc.setScreen(new InventoryScreen(player));
@@ -592,6 +616,8 @@ final class DevChecks {
                     husk.setNoAi(true);
                     p.serverLevel().addFreshEntity(husk);
                     var whole = Injuries.of(p);
+                    // As if just come into the world, with everything on.
+                    p.tickCount = 0;
                     for (var body : List.of(p, husk)) {
                         for (int i = 0; i < 4; i++) body.setItemSlot(Armor.SLOTS.get(i), new ItemStack(List.of(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS).get(i)));
                         for (var kind : List.of(Injuries.Kind.CUT, Injuries.Kind.PROJECTILE, Injuries.Kind.BLUNT, Injuries.Kind.CUT, Injuries.Kind.BLUNT, Injuries.Kind.BLAST)) for (String region : List.of("head", "chest", "left_thigh", "right_shin", "right_upper_arm")) {
