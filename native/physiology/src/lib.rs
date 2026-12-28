@@ -411,6 +411,41 @@ mod tests {
     }
 
     #[test]
+    fn a_badly_done_step_shows() {
+        // A bandage of few layers lets more seep through than a full one.
+        let seeps = |bandage: f32| Person::with(&[(BLEED, 0.7), (BANDAGE, bandage)]).live(30.0).state[V + BLOOD];
+        assert!(seeps(0.3) > 1.3 * seeps(1.0), "{} {}", seeps(0.3), seeps(1.0));
+
+        // A tourniquet on the thigh that is not turned far enough still lets blood out of it and its artery.
+        let torn = [(CHANNELS + BLEED, 1.0), (ARTERY, 0.8), (CHANNELS + TOURNIQUET, 0.01)];
+        let slack = Person::with(&[&torn[..], &[(CHANNELS + SLACK, 0.5)]].concat()).live(60.0).state[V + BLOOD];
+        assert!(slack > 0.05 && Person::with(&torn).live(60.0).state[V + BLOOD] < 0.01, "{slack}");
+
+        // Far too tight round the chest region 0: region 1, which hangs from it, suffers slowly, until it is loosened.
+        let mut tight = Person::with(&[(BANDAGE, 1.0), (TIGHT, 1.0)]);
+        tight.live(60.0);
+        let (near, end) = (tight.state[MUSCLE], tight.state[CHANNELS + MUSCLE]);
+        assert!((0.05..0.4).contains(&near) && (0.05..0.4).contains(&end), "{near} {end}");
+        tight.live(600.0);
+        assert!(tight.state[CHANNELS + MUSCLE] <= tuning::STRANGLED_MOST + 0.001);
+        tight.state[BANDAGE] = 0.0;
+        tight.live(60.0);
+        assert!(tight.state[TIGHT] == 0.0 && tight.state[CHANNELS + MUSCLE] < tuning::STRANGLED_MOST);
+
+        // Weak stitches hold at rest and give way on the run; good ones hold.
+        let run = |seam: f32, effort: f32| {
+            let mut p = Person::with(&[(CUT_SKIN, 0.1), (SEAM, seam)]);
+            let mut record = p.record(20.0);
+            record[3] = effort;
+            let mut out = vec![0.0; SIZE + RESULT];
+            tick(&record, &mut out).unwrap();
+            p.state.copy_from_slice(&out[..SIZE]);
+            p.state[CUT_SKIN]
+        };
+        assert!(run(0.8, 0.0) <= 0.1 && run(0.0, 2.0) <= 0.1 && run(0.8, 2.0) > 0.4, "{} {}", run(0.8, 0.0), run(0.8, 2.0));
+    }
+
+    #[test]
     fn bandages_and_medicine_help_and_too_much_harms() {
         let bleeding = [(BLEED, 1.0), (1, 1.0), (INFECTION, 0.1)];
         let mut open = Person::with(&bleeding);

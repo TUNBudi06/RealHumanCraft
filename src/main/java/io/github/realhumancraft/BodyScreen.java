@@ -37,8 +37,9 @@ import org.lwjgl.opengl.GL11;
 
 /**
  * Your own body or a patient's, to choose where the item in hand goes. The model is the real entity, drawn by the same
- * code as in the world; what the mouse finds is worked out from where its model parts really are in this picture. Only
- * the wish is sent: {@link Actions#ask} decides.
+ * code as in the world; what the mouse finds is worked out from where its model parts really are in this picture. After
+ * the choice comes a short step by hand ({@link Steps}) on the zoomed part. Only the wish and how the step went are
+ * sent: {@link Actions} decides.
  */
 public final class BodyScreen extends Screen {
     /** Ticks the use key is held before the screen opens; let go sooner and it is a tap. */
@@ -88,6 +89,11 @@ public final class BodyScreen extends Screen {
     private float turn = FRONT, tilt, zoom = 1, panX, panY, moved;
     private boolean hidden;
     private static String lastRegion;
+    /** The step being done, or null while the place is still chosen. */
+    Steps step;
+    private boolean zoomed, started;
+    /** The way out of the arrow that is pulled, on the screen. */
+    private float[] out;
 
     // --- Opening -------------------------------------------------------------
 
@@ -135,7 +141,11 @@ public final class BodyScreen extends Screen {
     }
 
     private static void send(InteractionHand hand, LivingEntity target, String region, int wound) {
-        PacketDistributor.sendToServer(new Actions.Ask(hand == InteractionHand.OFF_HAND, target.getId(), region, wound));
+        send(hand, target, region, wound, false);
+    }
+
+    private static void send(InteractionHand hand, LivingEntity target, String region, int wound, boolean steps) {
+        PacketDistributor.sendToServer(new Actions.Ask(hand == InteractionHand.OFF_HAND, target.getId(), region, wound, steps));
     }
 
     BodyScreen(LivingEntity subject, InteractionHand hand, ItemStack held) {
@@ -172,10 +182,16 @@ public final class BodyScreen extends Screen {
                 all.add(new Choice(s.region(), i, s.depth() + Vitals.get(subject, s.region() + ".bleed")));
             }
         } else for (String region : Anatomy.of(subject).regions()) {
-            if (Actions.fits(kind, subject, region)) all.add(new Choice(region, -1, Actions.urgency(kind, subject, region)));
+            if (Actions.fits(kind, subject, region) && !behind(region)) all.add(new Choice(region, -1, Actions.urgency(kind, subject, region)));
         }
         all.sort(Comparator.comparingDouble(c -> -c.urgency));
         return all;
+    }
+
+    /** Nobody bandages their own back: neither while looking at it nor when that is where the wounds are. */
+    boolean behind(String region) {
+        return subject == minecraft.player && Actions.kindOf(held) == Actions.Kind.BANDAGE && (region.equals("chest") || region.equals("belly"))
+                && (Math.cos(turn) > 0.3 || Actions.onBack(subject, region));
     }
 
     private Choice first(String region) {
@@ -198,7 +214,7 @@ public final class BodyScreen extends Screen {
         else if (of.apply("bleed") > 0.05f) words.add("bleed");
         if (of.apply("muscle") >= 0.5f || of.apply("cut") >= 0.6f) words.add("torn");
         else if (of.apply("cut") > 0.05f) words.add("cut");
-        for (String wound : List.of("hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint")) if (of.apply(wound) > 0.05f) words.add(wound);
+        for (String wound : List.of("hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
         if (of.apply("bruise") >= 0.3f || of.apply("bone") >= 0.5f) words.add("swollen");
         if (of.apply("lost") == 0 && (of.apply("bone") >= 0.5f || Feelings.pain(subject, region) >= 0.4f)) words.add("hurts");
         var found = subject == minecraft.player ? minecraft.player.getExistingData(Exam.LAST).map(Exam::state).orElse(Map.of()) : EXAMINED.getOrDefault(subject.getUUID(), Map.of());
@@ -220,6 +236,12 @@ public final class BodyScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.back"), b -> turnRound()).bounds(x, height - 58, w, 16).build());
         addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.reset"), b -> reset()).bounds(x, height - 40, w, 16).build());
         addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.bare"), b -> hidden = !hidden).bounds(x, height - 22, w, 16).build());
+        // A window resized during a step: zoom in and lay the step out again.
+        if (step == null) return;
+        renderables.forEach(r -> ((Button) r).visible = false);
+        zoom = 1;
+        panX = panY = 0;
+        zoomed = step.placed = false;
     }
 
     private void turnRound() {
@@ -244,13 +266,47 @@ public final class BodyScreen extends Screen {
         var player = minecraft.player;
         // Danger, a patient out of reach and an empty hand all end it.
         if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive()
-                || subject != player && subject.distanceTo(player) > 3.5 || !ItemStack.isSameItem(held, player.getItemInHand(hand))) onClose();
+                || subject != player && subject.distanceTo(player) > 3.5 || !ItemStack.isSameItem(held, player.getItemInHand(hand))) {
+            onClose();
+            return;
+        }
+        if (step == null) return;
+        step.tick();
+        boolean works = Works.busy(player);
+        started |= works;
+        if (step.done && !step.sent && step.age >= Steps.SHOWS) {
+            step.sent = true;
+            PacketDistributor.sendToServer(new Actions.Step(subject.getId(), focus.region, step.quality, step.tight, false));
+            onClose();
+        } else if (!works && (started || step.age > 40)) onClose();
+    }
+
+    /** Whatever closes the screen breaks an unfinished step off. */
+    @Override
+    public void removed() {
+        if (step == null) return;
+        GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
+        if (!step.sent && minecraft.getConnection() != null) PacketDistributor.sendToServer(new Actions.Step(subject.getId(), focus.region, 0, 0, true));
+        step.sent = true;
+    }
+
+    /** How far the hand shakes, in pixels: hurt, faint and worn out people are unsteady, and more on themselves. */
+    private float shake() {
+        var player = minecraft.player;
+        float shake = 5 * Vitals.get(player, "vital.pain") + 12 * Vitals.get(player, "vital.blood")
+                + 4 * Math.max(Vitals.get(player, "vital.sleep"), Vitals.get(player, "vital.spent")) + 6 * Math.min(1, Math.abs(Motion.stagger(player)));
+        // With one hand left, until it has learnt the work of the other.
+        if (Vitals.armLost(player, net.minecraft.world.entity.HumanoidArm.LEFT) || Vitals.armLost(player, net.minecraft.world.entity.HumanoidArm.RIGHT)) {
+            shake += 5 * (1 - Vitals.get(player, Gait.SKILL));
+        }
+        return Math.min(14, shake * (subject == player ? 1.3f : 1));
     }
 
     /** No blur: what goes on around stays in sight. */
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) {
-        g.fill(0, 0, width, height, 0x90000000);
+        // Darker during a step, so that nothing behind it is mistaken for a part of it.
+        g.fill(0, 0, width, height, step == null ? 0x90000000 : 0xD0000000);
         g.fill(width - column(), 0, width, height, 0xA0000000);
     }
 
@@ -258,11 +314,70 @@ public final class BodyScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partial) {
         frames++;
         renderBackground(g, mouseX, mouseY, partial);
+        // Zoomed in, the body must not run into the words.
+        if (step != null) g.enableScissor(0, 0, width - column(), height);
         body(g);
-        var choices = choices();
+        var choices = step == null ? choices() : List.<Choice>of();
         overlay(g, choices);
+        if (step != null) {
+            g.disableScissor();
+            stepped(g);
+            return;
+        }
         for (var child : renderables) child.render(g, mouseX, mouseY, partial);
         text(g);
+    }
+
+    /** First zooms in on the chosen part; once a picture of it has been drawn, the step goes on top. */
+    private void stepped(GuiGraphics g) {
+        float left = Float.MAX_VALUE, top = left, right = -left, bottom = -left;
+        for (var c : cells) {
+            if (!c.region.equals(focus.region)) continue;
+            for (int i = 0; i < 4; i++) {
+                left = Math.min(left, c.x[i]);
+                right = Math.max(right, c.x[i]);
+                top = Math.min(top, c.y[i]);
+                bottom = Math.max(bottom, c.y[i]);
+            }
+        }
+        float space = width - column();
+        // A stump has nothing left to zoom on.
+        if (right < left) {
+            left = space / 2 - 30;
+            right = space / 2 + 30;
+            top = height / 2f - 50;
+            bottom = height / 2f + 50;
+            zoomed = true;
+        }
+        float x = (left + right) / 2, y = (top + bottom) / 2;
+        if (!zoomed) {
+            zoomed = true;
+            float closer = Math.clamp(height * 0.26f / (bottom - top) * zoom, 1, 2.2f) / zoom;
+            panX = -(x - space / 2 - panX) * closer;
+            panY = -(y - height / 2f - panY) * closer;
+            zoom *= closer;
+        } else {
+            if (!step.placed) step.place(x, y, right - left, bottom - top, out);
+            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+            step.draw(g, font);
+        }
+        var rows = font.split(step.line(), (int) space - 8);
+        int at = height - 6 - rows.size() * 10;
+        g.fill(0, at - 3, (int) space, height, 0xE0000000);
+        for (var row : rows) {
+            g.drawCenteredString(font, row, (int) space / 2, at, 0xFFFFF2B0);
+            at += 10;
+        }
+        text(g);
+    }
+
+    /** The way out of the arrow as this picture shows it, or null when it points at the eye. */
+    private float[] way() {
+        var stuck = Stuck.of(subject);
+        if (Actions.kindOf(held) != Actions.Kind.PULL || focus.wound < 0 || focus.wound >= stuck.size()) return null;
+        var out = view.transformDirection(stuck.get(focus.wound).way().scale(-1).toVector3f()).normalize();
+        float flat = (float) Math.hypot(out.x, out.y);
+        return flat < 0.4f ? null : new float[] {out.x / flat, out.y / flat};
     }
 
     /** Draws the creature standing still and notes where its parts are. */
@@ -382,7 +497,7 @@ public final class BodyScreen extends Screen {
 
     /** Darkens what the item can't go to, lights what is pointed at and most urgent, and numbers the choices. */
     private void overlay(GuiGraphics g, List<Choice> choices) {
-        var usable = choices.stream().map(Choice::region).collect(java.util.stream.Collectors.toSet());
+        var usable = step != null ? Set.of(focus.region) : choices.stream().map(Choice::region).collect(java.util.stream.Collectors.toSet());
         String worst = choices.isEmpty() || choices.getFirst().urgency <= 0 ? "" : choices.getFirst().region;
         g.flush();
         // Over armour too. Nearest first, so that each place is coloured once.
@@ -390,7 +505,7 @@ public final class BodyScreen extends Screen {
         cells.sort(Comparator.comparingDouble(c -> -c.z));
         var out = g.bufferSource().getBuffer(RenderType.gui());
         for (var c : cells) {
-            boolean pointed = focus != null && c.region.equals(focus.region), can = usable.contains(c.region);
+            boolean pointed = step == null && focus != null && c.region.equals(focus.region), can = usable.contains(c.region);
             int color = !can ? pointed ? 0x90603030 : 0x90000000 : pointed ? 0x80FFF2B0 : c.region.equals(worst) ? 0x60FFA030 : 0x01000000;
             float area = 0;
             for (int i = 0; i < 4; i++) area += c.x[i] * c.y[(i + 1) % 4] - c.x[(i + 1) % 4] * c.y[i];
@@ -402,7 +517,7 @@ public final class BodyScreen extends Screen {
         }
         g.flush();
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        for (var dot : dots.entrySet()) {
+        for (var dot : step != null ? Set.<Map.Entry<Vector3f, Integer>>of() : dots.entrySet()) {
             var at = dot.getKey();
             boolean chosen = focus != null && focus.wound >= 0 && focus.wound == dot.getValue();
             // Not what is on the far side.
@@ -440,7 +555,8 @@ public final class BodyScreen extends Screen {
         if (focus == null) lines.add(Component.translatable("realhumancraft.screen.point"));
         else {
             lines.add(name(focus));
-            if (focus.wound == -2 || choices().stream().noneMatch(c -> c.region.equals(focus.region))) lines.add(Component.translatable("realhumancraft.screen.no"));
+            if (behind(focus.region)) lines.add(Component.translatable("realhumancraft.screen.noback"));
+            else if (step == null && (focus.wound == -2 || choices().stream().noneMatch(c -> c.region.equals(focus.region)))) lines.add(Component.translatable("realhumancraft.screen.no"));
             lines.addAll(seen(focus.region));
         }
         int at = 0;
@@ -454,7 +570,7 @@ public final class BodyScreen extends Screen {
                 y += 10;
             }
         }
-        var help = font.split(Component.translatable("realhumancraft.screen.help"), w);
+        var help = font.split(Component.translatable(step == null ? "realhumancraft.screen.help" : "realhumancraft.screen.breakOff"), w);
         int top = height - 62 - help.size() * 10;
         for (var row : help) {
             if (top > y) g.drawString(font, row, x, top, 0xFF909090);
@@ -483,17 +599,26 @@ public final class BodyScreen extends Screen {
 
     @Override
     public void mouseMoved(double x, double y) {
-        if (under(x, y) instanceof Choice c) focus = c;
+        if (step != null) step.move(x, y);
+        else if (under(x, y) instanceof Choice c) focus = c;
     }
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
         moved = 0;
+        if (step != null) {
+            step.press(x, y, button);
+            return true;
+        }
         return super.mouseClicked(x, y, button);
     }
 
     @Override
     public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (step != null) {
+            step.move(x, y);
+            return true;
+        }
         if (getFocused() != null && x >= width - column()) return super.mouseDragged(x, y, button, dx, dy);
         moved += (float) (Math.abs(dx) + Math.abs(dy));
         if (button == 0) {
@@ -505,6 +630,10 @@ public final class BodyScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (step != null) {
+            if (button == 0) step.release();
+            return true;
+        }
         // The button that opened this is let go of here too; only the left one chooses.
         if (button == 0 && moved < 3 && under(x, y) instanceof Choice c) choose(c);
         return super.mouseReleased(x, y, button);
@@ -512,6 +641,10 @@ public final class BodyScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double across, double down) {
+        if (step != null) {
+            step.scroll(down);
+            return true;
+        }
         zoom = Math.clamp(zoom * (float) Math.pow(1.15, down), 0.6f, 3);
         return true;
     }
@@ -528,17 +661,33 @@ public final class BodyScreen extends Screen {
         minecraft.getNarrator().sayNow(said);
     }
 
-    private void choose(Choice c) {
+    void choose(Choice c) {
         focus(c);
         // Dark: nothing happens.
         if (choices().stream().noneMatch(o -> o.region.equals(c.region) && o.wound == c.wound)) return;
         lastRegion = c.region;
-        send(hand, subject, c.region, c.wound);
-        onClose();
+        var kind = Actions.kindOf(held);
+        // Read now: the server moves the chosen arrow to the end of the list.
+        out = way();
+        boolean steps = Actions.stepped(kind, subject, c.region);
+        send(hand, subject, c.region, c.wound, steps);
+        if (!steps) {
+            onClose();
+            return;
+        }
+        step = new Steps(kind, ClientConfig.SIMPLE_STEPS.get(), shake());
+        renderables.forEach(r -> ((Button) r).visible = false);
+        // Only the drawn hand counts, which shakes.
+        GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (step != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE || minecraft.options.keyInventory.isActiveAndMatches(InputConstants.getKey(key, scan))) onClose();
+            else step.key(key);
+            return true;
+        }
         var choices = choices();
         if (key == GLFW.GLFW_KEY_TAB && !choices.isEmpty()) {
             int at = choices.indexOf(focus), step = hasShiftDown() ? -1 : 1;

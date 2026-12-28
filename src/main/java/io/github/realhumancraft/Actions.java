@@ -67,8 +67,13 @@ final class Actions {
      *
      * @param left  the left hand holds the tool
      * @param depth of an arrow under the skin, in blocks
+     * @param held  a step is being done by hand: the work goes on until the server says otherwise
      */
-    record Working(int entity, int target, Kind kind, String region, int ticks, boolean left, float depth) implements CustomPacketPayload {
+    record Working(int entity, int target, Kind kind, String region, int ticks, boolean left, float depth, boolean held) implements CustomPacketPayload {
+        Working(int entity, int target, Kind kind, String region, int ticks, boolean left, float depth) {
+            this(entity, target, kind, region, ticks, left, depth, false);
+        }
+
         static final Type<Working> TYPE = new Type<>(Injuries.id("working"));
         static final StreamCodec<ByteBuf, Working> CODEC = Net.Traffic.REACTIONS.counted(StreamCodec.of((buf, w) -> {
             ByteBufCodecs.VAR_INT.encode(buf, w.entity);
@@ -78,8 +83,9 @@ final class Actions {
             ByteBufCodecs.VAR_INT.encode(buf, w.ticks);
             buf.writeBoolean(w.left);
             buf.writeFloat(w.depth);
+            buf.writeBoolean(w.held);
         }, buf -> new Working(ByteBufCodecs.VAR_INT.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), Kind.values()[ByteBufCodecs.VAR_INT.decode(buf)],
-                ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), buf.readBoolean(), buf.readFloat())));
+                ByteBufCodecs.STRING_UTF8.decode(buf), ByteBufCodecs.VAR_INT.decode(buf), buf.readBoolean(), buf.readFloat(), buf.readBoolean())));
 
         @Override
         public Type<Working> type() {
@@ -103,11 +109,16 @@ final class Actions {
      *
      * @param region "" for wherever the crosshair points or it is needed most
      * @param wound  which arrow, as a place in the body's list, or -1
+     * @param steps  the client does the step by hand and will report how it went
      */
-    record Ask(boolean offhand, int target, String region, int wound) implements CustomPacketPayload {
+    record Ask(boolean offhand, int target, String region, int wound, boolean steps) implements CustomPacketPayload {
         static final Type<Ask> TYPE = new Type<>(Injuries.id("treat"));
         static final StreamCodec<ByteBuf, Ask> CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Ask::offhand, ByteBufCodecs.VAR_INT, Ask::target,
-                ByteBufCodecs.stringUtf8(64), Ask::region, ByteBufCodecs.VAR_INT, Ask::wound, Ask::new);
+                ByteBufCodecs.stringUtf8(64), Ask::region, ByteBufCodecs.VAR_INT, Ask::wound, ByteBufCodecs.BOOL, Ask::steps, Ask::new);
+
+        Ask(boolean offhand, int target, String region, int wound) {
+            this(offhand, target, region, wound, false);
+        }
 
         @Override
         public Type<Ask> type() {
@@ -115,10 +126,32 @@ final class Actions {
         }
     }
 
+    /**
+     * How a step by hand went. Only a claim: {@link #step} decides what it is worth.
+     *
+     * @param quality 0 to 1
+     * @param tight   for a bandage, how hard it was pulled, 0 to 1
+     * @param off     broken off
+     */
+    record Step(int target, String region, float quality, float tight, boolean off) implements CustomPacketPayload {
+        static final Type<Step> TYPE = new Type<>(Injuries.id("step"));
+        static final StreamCodec<ByteBuf, Step> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Step::target, ByteBufCodecs.stringUtf8(64), Step::region,
+                ByteBufCodecs.FLOAT, Step::quality, ByteBufCodecs.FLOAT, Step::tight, ByteBufCodecs.BOOL, Step::off, Step::new);
+
+        @Override
+        public Type<Step> type() {
+            return TYPE;
+        }
+    }
+
     private static final class Running {
         final LivingEntity target;
-        final Working what;
+        Working what;
         final int start, slot;
+        /** How well it is done; a tap does it fairly. */
+        float quality = FAIR, tight = 0.5f;
+        /** A step by hand has not been reported yet. */
+        boolean waiting;
         final InteractionHand hand;
         final Vec3 place;
         /** Share of the time and of the treatment so far. */
@@ -143,10 +176,85 @@ final class Actions {
     /** What a whole dose adds: painkiller above 1 is too much; the bags as shares of all blood. */
     private static final float NUMBS = 0.7f, SALINE = 0.12f, BLOOD_BAG = 0.3f;
 
+    /** What a tap or the simple mode is worth: from here up nothing goes wrong. */
+    static final float FAIR = 0.6f;
+    /** A needle further off than this has missed. */
+    static final float MISSED = 0.25f;
+    /** A bandage looser than the first holds back less, one tighter than the second cuts a limb off. */
+    static final float LOOSE = 0.3f, TIGHT = 0.75f;
+    /** Ticks no hand does a step in, and after which it is given up. */
+    static final int LEAST = 15, MOST = 600;
+
     private static final Map<ServerPlayer, Running> RUNNING = new HashMap<>();
 
     static boolean busy(ServerPlayer player) {
         return RUNNING.containsKey(player);
+    }
+
+    static boolean waiting(ServerPlayer player) {
+        var r = RUNNING.get(player);
+        return r != null && r.waiting;
+    }
+
+    /** True if this is done by hand: all that the body screen starts, except taking something off. */
+    static boolean stepped(Kind kind, LivingEntity body, String region) {
+        return switch (kind) {
+            case TOURNIQUET -> Vitals.get(body, region + ".tourniquet") == 0;
+            case BANDAGE, SPLINT, ANTISEPTIC, SUTURE, PAINKILLER, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean needle(Kind kind) {
+        return kind.work > 1 && kind.work < 5;
+    }
+
+    /**
+     * How a step went, from a client. It must belong to the work that runs; one that comes too early is worth no more
+     * than a tap. True if it was taken.
+     */
+    static boolean step(ServerPlayer player, Step step, int now) {
+        var r = RUNNING.get(player);
+        if (r == null || !r.waiting || r.what.target != step.target || !r.what.region.equals(step.region)) return false;
+        if (step.off) {
+            stop(player, r);
+            return true;
+        }
+        if (Float.isNaN(step.quality) || Float.isNaN(step.tight)) return false;
+        r.quality = Math.clamp(step.quality, 0, 1);
+        r.tight = Math.clamp(step.tight, 0, 1);
+        int spent = now - r.start;
+        if (spent < LEAST) {
+            r.quality = Math.min(r.quality, FAIR);
+            r.tight = 0.5f;
+        }
+        if (needle(r.what.kind) && r.quality < MISSED) {
+            add(r.target, r.what.region + ".bruise", 0.3f, 1);
+            stop(player, r);
+            player.displayClientMessage(Component.translatable("realhumancraft.missed"), true);
+            return true;
+        }
+        // The new bandage goes where the old one was.
+        if (r.what.kind == Kind.BANDAGE) remove(r.target, r.what.region + ".bandage", r.what.region + ".tight");
+        r.waiting = false;
+        // Never done sooner than by a tap, and the hands still have to finish.
+        var w = r.what;
+        r.what = new Working(w.entity, w.target, w.kind, w.region, spent < w.ticks / 2 ? w.ticks : spent + w.ticks / 2, w.left, w.depth);
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, r.what);
+        return true;
+    }
+
+    private static void remove(LivingEntity body, String... keys) {
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
+        for (String key : keys) state.remove(key);
+        body.setData(Injuries.STATE, state);
+    }
+
+    /** A wound that only hands behind one's own back would reach: every open one in the chest or belly is there. */
+    static boolean onBack(LivingEntity body, String region) {
+        if (!region.equals("chest") && !region.equals("belly")) return false;
+        var open = Marks.of(body).stream().filter(m -> m.region().equals(region) && m.peak() > 0 && m.kind() > 0).toList();
+        return !open.isEmpty() && open.stream().allMatch(m -> m.spot().z < 0.3);
     }
 
     private static boolean hasHand(ServerPlayer player) {
@@ -234,16 +342,16 @@ final class Actions {
             }
             region = null;
         }
-        return start(player, target, kind, hand, region);
+        return start(player, target, kind, hand, region, ask.steps);
     }
 
     /** Returns false if it can't start now. */
     static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand) {
-        return start(player, target, kind, hand, null);
+        return start(player, target, kind, hand, null, false);
     }
 
     /** @param chosen the region, or null for the one that needs it most */
-    private static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand, String chosen) {
+    private static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand, String chosen, boolean steps) {
         if (busy(player) || Dressing.busy(player) || !hasHand(player)) return false;
         boolean left = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT);
         // A hand that is gone leaves the work to the other one.
@@ -261,11 +369,19 @@ final class Actions {
             left = !left;
             if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) return false;
         }
-        if (kind == Kind.BANDAGE && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
+        if (kind == Kind.BANDAGE && target == player && onBack(target, region)) {
+            player.displayClientMessage(Component.translatable("realhumancraft.screen.noback"), true);
+            return false;
+        }
+        // By hand, the old one comes off and the new one goes on in one step.
+        steps &= stepped(kind, target, region);
+        if (kind == Kind.BANDAGE && !steps && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
         if (kind == Kind.TOURNIQUET && Vitals.get(target, region + ".tourniquet") > 0) kind = Kind.UNTIE;
         float ticks = arrow == null ? kind.ticks : SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f), pace = Vitals.pace(player) * Gait.pace(player);
-        var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth());
-        RUNNING.put(player, new Running(player, target, what, hand));
+        var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth(), steps);
+        var running = new Running(player, target, what, hand);
+        running.waiting = steps;
+        RUNNING.put(player, running);
         if (kind == Kind.SNAP) Vitals.react(player, "snap", pace);
         else PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, what);
         return true;
@@ -337,24 +453,34 @@ final class Actions {
         String region = r.what.region;
         Map<String, Float> state = Injuries.copy(Injuries.of(body));
         switch (r.what.kind) {
-            case TOURNIQUET -> state.put(region + ".tourniquet", 0.01f);
+            case TOURNIQUET -> {
+                state.put(region + ".tourniquet", 0.01f);
+                if (r.quality < FAIR) state.put(region + ".slack", 1 - r.quality / FAIR);
+                else state.remove(region + ".slack");
+            }
             case UNTIE -> {
                 state.remove(region + ".tourniquet");
+                state.remove(region + ".slack");
                 if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(new ItemStack(Things.TOURNIQUET));
             }
             case SPLINT -> {
                 state.put(region + ".splint", 1f);
-                state.remove(region + ".crooked");
+                if (r.quality >= FAIR) state.remove(region + ".crooked");
+                // Splinted as it lay, a broken bone sets that way.
+                else if (state.getOrDefault(region + ".bone", 0f) >= 0.5f) state.merge(region + ".crooked", 0.5f * (1 - r.quality / FAIR), Math::max);
             }
             case ANTISEPTIC -> {
-                float germs = state.getOrDefault(region + ".infection", 0f);
-                if (germs < 0.3f) state.remove(region + ".infection");
-                else state.put(region + ".infection", germs - 0.2f);
+                float germs = state.getOrDefault(region + ".infection", 0f), covered = Math.min(1, r.quality / FAIR);
+                if (germs < 0.3f * covered * covered) state.remove(region + ".infection");
+                else if (germs > 0) state.put(region + ".infection", Math.max(0.01f, germs - 0.2f * covered));
                 // A brown stain that wears off.
-                state.put(region + ".iodine", 1f);
+                if (covered > 0) state.put(region + ".iodine", covered);
             }
             case SUTURE -> {
-                Marks.stitch(body, region, state);
+                // Neat stitches leave less of a scar, ragged ones more, and may give way.
+                Marks.stitch(body, region, state, r.quality > FAIR ? 1 - (r.quality - FAIR) : 1 + (FAIR - r.quality) / 2);
+                if (r.quality < FAIR) state.put(region + ".seam", 1 - r.quality / FAIR);
+                else state.remove(region + ".seam");
                 state.computeIfPresent(region + ".cut", (k, v) -> Math.min(v, 0.1f));
                 state.remove(region + ".bleed");
             }
@@ -376,6 +502,11 @@ final class Actions {
             float before = r.time;
             r.time = Math.min(1, (now - r.start) / (float) r.what.ticks);
             hear(player, r.what.kind, before, r.time);
+            // Nothing arrives before the step is done.
+            if (r.waiting) {
+                if (now - r.start > MOST) stop(player, r);
+                continue;
+            }
             float done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
             if (done > r.done && !r.what.kind.atEnd()) {
                 if (!r.used) use(player, r);
@@ -391,7 +522,7 @@ final class Actions {
             }
             // The old one is off, now the new one.
             if (r.what.kind == Kind.EXAMINE) Journal.examine(player, r.target);
-            if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand, r.what.region);
+            if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand, r.what.region, false);
         }
     }
 
@@ -406,7 +537,7 @@ final class Actions {
     private static void stop(ServerPlayer player, Running r) {
         RUNNING.remove(player);
         // Half a pull still tears.
-        if (r.what.kind.work == 0 && r.done == 0 && r.time > 0.2f) open(r.target, r.what.region, r.time * 0.25f);
+        if (r.what.kind.work == 0 && !r.waiting && r.done == 0 && r.time > 0.2f) open(r.target, r.what.region, r.time * 0.25f);
         if (player.isRemoved()) return;
         var w = r.what;
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Working(w.entity, w.target, w.kind, w.region, 0, w.left, 0));
@@ -417,6 +548,8 @@ final class Actions {
         if (r.what.kind.isItem()) {
             Journal.note(r.target, r.target == player ? "note.used" : "note.given", player.getItemInHand(r.hand).getHoverName(), player.getDisplayName());
             player.getItemInHand(r.hand).consume(1, player);
+            // A needle that was not quite on the spot.
+            if (needle(r.what.kind) && r.quality < FAIR) add(r.target, r.what.region + ".bruise", (FAIR - r.quality) / 2, 1);
         }
         else if (r.what.kind.work == 0 && !bare(player)) player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
     }
@@ -449,15 +582,24 @@ final class Actions {
             case CPR -> {
                 if (body instanceof ServerPlayer p && Ghost.revive(p)) player.displayClientMessage(Component.translatable("realhumancraft.revived", p.getDisplayName()), true);
             }
-            case PULL -> draw(player, body, bare(player));
+            // Slow and along the way it went in tears less, yanked or slanted tears more.
+            case PULL -> draw(player, body, bare(player), r.quality < FAIR ? 1 + 2 * (FAIR - r.quality) : 1 - (r.quality - FAIR) / 2);
             case BREAK, SNAP -> snap(body, r.what.kind == Kind.BREAK ? 0.4f : 0.08f);
             case PAINKILLER -> add(body, "vital.numb", NUMBS * share, 2);
             case EPINEPHRINE -> add(body, "vital.adrenaline", share, 1);
             case BOOSTER -> add(body, "vital.boost", share, 1);
             case SALINE -> add(body, "vital.saline", SALINE * share, 0.5f);
             case BLOOD -> add(body, "vital.transfused", BLOOD_BAG * share, 0.6f);
-            case BANDAGE -> add(body, bandage, share, 1);
-            case UNWRAP -> add(body, bandage, -Vitals.get(body, bandage) * share / (1 - r.done), 1);
+            case BANDAGE -> {
+                float layers = Math.max(0.1f, Math.min(1, r.quality / FAIR)) * (r.tight < LOOSE ? 0.5f : 1);
+                add(body, bandage, share * layers, 1);
+                boolean limb = r.what.region.contains("arm") || r.what.region.contains("thigh") || r.what.region.contains("shin");
+                if (limb && r.tight > TIGHT) add(body, r.what.region + ".tight", share * (r.tight - TIGHT) / (1 - TIGHT), 1);
+            }
+            case UNWRAP -> {
+                add(body, bandage, -Vitals.get(body, bandage) * share / (1 - r.done), 1);
+                remove(body, r.what.region + ".tight");
+            }
         }
     }
 
@@ -481,14 +623,14 @@ final class Actions {
     }
 
     /** Takes an arrow out. The deeper it was, the more it tears and hurts. */
-    private static void draw(ServerPlayer player, LivingEntity body, boolean bare) {
+    private static void draw(ServerPlayer player, LivingEntity body, boolean bare, float rough) {
         var one = next(body, bare);
         if (one == null) return;
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
         all.remove(all.lastIndexOf(one));
         Stuck.set(body, all);
-        open(body, one.region(), bare ? 0.35f + one.depth() : 0.06f + 0.4f * one.depth());
-        add(body, "vital.pain", (bare ? 0.3f : 0.15f) + one.depth(), Math.max(0.7f, Vitals.get(body, "vital.pain")));
+        open(body, one.region(), rough * (bare ? 0.35f + one.depth() : 0.06f + 0.4f * one.depth()));
+        add(body, "vital.pain", rough * ((bare ? 0.3f : 0.15f) + one.depth()), Math.max(0.7f, Vitals.get(body, "vital.pain")));
         if (one.whole() && one.returns()) player.getInventory().placeItemBackInInventory(one.item().copy());
         sound(body, SoundEvents.SLIME_BLOCK_BREAK);
         if (body instanceof ServerPlayer other && other != player) {

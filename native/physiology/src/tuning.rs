@@ -27,6 +27,14 @@ pub(crate) const BANDAGE_OLD: f32 = 0.2;
 pub(crate) const TOURNIQUET_HOLDS: f32 = 600.0;
 pub(crate) const TOURNIQUET_HARMS: f32 = 0.5;
 pub(crate) const STARVES: f32 = 0.002;
+/// Muscle lost each second below a bandage pulled far too tight, and where that stops.
+pub(crate) const STRANGLES: f32 = 0.004;
+pub(crate) const STRANGLED_MOST: f32 = 0.6;
+/// How fast running and hard work pull weak stitches open, and the cut and bleeding they then leave.
+pub(crate) const SEAM_STRAINS: f32 = 0.03;
+pub(crate) const REOPENED_CUT: f32 = 0.5;
+pub(crate) const REOPENED_BLEED: f32 = 0.4;
+
 /// How much a splint adds to the mending of a bone, and the break that no longer needs one.
 pub(crate) const SPLINT_MENDS: f32 = 2.0;
 pub(crate) const SPLINT_OFF: f32 = 0.3;

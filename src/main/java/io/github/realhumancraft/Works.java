@@ -65,7 +65,9 @@ public final class Works {
         }
 
         float time(double clock) {
-            return (float) ((clock - since) * 20 / what.ticks());
+            float time = (float) ((clock - since) * 20 / what.ticks());
+            // A step by hand takes as long as it takes: the hands stay at it, moving to and fro.
+            return what.held() && time > 0.3f ? 0.38f - 0.08f * (float) Math.cos((time - 0.3f) * what.ticks() / 6) : time;
         }
     }
 
@@ -76,8 +78,14 @@ public final class Works {
     private static final ByteBuffer BUFFER = Engine.buffer(SIZE);
 
     static void receive(Actions.Working what) {
-        if (what.ticks() == 0) ALL.remove(what.entity());
-        else ALL.put(what.entity(), new Work(what));
+        if (what.ticks() == 0) {
+            ALL.remove(what.entity());
+            return;
+        }
+        var work = new Work(what);
+        // The end of a step carries on from where the hands are.
+        if (ALL.get(what.entity()) instanceof Work old && old.what.held() && !what.held()) work.since = old.since;
+        ALL.put(what.entity(), work);
     }
 
     /** Puts a work {@code at} this share of its time, without a server; for the pictures of the self-test. */

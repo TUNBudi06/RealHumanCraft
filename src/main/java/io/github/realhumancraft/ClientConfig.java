@@ -96,6 +96,7 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
     static final ModConfigSpec.EnumValue<Hinting> HINTS;
+    static final ModConfigSpec.BooleanValue SIMPLE_STEPS;
     static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
     static final ModConfigSpec.IntValue HINT_SIZE;
 
@@ -151,6 +152,8 @@ final class ClientConfig {
         EXCEPT = b.comment("Creatures without ragdoll, such as minecraft:cow").defineListAllowEmpty("exceptMobs", List.of(), () -> "", String.class::isInstance);
         b.translation("realhumancraft.configuration.onlyMobs");
         ONLY = b.comment("If not empty, only these creatures get a ragdoll").defineListAllowEmpty("onlyMobs", List.of(), () -> "", String.class::isInstance);
+        b.translation("realhumancraft.configuration.simpleSteps");
+        SIMPLE_STEPS = b.comment("Treating in the body screen only takes holding the button, with a fair result").define("simpleSteps", false);
         b.translation("realhumancraft.configuration.keyHints");
         HINTS = b.comment("Keys that can be used now; NEW_ONLY hides a hint once you know it").defineEnum("keyHints", Hinting.NEW_ONLY);
         b.translation("realhumancraft.configuration.keyHintPlace");

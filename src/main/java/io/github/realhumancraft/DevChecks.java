@@ -275,31 +275,59 @@ final class DevChecks {
 
     private static final Set<String> PLAYED = new HashSet<>(), VIEWED = new HashSet<>();
 
+    /** The reaction or check the wounds are at, and since which tick. */
+    private static int wound, woundSince;
+    /** The checks after the reactions, and how long each waits at most for what it looks at. */
+    private static final int WOUND_CHECKS = 7;
+
     /** Causes every reaction by command, then burns, stabs and heals the player. */
     private static void wounds(Minecraft mc, int n) throws Exception {
         var player = mc.player;
         var names = new ArrayList<>(REACTIONS.keySet());
-        int i = n / REACTION_TICKS, last = names.size() * REACTION_TICKS;
+        int waited = n - woundSince;
         String now = Reactions.playing(player);
         PLAYED.add(now);
         var turned = new Vector3f();
         Reactions.view(player, 0, player.getEyePosition(), turned);
         if (turned.length() > 1) VIEWED.add(now);
-        if (n < last) {
-            if (n % REACTION_TICKS == 0) {
-                player.connection.sendCommand("bodysim heal");
-                player.connection.sendCommand(REACTIONS.get(names.get(i)));
+        if (wound < names.size()) {
+            // A hard fall can't be interrupted, so it gets all of its time.
+            if (wound > 0 || n > 0) {
+                String last = names.get(wound);
+                if (waited < REACTION_TICKS && (last.equals("hard_fall") || !PLAYED.contains(last) || !VIEWED.contains(last))) return;
+                wound++;
+                woundSince = n;
             }
-            return;
+            if (wound < names.size()) {
+                player.connection.sendCommand("bodysim heal");
+                player.connection.sendCommand(REACTIONS.get(names.get(wound)));
+                return;
+            }
+            waited = 0;
         }
         var state = Injuries.of(player);
         var server = mc.getSingleplayerServer();
-        switch (n - last) {
+        int check = wound - names.size();
+        if (check >= WOUND_CHECKS) return;
+        boolean ready = switch (check) {
+            case 0 -> true;
+            // Two seconds on fire.
+            case 1 -> waited >= 40 || waited >= 20 && PLAYED.contains("burning") && VIEWED.contains("burning") && state.keySet().stream().filter(k -> k.endsWith(".burn")).count() >= 5;
+            case 2 -> waited >= 20 || waited >= 2 && Injuries.describe(state).isEmpty();
+            case 3 -> waited >= 10 || waited >= 2 && state.getOrDefault("chest.bone", 0f) > 0;
+            case 4 -> waited >= 6;
+            case 5 -> waited >= 5;
+            default -> waited >= 1;
+        };
+        if (!ready) return;
+        wound++;
+        woundSince = n;
+        switch (check) {
             case 0 -> {
                 player.connection.sendCommand("bodysim heal");
                 server.execute(() -> server.getPlayerList().getPlayers().getFirst().igniteForSeconds(3));
             }
-            case 40 -> {
+            case 1 -> {
                 names.add("burning");
                 step("reactions", PLAYED.containsAll(names) && VIEWED.containsAll(names),
                         "%d of %d reactions moved the body, %d of them the own view".formatted(PLAYED.stream().filter(names::contains).count(), names.size(), VIEWED.stream().filter(names::contains).count()));
@@ -307,11 +335,11 @@ final class DevChecks {
                 server.execute(() -> server.getPlayerList().getPlayers().getFirst().clearFire());
                 player.connection.sendCommand("bodysim heal");
             }
-            case 60 -> {
+            case 2 -> {
                 step("heal", Injuries.describe(state).isEmpty(), "wounds after /bodysim heal: " + state);
                 player.connection.sendCommand("bodysim hit chest pierce 6");
             }
-            case 64 -> {
+            case 3 -> {
                 boolean organ = state.keySet().stream().anyMatch(k -> !k.contains("."));
                 step("layers", state.getOrDefault("chest.hole", 0f) > 0 && state.getOrDefault("chest.muscle", 0f) > 0 && state.getOrDefault("chest.bone", 0f) > 0,
                         "stab in the chest" + (organ ? " reached an organ: " : " passed between the organs: ") + state + ", %.1f us per hit, panel shows %d lines".formatted(Injuries.micros, RealHumanCraftClient.linesDrawn));
@@ -320,8 +348,8 @@ final class DevChecks {
                 player.connection.sendCommand("bodysim embed arrow left_arm");
             }
             // The body's page of the panel has been looked at; now what everything costs.
-            case 70 -> RealHumanCraftClient.turnPage();
-            case 75 -> {
+            case 4 -> RealHumanCraftClient.turnPage();
+            case 5 -> {
                 photograph(mc, "performance");
                 step("performance", RealHumanCraftClient.linesDrawn >= Cost.values().length + 5 && Device.profile != null && Cost.WEIGHT.micros > 0 && Cost.POSES.micros > 0 && Engine.Part.BUDGET.ready(),
                         "%d lines, detail %d of the client and %d of the server, profile %s".formatted(RealHumanCraftClient.linesDrawn, Cost.Side.CLIENT.level, Cost.Side.SERVER.level, Device.profile));
@@ -329,7 +357,7 @@ final class DevChecks {
                 step("panel pages", !RealHumanCraftClient.panelOpen, "the key shows the body, the costs, then nothing");
                 RealHumanCraftClient.turnPage();
             }
-            case 76 -> step("skin and arrows", Skin.shows(player) && Embedded.placed(player),
+            case 6 -> step("skin and arrows", Skin.shows(player) && Embedded.placed(player),
                     "%d wounds, painted on the skin: %s, in %.0f us; %d arrow in the arm, shown: %s".formatted(Marks.of(player).size(), Skin.shows(player), Skin.micros, Stuck.of(player).size(), Embedded.placed(player)));
             default -> {}
         }
@@ -684,14 +712,33 @@ final class DevChecks {
     private static int stains;
     private static boolean ragdolled, walked, kept, hopped, watched;
 
+    /** The state of the body being played, and the tick it began. */
+    private static int scene, sceneFrom;
+    /** Scenes that are looked at to their end. */
+    private static final Set<String> WHOLE = Set.of("watch_left_look", "arm_lost", "leg_lost", "hold_stuck", "faint", "wake",
+            // Nothing interrupts it, so what follows would not get to play.
+            "snap");
+
     /** Plays every scene, and checks that its animation really ran. */
-    private static void life(Minecraft mc, int n) {
+    private static void life(Minecraft mc, int age) {
         var player = mc.player;
-        for (var scene : SCENES) {
-            if (n >= length(scene)) {
-                n -= length(scene);
-                continue;
-            }
+        if (sceneFrom == 0) sceneFrom = age;
+        var scene = SCENES.get(DevChecks.scene);
+        int n = age - sceneFrom;
+        // Over when its time is up, or as soon as what it is for has been seen.
+        double up = mc.gameRenderer.getMainCamera().getPosition().y - player.getY();
+        boolean over = n >= length(scene) - 1 || (scene.name.equals("wake")
+                ? n > PAUSE + 20 && (SHOWN.contains("wake") || SHOWN.contains("wake_front")) && Reactions.playing(player).isEmpty() && Ragdolls.of(player) == null && Math.abs(up - 1.62) < 0.05
+                : !WHOLE.contains(scene.name) && n >= PAUSE + 5 && SHOWN.contains(scene.name));
+        if (over) {
+            DevChecks.scene++;
+            sceneFrom = age + 1;
+        }
+        if (DevChecks.scene == SCENES.size()) {
+            aidFrom = age + 1;
+            END = aidFrom + AID + 25;
+        }
+        {
             play(mc, scene, n);
             SHOWN.add(Reactions.playing(player));
             SHOWN.add(Reactions.posture(player));
@@ -705,16 +752,16 @@ final class DevChecks {
             } else {
                 mc.options.keyUp.setDown(false);
             }
-            if (scene.name.equals("leg_lost") && n == length(scene) - 1) hopped = Gait.of(player).way() == Gait.Way.HOP && player.getPose() != Pose.SWIMMING;
+            if (scene.name.equals("leg_lost") && over) hopped = Gait.of(player).way() == Gait.Way.HOP && player.getPose() != Pose.SWIMMING;
             if (scene.name.equals("faint") && n == PAUSE) from = player.position();
-            if (scene.name.equals("arm_lost") && n == length(scene) - 1) {
+            if (scene.name.equals("arm_lost") && over) {
                 kept = Injuries.of(player).containsKey("left_forearm.lost") && !Vitals.bleeding(player);
             }
             watched |= WatchView.shown;
             stains = Math.max(stains, Blood.STAINS.size());
             var moves = Motion.of(player);
             held |= scene.name.equals("hold_stuck") && moves != null && moves[20] > 0.3f;
-            if (scene.name.equals("wake") && n == length(scene) - 1) {
+            if (scene.name.equals("wake") && over) {
                 step("blood", stains > 3 && Engine.Part.BLOOD.ready(), "up to %d stains on the ground, %.0f us per tick".formatted(stains, Blood.micros));
                 step("watch", watched, "looking at a smartwatch shows its face: " + watched);
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
@@ -829,15 +876,19 @@ final class DevChecks {
                 if (age > 80 && age < 110) top = Math.max(top, player.getY() - from.y);
                 if (age < 171) return;
                 // Creatures fall around the player while it is tested, to keep the whole check under 90 seconds.
-                if (age < LIFE) {
+                if (age < LIFE) ragdolls(mc, age - 171);
+                if (lifeFrom == 0) {
                     wounds(mc, age - 171);
-                    // Beside the reactions, so the self-test takes no longer.
-                    bodyScreen(mc, age - 171);
-                    ragdolls(mc, age - 171);
-                } else if (age < LIFE + sceneTicks()) {
-                    life(mc, age - LIFE);
-                } else if (age < LIFE + sceneTicks() + AID) {
-                    firstAid(mc, age - LIFE - sceneTicks());
+                    // After the blows, which would break a treatment off.
+                    if (wound >= REACTIONS.size() + WOUND_CHECKS) {
+                        if (screensFrom == 0) screensFrom = age;
+                        bodyScreen(mc, age - screensFrom);
+                    }
+                    if (age >= LIFE - 1 && phase == 99) lifeFrom = age + 1;
+                } else if (aidFrom == 0) {
+                    life(mc, age);
+                } else if (age < aidFrom + AID) {
+                    firstAid(mc, age - aidFrom);
                 } else {
                     death(mc);
                 }
@@ -845,14 +896,14 @@ final class DevChecks {
         }
     }
 
-    private static int phase, since, patient, frameSeen;
+    private static int phase, since, patient, frameSeen, closedFor;
     private static boolean frontRight, backRight, refused;
 
     /** The body screen: held open, pointed at from the front and the back, chosen from, tapped past, and your own. */
     private static void bodyScreen(Minecraft mc, int n) {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
-        if (n > 250 && phase < 99) {
+        if (n > 420 && phase < 99) {
             var p = mc.level.getEntity(patient) instanceof LivingEntity l ? l : null;
             step("body screen", false, "stuck in phase %d since %d, patient %s, hurt %d, busy %s, hand %s".formatted(phase, since, p == null ? null : Injuries.of(p), player.hurtTime, Works.busy(player), player.getMainHandItem()));
             RealHumanCraftClient.panelOpen = true;
@@ -928,19 +979,37 @@ final class DevChecks {
                     screen.keyPressed(InputConstants.KEY_B, 0, 0);
                 }
                 case 6 -> {
-                    // Right after a reaction: the next blow would stop the work.
-                    if (!pictured || n % REACTION_TICKS != 1) return;
+                    if (!pictured) return;
                     var leg = scan(screen, mc).get("left_thigh");
                     screen.mouseClicked(leg[1], leg[2], 0);
                     screen.mouseReleased(leg[1], leg[2], 0);
                 }
                 case 7 -> {
-                    if (waited == 12) {
-                        photograph(mc, "screen_treating");
-                        // The server has started on the chosen place; the rest of the time is not waited for.
-                        there.accept(p -> Actions.tick(p.server.getTickCount() + 1000));
+                    // The tourniquet is turned by hand: the wheel, until the blood stops.
+                    if (screen == null || screen.step == null || !screen.step.placed) return;
+                    for (int i = 0; i < 4; i++) screen.mouseScrolled(0, 0, 0, 1);
+                    next = 20;
+                }
+                case 20 -> {
+                    if (!pictured) return;
+                    photograph(mc, "step_tourniquet_bleeding");
+                    for (int i = 0; i < 5; i++) screen.mouseScrolled(0, 0, 0, 1);
+                    next = 21;
+                }
+                case 21 -> {
+                    if (!pictured) return;
+                    photograph(mc, "step_tourniquet");
+                    screen.mouseClicked(screen.step.cx, screen.step.cy, 0);
+                    next = 22;
+                }
+                case 22 -> {
+                    // The step is over and the hands are still at it in the world; the rest of their time is not waited for.
+                    if (mc.screen == null) {
+                        if (++closedFor == 6) photograph(mc, "screen_treating");
+                        if (closedFor >= 6) finishWork(server);
                     }
                     if (other == null || Vitals.get(other, "left_thigh.tourniquet") == 0) return;
+                    next = 8;
                     step("body screen", frontRight && backRight && refused && mc.screen == null,
                             "held key opened it, their left thigh on the right from the front: %s, on the left from behind: %s, a tourniquet on the chest refused: %s, the chosen thigh was tied".formatted(frontRight, backRight, refused));
                     there.accept(p -> {
@@ -952,7 +1021,7 @@ final class DevChecks {
                 case 8 -> {
                     player.setYRot(0);
                     player.setXRot(24);
-                    if (waited < 3 || n % REACTION_TICKS > 10 || n % REACTION_TICKS == 0 || !player.getMainHandItem().is(Things.BANDAGE) || mc.crosshairPickEntity != other) return;
+                    if (waited < 3 || !player.getMainHandItem().is(Things.BANDAGE) || mc.crosshairPickEntity != other) return;
                     mc.options.keyUse.setDown(true);
                 }
                 case 9 -> {
@@ -961,15 +1030,11 @@ final class DevChecks {
                 case 10 -> {
                     if (!Works.busy(player) && waited < 30) return;
                     step("tap", Works.busy(player) && mc.screen == null, "a short press treated at once, without the screen: " + Works.busy(player));
-                    there.accept(p -> {
-                        Actions.clear();
-                        p.serverLevel().getEntity(patient).discard();
-                    });
+                    there.accept(p -> Actions.clear());
                     Works.clear();
+                    next = 30;
                 }
                 case 11 -> {
-                    // Right after one of the reactions, so the wounds stay until the next heals them.
-                    if (n % REACTION_TICKS != 2) return;
                     there.accept(p -> {
                         for (String region : List.of("chest", "right_thigh")) Injuries.hit(p, new Injuries.Blow(Injuries.Kind.CUT, 4, region, null, null));
                         p.server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(2).withSuppressedOutput(), "bodysim embed arrow left_arm");
@@ -999,7 +1064,17 @@ final class DevChecks {
                 case 15 -> {
                     if (!pictured) return;
                     photograph(mc, "screen_self");
+                    screen.keyPressed(InputConstants.KEY_B, 0, 0);
+                    next = 19;
+                }
+                case 19 -> {
+                    if (!pictured) return;
+                    photograph(mc, "screen_self_back");
+                    boolean dark = screen.behind("chest") && screen.choices().stream().noneMatch(c -> c.region().equals("chest"));
+                    step("own back", dark, "looking at your own back with a bandage, the chest is dark: " + dark);
+                    screen.keyPressed(InputConstants.KEY_B, 0, 0);
                     screen.keyPressed(InputConstants.KEY_H, 0, 0);
+                    next = 16;
                 }
                 case 16 -> {
                     if (!pictured) return;
@@ -1025,7 +1100,10 @@ final class DevChecks {
                     next = 99;
                 }
                 default -> {
-                    return;
+                    if (phase < 30 || phase >= 99) return;
+                    next = steps(mc, server, other, screen, pictured, waited);
+                    // Still waiting.
+                    if (next == phase) return;
                 }
             }
         } catch (Exception e) {
@@ -1035,6 +1113,128 @@ final class DevChecks {
         phase = next;
         since = n;
         frameSeen = screen == null ? 0 : screen.frames;
+    }
+
+    /** Lets the hands that are at work after a step finish at once. */
+    private static void finishWork(MinecraftServer server) {
+        server.execute(() -> {
+            var p = server.getPlayerList().getPlayers().getFirst();
+            if (!Actions.waiting(p)) Actions.tick(server.getTickCount() + 1000);
+        });
+    }
+
+    private static boolean bandaged, sewn, itemsKept = true;
+    /** Phases 30 on: bandage and stitches by hand, the simple mode, and a look at every other step. Returns the next phase. */
+    private static int steps(Minecraft mc, MinecraftServer server, LivingEntity other, BodyScreen screen, boolean pictured, int waited) throws Exception {
+        var player = mc.player;
+        var step = screen == null ? null : screen.step;
+        boolean placed = step != null && step.placed;
+        int at = phase - 30;
+        // Three phases for each: the item in hand, the screen with the chosen place, the first input.
+        var item = at < 5 ? Things.BANDAGE : at < 10 ? Things.SUTURE_KIT : at < 15 ? Things.SPLINT : List.of(Things.SPLINT, Things.ANTISEPTIC, Things.PAINKILLER, Things.FORCEPS).get((at - 15) / 5);
+        String region = at < 15 ? "left_thigh" : List.of("right_shin", "chest", "left_upper_arm", "chest").get((at - 15) / 5);
+        switch (at < 15 ? at % 5 : (at - 15) % 5) {
+            case 0 -> {
+                if (at == 10) ClientConfig.SIMPLE_STEPS.set(true);
+                int id = patient;
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    Actions.clear();
+                    p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+                    if (at == 15 && p.serverLevel().getEntity(id) instanceof LivingEntity body) {
+                        var state = Injuries.copy(Injuries.of(body));
+                        state.putAll(Map.of("chest.cut", 0.6f, "right_shin.bone", 0.8f));
+                        body.setData(Injuries.STATE, state);
+                    }
+                });
+            }
+            case 1 -> {
+                if (other == null || waited < 2 || !player.getMainHandItem().is(item)) return phase;
+                var open = new BodyScreen(other, InteractionHand.MAIN_HAND, player.getMainHandItem());
+                mc.setScreen(open);
+                var choice = open.choices().stream().filter(c -> c.region().equals(region)).findFirst();
+                if (choice.isEmpty()) return phase;
+                open.choose(choice.get());
+            }
+            case 2 -> {
+                if (!placed) return phase;
+                if (at < 5) {
+                    screen.mouseClicked(step.cx + step.ring(), step.cy, 0);
+                    circle(screen, 0, 3.2);
+                } else if (at < 10) {
+                    for (int i = 0; i < 3; i++) click(screen, step.ideal(i));
+                } else if (at < 15) {
+                    screen.mouseClicked(step.cx, step.cy, 0);
+                } else if (at < 20) {
+                    screen.mouseClicked(step.cx - 1, step.cy + step.h * 0.38f, 0);
+                } else if (at < 25) {
+                    screen.mouseClicked(step.cx - 11, step.cy - 14, 0);
+                    for (int i = 0; i < 40; i++) screen.mouseMoved(step.cx - 17 + i % 9 * 4, step.cy - 28 + i / 9 * 10);
+                } else {
+                    screen.mouseClicked(step.cx + (at < 30 ? 2 : 0), step.cy, 0);
+                }
+            }
+            case 3 -> {
+                // The simple mode is photographed half full, the needle and the splint in the middle of the work.
+                if (!pictured || at >= 10 && at < 15 && step.progress < 0.5f || at == 28 && waited < 15) return phase;
+                photograph(mc, "step_" + (at < 5 ? "bandage" : at < 10 ? "suture" : at < 15 ? "simple" : List.of("splint", "antiseptic", "needle", "pull").get((at - 15) / 5)));
+                if (at < 5) {
+                    circle(screen, 3.2, 2);
+                    screen.mouseReleased(step.cx + step.ring(), step.cy, 0);
+                } else if (at < 10) {
+                    for (int i = 3; i < 5; i++) click(screen, step.ideal(i));
+                } else if (at >= 15) {
+                    screen.keyPressed(InputConstants.KEY_ESCAPE, 0, 0);
+                }
+            }
+            default -> {
+                if (at < 15) {
+                    if (mc.screen == null) finishWork(server);
+                    boolean done = other != null && (at < 5 ? Vitals.get(other, "left_thigh.bandage") > 0.9f && Vitals.get(other, "left_thigh.tight") == 0
+                            : at < 10 ? Marks.of(other).stream().anyMatch(m -> m.region().equals("left_thigh") && m.stitched()) && Vitals.get(other, "left_thigh.seam") == 0
+                            : Vitals.get(other, "left_thigh.splint") == 1);
+                    if (!done && waited < 60) return phase;
+                    if (at < 5) bandaged = done;
+                    else if (at < 10) sewn = done;
+                    else {
+                        ClientConfig.SIMPLE_STEPS.set(false);
+                        step("steps by hand", bandaged && sewn && done,
+                                "five rounds made a whole bandage: %s, five stitches along the cut held: %s, holding the button in the simple mode splinted: %s".formatted(bandaged, sewn, done));
+                    }
+                } else {
+                    if (waited < 4) return phase;
+                    server.execute(() -> {
+                        var p = server.getPlayerList().getPlayers().getFirst();
+                        itemsKept &= !Actions.busy(p) && p.getMainHandItem().is(item);
+                    });
+                    if (at == 34) {
+                        step("steps broken off", itemsKept && mc.screen == null, "Escape in the splint, antiseptic, needle and arrow steps left the item in hand: " + itemsKept);
+                        int id = patient;
+                        server.execute(() -> {
+                            if (server.overworld().getEntity(id) instanceof LivingEntity body) body.discard();
+                        });
+                        // The screen on yourself comes next, with a bandage in hand.
+                        server.execute(() -> server.getPlayerList().getPlayers().getFirst().setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE)));
+                        Works.clear();
+                        return 11;
+                    }
+                }
+            }
+        }
+        return phase + 1;
+    }
+
+    private static void circle(BodyScreen screen, double from, double rounds) {
+        var step = screen.step;
+        for (int i = 1; i <= rounds * 24; i++) {
+            double a = (from + i / 24.0) * Math.PI * 2;
+            screen.mouseDragged(step.cx + step.ring() * Math.cos(a), step.cy + step.ring() * Math.sin(a), 0, 0, 0);
+        }
+    }
+
+    private static void click(BodyScreen screen, float[] at) {
+        screen.mouseClicked(at[0], at[1], 0);
+        screen.mouseReleased(at[0], at[1], 0);
     }
 
     /** For each region that the mouse can find: the middle of where, and one place nearest to it. */
@@ -1192,7 +1392,10 @@ final class DevChecks {
     /** Ticks at which the scenes start, right after the ragdoll check, and at which the player dies. */
     /** Ticks for the pictures of what first aid leaves on a body, and of the work itself. */
     private static final int AID = 75;
-    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, END = LIFE + sceneTicks() + AID + 25;
+    /** By this tick the ragdolls have been looked at. */
+    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80;
+    /** When the body screen, the states of the body and the first aid begin, and when the player dies. */
+    private static int screensFrom, lifeFrom, aidFrom, END = Integer.MAX_VALUE - 100;
     private static double worstMicros, serverTick, offView = 999;
     private static final Map<Ragdoll, Vec3> WAS = new HashMap<>();
     private static boolean cuda;
@@ -1306,7 +1509,7 @@ final class DevChecks {
                 for (var body : bodies) {
                     // No blows: a reaction to one would twist the pose in the pictures.
                     var state = Injuries.copy(Injuries.of(body));
-                    state.putAll(Map.of("left_upper_arm.tourniquet", 0.01f, "right_thigh.tourniquet", 0.01f, "right_forearm.splint", 1f, "left_shin.splint", 1f, "chest.iodine", 1f, "right_forearm.bone", 0.6f, "left_shin.bone", 0.6f));
+                    state.putAll(Map.of("left_upper_arm.tourniquet", 0.01f, "right_thigh.tourniquet", 0.01f, "right_forearm.splint", 1f, "left_shin.splint", 1f, "left_forearm.bandage", 1f, "left_forearm.tight", 1f, "chest.iodine", 1f, "right_forearm.bone", 0.6f, "left_shin.bone", 0.6f));
                     for (String region : List.of("chest", "left_forearm", "left_thigh", "right_shin")) {
                         state.put(region + ".cut", 0.5f);
                         Marks.stitch(body, region, state);
@@ -1463,7 +1666,7 @@ final class DevChecks {
                     "knees gave way for %d ticks, then the view fell %.2f blocks with the head and started %.1f degrees off".formatted(sank, fell, offView));
             player.respawn();
         }
-        if (rests > 0 && age == rests + 20) {
+        if (rests > 0 && (age == rests + 20 || age >= rests + 6 && mc.player.isAlive() && Injuries.describe(Injuries.of(mc.player)).isEmpty())) {
             step("respawn", mc.player.isAlive() && Injuries.describe(Injuries.of(mc.player)).isEmpty(), "wounds after respawning: " + Injuries.describe(Injuries.of(mc.player)).size());
             finish(mc);
         }

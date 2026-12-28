@@ -1,6 +1,6 @@
 //! One body while time passes: its state and the order in which everything happens.
 
-use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, HANG, LOST, MUSCLE, OPEN, SPLINT, STUCK, TOURNIQUET};
+use rhc_core::wound::{BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, HANG, LOST, MUSCLE, OPEN, SLACK, SPLINT, STUCK, TIGHT, TOURNIQUET};
 
 use crate::organ::Organ;
 use crate::tuning::{SLIME_GROWS, STEP};
@@ -67,19 +67,26 @@ pub(crate) struct Toll {
 }
 
 impl<'a> Body<'a> {
-    /// How long the tourniquet has been on that cuts this region off: on itself or nearer to the torso.
-    pub(crate) fn tied(&self, mut region: usize) -> f32 {
-        for _ in 0..self.inner.len() {
-            let on = self.wounds[region * CHANNELS + TOURNIQUET];
-            if on > 0.0 {
-                return on;
-            }
-            match usize::try_from(self.inner[region] as i32) {
-                Ok(next) if next < self.inner.len() => region = next,
-                _ => break,
-            }
-        }
-        0.0
+    /// A region and every region between it and the torso.
+    fn chain(&self, region: usize) -> impl Iterator<Item = usize> + '_ {
+        std::iter::successors(Some(region), |&r| usize::try_from(self.inner[r] as i32).ok().filter(|&next| next < self.inner.len()))
+            .take(self.inner.len())
+    }
+
+    /// How long the tourniquet has been on that cuts this region off, and the share of the blood that still gets
+    /// past it; none when there is no tourniquet on it or nearer to the torso.
+    pub(crate) fn tied(&self, region: usize) -> Option<(f32, f32)> {
+        self.chain(region).map(|r| &self.wounds[r * CHANNELS..][..CHANNELS]).filter(|own| own[TOURNIQUET] > 0.0).fold(None, |found, own| {
+            Some(found.map_or((own[TOURNIQUET], own[SLACK]), |(on, slack): (f32, f32)| (on, slack.min(own[SLACK]))))
+        })
+    }
+
+    /// How much too tight a bandage is on this region or nearer to the torso.
+    pub(crate) fn strangled(&self, region: usize) -> f32 {
+        self.chain(region)
+            .map(|r| &self.wounds[r * CHANNELS..][..CHANNELS])
+            .filter(|own| own[BANDAGE] > 0.0)
+            .fold(0.0, |most, own| most.max(own[TIGHT]))
     }
 
     /// Every organ and the region it is in.

@@ -1,14 +1,15 @@
 //! What each wound does during one step: it bleeds, festers, hurts and closes.
 
 use rhc_core::wound::{
-    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, PLUGGED, ROT, SPLINT, STUCK, STUMP_LOSS,
-    TOURNIQUET, WITHER, WOUND_LOSS,
+    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, CUT_SKIN, INFECTION, LOST, MUSCLE, OPEN, PLUGGED, ROT, SEAM, SLACK, SPLINT,
+    STUCK, STUMP_LOSS, TIGHT, TOURNIQUET, WITHER, WOUND_LOSS,
 };
 
 use crate::body::{Body, Care, Toll};
 use crate::tuning::{
     BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, BONE_MENDS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW,
-    SPLINT_MENDS, SPLINT_OFF, STARVES, STEP, TOURNIQUET_HARMS, TOURNIQUET_HOLDS,
+    REOPENED_BLEED, REOPENED_CUT, SEAM_STRAINS, SPLINT_MENDS, SPLINT_OFF, STARVES, STEP, STRANGLED_MOST, STRANGLES, TOURNIQUET_HARMS,
+    TOURNIQUET_HOLDS,
 };
 
 /// How fast each layer heals; a bruise changes its colour for days.
@@ -20,19 +21,32 @@ impl Body<'_> {
     pub(crate) fn live_with_wounds(&mut self, care: &Care, toll: &mut Toll) {
         for region in 0..self.inner.len() {
             let tied = self.tied(region);
+            let strangled = self.strangled(region);
+            let strains = self.now.effort >= 2.0 || self.now.works;
             let own = &mut self.wounds[region * CHANNELS..][..CHANNELS];
             if own[TOURNIQUET] > 0.0 {
                 own[TOURNIQUET] = (own[TOURNIQUET] + STEP / TOURNIQUET_HOLDS).min(1.0);
             }
-            if tied > TOURNIQUET_HARMS && own[LOST] == 0.0 {
+            if tied.is_some_and(|(on, _)| on > TOURNIQUET_HARMS) && own[LOST] == 0.0 {
                 own[MUSCLE] = (own[MUSCLE] + STARVES * STEP).min(1.0);
             }
+            if own[TOURNIQUET] == 0.0 {
+                own[SLACK] = 0.0;
+            }
+            if own[BANDAGE] == 0.0 {
+                own[TIGHT] = 0.0;
+            }
+            if strangled > 0.0 && own[LOST] == 0.0 {
+                own[MUSCLE] = own[MUSCLE].max((own[MUSCLE] + STRANGLES * strangled * STEP).min(STRANGLED_MOST));
+                toll.ache += 0.3 * strangled;
+            }
+            strain(own, strains);
             if own[SPLINT] > 0.0 && own[BONE] < SPLINT_OFF {
                 own[SPLINT] = 0.0;
             }
             let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
-            // Nothing gets past a tourniquet.
-            let past = if tied > 0.0 { 0.0 } else { care.pressed * let_through(own[BANDAGE]) };
+            // Nothing gets past a tourniquet that is tight enough.
+            let past = tied.map_or(care.pressed * let_through(own[BANDAGE]), |(_, slack)| slack);
             bleed(own, past, closes, toll);
             wear_out(own);
             if own[LOST] > 0.0 {
@@ -62,6 +76,20 @@ impl Body<'_> {
                     own[BONE] = (own[BONE] - BONE_MENDS * SPLINT_MENDS * care.heal).max(0.0);
                 }
             }
+        }
+    }
+}
+
+/// Weak stitches give way bit by bit under strain, and once the cut has closed they no longer matter.
+fn strain(own: &mut [f32], strains: bool) {
+    if own[CUT_SKIN] == 0.0 {
+        own[SEAM] = 0.0;
+    } else if own[SEAM] > 0.0 && strains {
+        own[SEAM] += SEAM_STRAINS * STEP;
+        if own[SEAM] >= 1.0 {
+            own[SEAM] = 0.0;
+            own[CUT_SKIN] = own[CUT_SKIN].max(REOPENED_CUT);
+            own[BLEED] = own[BLEED].max(REOPENED_BLEED);
         }
     }
 }

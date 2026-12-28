@@ -70,6 +70,21 @@ Tombol di bawah hanya berlaku di layar ini dan tidak ada di Controls:
 | H | sembunyikan armor dan lapisan luar kulit (hanya di layar ini) |
 | Esc atau tombol inventaris | tutup |
 
+Setelah bagian dipilih, layar mendekat ke bagian itu untuk **langkah singkat**. Tombolnya hanya berlaku selama langkah:
+
+| Langkah | Kontrol |
+|---|---|
+| Perban | tahan klik kiri, putar searah jarum jam mengikuti lingkaran, lepas (atau Enter) kalau cukup |
+| Torniket | roda tetikus, atau W/S dan panah atas/bawah, sampai darah berhenti; lalu klik atau Enter |
+| Jahit luka | klik titik 1 sampai 5 sepanjang luka (Enter: berhenti lebih awal) |
+| Suntik, infus, kantong darah | tahan klik kiri di titik yang menyala, jangan goyang sampai habis |
+| Bidai | tarik ujung anggota sampai lurus, lalu lepas |
+| Antiseptik | tahan dan gosok; Enter atau klik kanan: sudah |
+| Cabut panah dengan tang | tarik ujung panah pelan dan lurus mengikuti garis |
+| Semua | Esc atau tombol inventaris: batal, item tidak terpakai |
+
+Dengan **Mode sederhana saat mengobati** (menu Mods → RealHumanCraft, `simpleSteps`, bawaan mati), semua langkah cukup menahan klik kiri.
+
 ## Tombol yang masih kosong
 
 H, I, J, K, M, N, O, R, U, V, Y; F4, F6, F8, F9, F10; `[ ] ; ' , . - = \` dan `` ` ``; Alt kiri, Caps Lock.

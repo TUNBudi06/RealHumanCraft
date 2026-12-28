@@ -1,6 +1,6 @@
 # Tahap 6: medis
 
-Status: **bagian pertama item, dan bagian pertama layar tubuh**.
+Status: **bagian pertama item, layar tubuh, dan langkah interaktif (L4-134, L4-135, L4-139, sebagian L4-140 dan L4-147)**.
 
 ## Yang sudah jadi
 
@@ -25,6 +25,27 @@ Untuk antibiotik, pakai serum luka yang sudah ada.
 - Layar tertutup sendiri kalau kamu pingsan, mati, atau kehilangan dua hati atau lebih sejak dibuka, pasien mati atau lebih dari 3,5 blok, atau item lepas dari tangan.
 - Klien hanya mengirim tangan, sasaran, bagian, dan nomor panah; server memeriksa jarak, garis pandang, item, bagian, dan kesibukan.
 
+## Langkah interaktif (L4-134, L4-135, L4-139, L4-140)
+
+Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada langkah beberapa detik; permainan tetap jalan. Gerak kerja di dunia (dilihat semua orang) berlangsung selama langkah, berputar di tengah gerakannya, lalu diselesaikan. **Ketuk** tidak berubah dan nilainya sama dengan hasil sedang (0,6). Hasil 0,6 ke atas tidak pernah merugikan.
+
+| Langkah | Kalau jelek | Kalau bagus |
+|---|---|---|
+| Perban (5 putaran; tarikan dari jari-jari putaran) | sedikit lapisan atau longgar: darah tetap merembes. Terlalu kencang di lengan atau kaki: ujung di bawahnya kebiruan, otot rusak pelan (mentok 60%), sampai perban diganti | sama dengan ketuk |
+| Torniket (roda) | kurang kencang: darah dan arteri tetap bocor sebagian | sama dengan ketuk; lamanya tetap dihitung |
+| Jahit (5 titik) | bekas luka lebih besar; jahitan lemah terbuka kalau dipakai lari atau bekerja keras sebelum luka menutup | bekas luka lebih kecil |
+| Suntik / infus | agak meleset: memar. Meleset jauh: memar, obat tidak masuk, item tidak terpakai | sama dengan ketuk |
+| Bidai (luruskan dulu) | tulang patah menyambung bengkok | sama dengan ketuk |
+| Antiseptik (gosok) | sebagian tertutup: efek dan noda sebagian | sama dengan ketuk |
+| Tang (tarik) | cepat atau miring: lebih sobek, lebih berdarah, lebih sakit | sedikit lebih ringan |
+
+- **Mode sederhana** (`simpleSteps`, klien, bawaan mati): cukup tahan tombol, hasil sedang.
+- **Goyang kursor:** dari nyeri, darah hilang, kurang tidur atau adrenalin habis, terhuyung, dan tangan pengganti yang belum terlatih (`vital.skill`); diri sendiri 1,3 kali. Belum ada nilai keahlian medis di mod, jadi tidak ada bantuan bidik dokter.
+- **Punggung sendiri** tidak bisa diperban: dada dan perut digelapkan saat dilihat dari belakang atau kalau semua lukanya di punggung (ketuk juga ditolak).
+- **Server yang memutuskan** (`Actions.step`): klien hanya mengirim mutu (0-1), tarikan perban, sasaran, dan bagian. Harus ada tindakan yang sedang menunggu langkah, pada sasaran dan bagian itu; NaN ditolak; nilai dijepit 0-1; dikirim sebelum 0,75 detik paling tinggi dinilai sedang; tidak dikirim 30 detik: batal. Selesainya tidak pernah lebih cepat daripada ketuk. Terpukul, bergerak, atau Esc: batal, item utuh.
+- Nilai baru per bagian tubuh (`tight`, `slack`, `seam`) ikut tersimpan dan tersinkron; save lama terbaca (nol). Angkanya di `native/physiology/src/tuning.rs`. Tanpa Rust, ketiganya tidak berpengaruh.
+- Kodenya: `Steps.java` (langkah dan gambarnya), `BodyScreen.java`, `Actions.java`.
+
 ## Bentuk dan gerak torniket, bidai, antiseptik, kit jahit
 
 - Di badan (dunia, ragdoll, mayat, gambar inventori, layar tubuh): torniket berupa pita ketat dengan tongkat pemutar dan penjepit; bidai berupa dua bilah kayu dengan tiga ikatan; jahitan berupa benang gelap melintang di sayatan; antiseptik berupa noda iodin yang pudar sekitar 90 detik. Kodenya `Wear.java`, lewat `Wounds3d` seperti perban.
@@ -35,9 +56,10 @@ Untuk antibiotik, pakai serum luka yang sudah ada.
 
 ## Belum ada
 
-- Mini-game tiap item (L4-134), tangan gemetar dan keahlian (L4-135), ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada), pasien meronta (L4-137).
+- Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada), pasien meronta (L4-137).
+- Gips dan salep (L4-134 baru bidai dan antiseptik). Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
 - L4-141 sampai L4-144 dan L4-146 (pinset, sendi lepas, denyut, catatan dari layar, tanda periksa). Catatan "dipakai/diberi" yang sudah ada tetap tertulis.
-- Menarik panah dengan menggeser mouse (L4-140 baru pilihannya).
+- Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Sorotan tipis di dunia sebelum dipakai (L4-133).
 - Tes dua klien multiplayer (L4-147).

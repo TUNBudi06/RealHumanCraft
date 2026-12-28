@@ -78,6 +78,23 @@ final class Wear {
             if (splinted) splint(bone, out, light, limb, o + (tied ? 0.1f : 0), splinting);
             pose.popPose();
         }
+        // Below a bandage pulled far too tight the limb turns blue.
+        for (String region : anatomy.regions()) {
+            float tight = state.getOrDefault(region + ".tight", 0f);
+            if (tight == 0 || state.containsKey(region + ".lost") || Wounds3d.covered(body, Marks.PARTS.indexOf(Works.partOf(region)))) continue;
+            var limb = limb(parts, region);
+            if (limb == null) continue;
+            var blue = buffers.getBuffer(RenderType.entityTranslucent(PICTURE));
+            var bone = pose(pose, limb);
+            // From the bandage down to the end of the part.
+            boolean upper = !region.endsWith("forearm") && !region.endsWith("shin");
+            float o = sleeve ? SLEEVE + 0.05f : 0.05f, end = upper ? 2 * limb.bottom - limb.top : limb.bottom;
+            box(bone, blue, light, limb.x0 - o, (limb.top + limb.bottom) / 2 + 1, limb.z0 - o, limb.x1 + o, end + o, limb.z1 + o, WHITE,
+                    FastColor.ARGB32.color((int) (60 + 100 * tight), 70, 80, 190));
+            pose.popPose();
+            // The solid things below need their buffer again.
+            out = null;
+        }
         // Painted on the skin of players; creatures get a patch.
         if (body instanceof Player || body instanceof Remains) return;
         for (var mark : Marks.of(body)) {

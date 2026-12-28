@@ -847,6 +847,189 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** Starts a treatment by hand; false when the server refuses it. */
+    private static boolean begin(ServerPlayer player, net.minecraft.world.item.Item item, String region) {
+        Actions.clear();
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+        return Actions.ask(player, new Actions.Ask(false, player.getId(), region, -1, true));
+    }
+
+    /** A whole treatment by hand with this result, reported after a plausible time. */
+    private static void byHand(GameTestHelper test, ServerPlayer player, net.minecraft.world.item.Item item, String region, float quality, float tight) {
+        int now = test.getLevel().getServer().getTickCount();
+        test.assertTrue(begin(player, item, region) && Actions.waiting(player), "could not start " + item);
+        test.assertTrue(Actions.step(player, new Actions.Step(player.getId(), region, quality, tight, false), now + 40), "the step was not taken: " + item);
+        Actions.tick(now + 2000);
+        test.assertTrue(!Actions.busy(player) && player.getMainHandItem().isEmpty(), item + " did not finish");
+    }
+
+    private static ServerPlayer hurt(GameTestHelper test, Map<String, Float> state) {
+        var player = person(test);
+        player.setData(Injuries.STATE, new HashMap<>(state));
+        return player;
+    }
+
+    /** What the step by hand in the body screen is worth: well done as a tap, badly done worse. */
+    @GameTest(template = "empty")
+    public static void aStepDecidesTheResult(GameTestHelper test) {
+        String arm = "left_forearm";
+        // Bandage: whole and firm, few loose rounds, pulled far too tight.
+        var player = hurt(test, Map.of());
+        byHand(test, player, Things.BANDAGE, arm, 1, 0.5f);
+        test.assertTrue(Vitals.get(player, arm + ".bandage") == 1 && Vitals.get(player, arm + ".tight") == 0, "a good bandage: " + Injuries.of(player));
+        byHand(test, player, Things.BANDAGE, arm, 0.2f, 0.1f);
+        test.assertTrue(Vitals.get(player, arm + ".bandage") < 0.25f, "a loose bandage holds as much, or the old one stayed: " + Injuries.of(player));
+        byHand(test, player, Things.BANDAGE, arm, 1, 1);
+        test.assertTrue(Vitals.get(player, arm + ".tight") > 0.9f, "not too tight: " + Injuries.of(player));
+        byHand(test, player, Things.BANDAGE, arm, 1, 0.5f);
+        test.assertTrue(Vitals.get(player, arm + ".tight") == 0, "changing it does not loosen it: " + Injuries.of(player));
+        byHand(test, player, Things.BANDAGE, "chest", 1, 1);
+        test.assertTrue(Vitals.get(player, "chest.tight") == 0, "a chest is no limb: " + Injuries.of(player));
+
+        // Tourniquet.
+        for (float quality : new float[] {1, 0.3f}) {
+            player = hurt(test, Map.of(arm + ".bleed", 0.8f));
+            byHand(test, player, Things.TOURNIQUET, arm, quality, 0.5f);
+            float slack = Vitals.get(player, arm + ".slack");
+            test.assertTrue(Vitals.get(player, arm + ".tourniquet") > 0 && (quality == 1 ? slack == 0 : Math.abs(slack - 0.5f) < 0.01f), quality + ": " + Injuries.of(player));
+        }
+
+        // Stitches: neat ones leave a smaller scar, ragged ones a bigger one that may open.
+        float[] scar = new float[2];
+        for (int i = 0; i < 2; i++) {
+            player = hurt(test, Map.of());
+            Injuries.hit(player, new Injuries.Blow(Injuries.Kind.CUT, 6, arm, null, null));
+            byHand(test, player, Things.SUTURE_KIT, arm, i == 0 ? 1 : 0.1f, 0.5f);
+            scar[i] = (float) Marks.of(player).stream().filter(Marks.Mark::stitched).mapToDouble(Marks.Mark::size).max().orElseThrow();
+            test.assertTrue(i == 0 == (Vitals.get(player, arm + ".seam") == 0) && Vitals.get(player, arm + ".cut") <= 0.1f, "stitches " + i + ": " + Injuries.of(player));
+        }
+        test.assertTrue(scar[0] < 0.8f * scar[1], "scars %s and %s".formatted(scar[0], scar[1]));
+        // Running opens them, and the threads are gone.
+        for (int i = 0; i < 60 && Vitals.get(player, arm + ".seam") > 0; i++) {
+            player.setSprinting(true);
+            Vitals.live(List.of(player), 1, 0, Vitals.NOTHING);
+        }
+        test.assertTrue(Vitals.get(player, arm + ".cut") > 0.3f && Marks.of(player).stream().noneMatch(Marks.Mark::stitched), "weak stitches held: " + Injuries.of(player));
+
+        // Needle: close enough bruises, a miss gives nothing and keeps the syringe.
+        for (float quality : new float[] {1, 0.4f}) {
+            player = hurt(test, Map.of());
+            byHand(test, player, Things.PAINKILLER, "left_upper_arm", quality, 0.5f);
+            test.assertTrue(Vitals.get(player, "vital.numb") > 0.6f && quality == 1 == (Vitals.get(player, "left_upper_arm.bruise") == 0), quality + ": " + Injuries.of(player));
+        }
+        player = hurt(test, Map.of());
+        int now = test.getLevel().getServer().getTickCount();
+        test.assertTrue(begin(player, Things.PAINKILLER, "left_upper_arm"), "no needle");
+        Actions.step(player, new Actions.Step(player.getId(), "left_upper_arm", 0, 0.5f, false), now + 40);
+        test.assertTrue(!Actions.busy(player) && !player.getMainHandItem().isEmpty() && Vitals.get(player, "vital.numb") == 0 && Vitals.get(player, "left_upper_arm.bruise") > 0,
+                "a miss: " + Injuries.of(player));
+
+        // Splint: not pulled straight, the bone sets crooked.
+        for (float quality : new float[] {1, 0}) {
+            player = hurt(test, Map.of("left_shin.bone", 1f));
+            byHand(test, player, Things.SPLINT, "left_shin", quality, 0.5f);
+            test.assertTrue(Vitals.get(player, "left_shin.splint") == 1 && (quality == 1) == (Vitals.get(player, "left_shin.crooked") == 0), quality + ": " + Injuries.of(player));
+        }
+
+        // Antiseptic: half covered works half.
+        for (float quality : new float[] {1, 0.3f}) {
+            player = hurt(test, Map.of("chest.infection", 0.25f));
+            byHand(test, player, Things.ANTISEPTIC, "chest", quality, 0.5f);
+            float germs = Vitals.get(player, "chest.infection");
+            test.assertTrue(quality == 1 ? germs == 0 : germs > 0.1f && germs < 0.2f && Vitals.get(player, "chest.iodine") == 0.5f, quality + ": " + Injuries.of(player));
+        }
+
+        // Tongs: yanked out, it tears more.
+        float[] bleeds = new float[2];
+        for (int i = 0; i < 2; i++) {
+            player = hurt(test, Map.of());
+            Stuck.set(player, List.of(new Stuck(new ItemStack(Items.ARROW), "chest", new Vec3(0, 1.2, 0.2), new Vec3(0, 0, -1), 0.1f, true, false)));
+            int start = test.getLevel().getServer().getTickCount();
+            test.assertTrue(begin(player, Things.FORCEPS, "chest"), "no pull");
+            Actions.step(player, new Actions.Step(player.getId(), "chest", i == 0 ? 1 : 0, 0.5f, false), start + 40);
+            Actions.tick(start + 2000);
+            bleeds[i] = Vitals.get(player, "chest.bleed");
+            test.assertTrue(Stuck.of(player).isEmpty(), "the arrow stayed");
+        }
+        test.assertTrue(bleeds[1] > 1.5f * bleeds[0], "gently %s, yanked %s".formatted(bleeds[0], bleeds[1]));
+
+        // A tap is still worth what it was.
+        player = hurt(test, Map.of(arm + ".bleed", 0.5f, "left_shin.bone", 1f));
+        for (var item : List.of(Things.BANDAGE, Things.TOURNIQUET, Things.SPLINT)) {
+            Actions.clear();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+            test.assertTrue(Actions.ask(player, new Actions.Ask(false, player.getId(), item == Things.SPLINT ? "left_shin" : arm, -1)) && !Actions.waiting(player), "tap " + item);
+            Actions.tick(now + 2000);
+        }
+        test.assertTrue(Vitals.get(player, arm + ".bandage") == 1 && Vitals.get(player, arm + ".tight") == 0 && Vitals.get(player, arm + ".slack") == 0
+                && Vitals.get(player, "left_shin.splint") == 1 && Vitals.get(player, "left_shin.crooked") == 0, "a tap changed: " + Injuries.of(player));
+        Actions.clear();
+        test.succeed();
+    }
+
+    /** What a changed client could report: never better than an honest one, and without a running step nothing. */
+    @GameTest(template = "empty")
+    public static void stepsCannotBeCheated(GameTestHelper test) {
+        String arm = "left_forearm";
+        var player = hurt(test, Map.of(arm + ".bleed", 0.8f));
+        int now = test.getLevel().getServer().getTickCount(), own = player.getId();
+        var good = new Actions.Step(own, arm, 1, 0.5f, false);
+        test.assertTrue(!Actions.step(player, good, now + 40), "a step without work was taken");
+        // A tap waits for no step.
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+        Actions.ask(player, new Actions.Ask(false, own, arm, -1));
+        test.assertTrue(!Actions.step(player, new Actions.Step(own, arm, 0, 0.5f, false), now + 40), "a step changed a tap");
+
+        test.assertTrue(begin(player, Things.TOURNIQUET, arm), "no start");
+        for (var wrong : List.of(new Actions.Step(own + 1, arm, 1, 0.5f, false), new Actions.Step(own, "right_forearm", 1, 0.5f, false),
+                new Actions.Step(own, arm, Float.NaN, 0.5f, false), new Actions.Step(own, arm, 1, Float.NaN, false))) {
+            test.assertTrue(!Actions.step(player, wrong, now + 40) && Actions.waiting(player), "taken: " + wrong);
+        }
+        // Never reported: nothing arrives, and in the end it is broken off with the item kept.
+        Actions.tick(now + Actions.MOST / 2);
+        test.assertTrue(Actions.waiting(player) && Vitals.get(player, arm + ".tourniquet") == 0, "done without a step");
+        Actions.tick(now + Actions.MOST + 5);
+        test.assertTrue(!Actions.busy(player) && !player.getMainHandItem().isEmpty(), "never given up");
+
+        // Broken off.
+        test.assertTrue(begin(player, Things.TOURNIQUET, arm) && Actions.step(player, new Actions.Step(own, arm, 1, 1, true), now + 40), "no break off");
+        test.assertTrue(!Actions.busy(player) && !player.getMainHandItem().isEmpty(), "breaking off used it up");
+
+        // More than the whole is the whole.
+        byHand(test, player, Things.BANDAGE, arm, 5, 5);
+        test.assertTrue(Vitals.get(player, arm + ".bandage") == 1 && Vitals.get(player, arm + ".tight") == 1, "not clamped: " + Injuries.of(player));
+
+        // At once: no better than a tap, and no sooner done.
+        player.setData(Injuries.STATE, new HashMap<>(Map.of(arm + ".cut", 0.8f)));
+        test.assertTrue(begin(player, Things.SUTURE_KIT, arm) && Actions.step(player, new Actions.Step(own, arm, 1, 1, false), now + 1), "no start");
+        Actions.tick(now + 10);
+        test.assertTrue(Actions.busy(player) && Vitals.get(player, arm + ".cut") == 0.8f, "done at once: " + Injuries.of(player));
+        Actions.tick(now + 2000);
+        double size = Marks.of(player).stream().filter(Marks.Mark::stitched).mapToDouble(Marks.Mark::size).max().orElseThrow();
+        test.assertTrue(Math.abs(size - 0.5) < 0.01, "an instant step left a neat scar: " + size);
+
+        // Far from the patient it stops, step or not.
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 1);
+        husk.moveTo(player.position().add(1.5, 0, 0));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, husk.getId(), arm, -1, true)), "refused on another");
+        husk.moveTo(player.position().add(8, 0, 0));
+        Actions.tick(now + 5);
+        test.assertTrue(!Actions.busy(player) && !Actions.step(player, new Actions.Step(husk.getId(), arm, 1, 0.5f, false), now + 40), "still going");
+
+        // Nobody bandages their own back.
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("chest.cut", 0.5f)));
+        player.setData(Marks.MARKS, List.of(new Marks.Mark("chest", 1, 1, new Vec3(0.5, 0.7, 0), 0.5f, 0.5f, 7)));
+        test.assertTrue(!begin(player, Things.BANDAGE, "chest"), "bandaged their own back");
+        husk.moveTo(player.position().add(1.5, 0, 0));
+        husk.setData(Injuries.STATE, new HashMap<>(Map.of("chest.cut", 0.5f)));
+        husk.setData(Marks.MARKS, player.getData(Marks.MARKS));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, husk.getId(), "chest", -1, true)), "another's back is refused too");
+        Actions.clear();
+        husk.discard();
+        test.succeed();
+    }
+
     /** The body screen's wishes: the chosen place is treated, on yourself and on another. */
     @GameTest(template = "empty")
     public static void aChosenPlaceIsTreated(GameTestHelper test) {

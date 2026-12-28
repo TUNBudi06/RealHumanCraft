@@ -176,20 +176,25 @@ final class Marks {
 
     /** Puts threads in every open cut of a region, before the cut is closed to a trace. */
     static void stitch(LivingEntity body, String region, Map<String, Float> state) {
+        stitch(body, region, state, 1);
+    }
+
+    /** @param scar how big the scar gets, compared to the wound */
+    static void stitch(LivingEntity body, String region, Map<String, Float> state, float scar) {
         List<Mark> marks = new ArrayList<>(of(body));
         int cut = KINDS.indexOf("cut");
         boolean found = false;
         for (int i = 0; i < marks.size(); i++) {
             var m = marks.get(i);
             if (m.kind != cut || m.peak <= 0 || !m.region.equals(region)) continue;
-            marks.set(i, new Mark(region, m.part, cut, m.spot, m.size, m.peak, m.seed | SEWN));
+            marks.set(i, new Mark(region, m.part, cut, m.spot, Math.min(1, m.size * scar), m.peak, m.seed | SEWN));
             found = true;
         }
         // A cut without a mark, from a command or after many other wounds, gets one in front.
         for (var area : found ? List.<Layout.Area>of() : Layout.of(Anatomy.of(body)).areas) {
             if (!area.region.equals(region)) continue;
             var m = mark(area, cut, new Vec3(0.5, 0.5, 1), 0.5f, state.getOrDefault(region + ".cut", 0f), body.getRandom());
-            marks.add(new Mark(region, m.part, cut, m.spot, m.size, m.peak, m.seed | SEWN));
+            marks.add(new Mark(region, m.part, cut, m.spot, Math.min(1, m.size * scar), m.peak, m.seed | SEWN));
         }
         if (!marks.equals(of(body))) body.setData(MARKS, List.copyOf(marks));
     }
@@ -211,12 +216,17 @@ final class Marks {
         };
     }
 
+    /** Stitches that gave way: the cut is open again. */
+    private static boolean torn(Mark m, Map<String, Float> state) {
+        return m.stitched() && state.getOrDefault(m.region + ".cut", 0f) > 0.3f;
+    }
+
     /** Healed wounds become scars, or nothing when they were small. */
     static void heal(LivingEntity body, Map<String, Float> after, float seconds) {
         var marks = of(body);
         if (marks.isEmpty()) return;
         boolean fade = ServerConfig.SCARS_FADE.get() && marks.stream().anyMatch(m -> m.peak <= 0);
-        if (!fade && marks.stream().noneMatch(m -> m.peak > 0 && !after.containsKey(m.key()) || after.containsKey(m.region + ".lost"))) return;
+        if (!fade && marks.stream().noneMatch(m -> m.peak > 0 && !after.containsKey(m.key()) || after.containsKey(m.region + ".lost") || torn(m, after))) return;
         List<Mark> kept = new ArrayList<>();
         for (var m : marks) {
             float size = m.size, peak = m.peak;
@@ -226,7 +236,7 @@ final class Marks {
                 if (m.kind == 0) continue;
                 peak = 0;
             }
-            if (peak > 0 || size >= 0.12f) kept.add(new Mark(m.region, m.part, m.kind, m.spot, size, peak, m.seed));
+            if (peak > 0 || size >= 0.12f) kept.add(new Mark(m.region, m.part, m.kind, m.spot, size, peak, torn(m, after) ? m.seed & ~SEWN : m.seed));
         }
         if (kept.isEmpty()) body.removeData(MARKS);
         else body.setData(MARKS, List.copyOf(kept));

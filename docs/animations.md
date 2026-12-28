@@ -19,6 +19,8 @@ Gerakan pemain T5 dibuat di Blockbench (`art-source/player_stage5.bbmodel`), ger
 
 Pingsan tampil sebagai ragdoll; file `faint` dipakai kalau ragdoll atau Rust mati. Lengan hilang di TPP terlihat sebagai lengan yang terpotong.
 
+Langkah interaktif di layar tubuh (tahap 6): selama pemain mengerjakannya, gerak kerja yang sama berjalan lalu bolak-balik di bagian tengahnya (`Works.Work.time`), dan setelah langkah selesai diteruskan sampai akhir. Animasi di layar (perban melilit, torniket diputar, jahitan, jarum, panah ditarik) digambar 2D oleh `Steps.java`. Status: jadi; difoto, gerak bolak-baliknya belum dilihat sebagai video.
+
 ## Gerakan prosedural (dihitung Rust, crate `motion`)
 
 Ditambahkan di atas semua animasi lain, untuk pemain dan mob berbentuk manusia (zombie, skeleton, piglin, dan sejenisnya).
