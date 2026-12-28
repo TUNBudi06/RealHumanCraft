@@ -45,19 +45,27 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
     }
 
     static void draw(EntityModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity body, ResourceLocation skin) {
-        if (body.isInvisible() || Marks.of(body).isEmpty()) return;
+        if (body.isInvisible() || Marks.of(body).isEmpty() && Injuries.of(body).keySet().stream().noneMatch(k -> k.endsWith(".bandage"))) return;
         var parts = PartPoser.capture(() -> model.renderToBuffer(pose, Ragdoll.NOWHERE, 0, 0, -1)).parts;
         draw(parts, model instanceof PlayerModel<?> p && Stumps.sleeve(p, p.body).visible, pose, buffers, light, body, skin);
     }
 
     static void draw(List<PartPoser.Found> parts, boolean sleeve, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity body, ResourceLocation skin) {
         var marks = Marks.of(body);
-        if (body.isInvisible() || marks.isEmpty()) return;
+        if (body.isInvisible()) return;
         RealHumanCraft.timed(Cost.GORE, () -> {
             var state = Injuries.of(body);
             // A broken bone and what is inside show at one wound of a region only.
             var shown = new HashSet<String>();
             var out = buffers.getBuffer(RenderType.entityCutoutNoCull(Stumps.PICTURE));
+            for (var e : state.entrySet()) {
+                if (!e.getKey().endsWith(".bandage") || e.getValue() <= 0) continue;
+                String region = e.getKey().substring(0, e.getKey().length() - 8);
+                if (state.containsKey(region + ".lost")) continue;
+                for (var f : parts) {
+                    if (((PartPoser.Named) (Object) f.part()).rhc$name().equals(Works.partOf(region)) && !f.part().cubes.isEmpty()) wrap(region, state.getOrDefault(region + ".bleed", 0f) > 0.05f, f, pose, out, light);
+                }
+            }
             for (var mark : marks) {
                 if (mark.part() > 0 && state.containsKey(mark.region() + ".lost") || covered(body, mark.part())) continue;
                 String name = Marks.PARTS.get(mark.part());
@@ -68,6 +76,30 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
                 }
             }
         });
+    }
+
+    /** A band of cloth around the part of the limb that is this region, soaked while it still bleeds. */
+    private static void wrap(String region, boolean soaked, PartPoser.Found found, PoseStack pose, VertexConsumer out, int light) {
+        var box = found.part().cubes.getFirst();
+        // Where along the part it lies, from its top.
+        float from = region.endsWith("forearm") || region.endsWith("shin") ? 0.55f : region.equals("belly") ? 0.55f : region.equals("head") ? 0.1f : region.equals("neck") ? 0.8f : 0.15f;
+        float top = box.minY + from * (box.maxY - box.minY), bottom = top + 0.3f * (box.maxY - box.minY), out1 = SLEEVE + 0.12f;
+        pose.pushPose();
+        pose.last().pose().set(found.pose());
+        PartPoser.bend(found.part(), (top + bottom) / 2, pose.last());
+        float x0 = box.minX - out1, x1 = box.maxX + out1, z0 = box.minZ - out1, z1 = box.maxZ + out1;
+        float[][] corners = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
+        float u = soaked ? 0.5f : 0.25f;
+        for (int side = 0; side < 4; side++) {
+            float[] a = corners[side], b = corners[(side + 1) % 4];
+            float nx = side == 1 ? 1 : side == 3 ? -1 : 0, nz = side == 0 ? -1 : side == 2 ? 1 : 0;
+            for (int i = 0; i < 4; i++) {
+                float[] p = i == 1 || i == 2 ? b : a;
+                out.addVertex(pose.last(), p[0] / 16, (i < 2 ? top : bottom) / 16, p[1] / 16).setColor(-1).setUv(u + (i == 1 || i == 2 ? 0.24f : 0.01f), i < 2 ? 0.76f : 0.99f)
+                        .setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(), nx, 0, nz);
+            }
+        }
+        pose.popPose();
     }
 
     private static boolean covered(LivingEntity body, int part) {

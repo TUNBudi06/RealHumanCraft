@@ -66,7 +66,8 @@ public final class Blood {
             SHOES.put(body, new double[] {PRINTS, feet.x, feet.z});
             return;
         }
-        if (shoes == null || Math.hypot(feet.x - shoes[1], feet.z - shoes[2]) < STEP) return;
+        boolean limps = Injuries.of(body).keySet().stream().anyMatch(k -> (k.endsWith("_shin.bone") || k.endsWith("_thigh.bone")));
+        if (shoes == null || Math.hypot(feet.x - shoes[1], feet.z - shoes[2]) < (limps && shoes[0] % 2 == 0 ? STEP / 3 : STEP)) return;
         double yaw = Math.toRadians(body.yBodyRot), side = shoes[0] % 2 == 0 ? 0.12 : -0.12;
         var at = body.position().add(Math.cos(yaw) * side, 0.05, Math.sin(yaw) * side);
         SPLASHES.add(new Splash(body.getId(), at.toVector3f(), new Vector3f(0, -1, 0), 0.2f + 1.2f * (float) shoes[0] / PRINTS, COLORS.getOrDefault(body.getId(), Splash.RED)));
@@ -76,6 +77,10 @@ public final class Blood {
     }
 
     static void receive(Splash s) {
+        if (s.color() == Splash.SCRATCH) {
+            Scratches.add(new Vec3(s.at()), s.way());
+            return;
+        }
         COLORS.put(s.entity(), s.color());
         var mc = Minecraft.getInstance();
         if (mc.level != null) {
@@ -112,6 +117,7 @@ public final class Blood {
     static int drops;
 
     static void clear() {
+        Scratches.ALL.clear();
         STAINS.clear();
         SPLASHES.clear();
         COLORS.clear();
@@ -362,7 +368,7 @@ public final class Blood {
     // --- Drawing ---------------------------------------------------------------------
 
     static void draw(Minecraft mc, PoseStack pose, Camera camera, float partial) {
-        if (STAINS.isEmpty() && falling.isEmpty() && Flies.AROUND.isEmpty()) return;
+        if (STAINS.isEmpty() && falling.isEmpty() && Flies.AROUND.isEmpty() && Scratches.ALL.isEmpty()) return;
         var buffers = mc.renderBuffers().bufferSource();
         var type = RenderType.entityShadow(PICTURE);
         var out = buffers.getBuffer(type);
@@ -401,6 +407,7 @@ public final class Blood {
                 }
             }
         }
+        Scratches.draw(mc.level, last, out, origin, (SPOTS + 0.5f) / (SPOTS + 1));
         float time = (mc.level.getGameTime() % 24000 + partial) / 20f;
         for (var body : Flies.AROUND) {
             var at = body.getPosition(partial).subtract(origin);

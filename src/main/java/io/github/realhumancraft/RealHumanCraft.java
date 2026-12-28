@@ -236,7 +236,9 @@ public final class RealHumanCraft {
             if (Vitals.useless(e.getEntity(), InteractionHand.MAIN_HAND)) e.setCanceled(true);
             else if (e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity body && Fallen.struck(p, body) && !body.isAlive()) e.setCanceled(true);
         });
+        NeoForge.EVENT_BUS.addListener(Scrapes::arrow);
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
+            Scrapes.slash(e);
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {

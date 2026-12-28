@@ -123,6 +123,7 @@ final class Injuries {
         boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, e.getSource());
         var result = hit(victim, blow, ours);
         if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
+        if (result != null) Scrapes.after(victim, e.getSource(), e.getNewDamage());
         if (result != null && (blow.kind == Kind.CUT || blow.kind == Kind.PIERCE || blow.kind == Kind.SEVER) && e.getSource().getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
         if (result != null && ours) {
             e.setNewDamage(blow.damage * result.letIn);
@@ -144,7 +145,8 @@ final class Injuries {
 
     /** Null for damage that does not wound, such as hunger or drowning. */
     static Kind kind(DamageSource source) {
-        if (source.is(IS_PIERCE)) return Kind.PIERCE;
+        // Falling onto a spike goes in.
+        if (source.is(IS_PIERCE) || source.is(DamageTypes.STALAGMITE)) return Kind.PIERCE;
         if (source.is(IS_BLUNT)) {
             var weapon = source.getWeaponItem();
             if (weapon != null && weapon.is(CUTS)) return Kind.CUT;
