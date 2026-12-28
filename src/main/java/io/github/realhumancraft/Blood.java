@@ -362,7 +362,7 @@ public final class Blood {
     // --- Drawing ---------------------------------------------------------------------
 
     static void draw(Minecraft mc, PoseStack pose, Camera camera, float partial) {
-        if (STAINS.isEmpty() && falling.isEmpty()) return;
+        if (STAINS.isEmpty() && falling.isEmpty() && Flies.AROUND.isEmpty()) return;
         var buffers = mc.renderBuffers().bufferSource();
         var type = RenderType.entityShadow(PICTURE);
         var out = buffers.getBuffer(type);
@@ -401,8 +401,28 @@ public final class Blood {
                 }
             }
         }
+        float time = (mc.level.getGameTime() % 24000 + partial) / 20f;
+        for (var body : Flies.AROUND) {
+            var at = body.getPosition(partial).subtract(origin);
+            float rot = Vitals.get(body, Rot.ROT);
+            for (int i = 0; i < 2 + rot * 8; i++) {
+                float a = time * (2.3f + 0.4f * i) + i * 2.1f, b = time * (3.7f - 0.2f * i) + i;
+                box(out, last, (float) at.x + 0.45f * Mth.cos(a), (float) at.y + 0.75f + 0.25f * Mth.sin(b), (float) at.z + 0.45f * Mth.sin(a * 0.8f), 0.022f);
+            }
+        }
         pose.popPose();
         buffers.endBatch(type);
+    }
+
+    /** A black speck with three sides, seen from above and two ways. */
+    private static void box(VertexConsumer out, PoseStack.Pose pose, float x, float y, float z, float r) {
+        float u = (SPOTS + 0.5f) / (SPOTS + 1);
+        for (int face = 0; face < 3; face++) {
+            for (int k = 0; k < 4; k++) {
+                float s = k == 1 || k == 2 ? r : -r, t = k < 2 ? -r : r;
+                corner(out, pose, x + (face == 0 ? 0 : s), y + (face == 0 ? s : face == 1 ? 0 : t), z + (face == 2 ? 0 : t), u, 0.5f, 0xFF101010);
+            }
+        }
     }
 
     private static void corner(VertexConsumer out, PoseStack.Pose pose, float x, float y, float z, float u, float v, int color) {

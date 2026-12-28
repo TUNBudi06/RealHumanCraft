@@ -150,6 +150,11 @@ final class Journal {
         if (body == reader) Exam.of(reader);
         if (!body.isAlive()) {
             lines.add(text("exam.cause", causeOf(body)));
+            // Stiffness and decay only tell roughly how long ago it was.
+            float rot = Vitals.get(body, Rot.ROT), stiff = Vitals.get(body, "vital.rigor");
+            long minutes = Pieces.age(body, body.level()) / 1200;
+            lines.add(text(rot > 0.3f ? "exam.since.rotting" : stiff > 0 ? "exam.since.stiff" : "exam.since.fresh", Math.max(1, minutes)));
+            lines.addAll(clues(body));
             if (body instanceof ServerPlayer p) {
                 String why = Ghost.hopeless(p);
                 lines.add(why == null ? text("exam.hope", Ghost.secondsLeft(p) / 60 + 1) : text("hopeless." + why));
@@ -158,6 +163,15 @@ final class Journal {
         var wounds = Injuries.describe(Injuries.of(body), Bodies.of(body));
         lines.addAll(wounds.isEmpty() ? List.of(text("exam.whole")) : wounds);
         if (reader.connection.hasChannel(Report.TYPE)) PacketDistributor.sendToPlayer(reader, new Report(false, text(body.isAlive() ? "exam.title" : "exam.corpse", body.getDisplayName()), lines, 0));
+    }
+
+    /** Which kind of thing made the wounds, and whether the arms were held up against it. */
+    private static List<Component> clues(LivingEntity body) {
+        var marks = Marks.of(body).stream().filter(m -> m.peak() > 0).toList();
+        List<Component> lines = new ArrayList<>(marks.stream()
+                .map(m -> (m.seed() & Marks.CLAWS) != 0 ? "claws" : Marks.KINDS.get(m.kind())).distinct().<Component>map(k -> text("exam.weapon." + k)).toList());
+        if (marks.stream().anyMatch(m -> m.region().endsWith("forearm") && (m.kind() == 1 || m.kind() == 2))) lines.add(text("exam.defence"));
+        return lines;
     }
 
     private static MutableComponent text(String key, Object... words) {

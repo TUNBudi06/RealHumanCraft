@@ -702,6 +702,10 @@ public final class ServerTests {
             }
             test.assertTrue(Injuries.of(zombie).values().stream().anyMatch(v -> v > 0), "a fall and not a scratch");
             RealHumanCraft.LOG.info("Two corpses cost {} us per tick; the zombie: {}", (int) Fallen.micros, Injuries.of(zombie));
+            for (int i = 0; i < 13; i++) Rot.tick(zombie, 1);
+            test.assertTrue(Vitals.get(zombie, Rot.ROT) == 1, "not rotten: " + Vitals.get(zombie, Rot.ROT));
+            Rot.bones(zombie);
+            test.assertTrue(!level.getEntitiesOfClass(ItemEntity.class, zombie.getBoundingBox().inflate(2), e -> e.getItem().is(Items.BONE)).isEmpty(), "no bones are left");
             for (var body : List.of(zombie, cow)) body.discard();
             test.succeed();
         });

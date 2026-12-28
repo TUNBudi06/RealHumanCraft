@@ -374,5 +374,15 @@
   "item.realhumancraft.severed_part": "Potongan tubuh",
   "entity.realhumancraft.remains": "Potongan tubuh",
   "realhumancraft.configuration.cameraBlood": "Darah di kamera",
-  "key.realhumancraft.wipe": "Usap darah di muka"
+  "key.realhumancraft.wipe": "Usap darah di muka",
+  "realhumancraft.exam.since.fresh": "Meninggal sekitar %s menit lalu; belum atau sudah tidak kaku.",
+  "realhumancraft.exam.since.stiff": "Mayatnya kaku: meninggal sekitar %s menit.",
+  "realhumancraft.exam.since.rotting": "Sudah membusuk: meninggal sekitar %s menit atau lebih.",
+  "realhumancraft.exam.weapon.bruise": "Memar: benda tumpul.",
+  "realhumancraft.exam.weapon.cut": "Sayatan: senjata bermata.",
+  "realhumancraft.exam.weapon.hole": "Lubang: tusukan atau proyektil.",
+  "realhumancraft.exam.weapon.burn": "Luka bakar: api atau ledakan.",
+  "realhumancraft.exam.weapon.bite": "Bekas gigi: gigitan.",
+  "realhumancraft.exam.weapon.claws": "Goresan sejajar: cakar.",
+  "realhumancraft.exam.defence": "Luka di lengan bawah: korban sempat menangkis."
 }

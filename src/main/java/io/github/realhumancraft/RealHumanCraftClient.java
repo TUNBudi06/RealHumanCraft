@@ -175,6 +175,7 @@ public final class RealHumanCraftClient {
         GhostView.tick(mc);
         Feelings.tick(Minecraft.getInstance());
         OnLens.tick(mc);
+        Flies.tick(mc);
         WatchView.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.SKIN, () -> Skin.tick(mc));

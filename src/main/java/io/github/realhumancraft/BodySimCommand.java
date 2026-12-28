@@ -90,6 +90,13 @@ final class BodySimCommand {
                         .suggests((c, b) -> SharedSuggestionProvider.suggest(SETTABLE, b))
                         .then(argument("percent", FloatArgumentType.floatArg(0, 100))
                                 .executes(c -> set(c.getSource(), StringArgumentType.getString(c, "vital"), 1 - FloatArgumentType.getFloat(c, "percent") / 100)))))
+                // To see decay without waiting for it; the dead cannot be picked by a selector.
+                .then(literal("rot").then(argument("percent", FloatArgumentType.floatArg(0, 100)).executes(c -> {
+                    var near = c.getSource().getPosition();
+                    var dead = Fallen.ALL.keySet().stream().filter(e -> !e.isAlive() && e.position().distanceToSqr(near) < 64).toList();
+                    dead.forEach(e -> Fallen.mark(e, Rot.ROT, FloatArgumentType.getFloat(c, "percent") / 100));
+                    return dead.size();
+                })))
                 .then(literal("pass").then(argument("seconds", FloatArgumentType.floatArg(1, 36000)).executes(c -> pass(c.getSource(), FloatArgumentType.getFloat(c, "seconds")))))
                 .then(literal("embed").then(argument("what", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(List.of("arrow", "trident"), b))
                         .then(argument("part", StringArgumentType.word()).suggests((c, b) -> SharedSuggestionProvider.suggest(parts(c.getSource()), b))

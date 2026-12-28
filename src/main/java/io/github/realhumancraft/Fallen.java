@@ -226,7 +226,10 @@ final class Fallen {
 
     static void tick(MinecraftServer server) {
         for (var p : server.getPlayerList().getPlayers()) if (p.isAlive() && Vitals.limp(p) && !ALL.containsKey(p) && !p.isSpectator()) start(p, Dying.faint(p));
-        for (var f : List.copyOf(ALL.values())) if (f.over()) f.leave();
+        for (var f : List.copyOf(ALL.values())) if (f.over()) {
+            if (!f.body.isRemoved() && !f.body.isAlive()) Rot.bones(f.body);
+            f.leave();
+        }
         if (!Engine.Part.RAGDOLLS.ready()) clear();
         if (ALL.isEmpty()) return;
         Carry.tick();
@@ -424,6 +427,7 @@ final class Fallen {
 
     private void describe(FloatArrayList input, Vec3 common) {
         if (!body.isAlive() && age % 20 == 0) stiffen();
+        if (!body.isAlive() && age % Rot.EVERY == 0 && !(body instanceof Player)) Rot.tick(body, (Pieces.is(body) ? ServerConfig.PIECE_MINUTES : ServerConfig.CORPSE_MINUTES).get() * 0.95f);
         orders.look(body, how, acting++, this::bodyOf);
         var hold = Carry.of(body);
         if (hold != null) hold.grip(orders, origin, this::bodyOf);

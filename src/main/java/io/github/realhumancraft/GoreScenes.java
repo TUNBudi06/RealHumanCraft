@@ -70,6 +70,8 @@ final class GoreScenes {
             new Scene("blood_lens", 8, "gore ALL", DAY, SWEEP, CLEAR, "bodysim heal", "summon husk ~ ~ ~1.5 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}",
                     "bodysim hit left_upper_arm blast 40 @e[tag=k,limit=1]", "bodysim hit chest cut 14 @e[tag=k,limit=1]"),
             new Scene("blood_pool", 60, "bodysim hit left_thigh cut 14"),
+            new Scene("dead_rot", 80, "respawn", DAY, CLEAR, "summon husk ~-0.8 ~ ~2.4 {NoAI:1b,Silent:1b,Tags:[\"k\"]}", "summon husk ~1.2 ~ ~2.4 {NoAI:1b,Silent:1b,Tags:[\"f\"]}", "kill @e[tag=k]", "kill @e[tag=f]"),
+            new Scene("dead_rot_then", 30, "bodysim rot 85"),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 
