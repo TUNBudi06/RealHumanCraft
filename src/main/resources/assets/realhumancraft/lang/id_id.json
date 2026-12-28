@@ -384,5 +384,6 @@
   "realhumancraft.exam.weapon.burn": "Luka bakar: api atau ledakan.",
   "realhumancraft.exam.weapon.bite": "Bekas gigi: gigitan.",
   "realhumancraft.exam.weapon.claws": "Goresan sejajar: cakar.",
-  "realhumancraft.exam.defence": "Luka di lengan bawah: korban sempat menangkis."
+  "realhumancraft.exam.defence": "Luka di lengan bawah: korban sempat menangkis.",
+  "realhumancraft.configuration.deepWounds": "Luka berkedalaman (3D)"
 }

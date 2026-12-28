@@ -32,6 +32,11 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
 
     private static final Map<Key, float[]> SHAPES = new HashMap<>();
     private static final ByteBuffer IN = Engine.buffer(INPUT), OUT = Engine.buffer(ROOM);
+    /** The picture being drawn, and how many bodies got depth in it. */
+    private static long picture;
+    private static int drawn;
+    /** How far a shape reaches across, so that it is not looked for again each picture. */
+    private static final Map<float[], Float> REACH = new java.util.IdentityHashMap<>();
     /** For when Rust is away. */
     private static final float[] NONE = {0};
 
@@ -52,7 +57,16 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
 
     static void draw(List<PartPoser.Found> parts, boolean sleeve, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity body, ResourceLocation skin) {
         var marks = Marks.of(body);
-        if (body.isInvisible()) return;
+        if (body.isInvisible() || !ClientConfig.DEPTH.get()) return;
+        // From afar the painted wound is enough; nearer still when pictures come slowly.
+        int seen = Cost.GORE.pick(20, 14, 10, 6);
+        if (body.distanceToSqr(net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > seen * seen) return;
+        // A crowd of the wounded would cost more than anyone sees: only so many each picture.
+        if (picture != Cost.Side.CLIENT.pictures) {
+            picture = Cost.Side.CLIENT.pictures;
+            drawn = 0;
+        }
+        if (++drawn > Cost.GORE.pick(16, 10, 6, 3)) return;
         RealHumanCraft.timed(Cost.GORE, () -> {
             var state = Injuries.of(body);
             // A broken bone and what is inside show at one wound of a region only.
@@ -129,8 +143,11 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
         float sign = side % 2 == 0 ? -1 : 1;
         float lo = front ? box.minX : box.minZ, hi = front ? box.maxX : box.maxZ;
         // Narrowed to fit the face, so that nothing hangs in the air beside the limb.
-        float reach = 0;
-        for (int i = 1; i + 25 <= quads.length; i += 25) for (int k = i; k < i + 20; k += 5) reach = Math.max(reach, Math.abs(quads[k]));
+        float reach = REACH.computeIfAbsent(quads, q -> {
+            float most = 0;
+            for (int i = 1; i + 25 <= q.length; i += 25) for (int k = i; k < i + 20; k += 5) most = Math.max(most, Math.abs(q[k]));
+            return most;
+        });
         float narrow = Math.min(1, (hi - lo) / 2 / reach), along = Math.clamp(lo + (front ? x : z) * (hi - lo), lo + reach * narrow, Math.max(lo + reach * narrow, hi - reach * narrow)), down = inset(box.minY + y * (box.maxY - box.minY), box.minY, box.maxY);
         float flat = (sign < 0 ? (front ? box.minZ : box.minX) : (front ? box.maxZ : box.maxX)) + sign * (OFF + (sleeve ? SLEEVE : 0));
 
@@ -164,7 +181,10 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
         }
         var made = new float[written];
         OUT.asFloatBuffer().get(made);
-        if (SHAPES.size() >= KEPT) SHAPES.clear();
+        if (SHAPES.size() >= KEPT) {
+            SHAPES.clear();
+            REACH.clear();
+        }
         SHAPES.put(k, made);
         return made;
     }

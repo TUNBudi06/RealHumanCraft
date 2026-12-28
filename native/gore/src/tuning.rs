@@ -71,7 +71,7 @@ pub(crate) const VERTEBRAE: i32 = 4;
 pub(crate) const SPINE_FROM: f32 = 0.6;
 
 /// Columns of a wound, how high its torn edge stands, and how little has to be left before it is only a scab.
-pub(crate) const WOUND_CELL: f32 = 0.25;
+pub(crate) const WOUND_CELL: f32 = 0.35;
 pub(crate) const RIM: f32 = 0.34;
 pub(crate) const CLOTTED: f32 = 0.45;
 /// Size from which a bruise swells, from which it is dented, and how high the swelling gets.
