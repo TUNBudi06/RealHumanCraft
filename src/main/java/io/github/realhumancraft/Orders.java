@@ -66,14 +66,22 @@ final class Orders {
         shoves.addAll(FloatArrayList.of((float) feet.x, (float) feet.y, (float) feet.z, radius, height, (float) speed.x, (float) speed.y, (float) speed.z));
     }
 
-    /** Everyone who walks through the place where {@code body} lies, except those it hangs on. */
+    /** Everyone who walks through the place where {@code body} lies, except it hangs on. */
     void walkers(LivingEntity body, AABB reach, Vec3 origin, List<? extends Entity> holders) {
-        for (var other : body.level().getEntitiesOfClass(LivingEntity.class, reach, e -> e != body && e.isAlive() && !e.isSpectator() && !Vitals.limp(e))) {
-            if (holders.contains(other)) continue;
-            Vec3 way = speed(other);
-            if (way.horizontalDistance() < WALKS) continue;
-            shove(other.position().subtract(origin), other.getBbWidth() / 2, other.getBbHeight(), way);
+        walkers(body, reach, origin, holders, body.level().getEntitiesOfClass(LivingEntity.class, reach, Orders::walks));
+    }
+
+    /** The same from a list already made: many bodies share one look around. */
+    void walkers(LivingEntity body, AABB reach, Vec3 origin, List<? extends Entity> holders, List<LivingEntity> walking) {
+        for (var other : walking) {
+            if (other == body || holders.contains(other) || !other.getBoundingBox().intersects(reach)) continue;
+            shove(other.position().subtract(origin), other.getBbWidth() / 2, other.getBbHeight(), speed(other));
         }
+    }
+
+    /** Whether someone moves fast enough to shove a body. */
+    static boolean walks(LivingEntity e) {
+        return e.isAlive() && !e.isSpectator() && !Vitals.limp(e) && speed(e).horizontalDistance() >= WALKS;
     }
 
     /** In blocks per second. The server hears of a player's steps by packet only. */

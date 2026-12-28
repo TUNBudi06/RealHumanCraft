@@ -1,5 +1,7 @@
 package io.github.realhumancraft;
 
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.server.level.ServerLevel;
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import it.unimi.dsi.fastutil.floats.FloatArrays;
@@ -224,6 +226,9 @@ final class Fallen {
         return dead.size();
     }
 
+    /** Moving bodies from which all are worked out as coarsely as those this many blocks off; see STEPS in native/ragdoll/src/world.rs. */
+    private static final int CROWD = 16, CROWD_AS_FAR = 24;
+
     static void tick(MinecraftServer server) {
         for (var p : server.getPlayerList().getPlayers()) if (p.isAlive() && Vitals.limp(p) && !ALL.containsKey(p) && !p.isSpectator()) start(p, Dying.faint(p));
         for (var f : List.copyOf(ALL.values())) if (f.over()) {
@@ -240,6 +245,8 @@ final class Fallen {
         input.addAll(FloatArrayList.of(3, 0, 0, -1, 0));
         int room = RagdollWorld.HEAD;
         Map<Level, Vec3> common = new HashMap<>();
+        Map<Level, List<LivingEntity>> walking = new HashMap<>();
+        boolean crowded = ALL.values().stream().filter(f -> !f.asleep).limit(CROWD + 1).count() > CROWD;
         for (var f : ALL.values()) {
             f.age++;
             if (f.id < 0 && f.wait-- <= 0) f.fall();
@@ -247,7 +254,8 @@ final class Fallen {
                 f.stepBack();
                 continue;
             }
-            f.describe(input, common.computeIfAbsent(f.body.level(), l -> f.origin.add(1e5 * common.size(), 0, 0)));
+            f.describe(input, common.computeIfAbsent(f.body.level(), l -> f.origin.add(1e5 * common.size(), 0, 0)), walking.computeIfAbsent(f.body.level(), l -> ((ServerLevel) l)
+                    .getEntities(EntityTypeTest.forClass(LivingEntity.class), Orders::walks).stream().map(LivingEntity.class::cast).toList()), crowded);
             room += RagdollWorld.REPORT + f.places.length;
         }
         float[] result = BY_ID.isEmpty() ? null : RagdollWorld.SERVER.tick(input, room);
@@ -425,7 +433,7 @@ final class Fallen {
         return best;
     }
 
-    private void describe(FloatArrayList input, Vec3 common) {
+    private void describe(FloatArrayList input, Vec3 common, List<LivingEntity> walking, boolean crowded) {
         if (!body.isAlive() && age % 20 == 0) stiffen();
         if (!body.isAlive() && age % Rot.EVERY == 0 && !(body instanceof Player)) Rot.tick(body, (Pieces.is(body) ? ServerConfig.PIECE_MINUTES : ServerConfig.CORPSE_MINUTES).get() * 0.95f);
         orders.look(body, how, acting++, this::bodyOf);
@@ -435,9 +443,13 @@ final class Fallen {
             int leg = Math.max(bodyOf("right_shin"), 0);
             orders.grip(leg, Vec3.atCenterOf(pinned).subtract(origin), 0.5f);
         }
-        orders.walkers(body, reach, origin, hold == null ? List.of() : List.of(hold.carrier()));
+        orders.walkers(body, reach, origin, hold == null ? List.of() : List.of(hold.carrier()), walking);
         // A sleeping one only needs to notice when its floor disappears.
-        orders.write(input, id, 0, body.level(), reach, origin, at(0), common, !asleep || (age + id) % 10 == 0);
+        // Fewer steps for a body nobody is near, and for all of them in a pile-up.
+        var where = at(0);
+        var watcher = body.level().getNearestPlayer(where.x, where.y, where.z, -1, false);
+        double far = watcher == null ? 0 : Math.sqrt(watcher.distanceToSqr(where));
+        orders.write(input, id, (float) (crowded ? Math.max(far, CROWD_AS_FAR) : far), body.level(), reach, origin, at(0), common, !asleep || (age + id) % 10 == 0);
     }
 
     /** One tick of {@link #RIGOR}. */

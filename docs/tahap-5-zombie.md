@@ -38,5 +38,5 @@ Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
 
 - Jalan 12 balok melewati tembok: Rust sekitar 0,16 ms, bawaan Minecraft sekitar 0,35 ms. Di lantai polos keduanya hampir sama. Rust sekarang jadi bawaan (`rustPaths`): mengerti pintu terbuka, pagar, api, air dalam, anak tangga, dan menyerahkan ke pencari Minecraft kalau tidak bisa lebih dekat lagi (misalnya pintu tertutup). Belum bisa memanjat tangga, berenang, atau mencari jalan memutar yang lebih jauh dari 12 balok.
 - AI zombie: di bawah 0,2 ms per tick.
-- Uji 20 pemain dan 100 mob: **2,2 sampai 3,2 ms, di atas target 2 ms**. Kode sebelum tahap 5 juga 2,3 sampai 2,5 ms di mesin ini hari ini (sebelumnya 1,4 sampai 1,9 ms); bagian terbesar adalah badan yang tergeletak.
+- Uji 20 pemain dan 100 mob: sesudah dihemat, median **2,0 ms** (1,8 sampai 2,6 ms) dari 20 kali jalan, dibanding 2,45 ms sebelumnya. Target 2 ms masih sering terlewat sedikit. Penghematannya: pemeriksaan "siapa menyenggol badan" sekali per tick, dan fisika 5 langkah (bukan 8) untuk badan yang jauh dari pemain atau saat lebih dari 16 badan bergerak bersamaan.
 - RAM dan FPS belum diukur ulang untuk tahap ini.
