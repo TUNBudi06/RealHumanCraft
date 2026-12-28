@@ -260,7 +260,7 @@ final class BodySimCommand {
             c.getSource().sendFailure(Component.translatable("realhumancraft.hit.unknown", regions.isEmpty() ? part : what));
             return 0;
         }
-        Injuries.hit((LivingEntity) target, new Injuries.Blow(Injuries.Kind.PROJECTILE, 1.5f, regions.getFirst(), null, null, new Stuck.Arrow(new ItemStack(item), true)));
+        Injuries.hit((LivingEntity) target, new Injuries.Blow(Injuries.Kind.PROJECTILE, 1.5f, regions.getFirst(), null, null, new Stuck.Arrow(new ItemStack(item), true), false));
         return body(c.getSource(), target);
     }
 

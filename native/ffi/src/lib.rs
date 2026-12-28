@@ -350,6 +350,21 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_goreEnd(
     })
 }
 
+/// A wound with depth: rhc_gore::wound. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_goreWound(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Gore, || {
+        let input = floats(&env, &input, rhc_gore::WOUND_INPUT)?;
+        rhc_gore::wound(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// Share of a treatment that has arrived, in thousandths, after a share of its time.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_workDone(_: JNIEnv, _: JClass, kind: jint, time: jfloat) -> jint {

@@ -29,6 +29,10 @@ final class Marks {
     private static final int TORN = 1 << 20;
     /** In a seed: the clothes over it are torn; must match the same file. */
     private static final int BARES = 1 << 21;
+    /** In a seed: scratched by a paw. */
+    static final int CLAWS = 1 << 22;
+    /** How near two wounds are that grow into one. */
+    private static final double SAME = 0.2;
     /** Hands stick out of the sleeves, up to this share of an arm. */
     private static final float SLEEVE = 0.3f;
 
@@ -122,9 +126,8 @@ final class Marks {
     }
 
     /** A mark for everything a blow did to the skin. */
-    static void add(LivingEntity body, Anatomy anatomy, Injuries.Result result, Map<String, Float> before, Map<String, Float> after) {
+    static void add(LivingEntity body, Anatomy anatomy, Injuries.Result result, boolean claws, Map<String, Float> before, Map<String, Float> after) {
         List<Mark> marks = new ArrayList<>(of(body));
-        int had = marks.size();
         var random = body.getRandom();
         for (var area : Layout.of(anatomy).areas) {
             boolean aimed = area.region.equals(result.region());
@@ -132,7 +135,10 @@ final class Marks {
                 String key = area.region + "." + KINDS.get(kind);
                 float now = after.getOrDefault(key, 0f), fresh = now - before.getOrDefault(key, 0f);
                 if (fresh > (aimed ? 0.02f : 0.08f)) {
-                    marks.add(mark(area, kind, aimed ? result.entry() : anywhere(random), Math.max(fresh, 0.15f), now, random));
+                    var mark = mark(area, kind, aimed ? result.entry() : anywhere(random), Math.max(fresh, 0.15f), now, random);
+                    // Scratches go with the bruise or the bite of the paw.
+                    if (claws && aimed && (kind == 0 || kind == 4)) mark = new Mark(mark.region, mark.part, kind, mark.spot, mark.size, mark.peak, mark.seed | CLAWS);
+                    grow(marks, mark);
                 }
                 // The way out is torn wider than the way in.
                 if (kind == 2 && result.exitRegion() != null && area.region.equals(result.exitRegion())) {
@@ -141,13 +147,24 @@ final class Marks {
                 }
             }
         }
-        if (marks.size() == had) return;
+        if (marks.equals(of(body))) return;
         while (marks.size() > MOST) {
             // Scars make room before open wounds do.
             var oldest = marks.stream().filter(m -> m.peak <= 0).findFirst().orElse(marks.getFirst());
             marks.remove(oldest);
         }
         body.setData(MARKS, List.copyOf(marks));
+    }
+
+    /** A wound on top of an open one of its kind makes that one bigger. */
+    private static void grow(List<Mark> marks, Mark fresh) {
+        for (int i = 0; i < marks.size(); i++) {
+            var old = marks.get(i);
+            if (old.peak <= 0 || old.kind != fresh.kind || !old.region.equals(fresh.region) || old.spot.distanceTo(fresh.spot) > SAME) continue;
+            marks.set(i, new Mark(old.region, old.part, old.kind, old.spot, Math.min(1, old.size + fresh.size / 2), Math.max(old.peak, fresh.peak), old.seed | fresh.seed & (CLAWS | BARES)));
+            return;
+        }
+        marks.add(fresh);
     }
 
     static Mark mark(Layout.Area area, int kind, Vec3 spot, float size, float peak, RandomSource random) {

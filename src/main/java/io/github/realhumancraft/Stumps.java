@@ -167,11 +167,11 @@ final class Stumps<T extends LivingEntity, M extends EntityModel<T>> extends Ren
         }
     }
 
-    private static ModelPart sleeve(PlayerModel<?> m, ModelPart limb) {
+    static ModelPart sleeve(PlayerModel<?> m, ModelPart limb) {
         return limb == m.body ? m.jacket : limb == m.head ? null : limb == m.leftArm ? m.leftSleeve : limb == m.rightArm ? m.rightSleeve : limb == m.leftLeg ? m.leftPants : m.rightPants;
     }
 
-    private static int tone(LivingEntity body, ResourceLocation skin, ModelPart.Cube box) {
+    static int tone(LivingEntity body, ResourceLocation skin, ModelPart.Cube box) {
         int bgr = body instanceof AbstractClientPlayer p ? Skin.tone(p) : -1;
         if (bgr == -1) {
             // Just above the cut.
@@ -193,8 +193,11 @@ final class Stumps<T extends LivingEntity, M extends EntityModel<T>> extends Ren
 
     /** The pose has the corner of the box where it is cut, and y pointing out of it. */
     private static void show(End end, int tone, int color, PoseStack.Pose pose, VertexConsumer out, int light) {
-        float[] q = end.quads;
-        for (int i = 0; i < q.length; i += QUAD) {
+        show(end.quads, 0, tone, color, pose, out, light);
+    }
+
+    static void show(float[] q, int from, int tone, int color, PoseStack.Pose pose, VertexConsumer out, int light) {
+        for (int i = from; i + QUAD <= q.length; i += QUAD) {
             int tint = shade(q[i + 24] > 0 ? tone : color, q[i + 23]);
             for (int k = i; k < i + 20; k += 5) vertex(out, pose, q[k], q[k + 1], q[k + 2], tint, q[k + 3], q[k + 4], light, q[i + 20], q[i + 21], q[i + 22]);
         }

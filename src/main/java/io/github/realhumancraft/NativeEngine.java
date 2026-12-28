@@ -145,6 +145,8 @@ final class NativeEngine {
     /** The end of a severed limb; see native/gore/src/lib.rs. Returns the floats written. */
     static native int goreEnd(ByteBuffer input, ByteBuffer output, int room);
 
+    static native int goreWound(ByteBuffer input, ByteBuffer output, int room);
+
     /** Share of a treatment that has arrived after a share of its time, in thousandths. */
     static native int workDone(int kind, float time);
 

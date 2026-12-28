@@ -1,4 +1,4 @@
-//! The ends of severed limbs, on the body and on what came off: a surface of small columns, each torn at its own height,
+//! The ends of severed limbs and the wounds with depth. An end is a surface of small columns, each torn at its own height,
 //! that shows skin, fat, bundles of muscle, vessels and bone. A pure function of its input, so everyone sees the same;
 //! Java builds each once and keeps it.
 
@@ -9,8 +9,10 @@ mod noise;
 mod site;
 mod torn;
 mod tuning;
+mod wound;
 
 pub use field::QUAD;
+pub use wound::{wound, WOUND_INPUT};
 
 use field::Mesh;
 use noise::Noise;

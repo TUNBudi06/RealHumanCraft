@@ -47,9 +47,9 @@ final class Injuries {
     }
 
     /** @param aimed region to hit, or null; origin, direction and arrow may be null */
-    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow) {
+    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws) {
         Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction) {
-            this(kind, damage, aimed, origin, direction, null);
+            this(kind, damage, aimed, origin, direction, null, false);
         }
     }
 
@@ -85,6 +85,7 @@ final class Injuries {
     private static final TagKey<DamageType> IS_BLUNT = TagKey.create(Registries.DAMAGE_TYPE, id("blunt"));
     private static final TagKey<DamageType> IS_PIERCE = TagKey.create(Registries.DAMAGE_TYPE, id("pierce"));
     private static final TagKey<Item> CUTS = TagKey.create(Registries.ITEM, id("cuts")), PIERCES = TagKey.create(Registries.ITEM, id("pierces"));
+    private static final TagKey<EntityType<?>> CLAWS = TagKey.create(Registries.ENTITY_TYPE, id("claws"));
     private static final TagKey<EntityType<?>> BITES = TagKey.create(Registries.ENTITY_TYPE, id("bites"));
 
     private static final int RESULT = Hitboxes.RESULT;
@@ -160,11 +161,11 @@ final class Injuries {
         if (kind != Kind.BLAST && direct instanceof Projectile) {
             Vec3 way = direct.getDeltaMovement();
             // It may already be inside the hitbox.
-            return new Blow(kind, damage, null, direct.position().subtract(way.normalize().scale(2)), way, Stuck.Arrow.of(source));
+            return new Blow(kind, damage, null, direct.position().subtract(way.normalize().scale(2)), way, Stuck.Arrow.of(source), false);
         }
         if (kind != Kind.BLAST && direct instanceof LivingEntity attacker && attacker != victim) {
             // Only players aim; where a mob hits is left to chance.
-            return new Blow(kind, damage, null, attacker.getEyePosition(), attacker instanceof Player ? attacker.getLookAngle() : null);
+            return new Blow(kind, damage, null, attacker.getEyePosition(), attacker instanceof Player ? attacker.getLookAngle() : null, null, attacker.getType().is(CLAWS));
         }
         return new Blow(kind, damage, null, source.getSourcePosition(), null);
     }
@@ -215,7 +216,7 @@ final class Injuries {
         victim.setData(STATE, after);
         Vitals.watch(victim);
         LAST_HIT.put(victim, result.region);
-        if (victim instanceof Player) Marks.add(victim, anatomy, result, state, after);
+        Marks.add(victim, anatomy, result, blow.claws, state, after);
         Pieces.drop(victim, anatomy, state, after, blow);
         if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
         if (after.keySet().stream().anyMatch(k -> k.endsWith(".lost"))) Stuck.loseWith(victim);

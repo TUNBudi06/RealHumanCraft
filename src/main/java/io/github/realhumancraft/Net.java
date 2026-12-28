@@ -283,7 +283,7 @@ final class Net {
 
     private static Key key(String name) {
         NAMES.add(name);
-        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Pieces.PIECE) || SHAPE.contains(name.substring(name.indexOf('.') + 1)) || name.equals(Vitals.REST) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1));
+        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Pieces.PIECE) || SHAPE.contains(name.substring(name.indexOf('.') + 1)) || name.equals(Vitals.REST) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1)) || name.endsWith(".muscle") || name.endsWith(".bone") || name.endsWith(".crooked");
         return new Key(NAMES.size() - 1, PRIVATE.contains(name), visible, name.startsWith("spine") || name.endsWith(".bone") || name.endsWith(".lost") || SHAPE.contains(name.substring(name.indexOf('.') + 1)));
     }
 

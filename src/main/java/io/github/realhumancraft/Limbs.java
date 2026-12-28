@@ -56,6 +56,7 @@ public final class Limbs {
     /** Fingers of a hand, as bits. */
     static final int FIVE = 31;
     /** From here a bandage is one and no leftover. */
+    private static final float CROOKED = 0.25f;
     private static final float BANDAGED = 0.02f, BLEEDS = 0.02f;
 
     /** The boxes of a part as they came, and what is left of them. */
@@ -179,6 +180,16 @@ public final class Limbs {
         set(left.get("right_arm"), false, model.rightArm);
         set(left.get("left_leg"), false, model.leftLeg);
         set(left.get("right_leg"), false, model.rightLeg);
+        var state = Injuries.of(body);
+        model.leftArm.zRot -= crooked(state, "left_forearm") + crooked(state, "left_upper_arm");
+        model.rightArm.zRot += crooked(state, "right_forearm") + crooked(state, "right_upper_arm");
+        model.leftLeg.zRot -= crooked(state, "left_shin") + crooked(state, "left_thigh");
+        model.rightLeg.zRot += crooked(state, "right_shin") + crooked(state, "right_thigh");
+    }
+
+    /** How far a badly set bone turns its limb away from the body. */
+    private static float crooked(Map<String, Float> state, String region) {
+        return state.containsKey(region + ".crooked") ? CROOKED * Math.min(1, state.get(region + ".crooked")) : 0;
     }
 
     /** A second layer is hidden with the head, but has no neck of its own. */

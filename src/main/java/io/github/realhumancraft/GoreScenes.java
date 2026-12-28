@@ -24,6 +24,17 @@ final class GoreScenes {
         return all.toArray(String[]::new);
     }
 
+    /** Husks side by side, each with one wound, and the player with some of them on the arm. */
+    private static String[] hurt(String mine, String... hits) {
+        List<String> all = new ArrayList<>(List.of("gore ALL", DAY, SWEEP, CLEAR, "bodysim heal"));
+        for (int i = 0; i < hits.length; i++) {
+            all.add(String.format(Locale.ROOT, "summon husk ~%.2f ~ ~2.2 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k%d\"],Rotation:[180f,0f]}", (hits.length - 1) * 0.55 - i * 1.1, i));
+            all.add("bodysim hit " + hits[i] + " @e[tag=k" + i + ",limit=1]");
+        }
+        all.add("bodysim hit " + mine);
+        return all.toArray(String[]::new);
+    }
+
     static final List<Scene> ALL = List.of(
             new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
             new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
@@ -49,7 +60,13 @@ final class GoreScenes {
             new Scene("cut_bag_then", 10, "inventory"),
             new Scene("cut_hang", 30, "close", "gore ALL", CLEAN, SWEEP, CLEAR, "bodysim hit left_forearm blunt 30", "bodysim hit right_upper_arm blunt 30"),
             new Scene("cut_blast", 40, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "summon villager ~ ~ ~2.8 {NoAI:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_upper_arm blast 60 @e[tag=k,limit=1]", "bodysim hit right_shin blast 60 @e[tag=k,limit=1]"),
-            new Scene("cut_head", 30, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim amputate neck"));
+            new Scene("cut_head", 30, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim amputate neck"),
+            new Scene("wound_empty", 60, CLEAN, CLEAR),
+            new Scene("wound_cuts", 20, hurt("left_forearm cut 5", "chest cut 7", "right_upper_arm cut 9", "chest projectile 6")),
+            new Scene("wound_empty", 60, CLEAN, CLEAR),
+            new Scene("wound_burns", 20, hurt("left_forearm burn 7", "chest burn 4", "chest burn 9", "chest bite 7")),
+            new Scene("wound_empty", 60, CLEAN, CLEAR),
+            new Scene("wound_deep", 20, hurt("left_forearm bite 6", "chest cut 16", "belly cut 16", "left_thigh blunt 16")));
 
     private GoreScenes() {}
 }

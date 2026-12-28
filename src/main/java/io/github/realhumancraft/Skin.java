@@ -260,6 +260,7 @@ public final class Skin {
         draw(m, pose, buffers, light, player);
         Embedded.draw(m, pose, buffers, light, player);
         Stumps.draw(m, pose, buffers, light, player, player.getSkin().texture());
+        Wounds3d.draw(m, pose, buffers, light, player, player.getSkin().texture());
         for (var part : bare) part.visible = false;
         Works.draw(m, pose, buffers, light, player);
         WatchView.both(m, pose, buffers, light, player);
@@ -279,6 +280,7 @@ public final class Skin {
         var limb = new PartPoser.Found(arm, Embedded.poseOf(arm, pose), -1);
         Embedded.draw(player, List.of(limb), pose, buffers, light);
         Stumps.draw(limb, sleeve.visible, true, pose, buffers, light, player, player.getSkin().texture());
+        Wounds3d.draw(List.of(limb), sleeve.visible, pose, buffers, light, player, player.getSkin().texture());
         WatchView.arm(pose, buffers, light, player, arm, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT);
     }
 

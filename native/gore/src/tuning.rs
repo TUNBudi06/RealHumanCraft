@@ -69,3 +69,17 @@ pub(crate) const BOWEL_THICK: f32 = 0.85;
 /// Vertebrae that come out with a head that was torn off, from this roughness on.
 pub(crate) const VERTEBRAE: i32 = 4;
 pub(crate) const SPINE_FROM: f32 = 0.6;
+
+/// Columns of a wound, how high its torn edge stands, and how little has to be left before it is only a scab.
+pub(crate) const WOUND_CELL: f32 = 0.25;
+pub(crate) const RIM: f32 = 0.34;
+pub(crate) const CLOTTED: f32 = 0.45;
+/// Size from which a bruise swells, from which it is dented, and how high the swelling gets.
+pub(crate) const SWELLS: f32 = 0.35;
+pub(crate) const DENTS: f32 = 0.7;
+pub(crate) const SWELL: f32 = 0.7;
+/// Sizes of a burn from which it blisters and chars; native/wounds/src/skin.rs has the same.
+pub(crate) const BLISTERS: f32 = 0.22;
+pub(crate) const CHARS: f32 = 0.55;
+/// Between two scratches of a paw.
+pub(crate) const CLAW_APART: f32 = 0.75;
