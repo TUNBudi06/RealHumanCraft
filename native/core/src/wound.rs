@@ -2,8 +2,9 @@
 
 /// Bruise, cut, hole, burn, muscle, bone, bleeding, crooked bone, lost limb, bite, infection,
 /// zombie rot, withered flesh, something stuck in it, how good the bandage around it still is, the share of it that
-/// stays where it came off, which fingers, toes or ears are gone, and whether it only hangs by its skin.
-pub const CHANNELS: usize = 18;
+/// stays where it came off, which fingers, toes or ears are gone, whether it only hangs by its skin, a splint on it,
+/// and how long a tourniquet has been on it.
+pub const CHANNELS: usize = 20;
 pub const MUSCLE: usize = 4;
 pub const BONE: usize = 5;
 pub const BLEED: usize = 6;
@@ -19,6 +20,8 @@ pub const AT: usize = 15;
 /// One bit for each of five, as a share of 31.
 pub const DIGITS: usize = 16;
 pub const HANG: usize = 17;
+pub const SPLINT: usize = 18;
+pub const TOURNIQUET: usize = 19;
 /// Channels that open the skin.
 pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
 

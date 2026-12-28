@@ -1,25 +1,39 @@
 //! What each wound does during one step: it bleeds, festers, hurts and closes.
 
 use rhc_core::wound::{
-    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, PLUGGED, ROT, STUCK, STUMP_LOSS, WITHER,
-    WOUND_LOSS,
+    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, INFECTION, LOST, MUSCLE, OPEN, PLUGGED, ROT, SPLINT, STUCK, STUMP_LOSS,
+    TOURNIQUET, WITHER, WOUND_LOSS,
 };
 
 use crate::body::{Body, Care, Toll};
 use crate::tuning::{
-    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW, STEP,
+    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, BONE_MENDS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW,
+    SPLINT_MENDS, SPLINT_OFF, STARVES, STEP, TOURNIQUET_HARMS, TOURNIQUET_HOLDS,
 };
 
 /// How fast each layer heals; a bruise changes its colour for days.
-const HEALS: [(usize, f32); 7] = [(0, 0.0004), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, 0.0006)];
+const HEALS: [(usize, f32); 7] = [(0, 0.0004), (1, 0.002), (2, 0.002), (3, 0.001), (BITE, 0.0015), (MUSCLE, 0.0015), (BONE, BONE_MENDS)];
 /// The same for the end of a limb.
 const STUMP_HEALS: f32 = 0.0006;
 
 impl Body<'_> {
     pub(crate) fn live_with_wounds(&mut self, care: &Care, toll: &mut Toll) {
-        for own in self.wounds.chunks_exact_mut(CHANNELS) {
+        for region in 0..self.inner.len() {
+            let tied = self.tied(region);
+            let own = &mut self.wounds[region * CHANNELS..][..CHANNELS];
+            if own[TOURNIQUET] > 0.0 {
+                own[TOURNIQUET] = (own[TOURNIQUET] + STEP / TOURNIQUET_HOLDS).min(1.0);
+            }
+            if tied > TOURNIQUET_HARMS && own[LOST] == 0.0 {
+                own[MUSCLE] = (own[MUSCLE] + STARVES * STEP).min(1.0);
+            }
+            if own[SPLINT] > 0.0 && own[BONE] < SPLINT_OFF {
+                own[SPLINT] = 0.0;
+            }
             let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
-            bleed(own, care.pressed * let_through(own[BANDAGE]), closes, toll);
+            // Nothing gets past a tourniquet.
+            let past = if tied > 0.0 { 0.0 } else { care.pressed * let_through(own[BANDAGE]) };
+            bleed(own, past, closes, toll);
             wear_out(own);
             if own[LOST] > 0.0 {
                 if own[BLEED] == 0.0 {
@@ -38,12 +52,15 @@ impl Body<'_> {
                 + 0.4 * own[3]
                 + 0.2 * own[MUSCLE]
                 + if own[BONE] >= 0.5 { 0.5 * own[BONE] } else { 0.0 };
-            if own[BONE] >= 1.0 {
+            if own[BONE] >= 1.0 && own[SPLINT] == 0.0 {
                 // Without a splint a broken bone sets crooked.
                 own[CROOKED] = own[CROOKED].max(0.5);
             }
             if own[BLEED] < 0.05 && own[STUCK] == 0.0 {
                 close(own, care.heal * (1.0 + BANDAGE_HEALS * own[BANDAGE]));
+                if own[SPLINT] > 0.0 {
+                    own[BONE] = (own[BONE] - BONE_MENDS * SPLINT_MENDS * care.heal).max(0.0);
+                }
             }
         }
     }

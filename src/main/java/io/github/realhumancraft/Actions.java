@@ -19,6 +19,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -32,6 +33,8 @@ import org.joml.Vector3f;
 final class Actions {
     enum Kind {
         PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
+        /** Done all at once at the end: broken off, nothing came of it. */
+        TOURNIQUET(5, 40), UNTIE(6, 40), SPLINT(5, 110), ANTISEPTIC(5, 60), SUTURE(5, 150),
         /** Quick, and an animation of its own. */
         SNAP(-1, 15), CPR(-1, 170), WASH(-1, 90), SEW(-1, 110);
 
@@ -47,6 +50,10 @@ final class Actions {
         /** Something from a hand is used up. */
         boolean isItem() {
             return work > 1 && work < 6;
+        }
+
+        boolean atEnd() {
+            return compareTo(TOURNIQUET) >= 0 && compareTo(SUTURE) <= 0;
         }
 
         /** Something one can do to the dead. */
@@ -146,7 +153,7 @@ final class Actions {
         if (kind.work >= 0 && kind.work <= 1 && arrow == null) return false;
         String region = arrow != null ? arrow.region() : place(kind, target, left);
         if (region == null) {
-            player.displayClientMessage(Component.translatable("realhumancraft.noWound"), true);
+            player.displayClientMessage(Component.translatable(kind.atEnd() ? "realhumancraft.nothingToDo" : "realhumancraft.noWound"), true);
             return false;
         }
         boolean own = target == player && region.contains("arm");
@@ -156,6 +163,7 @@ final class Actions {
             if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) return false;
         }
         if (kind == Kind.BANDAGE && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
+        if (kind == Kind.TOURNIQUET && Vitals.get(target, region + ".tourniquet") > 0) kind = Kind.UNTIE;
         float ticks = arrow == null ? kind.ticks : SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f), pace = Vitals.pace(player) * Gait.pace(player);
         var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth());
         RUNNING.put(player, new Running(player, target, what, hand));
@@ -168,6 +176,7 @@ final class Actions {
     private static String place(Kind kind, LivingEntity body, boolean left) {
         var anatomy = Anatomy.of(body);
         if (anatomy == null) return null;
+        if (kind.atEnd()) return needs(kind, body, anatomy);
         String own = left ? "left_" : "right_", other = left ? "right_" : "left_";
         List<String> wished = switch (kind) {
             case PAINKILLER -> List.of(other + "upper_arm", own + "thigh", other + "thigh");
@@ -183,6 +192,70 @@ final class Actions {
         return found.orElse(kind == Kind.BANDAGE ? null : anatomy.regions().getFirst());
     }
 
+    /** The region that needs this most, or null; a tourniquet with nothing left to stop is one to take off. */
+    private static String needs(Kind kind, LivingEntity body, Anatomy anatomy) {
+        String worst = null, tied = null;
+        float most = 0;
+        for (int i = 0; i < anatomy.regions().size(); i++) {
+            String region = anatomy.regions().get(i);
+            boolean limb = region.contains("arm") || region.contains("thigh") || region.contains("shin"), lost = Vitals.get(body, region + ".lost") > 0;
+            float need = switch (kind) {
+                case TOURNIQUET -> {
+                    if (Vitals.get(body, region + ".tourniquet") > 0) tied = region;
+                    String artery = region.contains("upper_arm") ? "artery_arm_" : region.contains("thigh") ? "artery_thigh_" : null;
+                    float torn = artery == null ? 0 : Vitals.get(body, artery + (region.startsWith("left_") ? "left" : "right"));
+                    float bleeds = Math.max(Vitals.get(body, region + ".bleed"), torn);
+                    yield limb && bleeds > 0.1f && Vitals.get(body, region + ".tourniquet") == 0 ? bleeds : 0;
+                }
+                case SPLINT -> limb && !lost && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".bone") >= 0.5f ? Vitals.get(body, region + ".bone") : 0;
+                case ANTISEPTIC -> {
+                    float open = 0;
+                    for (String wound : List.of(".cut", ".hole", ".burn", ".bite")) open = Math.max(open, Vitals.get(body, region + wound));
+                    float germs = Vitals.get(body, region + ".infection");
+                    yield lost ? 0 : germs > 0 ? 1 + germs : open > 0.1f ? open : 0;
+                }
+                case SUTURE -> !lost && Vitals.get(body, region + ".stuck") == 0 && Vitals.get(body, region + ".cut") >= 0.2f ? Vitals.get(body, region + ".cut") : 0;
+                default -> 0;
+            };
+            if (need <= most) continue;
+            most = need;
+            // What is gone cannot be tied; the next one towards the torso can.
+            int inner = (int) anatomy.inner()[i];
+            worst = lost && inner >= 0 ? anatomy.regions().get(inner) : region;
+        }
+        return worst != null ? worst : tied;
+    }
+
+    /** What the whole treatment does, all at once. */
+    private static void finish(ServerPlayer player, Running r) {
+        var body = r.target;
+        String region = r.what.region;
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
+        switch (r.what.kind) {
+            case TOURNIQUET -> state.put(region + ".tourniquet", 0.01f);
+            case UNTIE -> {
+                state.remove(region + ".tourniquet");
+                if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(new ItemStack(Things.TOURNIQUET));
+            }
+            case SPLINT -> {
+                state.put(region + ".splint", 1f);
+                state.remove(region + ".crooked");
+            }
+            case ANTISEPTIC -> {
+                float germs = state.getOrDefault(region + ".infection", 0f);
+                if (germs < 0.3f) state.remove(region + ".infection");
+                else state.put(region + ".infection", germs - 0.2f);
+            }
+            case SUTURE -> {
+                state.computeIfPresent(region + ".cut", (k, v) -> Math.min(v, 0.1f));
+                state.remove(region + ".bleed");
+            }
+            default -> {}
+        }
+        body.setData(Injuries.STATE, state);
+        Vitals.watch(body);
+    }
+
     static void tick(int now) {
         if (RUNNING.isEmpty()) return;
         for (var player : List.copyOf(RUNNING.keySet())) {
@@ -196,7 +269,7 @@ final class Actions {
             r.time = Math.min(1, (now - r.start) / (float) r.what.ticks);
             hear(player, r.what.kind, before, r.time);
             float done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
-            if (done > r.done) {
+            if (done > r.done && !r.what.kind.atEnd()) {
                 if (!r.used) use(player, r);
                 r.used = true;
                 treat(player, r, done - r.done);
@@ -204,6 +277,10 @@ final class Actions {
             }
             if (r.time < 1) continue;
             RUNNING.remove(player);
+            if (r.what.kind.atEnd()) {
+                if (r.what.kind.isItem()) use(player, r);
+                finish(player, r);
+            }
             // The old one is off, now the new one.
             if (r.what.kind == Kind.EXAMINE) Journal.examine(player, r.target);
             if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand);
@@ -239,7 +316,7 @@ final class Actions {
     private static void hear(ServerPlayer player, Kind kind, float before, float now) {
         if (kind == Kind.WASH) {
             if ((int) (before * 6) < (int) (now * 6)) sound(player, SoundEvents.PLAYER_SWIM);
-        } else if (kind == Kind.BANDAGE || kind == Kind.UNWRAP || kind == Kind.SEW) {
+        } else if (kind.work == 5 || kind.work == 6 || kind == Kind.SEW) {
             if ((int) (before * 8) < (int) (now * 8)) sound(player, SoundEvents.WOOL_PLACE);
         } else if (kind.work > 1) {
             if (before < 0.14f && now >= 0.14f) sound(player, SoundEvents.ITEM_FRAME_REMOVE_ITEM);

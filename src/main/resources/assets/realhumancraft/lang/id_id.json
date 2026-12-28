@@ -401,5 +401,14 @@
   "realhumancraft.configuration.hordes": "Zombie sedikit dan gerombolan",
   "realhumancraft.configuration.zombiesNear": "Zombie per area",
   "realhumancraft.configuration.rustPaths": "Pencari jalan di Rust",
-  "realhumancraft.configuration.zombiesRise": "Yang terinfeksi bangkit"
+  "realhumancraft.configuration.zombiesRise": "Yang terinfeksi bangkit",
+  "realhumancraft.nothingToDo": "Tidak ada yang perlu ditangani dengan itu",
+  "item.realhumancraft.tourniquet": "Torniket",
+  "item.realhumancraft.tourniquet.help": "Hentikan pendarahan deras di lengan atau kaki. Jangan lebih dari lima menit; pakai lagi untuk melepas",
+  "item.realhumancraft.splint": "Bidai",
+  "item.realhumancraft.splint.help": "Untuk lengan atau kaki yang patah: tulang menyambung lurus dan lebih cepat",
+  "item.realhumancraft.antiseptic": "Antiseptik",
+  "item.realhumancraft.antiseptic.help": "Cegah atau kurangi infeksi pada satu luka",
+  "item.realhumancraft.suture_kit": "Kit jahit",
+  "item.realhumancraft.suture_kit.help": "Tutup sayatan dalam. Cabut dulu benda yang menancap"
 }

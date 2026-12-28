@@ -571,6 +571,34 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** The four things that are done at once: each goes where it is needed and only when it is whole. */
+    @GameTest(template = "empty")
+    public static void theFourThingsOfFirstAid(GameTestHelper test) {
+        var player = person(test);
+        int now = test.getLevel().getServer().getTickCount();
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("left_thigh.bleed", 0.6f, "left_forearm.bone", 1f, "left_forearm.crooked", 0.5f, "right_shin.infection", 0.2f, "chest.cut", 0.6f)));
+        for (var item : List.of(Things.TOURNIQUET, Things.SPLINT, Things.ANTISEPTIC, Things.SUTURE_KIT)) {
+            var kind = ((Things.Treatment) item).kind;
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+            test.assertTrue(Actions.start(player, player, kind, InteractionHand.MAIN_HAND), "could not start " + kind);
+            Actions.tick(now + kind.ticks / 2);
+            test.assertTrue(!player.getMainHandItem().isEmpty(), kind + " is used up before it is done");
+            Actions.tick(now + kind.ticks * 6 / 5);
+            test.assertTrue(!Actions.busy(player) && player.getMainHandItem().isEmpty(), kind + " is not over or not used up");
+        }
+        var after = Injuries.of(player);
+        test.assertTrue(after.containsKey("left_thigh.tourniquet") && after.containsKey("left_forearm.splint") && !after.containsKey("left_forearm.crooked")
+                && !after.containsKey("right_shin.infection") && after.get("chest.cut") <= 0.1f, "not treated: " + after);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("left_thigh.tourniquet", 0.2f)));
+        test.assertTrue(Actions.start(player, player, Actions.Kind.TOURNIQUET, InteractionHand.MAIN_HAND), "could not untie");
+        Actions.tick(now + Actions.Kind.UNTIE.ticks * 6 / 5);
+        test.assertTrue(!Injuries.of(player).containsKey("left_thigh.tourniquet"), "still tied: " + Injuries.of(player));
+        Actions.clear();
+        player.server.getPlayerList().remove(player);
+        test.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void poisonGoesIntoTheBlood(GameTestHelper test) {
         var player = person(test);

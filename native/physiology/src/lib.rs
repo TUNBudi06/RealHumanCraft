@@ -391,6 +391,26 @@ mod tests {
     }
 
     #[test]
+    fn a_tourniquet_stops_it_and_starves_and_a_splint_sets_a_bone() {
+        let torn = [(CHANNELS + BLEED, 1.0), (ARTERY, 0.8)];
+        let mut open = Person::with(&torn);
+        let mut tied = Person::with(&[&torn[..], &[(CHANNELS + TOURNIQUET, 0.01)]].concat());
+        open.live(60.0);
+        tied.live(60.0);
+        assert!(open.state[V + BLOOD] > 0.1 && tied.state[V + BLOOD] < 0.01, "{}", tied.state[V + BLOOD]);
+        assert!(tied.state[CHANNELS + MUSCLE] == 0.0);
+        tied.live(600.0);
+        assert!(tied.state[CHANNELS + TOURNIQUET] == 1.0 && tied.state[CHANNELS + MUSCLE] > 0.5);
+
+        let mut bare = Person::with(&[(BONE, 1.0)]);
+        let mut splinted = Person::with(&[(BONE, 1.0), (SPLINT, 1.0)]);
+        bare.live(300.0);
+        splinted.live(300.0);
+        assert!(bare.state[CROOKED] > 0.0 && splinted.state[CROOKED] == 0.0);
+        assert!(splinted.state[BONE] < bare.state[BONE]);
+    }
+
+    #[test]
     fn bandages_and_medicine_help_and_too_much_harms() {
         let bleeding = [(BLEED, 1.0), (1, 1.0), (INFECTION, 0.1)];
         let mut open = Person::with(&bleeding);

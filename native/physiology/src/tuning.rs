@@ -22,6 +22,17 @@ pub(crate) const BANDAGE_AGES: f32 = 0.0005;
 /// Below this a bandage only keeps the dirt in.
 pub(crate) const BANDAGE_OLD: f32 = 0.2;
 
+/// Seconds until a tourniquet has been on for as long as it may, the share of that from which the limb starves,
+/// and the muscle it then loses each second.
+pub(crate) const TOURNIQUET_HOLDS: f32 = 600.0;
+pub(crate) const TOURNIQUET_HARMS: f32 = 0.5;
+pub(crate) const STARVES: f32 = 0.002;
+/// How much a splint adds to the mending of a bone, and the break that no longer needs one.
+pub(crate) const SPLINT_MENDS: f32 = 2.0;
+pub(crate) const SPLINT_OFF: f32 = 0.3;
+/// Bone mended per second of good care.
+pub(crate) const BONE_MENDS: f32 = 0.0006;
+
 /// Seconds a full dose works.
 pub(crate) const NUMB_LASTS: f32 = 240.0;
 pub(crate) const ADRENALINE_LASTS: f32 = 90.0;

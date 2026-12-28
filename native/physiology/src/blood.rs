@@ -10,6 +10,7 @@ use crate::vitals::*;
 impl Body<'_> {
     pub(crate) fn live_with_organs(&mut self, care: &Care, toll: &mut Toll) {
         for (i, (organ, region)) in self.organs().enumerate() {
+            let tied = self.tied(region) > 0.0;
             if self.wounds[region * CHANNELS + LOST] > 0.0 {
                 self.damage[i] = 0.0;
                 continue;
@@ -23,7 +24,12 @@ impl Body<'_> {
                 *damage = (*damage + 0.002 * STEP).min(1.0);
             }
             let own = &self.wounds[region * CHANNELS..][..CHANNELS];
-            toll.loss += *damage * organ.loss() * if organ == Organ::Artery { care.pressed * let_through(own[BANDAGE]) } else { 1.0 };
+            let past = match organ {
+                Organ::Artery if tied => 0.0,
+                Organ::Artery => care.pressed * let_through(own[BANDAGE]),
+                _ => 1.0,
+            };
+            toll.loss += *damage * organ.loss() * past;
             toll.ache += *damage * if organ == Organ::Artery { 0.1 } else { 0.4 };
             self.lasting[i] = self.lasting[i].max(organ.lasting(*damage));
             // A torn artery needs help; a scratched one closes.

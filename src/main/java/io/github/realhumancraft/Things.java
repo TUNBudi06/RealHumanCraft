@@ -128,6 +128,9 @@ final class Things {
     static final Item BANDAGE = new Treatment(Actions.Kind.BANDAGE), PAINKILLER = new Treatment(Actions.Kind.PAINKILLER), EPINEPHRINE = new Treatment(Actions.Kind.EPINEPHRINE),
             BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
+    static final Item TOURNIQUET = new Treatment(Actions.Kind.TOURNIQUET), SPLINT = new Treatment(Actions.Kind.SPLINT), ANTISEPTIC = new Treatment(Actions.Kind.ANTISEPTIC),
+            SUTURE_KIT = new Treatment(Actions.Kind.SUTURE);
+
     static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
         @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
@@ -169,6 +172,10 @@ final class Things {
         use.accept("booster", BOOSTER);
         use.accept("saline", SALINE);
         use.accept("blood_bag", BLOOD_BAG);
+        use.accept("tourniquet", TOURNIQUET);
+        use.accept("splint", SPLINT);
+        use.accept("antiseptic", ANTISEPTIC);
+        use.accept("suture_kit", SUTURE_KIT);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);

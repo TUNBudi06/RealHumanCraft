@@ -389,3 +389,12 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Gigit | FPP + TPP | Setelah cengkeraman | 0.6 | ya | 5 | belum, pakai ayunan tangan bawaan |
 | Meronta lepas | FPP + TPP | Tekan sneak berkali-kali | 0.8 | ya | 5 | belum |
 | Zombie makan mayat | TPP | Di dekat mayat | loop | ya | 5 | belum, pakai ayunan tangan bawaan |
+
+## Medis (tahap 6)
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Torniket pasang / lepas | FPP + TPP | Klik kanan dengan torniket | 2.0 | ya | 6 | jadi, masih gerak perban |
+| Pasang bidai | FPP + TPP | Klik kanan dengan bidai | 5.5 | ya | 6 | jadi, masih gerak perban |
+| Oles antiseptik | FPP + TPP | Klik kanan dengan antiseptik | 3.0 | ya | 6 | jadi, masih gerak perban |
+| Jahit luka | FPP + TPP | Klik kanan dengan kit jahit | 7.5 | ya | 6 | jadi, masih gerak perban |

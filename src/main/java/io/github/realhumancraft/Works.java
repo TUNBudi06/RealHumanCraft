@@ -144,7 +144,7 @@ public final class Works {
     /** The usual place on a region of a person. A tool in the left hand comes from the other side. */
     static Spot spot(Actions.Kind kind, String region, boolean left) {
         float side = region.startsWith("left_") ? 1 : -1, hand = left ? 1 : -1;
-        boolean needle = kind.isItem() && kind != Actions.Kind.BANDAGE;
+        boolean needle = kind.isItem() && kind.work < 5;
         var down = new Vector3f(0, 1, 0);
         String limb = side > 0 ? "left_" : "right_";
         if (region.contains("upper_arm")) return new Spot(limb + "arm", new Vector3f(side * 1.4f, 2.6f, -2), new Vector3f(side * 0.35f, 0, -1), down, 2, 2);
@@ -341,7 +341,7 @@ public final class Works {
             var hand = hand(w.what.left()).sub(0, LIFT, 0);
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";
-                case UNWRAP -> "bandage";
+                case UNWRAP, TOURNIQUET, UNTIE, SPLINT, ANTISEPTIC, SUTURE -> "bandage";
                 case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
             };

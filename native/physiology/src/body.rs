@@ -1,6 +1,6 @@
 //! One body while time passes: its state and the order in which everything happens.
 
-use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, HANG, LOST, MUSCLE, OPEN, STUCK};
+use rhc_core::wound::{BITE, BLEED, BONE, CHANNELS, CROOKED, HANG, LOST, MUSCLE, OPEN, SPLINT, STUCK, TOURNIQUET};
 
 use crate::organ::Organ;
 use crate::tuning::{SLIME_GROWS, STEP};
@@ -67,6 +67,21 @@ pub(crate) struct Toll {
 }
 
 impl<'a> Body<'a> {
+    /// How long the tourniquet has been on that cuts this region off: on itself or nearer to the torso.
+    pub(crate) fn tied(&self, mut region: usize) -> f32 {
+        for _ in 0..self.inner.len() {
+            let on = self.wounds[region * CHANNELS + TOURNIQUET];
+            if on > 0.0 {
+                return on;
+            }
+            match usize::try_from(self.inner[region] as i32) {
+                Ok(next) if next < self.inner.len() => region = next,
+                _ => break,
+            }
+        }
+        0.0
+    }
+
     /// Every organ and the region it is in.
     pub(crate) fn organs(&self) -> impl Iterator<Item = (Organ, usize)> + 'a {
         self.roles.chunks_exact(2).map(|r| (Organ::from(r[0]), r[1] as usize))
@@ -144,7 +159,8 @@ impl<'a> Body<'a> {
             let useless = if own[LOST] > 0.0 || own[HANG] > 0.0 {
                 1.0
             } else {
-                (0.8 * own[BONE] * f32::from(own[BONE] >= 0.5)).max(0.7 * own[MUSCLE] * f32::from(own[MUSCLE] >= 0.4))
+                (0.8 * own[BONE] * f32::from(own[BONE] >= 0.5) * if own[SPLINT] > 0.0 { 0.6 } else { 1.0 })
+                    .max(0.7 * own[MUSCLE] * f32::from(own[MUSCLE] >= 0.4))
             };
             let sore = OPEN.iter().map(|&c| own[c]).fold(own[STUCK], f32::max) * 0.35;
             useless.max(if self.now.kind < UNDEAD { sore } else { 0.0 })

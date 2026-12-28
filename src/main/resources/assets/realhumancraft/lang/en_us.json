@@ -401,5 +401,14 @@
   "realhumancraft.configuration.hordes": "Few zombies, and hordes",
   "realhumancraft.configuration.zombiesNear": "Zombies per area",
   "realhumancraft.configuration.rustPaths": "Path search in Rust",
-  "realhumancraft.configuration.zombiesRise": "The infected rise"
+  "realhumancraft.configuration.zombiesRise": "The infected rise",
+  "realhumancraft.nothingToDo": "Nothing here needs that",
+  "item.realhumancraft.tourniquet": "Tourniquet",
+  "item.realhumancraft.tourniquet.help": "Stops heavy bleeding in an arm or leg. No longer than five minutes; use again to take it off",
+  "item.realhumancraft.splint": "Splint",
+  "item.realhumancraft.splint.help": "For a broken arm or leg: the bone sets straight and sooner",
+  "item.realhumancraft.antiseptic": "Antiseptic",
+  "item.realhumancraft.antiseptic.help": "Prevents or lessens the infection of one wound",
+  "item.realhumancraft.suture_kit": "Suture kit",
+  "item.realhumancraft.suture_kit.help": "Closes a deep cut. Take out what sticks in it first"
 }
