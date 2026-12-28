@@ -62,8 +62,8 @@ final class Fallen {
     private static final int STAGGER_ENDS = 10;
     /** Blocks per second a blow gives a body. */
     private static final double KICK = 18;
-    /** How far behind a part a block holds it. */
-    private static final double WEDGED = 0.25;
+    /** How far behind the middle of a part a block holds it: half of the longest part, for a body that lies endwise. */
+    private static final double WEDGED = 0.35;
     /** Speed down from which a falling body hurts whoever is below. */
     private static final double CRUSHES = 5;
     /** Ticks after which a corpse begins to stiffen, is stiff, softens again and is soft. */

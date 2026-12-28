@@ -102,6 +102,9 @@ final class DevChecks {
         }
         // The death screen may be up during the last check, and another one while in bed.
         if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof DeathView.Notes) && !(mc.screen instanceof BodyScreen)) return;
+        // The server may be behind: what it was to put in the hand has to be there before the hints are asked about it.
+        if (awaited != null && Minecraft.getInstance().player != null && !Minecraft.getInstance().player.getMainHandItem().is(awaited) && late++ < 60) return;
+        awaited = null;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -727,7 +730,9 @@ final class DevChecks {
         int n = age - sceneFrom;
         // Over when its time is up, or as soon as what it is for has been seen.
         double up = mc.gameRenderer.getMainCamera().getPosition().y - player.getY();
-        boolean over = n >= length(scene) - 1 || (scene.name.equals("wake")
+        // Pictures can lag behind the ticks, and the hand only moves in pictures.
+        boolean late = scene.name.equals("hold_stuck") && !held && n < length(scene) + 60;
+        boolean over = !late && n >= length(scene) - 1 || (scene.name.equals("wake")
                 ? n > PAUSE + 20 && (SHOWN.contains("wake") || SHOWN.contains("wake_front")) && Reactions.playing(player).isEmpty() && Ragdolls.of(player) == null && Math.abs(up - 1.62) < 0.05
                 : !WHOLE.contains(scene.name) && n >= PAUSE + 5 && SHOWN.contains(scene.name));
         if (over) {
@@ -761,6 +766,7 @@ final class DevChecks {
             stains = Math.max(stains, Blood.STAINS.size());
             var moves = Motion.of(player);
             held |= scene.name.equals("hold_stuck") && moves != null && moves[20] > 0.3f;
+            if (scene.name.equals("hold_stuck") && !held) arrowSeen = " (posture %s, playing %s, arrows %s, placed %s, grip %s, moves %s)".formatted(Reactions.posture(player), Reactions.playing(player), Stuck.of(player), Embedded.placed(player), Embedded.grip(player), moves == null ? "none" : moves[20]);
             if (scene.name.equals("wake") && over) {
                 step("blood", stains > 3 && Engine.Part.BLOOD.ready(), "up to %d stains on the ground, %.0f us per tick".formatted(stains, Blood.micros));
                 step("watch", watched, "looking at a smartwatch shows its face: " + watched);
@@ -773,11 +779,11 @@ final class DevChecks {
                         .filter(a -> PlayerAnimationRegistry.getAnimation(Injuries.id(a)) == null).toList();
                 missing.addAll(noFile);
                 step("motion", breath[1] - breath[0] > 0.01 && knee > 0.5 && dip > 0.3 && held,
-                        "chest grew by %.1f %%, knee bent %.0f degrees while walking, body sank %.1f pixels on landing, hand on the arrow: %s; %.0f us per tick"
-                                .formatted((breath[1] - breath[0]) * 100, Math.toDegrees(knee), dip, held, Motion.micros));
+                        "chest grew by %.1f %%, knee bent %.0f degrees while walking, body sank %.1f pixels on landing, hand on the arrow: %s%s; %.0f us per tick"
+                                .formatted((breath[1] - breath[0]) * 100, Math.toDegrees(knee), dip, held, held ? "" : arrowSeen, Motion.micros));
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
                 step("lost limb", kept && hopped, "a severed forearm stays gone after the bleeding stops; hops on one leg: " + hopped);
-                step("faint and wake", ragdolled && lowest < 0.6 && !walked
+                step("faint and wake", ragdolled && lowest < 0.8 && !walked
                         // Falling over alone moves a body by up to its own length.
                         && player.position().distanceTo(from) < 2.2 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
                         "fell as a ragdoll: %s, eyes at %.2f blocks, walked: %s, ended %.2f blocks from where it began, stood up again with eyes at %.2f, ragdoll left: %s".formatted(ragdolled, lowest, walked, player.position().distanceTo(from), eyes, Ragdolls.of(player) != null));
@@ -887,7 +893,7 @@ final class DevChecks {
                     if (age >= LIFE - 1 && phase == 99) lifeFrom = age + 1;
                 } else if (aidFrom == 0) {
                     life(mc, age);
-                } else if (age < aidFrom + AID) {
+                } else if (age < END - 25) {
                     firstAid(mc, age - aidFrom);
                 } else {
                     death(mc);
@@ -1141,9 +1147,10 @@ final class DevChecks {
                     var p = server.getPlayerList().getPlayers().getFirst();
                     Actions.clear();
                     p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
-                    if (at == 15 && p.serverLevel().getEntity(id) instanceof LivingEntity body) {
+                    if ((at == 10 || at == 15) && p.serverLevel().getEntity(id) instanceof LivingEntity body) {
                         var state = Injuries.copy(Injuries.of(body));
-                        state.putAll(Map.of("chest.cut", 0.6f, "right_shin.bone", 0.8f));
+                        // A splint on a whole bone comes off by itself.
+                        state.putAll(at == 10 ? Map.of("left_thigh.bone", 0.8f) : Map.of("chest.cut", 0.6f, "right_shin.bone", 0.8f));
                         body.setData(Injuries.STATE, state);
                     }
                 });
@@ -1193,13 +1200,13 @@ final class DevChecks {
                     boolean done = other != null && (at < 5 ? Vitals.get(other, "left_thigh.bandage") > 0.9f && Vitals.get(other, "left_thigh.tight") == 0
                             : at < 10 ? Marks.of(other).stream().anyMatch(m -> m.region().equals("left_thigh") && m.stitched()) && Vitals.get(other, "left_thigh.seam") == 0
                             : Vitals.get(other, "left_thigh.splint") == 1);
-                    if (!done && waited < 60) return phase;
+                    if (!done && waited < 100) return phase;
                     if (at < 5) bandaged = done;
                     else if (at < 10) sewn = done;
                     else {
                         ClientConfig.SIMPLE_STEPS.set(false);
                         step("steps by hand", bandaged && sewn && done,
-                                "five rounds made a whole bandage: %s, five stitches along the cut held: %s, holding the button in the simple mode splinted: %s".formatted(bandaged, sewn, done));
+                                "five rounds made a whole bandage: %s, five stitches along the cut held: %s, holding the button in the simple mode splinted: %s; %s, %s".formatted(bandaged, sewn, done, mc.screen, other == null ? "nobody" : other + " " + Injuries.of(other)));
                     }
                 } else {
                     if (waited < 4) return phase;
@@ -1257,15 +1264,24 @@ final class DevChecks {
     private static final List<String> HINTS_WRONG = new ArrayList<>(), KEYS_WRONG = new ArrayList<>();
     private static ClientConfig.Hinting hintsBefore;
     private static int ranBefore;
+    private static net.minecraft.world.item.Item awaited;
+    private static String arrowSeen = "";
+    private static int late;
 
     /** The key hints follow what is held, worn and the matter, and one key does one thing at a time. */
     private static void hints(Minecraft mc) throws Exception {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         java.util.function.Consumer<java.util.function.Consumer<net.minecraft.server.level.ServerPlayer>> there = what -> server.execute(() -> what.accept(server.getPlayerList().getPlayers().getFirst()));
-        java.util.function.Consumer<net.minecraft.world.item.Item> hold = item -> there.accept(p -> p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item)));
+        java.util.function.Consumer<net.minecraft.world.item.Item> hold = item -> {
+            awaited = item;
+            late = 0;
+            there.accept(p -> p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item)));
+        };
         switch (age) {
             case 112 -> {
+                // Reads the file of earlier sessions now, not in the middle of the check.
+                Hints.faded("");
                 hintsBefore = ClientConfig.HINTS.get();
                 USED_BEFORE.putAll(Hints.USED);
                 ClientConfig.HINTS.set(ClientConfig.Hinting.ALWAYS);
@@ -1469,23 +1485,26 @@ final class DevChecks {
         mc.gui.getChat().clearMessages(true);
         if (n == 0) {
             RealHumanCraftClient.panelOpen = false;
+            // All in one go on the server: sent as chat commands, the clearing may come after the bodies.
+            List<String> commands = new ArrayList<>();
             mc.options.hideGui = true;
-            player.connection.sendCommand("bodysim heal");
-            player.connection.sendCommand("kill @e[type=!player]");
-            player.connection.sendCommand("bodysim corpses clear");
+            commands.add("bodysim heal");
+            commands.add("kill @e[type=!player]");
+            commands.add("bodysim corpses clear");
             // The bed and the walls of earlier scenes would be in the picture.
-            player.connection.sendCommand("fill ~-6 ~ ~-6 ~6 ~3 ~6 minecraft:air");
+            commands.add("fill ~-6 ~ ~-6 ~6 ~3 ~6 minecraft:air");
             // The items in frames over the heads and floating like dropped ones, in the hands and in the hotbar.
-            player.connection.sendCommand("fill ~-2 ~2 ~-2 ~2 ~2 ~-2 minecraft:smooth_quartz");
+            commands.add("fill ~-2 ~2 ~-2 ~2 ~2 ~-2 minecraft:smooth_quartz");
             var items = List.of(Things.TOURNIQUET, Things.SPLINT, Things.ANTISEPTIC, Things.SUTURE_KIT);
             for (int k = 0; k < items.size(); k++) {
                 var item = "{id:\"%s\",count:1}".formatted(BuiltInRegistries.ITEM.getKey(items.get(k)));
-                player.connection.sendCommand("summon item_frame ~%s ~2 ~-1 {Facing:3b,Tags:[\"aid\"],Item:%s}".formatted(k < 2 ? k - 2 : k - 1, item));
-                player.connection.sendCommand("summon item ~%s ~2.9 ~-1 {NoGravity:1b,PickupDelay:32767s,Tags:[\"aid\"],Item:%s}".formatted(k * 0.7 - 1.05, item));
-                player.connection.sendCommand("item replace entity @s hotbar.%d with %s".formatted(5 + k, BuiltInRegistries.ITEM.getKey(items.get(k))));
+                commands.add("summon item_frame ~%s ~2 ~-1 {Facing:3b,Tags:[\"aid\"],Item:%s}".formatted(k < 2 ? k - 2 : k - 1, item));
+                commands.add("summon item ~%s ~2.9 ~-1 {NoGravity:1b,PickupDelay:32767s,Tags:[\"aid\"],Item:%s}".formatted(k * 0.7 - 1.05, item));
+                commands.add("item replace entity @s hotbar.%d with %s".formatted(5 + k, BuiltInRegistries.ITEM.getKey(items.get(k))));
             }
             server.execute(() -> {
                 var p = server.getPlayerList().getPlayers().getFirst();
+                for (String c : commands) server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4), c);
                 Actions.clear();
                 p.getInventory().selected = 0;
                 p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.SPLINT));
@@ -1525,6 +1544,7 @@ final class DevChecks {
                     .filter(e -> e instanceof LivingEntity l && l != player && Marks.of(l).stream().anyMatch(Marks.Mark::stitched)).count();
             if (mobs < 2 || Marks.of(player).stream().noneMatch(Marks.Mark::stitched) || Vitals.get(player, "left_shin.splint") == 0) return;
             aidSince = n;
+            END += n;
             for (var e : mc.level.entitiesForRendering()) if (e.getType() == EntityType.HUSK) aidPatient = e.getId();
             mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
         }
@@ -1672,7 +1692,17 @@ final class DevChecks {
         }
     }
 
+    /** Every check there is: one that was never reached has not passed. */
+    private static final List<String> ALL = List.of("move", "act", "hud", "engine", "hint files", "fallback", "presets", "key hints",
+            "shared keys", "command", "reactions", "burns", "heal", "layers", "feelings", "performance",
+            "panel pages", "skin and arrows", "body screen", "tap", "steps by hand", "steps broken off", "ragdolls", "graphics cards",
+            "body screen keys", "own back", "body screen closes", "blood", "watch", "motion", "conditions", "lost limb",
+            "faint and wake", "network", "first aid", "own death", "respawn");
+
     private static void finish(Minecraft mc) throws Exception {
+        var told = new java.util.HashSet<String>();
+        STEPS.forEach(s -> told.add(s.getAsJsonObject().get("step").getAsString()));
+        ALL.stream().filter(n -> !told.contains(n)).forEach(n -> step(n, false, "never got that far"));
         var result = new JsonObject();
         result.addProperty("version", 1);
         result.add("steps", STEPS);

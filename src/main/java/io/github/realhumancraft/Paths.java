@@ -27,7 +27,11 @@ final class Paths {
     /** The game forgets where it was going after one tick, so it is told every tick. */
     static void tick() {
         HEADING.forEach((mob, to) -> {
-            if (mob.isAlive() && mob.getNavigation().isDone()) mob.getMoveControl().setWantedPosition(to.x, to.y, to.z, 1);
+            if (!mob.isAlive() || !mob.getNavigation().isDone()) return;
+            double dx = Math.abs(to.x - mob.getX()), dz = Math.abs(to.z - mob.getZ());
+            // An open door leaves hardly more room than a body is wide: caught on its edge, first line up with the way.
+            boolean aside = mob.horizontalCollision && Math.min(dx, dz) > 0.01;
+            mob.getMoveControl().setWantedPosition(aside && dx > dz ? mob.getX() : to.x, to.y, aside && dx <= dz ? mob.getZ() : to.z, 1);
         });
     }
 
@@ -81,8 +85,7 @@ final class Paths {
             // Shut doors are left to the game's own search, which knows how to break a wooden one.
             if (dy <= 1 && BARRED.contains(type)) return Float.NaN;
             var shape = block.getCollisionShape(level, at);
-            // An open door or trapdoor stands to the side.
-            // shortcut: which side is not looked at; do when a walker gets stuck on such a panel.
+            // An open door or trapdoor stands to the side; tick() steers past its edge.
             boolean aside = (type == PathType.DOOR_OPEN || type == PathType.TRAPDOOR) && block.hasProperty(BlockStateProperties.OPEN) && block.getValue(BlockStateProperties.OPEN);
             if (shape.isEmpty() || aside) {
                 free++;
