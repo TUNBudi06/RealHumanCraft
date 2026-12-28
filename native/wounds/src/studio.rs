@@ -117,7 +117,7 @@ fn send(card: &'static Card, plans: &[(i32, Plan)]) -> Option<Ticket> {
 
 /// A player with some of everything.
 fn wounded(i: usize) -> Plan {
-    let mut input = vec![(i % 2) as f32, 0.7 * (i % 3) as f32 / 2.0, 200.0, 150.0, 120.0];
+    let mut input = vec![(i % 2) as f32, 0.7 * (i % 3) as f32 / 2.0, 200.0, 150.0, 120.0, 0.1, 0.0, 1.0];
     (0..6).for_each(|_| input.extend([0.2, -0.9, 0.1, 1.0]));
     input.extend([
         3.0, 4.0, 1.0, 0.5, 0.3, 0.6, 0.0, 0.0, 0.0, 0.5, 2.0, 0.9, 0.1, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 3.0, 0.6, 0.1, 0.0, 0.0, 0.0, 0.7,

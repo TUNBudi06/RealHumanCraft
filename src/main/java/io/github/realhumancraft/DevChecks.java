@@ -603,6 +603,7 @@ final class DevChecks {
                 });
                 case "throw" -> server.execute(() -> server.getPlayerList().getPlayers().getFirst().drop(true));
                 case "close" -> mc.setScreen(null);
+                case "respawn" -> { if (!mc.player.isAlive()) mc.player.respawn(); }
                 case "stay" -> GhostView.stay();
                 case "notes" -> mc.setScreen(new DeathView.Notes(mc.screen, DeathView.last));
                 case "inventory" -> mc.setScreen(new InventoryScreen(player));

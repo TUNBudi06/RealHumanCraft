@@ -61,15 +61,17 @@ final class GoreScenes {
             new Scene("cut_hang", 30, "close", "gore ALL", CLEAN, SWEEP, CLEAR, "bodysim hit left_forearm blunt 30", "bodysim hit right_upper_arm blunt 30"),
             new Scene("cut_blast", 40, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "summon villager ~ ~ ~2.8 {NoAI:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}", "bodysim hit left_upper_arm blast 60 @e[tag=k,limit=1]", "bodysim hit right_shin blast 60 @e[tag=k,limit=1]"),
             new Scene("cut_head", 30, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim amputate neck"),
-            new Scene("wound_empty", 60, CLEAN, CLEAR),
+            new Scene("wound_empty", 60, "respawn", CLEAN, CLEAR),
             new Scene("wound_cuts", 20, hurt("left_forearm cut 5", "chest cut 7", "right_upper_arm cut 9", "chest projectile 6")),
-            new Scene("wound_empty", 60, CLEAN, CLEAR),
+            new Scene("wound_empty", 60, "respawn", CLEAN, CLEAR),
             new Scene("wound_burns", 20, hurt("left_forearm burn 7", "chest burn 4", "chest burn 9", "chest bite 7")),
-            new Scene("wound_empty", 60, CLEAN, CLEAR),
+            new Scene("wound_empty", 60, "respawn", CLEAN, CLEAR),
             new Scene("wound_deep", 20, hurt("left_forearm bite 6", "chest cut 16", "belly cut 16", "left_thigh blunt 16")),
             new Scene("blood_lens", 8, "gore ALL", DAY, SWEEP, CLEAR, "bodysim heal", "summon husk ~ ~ ~1.5 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}",
                     "bodysim hit left_upper_arm blast 40 @e[tag=k,limit=1]", "bodysim hit chest cut 14 @e[tag=k,limit=1]"),
-            new Scene("blood_pool", 60, "bodysim hit left_thigh cut 14"));
+            new Scene("blood_pool", 60, "bodysim hit left_thigh cut 14"),
+            new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
+            new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 
     private GoreScenes() {}
 }

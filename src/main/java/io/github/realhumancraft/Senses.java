@@ -52,6 +52,11 @@ public final class Senses {
     static float dark;
     private static float darkBefore;
 
+    /** Ticks the blur at the sight of a wound lasts, and how many bad ones were seen. */
+    private static final int SHOCK = 60;
+    private static int shock;
+    private static long badSeen;
+
     static void tick(Minecraft mc) {
         var player = mc.player;
         while (LIE.consumeClick()) PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(player, Vitals.REST) == 0));
@@ -63,6 +68,11 @@ public final class Senses {
         beat(mc, player);
         darkBefore = dark;
         dark += (darkness(player) - dark) * 0.12f;
+        // The first sight of a bad wound of your own blurs everything for a moment.
+        long bad = Marks.of(player).stream().filter(m -> m.peak() >= 0.6f && m.kind() > 0).count();
+        if (bad > badSeen) shock = SHOCK;
+        badSeen = bad;
+        if (shock > 0) shock--;
         // The head turns only so far on a body that lies still.
         if (Vitals.down(player)) {
             player.setYRot(player.yBodyRot + Mth.clamp(Mth.wrapDegrees(player.getYRot() - player.yBodyRot), -60, 60));
@@ -102,6 +112,7 @@ public final class Senses {
         var player = mc.player;
         float blood = Vitals.get(player, "vital.blood"), air = Vitals.get(player, "vital.oxygen"), much = player.isAlive() ? ClientConfig.EFFECTS.get() / 100f : 0;
         float blur = Math.max(Math.max((blood - 0.18f) * 20, (air - 0.32f) * 12), (Vitals.get(player, "brain") - 0.1f) * 6) * much;
+        blur = Math.max(blur, 3f * shock / SHOCK * much);
         blur(mc, g, Math.min(4, blur), waking);
         float grey = Mth.clamp(Math.max((blood - 0.1f) * 2.8f, (air - 0.3f) * 1.5f) * much, 0, 0.85f);
         fade(mc, g, Math.max(grey, GhostView.pale()));

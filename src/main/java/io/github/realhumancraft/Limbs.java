@@ -1,6 +1,7 @@
 package io.github.realhumancraft;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.util.Mth;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -185,6 +186,13 @@ public final class Limbs {
         model.rightArm.zRot += crooked(state, "right_forearm") + crooked(state, "right_upper_arm");
         model.leftLeg.zRot -= crooked(state, "left_shin") + crooked(state, "left_thigh");
         model.rightLeg.zRot += crooked(state, "right_shin") + crooked(state, "right_thigh");
+        // Shaking with much blood gone or in great pain.
+        if (body.isAlive() && (state.getOrDefault("vital.blood", 0f) > 0.25f || state.getOrDefault("vital.pain", 0f) > 0.75f)) {
+            float shiver = 0.035f * Mth.sin(body.tickCount * 2.3f);
+            model.leftArm.zRot += shiver;
+            model.rightArm.zRot += shiver;
+            model.head.zRot += shiver / 2;
+        }
     }
 
     /** How far a badly set bone turns its limb away from the body. */

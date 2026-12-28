@@ -5,7 +5,7 @@ use rhc_core::math::{v, V3};
 /// Pixels along each side; skins have half as many, so a wound can be finer than the skin.
 pub const SIZE: usize = 128;
 const FINE: i32 = 2;
-const HEADER: usize = 5;
+const HEADER: usize = 8;
 const PART: usize = 4;
 const AREA: usize = 9;
 const MARK: usize = 10;
@@ -38,6 +38,10 @@ const FOLD: Color = [178.0, 168.0, 148.0];
 const SOAKED: Color = [116.0, 16.0, 14.0];
 const DRIED: Color = [88.0, 14.0, 10.0];
 const THREAD: Color = [30.0, 26.0, 26.0];
+const PALE: Color = [222.0, 214.0, 208.0];
+const BLUE: Color = [86.0, 92.0, 168.0];
+const TEETH: Color = [232.0, 226.0, 212.0];
+const WATER: Color = [190.0, 222.0, 244.0];
 
 /// Colours of a bruise from fresh to nearly gone, and what is left of it when each begins.
 const BRUISE: [(f32, Color); 5] = [
@@ -343,7 +347,70 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
             plan.parts[part].push(Stroke { kind: HANDS, size: head[1], ..Stroke::default() });
         }
     }
+    looks(&mut plan, head[5].clamp(0.0, 1.0), head[6].clamp(0.0, 1.0), head[7] as u32, [head[2], head[3], head[4]]);
     Some(plan)
+}
+
+/// What the whole body shows: pale from lost blood, blue from lack of air, and the face. `face`: 1 pain, 2 eyes
+/// shut, 3 pain with tears and cold sweat.
+fn looks(plan: &mut Plan, pale: f32, blue: f32, face: u32, skin: Color) {
+    let slim = plan.slim;
+    let strip = |part: usize, strokes| {
+        let [width, height, depth] = measures(part, slim);
+        Strip { strokes, width, height, depth }
+    };
+    let [head, _, left, right, ..] = &mut plan.parts;
+    // Fingers and the backs of the hands lose their colour first.
+    for (part, strokes) in [(2, left), (3, right)] {
+        let mut s = strip(part, strokes);
+        for y in s.height - 4..s.height {
+            for x in 0..s.around() {
+                s.blend(x, y, PALE, 0.5 * pale);
+                s.blend(x, y, BLUE, blue * if y >= s.height - 2 { 0.75 } else { 0.35 });
+            }
+        }
+    }
+    let mut s = strip(0, head);
+    // The face is the second side of the strip.
+    let front = s.depth;
+    for y in 0..s.height {
+        for x in front..front + s.width {
+            s.blend(x, y, PALE, 0.55 * pale);
+        }
+    }
+    for x in front + 5..front + 11 {
+        for y in 12..14 {
+            s.blend(x, y, PALE, 0.8 * pale);
+            s.blend(x, y, BLUE, 0.85 * blue);
+        }
+    }
+    if face == 2 {
+        // Lids over both eyes, with the line where they meet.
+        for x in [2, 3, 4, 5, 10, 11, 12, 13] {
+            s.blend(front + x, 8, skin, 1.0);
+            s.blend(front + x, 9, [skin[0] * 0.55, skin[1] * 0.55, skin[2] * 0.55], 1.0);
+        }
+    }
+    if face == 1 || face == 3 {
+        // Teeth clenched, brows drawn together.
+        for x in front + 5..front + 11 {
+            s.blend(x, 12, TEETH, 0.95);
+            s.blend(x, 13, THREAD, 0.8);
+        }
+        for (x, y) in [(2, 5), (3, 5), (4, 6), (5, 7), (10, 7), (11, 6), (12, 5), (13, 5)] {
+            s.blend(front + x, y, THREAD, 0.55);
+        }
+    }
+    if face == 3 {
+        for (x, long) in [(3, 6), (12, 4)] {
+            for y in 10..10 + long {
+                s.blend(front + x, y, WATER, 0.8);
+            }
+        }
+        for (x, y) in [(1, 2), (6, 1), (9, 3), (14, 2), (12, 4), (2, 11)] {
+            s.blend(front + x, y, WATER, 0.9);
+        }
+    }
 }
 
 /// The picture while it is painted here instead of on a graphics card; skin.wgsl does the same.
@@ -489,8 +556,23 @@ pub(crate) const NOWHERE: u32 = u32::MAX;
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_pale_or_blue_or_pained_face_shows() {
+        let of = |pale, blue, face| {
+            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, pale, blue, face];
+            (0..6).for_each(|_| input.extend([0.0, -1.0, 0.0, 1.0]));
+            input.push(0.0);
+            paint(&plan(&input).unwrap())
+        };
+        let well = of(0.0, 0.0, 0.0);
+        assert!(well.iter().all(|p| *p == 0));
+        for other in [of(1.0, 0.0, 0.0), of(0.0, 1.0, 0.0), of(0.0, 0.0, 1.0), of(0.0, 0.0, 2.0), of(0.0, 0.0, 3.0)] {
+            assert_ne!(other, well);
+        }
+    }
+
     fn picture(hands: f32, pull: [f32; 3], areas: &[[f32; AREA]], marks: &[[f32; MARK]]) -> Vec<u32> {
-        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0];
+        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0];
         for _ in 0..PARTS.len() {
             input.extend(pull);
             input.push(1.0);
@@ -540,7 +622,7 @@ mod tests {
         assert!(rot(0.2) > 0 && rot(0.9) > 2 * rot(0.2));
         let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]], &[]);
         assert!(painted(&p, 16, 59, 16, 5) == 0 && painted(&p, 32, 60, 16, 4) > 20, "blood on the hands, no rot below the knee");
-        assert!(plan(&[0.0; 5]).is_none());
+        assert!(plan(&[0.0; 8]).is_none());
         assert!(plan(&[f32::NAN; 30]).is_none());
     }
 

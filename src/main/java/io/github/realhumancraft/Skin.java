@@ -85,7 +85,7 @@ public final class Skin {
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
         if (picture == null) {
-            boolean clean = marks.isEmpty() && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
+            boolean clean = marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
             if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
@@ -104,6 +104,21 @@ public final class Skin {
             paint(player, picture, state, marks);
         }
         return picture;
+    }
+
+    private static float pale(Map<String, Float> state) {
+        return Math.clamp((state.getOrDefault("vital.blood", 0f) - 0.08f) * 3.5f, 0, 1);
+    }
+
+    private static float blue(Map<String, Float> state) {
+        return Math.clamp((state.getOrDefault("vital.oxygen", 0f) - 0.2f) * 2, 0, 1);
+    }
+
+    /** Must match looks in native/wounds/src/skin.rs: 1 pain, 2 eyes shut, 3 pain with tears and sweat. */
+    private static int face(LivingEntity body, Map<String, Float> state) {
+        if (!body.isAlive() || state.containsKey("vital.out")) return 2;
+        float pain = state.getOrDefault("vital.pain", 0f);
+        return pain >= 0.75f || state.getOrDefault("vital.fever", 0f) >= 0.5f ? 3 : pain >= 0.4f ? 1 : 0;
     }
 
     /** The colour of a skin, as blue, green and red: of the cheek of a player, or at a place of another creature's picture. */
@@ -135,7 +150,8 @@ public final class Skin {
         long start = System.nanoTime();
         float blood = Math.min(1, ClientConfig.BLOOD.get() / 100f);
         int tone = tone(player);
-        var input = FloatArrayList.of(of(player).model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255);
+        var input = FloatArrayList.of(of(player).model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255,
+                pale(state), blue(state), face(player, state));
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));
