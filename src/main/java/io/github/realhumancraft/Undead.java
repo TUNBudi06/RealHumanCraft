@@ -6,6 +6,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -19,6 +35,7 @@ import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 
 /** Zombies: Rust decides what each one does, this carries it out, and their bites infect. */
 final class Undead {
@@ -32,6 +49,13 @@ final class Undead {
     private static final float WASH_HELPS = 0.8f;
     /** Ticks a loud noise draws them, and blocks it carries. */
     private static final int ECHOES = 600, LOUD = 48, CARRION = 20;
+    /** Ticks between two looks at hurt mobs and at whether a horde gathers. */
+    private static final int MOOD = 20, GATHER = 600;
+    /** Blocks that count as one area, and zombies in it from which no horde joins. */
+    private static final int AREA = 48, HORDE_ROOM = 5;
+    /** Ticks the serum guards. */
+    private static final int GUARDS = 6000;
+    private static final Map<LivingEntity, Long> GUARDED = new WeakHashMap<>();
     private static final String[] BITTEN = {"neck", "left_upper_arm", "right_upper_arm", "left_forearm", "right_forearm"};
 
     private static final class Hold {
@@ -56,6 +80,7 @@ final class Undead {
     static void clear() {
         HOLDS.clear();
         UNWASHED.clear();
+        GUARDED.clear();
         NOISES.clear();
     }
 
@@ -71,6 +96,8 @@ final class Undead {
     /** A bite went through: count it, and at the set number the infection starts where it went in. */
     static void bitten(LivingEntity victim, String region) {
         if (Bodies.of(victim) != Bodies.Kind.FLESH) return;
+        // The serum, taken beforehand, stops one bite in two.
+        if (GUARDED.getOrDefault(victim, 0L) > victim.level().getGameTime() && victim.getRandom().nextBoolean()) return;
         var state = Injuries.copy(Injuries.of(victim));
         int bites = (int) (state.getOrDefault("vital.bites", 0f) + 1);
         state.put("vital.bites", (float) bites);
@@ -109,6 +136,8 @@ final class Undead {
         if (server.getTickCount() % EVERY != 0) return;
         wash(now);
         NOISES.removeIf(n -> n.until < now);
+        if (server.getTickCount() % MOOD == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) moods(level);
+        if (server.getTickCount() % GATHER == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) gather(level);
         if (!ServerConfig.ZOMBIE_AI.get() || !Engine.Part.MIND.ready()) {
             HOLDS.clear();
             return;
@@ -116,6 +145,112 @@ final class Undead {
         long start = System.nanoTime();
         for (var level : server.getAllLevels()) think(level, now);
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
+    }
+
+    /** A hurt animal runs from whoever hurt it; a hurt hunter gets faster, until it is nearly dead. */
+    private static void moods(ServerLevel level) {
+        for (var mob : level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(PathfinderMob.class),
+                m -> m.isAlive() && !(m instanceof Zombie) && !m.goalSelector.getAvailableGoals().isEmpty() && !Injuries.of(m).isEmpty())) {
+            float bleeds = 0;
+            for (var e : Injuries.of(mob).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
+            int mood = NativeEngine.mindMood(mob.getHealth() / mob.getMaxHealth(), Math.min(1, bleeds), mob instanceof Enemy);
+            pace(mob, mood == 2 ? 1.15f : 1);
+            var from = mob.getLastHurtByMob();
+            if (mood != 1 || from == null) continue;
+            var away = LandRandomPos.getPosAway(mob, 12, 5, from.position());
+            if (away == null) continue;
+            mob.setTarget(null);
+            mob.getNavigation().moveTo(away.x, away.y, away.z, 1.3);
+        }
+    }
+
+    /** Blood, noise, the dead and the odd bad night draw a horde out of the dark. */
+    private static void gather(ServerLevel level) {
+        if (level.getDifficulty() == Difficulty.PEACEFUL || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING) || !ServerConfig.HORDES.get()) return;
+        var random = level.random;
+        boolean rare = level.isNight() && random.nextInt(200) == 0;
+        for (var player : level.players()) {
+            if (player.isCreative() || player.isSpectator() || level.getEntitiesOfClass(Zombie.class, player.getBoundingBox().inflate(AREA)).size() >= HORDE_ROOM) continue;
+            float bleeds = 0;
+            for (var e : Injuries.of(player).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
+            long noises = NOISES.stream().filter(n -> n.level == level && n.at.distanceToSqr(player.position()) < LOUD * LOUD).count();
+            long dead = Fallen.ALL.keySet().stream().filter(b -> b.level() == level && !b.isAlive() && b.distanceToSqr(player) < AREA * AREA).count();
+            int count = NativeEngine.mindHorde(bleeds, noises, dead, rare, random.nextFloat());
+            if (count <= 0) continue;
+            double angle = random.nextDouble() * Math.PI * 2, far = 28 + random.nextDouble() * 12;
+            var middle = player.position().add(Math.cos(angle) * far, 0, Math.sin(angle) * far);
+            for (int i = 0, made = 0; i < count * 3 && made < count; i++) {
+                var at = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(middle.add(random.nextInt(7) - 3, 0, random.nextInt(7) - 3)));
+                // Out of the dark, or not at all.
+                if (level.getBrightness(LightLayer.BLOCK, at) > 0 || level.isDay() && level.canSeeSky(at) || !level.getFluidState(at.below()).isEmpty()) continue;
+                var z = EntityType.ZOMBIE.spawn(level, at, MobSpawnType.EVENT);
+                if (z == null) continue;
+                z.getNavigation().moveTo(player.getX(), player.getY(), player.getZ(), 1);
+                made++;
+            }
+        }
+    }
+
+    /** Only one or two wander about on their own. */
+    static void spawning(FinalizeSpawnEvent e) {
+        var type = e.getSpawnType();
+        if (!(e.getEntity() instanceof Zombie z) || type != MobSpawnType.NATURAL && type != MobSpawnType.CHUNK_GENERATION || !ServerConfig.HORDES.get()) return;
+        var near = new AABB(e.getX(), e.getY(), e.getZ(), e.getX(), e.getY(), e.getZ()).inflate(AREA);
+        if (e.getLevel().getEntitiesOfClass(Zombie.class, near).size() >= ServerConfig.ZOMBIES_NEAR.get()) e.setSpawnCancelled(true);
+    }
+
+    /** Someone who dies of the infection gets up again: with their face, what they wore and held, and what they lacked. */
+    static void rise(LivingEntity dead) {
+        if (!(dead instanceof ServerPlayer p) || !ServerConfig.ZOMBIES_RISE.get() || Vitals.get(p, "vital.zombie") < 1) return;
+        var z = EntityType.ZOMBIE.spawn(p.serverLevel(), p.blockPosition(), MobSpawnType.CONVERSION);
+        if (z == null) return;
+        z.setCustomName(p.getDisplayName());
+        z.setPersistenceRequired();
+        var face = new ItemStack(Items.PLAYER_HEAD);
+        face.set(DataComponents.PROFILE, new ResolvableProfile(p.getGameProfile()));
+        for (var slot : EquipmentSlot.values()) {
+            var worn = p.getItemBySlot(slot);
+            if (!worn.isEmpty()) {
+                z.setItemSlot(slot, worn.copyAndClear());
+                z.setGuaranteedDrop(slot);
+            } else if (slot == EquipmentSlot.HEAD) {
+                z.setItemSlot(slot, face);
+                z.setDropChance(slot, 0);
+            }
+        }
+        Vitals.keepDisabilities(p, z);
+    }
+
+    /** Early it nearly always works, later it only buys time, at the end it does nothing. */
+    static void serum(LivingEntity body) {
+        var state = Injuries.copy(Injuries.of(body));
+        float come = state.getOrDefault("vital.zombie", 0f);
+        state.merge("vital.fever", 0.5f, Math::max);
+        state.merge("vital.nausea", 0.4f, Math::max);
+        if (come == 0) GUARDED.put(body, body.level().getGameTime() + GUARDS);
+        else if (come < 0.2f && body.getRandom().nextFloat() < 0.85f) {
+            state.remove("vital.zombie");
+            state.remove("vital.bites");
+            state.keySet().removeIf(k -> k.endsWith(".rot"));
+        } else if (come < 0.6f) state.put("vital.zombie", Math.max(0.01f, come - 0.2f));
+        body.setData(Injuries.STATE, state);
+        Vitals.watch(body);
+    }
+
+    /** For the infections of ordinary wounds, not the bite of the dead. */
+    static void woundSerum(LivingEntity body) {
+        var state = Injuries.copy(Injuries.of(body));
+        state.replaceAll((k, v) -> k.endsWith(".infection") ? Math.max(0, v - 0.5f) : v);
+        state.values().removeIf(v -> v == 0);
+        state.merge("vital.fever", 0.2f, Math::max);
+        body.setData(Injuries.STATE, state);
+    }
+
+    /** What a blood test says, before anyone feels it. */
+    static void test(Player reader, LivingEntity body) {
+        float come = Vitals.get(body, "vital.zombie");
+        reader.displayClientMessage(net.minecraft.network.chat.Component.translatable(come <= 0 ? "realhumancraft.bloodtest.clean" : "realhumancraft.bloodtest.infected",
+                body.getDisplayName(), Math.round(come * 100)), false);
     }
 
     /** Pressing sneak again and again, or hitting the zombie, gets you loose. */
@@ -194,6 +329,10 @@ final class Undead {
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, EVERY * 2, 3, false, false));
             if (act == BITE) {
                 bite(z, target);
+                // Over someone who is down they tear until something comes off.
+                if (Vitals.out(target) && HOLDS.values().stream().filter(h -> h.victim == target).count() >= 2 && z.getRandom().nextInt(4) == 0) {
+                    BodySimCommand.sever(target, BITTEN[1 + z.getRandom().nextInt(4)]);
+                }
                 hold.thinks = 0;
                 hold.free = now + LET_GO;
                 hold.victim = null;
@@ -207,7 +346,7 @@ final class Undead {
         if (act == EAT) eat(z, goal, dead);
     }
 
-    private static void pace(Zombie z, float speed) {
+    private static void pace(LivingEntity z, float speed) {
         var id = Injuries.id("mind");
         var walk = z.getAttribute(Attributes.MOVEMENT_SPEED);
         if (walk == null) return;

@@ -68,6 +68,17 @@ public final class ServerTests {
     }
 
     /** Fails every part of Rust on purpose: each must answer with a code, and the game must go on with the fallback. */
+    /** The serum early on, and the test that shows it. */
+    @GameTest(template = "empty", batch = "bites3")
+    public static void theSerumCuresAnEarlyInfection(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        for (int i = 0; i < 3; i++) Undead.bitten(villager, "left_forearm");
+        for (int i = 0; i < 40 && Vitals.get(villager, "vital.zombie") > 0; i++) Undead.serum(villager);
+        test.assertTrue(Vitals.get(villager, "vital.zombie") == 0 && Vitals.get(villager, "left_forearm.rot") == 0, "still infected: " + Injuries.of(villager));
+        villager.discard();
+        test.succeed();
+    }
+
     /** Three bites infect, and no fewer. */
     @GameTest(template = "empty", batch = "bites")
     public static void theThirdBiteInfects(GameTestHelper test) {

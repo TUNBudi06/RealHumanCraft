@@ -21,3 +21,12 @@ pub const HUNGRY: f32 = 6.0;
 pub const SNIFFING: f32 = 0.8;
 pub const CRAWLS: f32 = 0.5;
 pub const WADES: f32 = 0.6;
+/// Chance that each of these draws a horde at one look, and how big it is.
+pub const BLOOD_PULLS: f32 = 0.25;
+pub const NOISE_PULLS: f32 = 0.2;
+pub const DEAD_PULL: f32 = 0.1;
+pub const HORDE: (u32, u32) = (5, 8);
+/// Health below which and bleeding above which a mob changes its mind, and where even hunters run.
+pub const HURT: f32 = 0.5;
+pub const BLEEDS_BADLY: f32 = 0.6;
+pub const NEARLY_DEAD: f32 = 0.2;

@@ -29,6 +29,11 @@ final class Rot {
     static void tick(LivingEntity body, float minutes) {
         if (!(body.level() instanceof ServerLevel level)) return;
         BlockPos at = body.blockPosition();
+        if (level.getBlockState(at).is(net.minecraft.tags.BlockTags.FIRE) || level.getBlockState(at).is(net.minecraft.tags.BlockTags.CAMPFIRES) || level.getFluidState(at).is(FluidTags.LAVA)) {
+            level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, body.getX(), body.getY() + 0.5, body.getZ(), 8, 0.3, 0.2, 0.3, 0.01);
+            Fallen.mark(body, ROT, Math.min(1, Vitals.get(body, ROT) + 0.25f));
+            return;
+        }
         float warm = level.getBiome(at).value().getBaseTemperature(), rot = Vitals.get(body, ROT);
         float speed = warm < FROZEN ? 0 : warm > HOT || level.getFluidState(at).is(FluidTags.WATER) ? FAST : 1;
         rot += speed * EVERY / (Math.max(1, minutes) * 1200);

@@ -7,8 +7,8 @@ final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue HEALING_SPEED, DYING_SECONDS;
-    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI;
-    static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
+    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE;
+    static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -46,6 +46,12 @@ final class ServerConfig {
         ZOMBIE_BITES = b.comment("Zombie bites that start the infection").defineInRange("zombieBites", 3, 1, 20);
         b.translation("realhumancraft.configuration.zombieAi");
         ZOMBIE_AI = b.comment("Zombies see, hear, smell, gather, grab and bite with this mod's own mind").define("zombieAi", true);
+        b.translation("realhumancraft.configuration.hordes");
+        HORDES = b.comment("Few zombies spawn on their own; hordes come for blood, noise and the dead").define("hordes", true);
+        b.translation("realhumancraft.configuration.zombiesNear");
+        ZOMBIES_NEAR = b.comment("Zombies in one area from which no more spawn on their own").defineInRange("zombiesNear", 2, 0, 64);
+        b.translation("realhumancraft.configuration.zombiesRise");
+        ZOMBIES_RISE = b.comment("Players who die of the zombie infection get up as zombies").define("zombiesRise", false);
         SPEC = b.build();
     }
 

@@ -351,6 +351,32 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindThink(
     })
 }
 
+/// How many zombies gather now: rhc_mind::horde.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindHorde(
+    _: JNIEnv,
+    _: JClass,
+    blood: jfloat,
+    noises: jfloat,
+    dead: jfloat,
+    rare: jboolean,
+    roll: jfloat,
+) -> jint {
+    guarded(Part::Mind, || Some(rhc_mind::horde(blood, noises, dead, rare != 0, roll) as jint))
+}
+
+/// What a hurt mob does: 0 carry on, 1 run, 2 rage.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindMood(
+    _: JNIEnv,
+    _: JClass,
+    health: jfloat,
+    bleeding: jfloat,
+    hunter: jboolean,
+) -> jint {
+    guarded(Part::Mind, || Some(rhc_mind::mood(health, bleeding, hunter != 0) as jint))
+}
+
 /// The end of a severed limb: rhc_gore::end. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_goreEnd(

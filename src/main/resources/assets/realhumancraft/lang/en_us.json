@@ -389,5 +389,16 @@
   "realhumancraft.configuration.zombieBites": "Bites until infection",
   "realhumancraft.configuration.zombieAi": "Own zombie mind",
   "realhumancraft.grabbed": "A zombie has you! Press sneak again and again, or hit it.",
-  "realhumancraft.cost.mind": "Zombie minds"
+  "realhumancraft.cost.mind": "Zombie minds",
+  "item.realhumancraft.zombie_serum": "Anti-zombie serum",
+  "item.realhumancraft.zombie_serum.help": "Early in the infection it nearly always cures; later it only slows. Taken before a fight it may stop a bite.",
+  "item.realhumancraft.wound_serum": "Wound serum",
+  "item.realhumancraft.wound_serum.help": "Stops the infection of ordinary wounds. Not for zombie bites.",
+  "item.realhumancraft.blood_test": "Blood test",
+  "item.realhumancraft.blood_test.help": "Right click yourself or someone: are they infected?",
+  "realhumancraft.bloodtest.clean": "%s: no zombie infection.",
+  "realhumancraft.bloodtest.infected": "%s is infected: %s%% of the way.",
+  "realhumancraft.configuration.hordes": "Few zombies, and hordes",
+  "realhumancraft.configuration.zombiesNear": "Zombies per area",
+  "realhumancraft.configuration.zombiesRise": "The infected rise"
 }

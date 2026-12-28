@@ -106,6 +106,25 @@ final class Things {
     static final Item ANTIDOTE = new Medicine(UseAnim.DRINK, body -> Poison.cure(body, 0.1f, 0.6f, 0.1f));
     static final Item CHARCOAL = new Medicine(UseAnim.EAT, body -> Poison.cure(body, 0.7f, 0.15f, 1));
 
+    static final Item ZOMBIE_SERUM = new Medicine(UseAnim.BOW, Undead::serum), WOUND_SERUM = new Medicine(UseAnim.BOW, Undead::woundSerum);
+    /** Tells whether someone carries the infection. */
+    static final Item BLOOD_TEST = new Thing(new Item.Properties().stacksTo(16)) {
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            var stack = player.getItemInHand(hand);
+            if (!level.isClientSide) Undead.test(player, player);
+            stack.consume(1, player);
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+
+        @Override
+        public net.minecraft.world.InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity other, InteractionHand hand) {
+            if (!player.level().isClientSide) Undead.test(player, other);
+            stack.consume(1, player);
+            return net.minecraft.world.InteractionResult.sidedSuccess(player.level().isClientSide);
+        }
+    };
+
     static final Item BANDAGE = new Treatment(Actions.Kind.BANDAGE), PAINKILLER = new Treatment(Actions.Kind.PAINKILLER), EPINEPHRINE = new Treatment(Actions.Kind.EPINEPHRINE),
             BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
@@ -152,6 +171,9 @@ final class Things {
         use.accept("blood_bag", BLOOD_BAG);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
+        use.accept("zombie_serum", ZOMBIE_SERUM);
+        use.accept("wound_serum", WOUND_SERUM);
+        use.accept("blood_test", BLOOD_TEST);
         use.accept("watch", WATCH);
         use.accept("digital_watch", DIGITAL);
         use.accept("smartwatch", SMART);

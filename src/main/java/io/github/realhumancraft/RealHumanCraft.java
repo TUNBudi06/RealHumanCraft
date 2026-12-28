@@ -120,6 +120,7 @@ public final class RealHumanCraft {
                 }));
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
+            if (!e.isCanceled()) Undead.rise(e.getEntity());
             if (!e.getEntity().level().isClientSide) {
                 Pieces.died(e.getEntity(), e.getEntity().level());
                 Fallen.start(e.getEntity(), Dying.of(e.getEntity(), e.getSource()));
@@ -239,6 +240,7 @@ public final class RealHumanCraft {
             else if (e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity body && Fallen.struck(p, body) && !body.isAlive()) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(Scrapes::arrow);
+        NeoForge.EVENT_BUS.addListener(Undead::spawning);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ExplosionEvent.Detonate e) -> {
             if (e.getLevel() instanceof ServerLevel level) Undead.noise(level, e.getExplosion().center());
         });

@@ -471,7 +471,7 @@ final class Vitals {
     }
 
     /** What stays when someone respawns with the setting for it. */
-    static void keepDisabilities(Player from, Player to) {
+    static void keepDisabilities(LivingEntity from, LivingEntity to) {
         Map<String, Float> kept = new HashMap<>();
         Injuries.of(from).forEach((key, value) -> {
             // A new body has old stumps.
