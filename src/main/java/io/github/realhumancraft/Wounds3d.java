@@ -117,6 +117,7 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
     }
 
     private static boolean covered(LivingEntity body, int part) {
+        if (BodyScreen.bare()) return false;
         var slot = part == 0 ? EquipmentSlot.HEAD : part < 4 ? EquipmentSlot.CHEST : EquipmentSlot.LEGS;
         return Dressing.worn(body, slot).getItem() instanceof ArmorItem;
     }

@@ -1,6 +1,7 @@
 package io.github.realhumancraft;
 
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import java.nio.ByteBuffer;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -9,6 +10,8 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /** A box for every region of a body, where it is right now. This tells Rust how the body stands; Rust does the rest. */
 final class Hitboxes {
@@ -16,6 +19,52 @@ final class Hitboxes {
     static final int HEADER = 22, RESULT = 16;
     /** Postures in native/wounds/src/stance.rs. */
     private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5;
+
+    /** Floats for each region's box in bodyPoses: corners, turn and place from the feet. */
+    static final int BOX = 13;
+    private static final double REACH = 5;
+    private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(1024);
+
+    /** Where every region's box is now, or null. Both the server and the picture thread ask. */
+    static synchronized float[] boxes(LivingEntity body, Anatomy anatomy) {
+        if (!Engine.Part.HITS.ready()) return null;
+        var input = describe(body, anatomy, new Injuries.Blow(Injuries.Kind.BLUNT, 0, null, null, null), 0, false);
+        int used = input.size() + anatomy.keys().size(), room = anatomy.regions().size() * BOX;
+        if (in.capacity() < used * 4) in = Engine.buffer(used * 2);
+        if (out.capacity() < room * 4) out = Engine.buffer(room * 2);
+        in.asFloatBuffer().put(input.elements(), 0, input.size()).put(new float[anatomy.keys().size()]);
+        if (NativeEngine.bodyPoses(in, used, out, room) != room) return null;
+        float[] result = new float[room];
+        out.asFloatBuffer().get(result);
+        return result;
+    }
+
+    /** The region of {@code body} that {@code who} looks at, or null. */
+    static String aimed(LivingEntity body, LivingEntity who) {
+        var anatomy = Anatomy.of(body);
+        float[] all = anatomy == null ? null : boxes(body, anatomy);
+        if (all == null) return null;
+        Vec3 eyes = who.getEyePosition().subtract(body.position()), look = who.getLookAngle();
+        String nearest = null;
+        double best = REACH;
+        for (int r = 0; r < anatomy.regions().size(); r++) {
+            if (Vitals.get(body, anatomy.regions().get(r) + ".lost") > 0) continue;
+            int at = r * BOX;
+            var back = new Quaternionf(all[at + 6], all[at + 7], all[at + 8], all[at + 9]).invert();
+            var from = back.transform(new Vector3f((float) eyes.x - all[at + 10], (float) eyes.y - all[at + 11], (float) eyes.z - all[at + 12]));
+            var way = back.transform(look.toVector3f());
+            double near = 0, far = best;
+            for (int axis = 0; axis < 3; axis++) {
+                double a = (all[at + axis] - from.get(axis)) / way.get(axis), b = (all[at + 3 + axis] - from.get(axis)) / way.get(axis);
+                near = Math.max(near, Math.min(a, b));
+                far = Math.min(far, Math.max(a, b));
+            }
+            if (near > far) continue;
+            best = near;
+            nearest = anatomy.regions().get(r);
+        }
+        return nearest;
+    }
 
     /** Everything about a blow but the state of the body, as hit() in native/wounds/src/hit.rs reads it. */
     static FloatArrayList describe(LivingEntity body, Anatomy anatomy, Injuries.Blow blow, float seed, boolean armor) {

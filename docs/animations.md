@@ -49,6 +49,8 @@ Tangan, alat, dan jarum dihitung Rust dari waktu saja (`native/motion/src/work.r
 | Lepas perban lama | dibuka pelan, lalu dipasang yang baru | sama | 3.3 | FPP + TPP | dites / jadi | dites |
 | Cabut benda | genggam, 2-6 tarikan pelan sambil tahan napas, keluar, tekan luka | tempat benda | 1.7 + dalamnya | FPP + TPP | dites / jadi | dites |
 
+Bagian bisa dipilih (layar tubuh atau bidikan, tahap 6): gerak tangan menuju bagian yang dipilih (`Works.spot`, semua bagian badan manusia). Diri sendiri: lengan memakai `treat_arm`, paha dan betis `treat_leg`, sisanya `treat_body`; orang lain `treat_other`, atau `treat_leg` kalau ia rebah atau pendek. Pada makhluk bukan manusia tangan menuju kira-kira tingginya. FPP dan TPP memakai satu sumber. Yang difoto baru torniket ke paha villager dari FPP; bagian lain belum dilihat satu per satu.
+
 ## Darah dan bentuk luka (tahap 1.4)
 
 Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar keluar dari tubuh, bentuk luka di kulit dilukis `native/wounds`. Gambar nodanya dibuat di VectorCraft (`art-source/blood.vectorcraft`). Noda hanya ada di komputer masing-masing pemain.

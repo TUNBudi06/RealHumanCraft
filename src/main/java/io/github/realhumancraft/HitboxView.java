@@ -1,7 +1,6 @@
 package io.github.realhumancraft;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import java.nio.ByteBuffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
@@ -11,10 +10,7 @@ import org.joml.Quaternionf;
 
 /** With F3+B, one box for each region of a body besides Minecraft's own big one. */
 final class HitboxView {
-    /** Floats for each region. */
-    private static final int BOX = 13;
     private static final double FAR = 24;
-    private static ByteBuffer in = Engine.buffer(4096), out = Engine.buffer(1024);
 
     /** shortcut: only in a world of your own, because a server keeps its anatomy files and ragdolls to itself. */
     static void draw(Minecraft mc, PoseStack pose, Vec3 camera, float partial) {
@@ -36,18 +32,13 @@ final class HitboxView {
     private static void draw(LivingEntity body, PoseStack pose, Minecraft mc) {
         var anatomy = Anatomy.of(body);
         if (anatomy == null) return;
-        var input = Hitboxes.describe(body, anatomy, new Injuries.Blow(Injuries.Kind.BLUNT, 0, null, null, null), 0, false);
-        int used = input.size() + anatomy.keys().size(), room = anatomy.regions().size() * BOX;
-        if (in.capacity() < used * 4) in = Engine.buffer(used * 2);
-        if (out.capacity() < room * 4) out = Engine.buffer(room * 2);
-        in.asFloatBuffer().put(input.elements(), 0, input.size()).put(new float[anatomy.keys().size()]);
-        if (NativeEngine.bodyPoses(in, used, out, room) != room) return;
+        float[] all = Hitboxes.boxes(body, anatomy);
+        if (all == null) return;
         var lines = mc.renderBuffers().bufferSource().getBuffer(RenderType.lines());
         for (int r = 0; r < anatomy.regions().size(); r++) {
             String region = anatomy.regions().get(r);
             if (Vitals.get(body, region + ".lost") > 0) continue;
-            float[] b = new float[BOX];
-            out.asFloatBuffer().get(r * BOX, b);
+            float[] b = java.util.Arrays.copyOfRange(all, r * Hitboxes.BOX, (r + 1) * Hitboxes.BOX);
             pose.pushPose();
             pose.translate(b[10], b[11], b[12]);
             pose.mulPose(new Quaternionf(b[6], b[7], b[8], b[9]));

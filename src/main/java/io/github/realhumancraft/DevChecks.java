@@ -101,7 +101,7 @@ final class DevChecks {
             return;
         }
         // The death screen may be up during the last check, and another one while in bed.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof DeathView.Notes)) return;
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof DeathView.Notes) && !(mc.screen instanceof BodyScreen)) return;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -831,6 +831,8 @@ final class DevChecks {
                 // Creatures fall around the player while it is tested, to keep the whole check under 90 seconds.
                 if (age < LIFE) {
                     wounds(mc, age - 171);
+                    // Beside the reactions, so the self-test takes no longer.
+                    bodyScreen(mc, age - 171);
                     ragdolls(mc, age - 171);
                 } else if (age < LIFE + sceneTicks()) {
                     life(mc, age - LIFE);
@@ -839,6 +841,214 @@ final class DevChecks {
                 }
             }
         }
+    }
+
+    private static int phase, since, patient, frameSeen;
+    private static boolean frontRight, backRight, refused;
+
+    /** The body screen: held open, pointed at from the front and the back, chosen from, tapped past, and your own. */
+    private static void bodyScreen(Minecraft mc, int n) {
+        var player = mc.player;
+        var server = mc.getSingleplayerServer();
+        if (n > 250 && phase < 99) {
+            var p = mc.level.getEntity(patient) instanceof LivingEntity l ? l : null;
+            step("body screen", false, "stuck in phase %d since %d, patient %s, hurt %d, busy %s, hand %s".formatted(phase, since, p == null ? null : Injuries.of(p), player.hurtTime, Works.busy(player), player.getMainHandItem()));
+            RealHumanCraftClient.panelOpen = true;
+            mc.options.keyUse.setDown(false);
+            if (mc.screen instanceof BodyScreen) mc.setScreen(null);
+            server.execute(() -> {
+                if (server.overworld().getEntity(patient) instanceof LivingEntity left) left.discard();
+            });
+            phase = 99;
+        }
+        java.util.function.Consumer<java.util.function.Consumer<net.minecraft.server.level.ServerPlayer>> there = what -> server.execute(() -> what.accept(server.getPlayerList().getPlayers().getFirst()));
+        var other = mc.level.getEntity(patient) instanceof LivingEntity l ? l : null;
+        var screen = mc.screen instanceof BodyScreen open ? open : null;
+        int waited = n - since, next = phase + 1;
+        if (phase < 8) {
+            player.setYRot(0);
+            player.setXRot(24);
+        }
+        mc.getToasts().clear();
+        // Ticks can outrun pictures, and what is looked at must have been drawn.
+        boolean pictured = screen != null && screen.frames >= frameSeen + 2;
+        try {
+            switch (phase) {
+                case 0 -> {
+                    if (n < 2) return;
+                    RealHumanCraftClient.panelOpen = false;
+                    there.accept(p -> {
+                        var villager = EntityType.VILLAGER.create(p.serverLevel());
+                        villager.moveTo(p.position().add(0, 0, 1.7), 180, 0);
+                        villager.setNoAi(true);
+                        villager.setSilent(true);
+                        p.serverLevel().addFreshEntity(villager);
+                        villager.setData(Injuries.STATE, new HashMap<>(Map.of("left_thigh.bleed", 0.3f, "left_thigh.cut", 0.6f, "left_forearm.bruise", 0.8f)));
+                        Vitals.watch(villager);
+                        Stuck.set(villager, List.of(new Stuck(new ItemStack(Items.ARROW), "chest", new Vec3(0.05, 1.2, 0.2), new Vec3(0, 0, -1), 0.12f, true, false)));
+                        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+                        patient = villager.getId();
+                    });
+                }
+                case 1 -> {
+                    if (other == null || Vitals.get(other, "left_thigh.bleed") == 0 || mc.crosshairPickEntity != other || !player.getMainHandItem().is(Things.TOURNIQUET)) return;
+                    mc.options.keyUse.setDown(true);
+                }
+                case 2 -> {
+                    if (screen == null) return;
+                    mc.options.keyUse.setDown(false);
+                }
+                case 3 -> {
+                    if (!pictured) return;
+                    var found = scan(screen, mc);
+                    // Seen from the front, their left is on your right.
+                    frontRight = found.containsKey("left_thigh") && found.containsKey("right_thigh") && found.get("left_thigh")[0] > found.get("right_thigh")[0];
+                    var chest = found.get("chest");
+                    if (chest != null) {
+                        screen.mouseMoved(chest[1], chest[2]);
+                        screen.mouseClicked(chest[1], chest[2], 0);
+                        screen.mouseReleased(chest[1], chest[2], 0);
+                        refused = mc.screen == screen && screen.focus != null && screen.focus.region().equals("chest") && screen.choices().stream().noneMatch(c -> c.region().equals("chest"));
+                    }
+                    var leg = found.get("left_thigh");
+                    if (leg != null) screen.mouseMoved(leg[1], leg[2]);
+                }
+                case 4 -> {
+                    if (!pictured) return;
+                    photograph(mc, "screen_front");
+                    screen.keyPressed(InputConstants.KEY_B, 0, 0);
+                }
+                case 5 -> {
+                    if (!pictured) return;
+                    var found = scan(screen, mc);
+                    backRight = found.containsKey("left_thigh") && found.containsKey("right_thigh") && found.get("left_thigh")[0] < found.get("right_thigh")[0];
+                    photograph(mc, "screen_back");
+                    screen.keyPressed(InputConstants.KEY_B, 0, 0);
+                }
+                case 6 -> {
+                    // Right after a reaction: the next blow would stop the work.
+                    if (!pictured || n % REACTION_TICKS != 1) return;
+                    var leg = scan(screen, mc).get("left_thigh");
+                    screen.mouseClicked(leg[1], leg[2], 0);
+                    screen.mouseReleased(leg[1], leg[2], 0);
+                }
+                case 7 -> {
+                    if (waited == 12) {
+                        photograph(mc, "screen_treating");
+                        // The server has started on the chosen place; the rest of the time is not waited for.
+                        there.accept(p -> Actions.tick(p.server.getTickCount() + 1000));
+                    }
+                    if (other == null || Vitals.get(other, "left_thigh.tourniquet") == 0) return;
+                    step("body screen", frontRight && backRight && refused && mc.screen == null,
+                            "held key opened it, their left thigh on the right from the front: %s, on the left from behind: %s, a tourniquet on the chest refused: %s, the chosen thigh was tied".formatted(frontRight, backRight, refused));
+                    there.accept(p -> {
+                        Actions.clear();
+                        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+                    });
+                    Works.clear();
+                }
+                case 8 -> {
+                    player.setYRot(0);
+                    player.setXRot(24);
+                    if (waited < 3 || n % REACTION_TICKS > 10 || n % REACTION_TICKS == 0 || !player.getMainHandItem().is(Things.BANDAGE) || mc.crosshairPickEntity != other) return;
+                    mc.options.keyUse.setDown(true);
+                }
+                case 9 -> {
+                    mc.options.keyUse.setDown(false);
+                }
+                case 10 -> {
+                    if (!Works.busy(player) && waited < 30) return;
+                    step("tap", Works.busy(player) && mc.screen == null, "a short press treated at once, without the screen: " + Works.busy(player));
+                    there.accept(p -> {
+                        Actions.clear();
+                        p.serverLevel().getEntity(patient).discard();
+                    });
+                    Works.clear();
+                }
+                case 11 -> {
+                    // Right after one of the reactions, so the wounds stay until the next heals them.
+                    if (n % REACTION_TICKS != 2) return;
+                    there.accept(p -> {
+                        for (String region : List.of("chest", "right_thigh")) Injuries.hit(p, new Injuries.Blow(Injuries.Kind.CUT, 4, region, null, null));
+                        p.server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(2).withSuppressedOutput(), "bodysim embed arrow left_arm");
+                        // As if just come into the world, with it on.
+                        p.tickCount = 0;
+                        p.setItemSlot(Armor.SLOTS.get(1), new ItemStack(Items.IRON_CHESTPLATE));
+                    });
+                }
+                case 12 -> {
+                    player.setXRot(-40);
+                    if (waited < 3 || mc.crosshairPickEntity != null) return;
+                    mc.options.keyUse.setDown(true);
+                }
+                case 13 -> {
+                    if (screen == null) return;
+                    mc.options.keyUse.setDown(false);
+                }
+                case 14 -> {
+                    if (!pictured || waited < 4) return;
+                    // The keyboard goes through the parts too, the most urgent first.
+                    screen.keyPressed(InputConstants.KEY_TAB, 0, 0);
+                    boolean tabbed = screen.focus != null && screen.focus.equals(screen.choices().getFirst());
+                    step("body screen keys", tabbed, "Tab chose the most urgent part first: " + screen.focus);
+                    var arm = scan(screen, mc).get("right_thigh");
+                    if (arm != null) screen.mouseMoved(arm[1], arm[2]);
+                }
+                case 15 -> {
+                    if (!pictured) return;
+                    photograph(mc, "screen_self");
+                    screen.keyPressed(InputConstants.KEY_H, 0, 0);
+                }
+                case 16 -> {
+                    if (!pictured) return;
+                    photograph(mc, "screen_self_bare");
+                    // As on a small window: at this size the settings would not go past 2.
+                    mc.getWindow().setGuiScale(4);
+                    screen.resize(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+                }
+                case 17 -> {
+                    if (!pictured) return;
+                    photograph(mc, "screen_scale4");
+                    mc.resizeDisplay();
+                    there.accept(p -> {
+                        p.setItemSlot(Armor.SLOTS.get(1), ItemStack.EMPTY);
+                        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    });
+                }
+                case 18 -> {
+                    if (screen != null && waited < 20) return;
+                    step("body screen closes", screen == null, "it went when the item left the hand: " + (screen == null));
+                    if (screen != null) screen.onClose();
+                    RealHumanCraftClient.panelOpen = true;
+                    next = 99;
+                }
+                default -> {
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            step("body screen", false, "phase " + phase + ": " + e);
+            next = 99;
+        }
+        phase = next;
+        since = n;
+        frameSeen = screen == null ? 0 : screen.frames;
+    }
+
+    /** For each region that the mouse can find: the middle of where, and one place nearest to it. */
+    private static Map<String, float[]> scan(BodyScreen screen, Minecraft mc) {
+        Map<String, List<int[]>> all = new HashMap<>();
+        for (int x = 0; x < screen.width; x += 2) for (int y = 0; y < screen.height; y += 2) {
+            String region = screen.pick(x, y);
+            if (region != null) all.computeIfAbsent(region, r -> new ArrayList<>()).add(new int[] {x, y});
+        }
+        Map<String, float[]> found = new HashMap<>();
+        all.forEach((region, places) -> {
+            double x = places.stream().mapToInt(p -> p[0]).average().orElse(0), y = places.stream().mapToInt(p -> p[1]).average().orElse(0);
+            var near = places.stream().min(Comparator.comparingDouble(p -> (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y))).orElseThrow();
+            found.put(region, new float[] {(float) x, near[0], near[1]});
+        });
+        return found;
     }
 
     private static final Map<String, long[]> USED_BEFORE = new HashMap<>();

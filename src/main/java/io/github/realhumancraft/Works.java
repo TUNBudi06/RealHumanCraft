@@ -81,6 +81,9 @@ public final class Works {
     }
 
     static void tick(Minecraft mc) {
+        var own = mc.player == null ? null : ALL.get(mc.player.getId());
+        // Listened to the end: what was found out stays known.
+        if (own != null && own.what.kind() == Actions.Kind.EXAMINE && own.time(Motion.clock) >= 1 && mc.level.getEntity(own.what.target()) instanceof LivingEntity body) BodyScreen.examined(body);
         ALL.entrySet().removeIf(e -> e.getValue().time(Motion.clock) >= 1 || mc.level.getEntity(e.getKey()) == null);
     }
 

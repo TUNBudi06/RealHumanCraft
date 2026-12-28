@@ -98,6 +98,23 @@ final class Actions {
         }
     }
 
+    /**
+     * What a client wants done with the item in one hand. Only a wish: {@link #ask} decides.
+     *
+     * @param region "" for wherever the crosshair points or it is needed most
+     * @param wound  which arrow, as a place in the body's list, or -1
+     */
+    record Ask(boolean offhand, int target, String region, int wound) implements CustomPacketPayload {
+        static final Type<Ask> TYPE = new Type<>(Injuries.id("treat"));
+        static final StreamCodec<ByteBuf, Ask> CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Ask::offhand, ByteBufCodecs.VAR_INT, Ask::target,
+                ByteBufCodecs.stringUtf8(64), Ask::region, ByteBufCodecs.VAR_INT, Ask::wound, Ask::new);
+
+        @Override
+        public Type<Ask> type() {
+            return TYPE;
+        }
+    }
+
     private static final class Running {
         final LivingEntity target;
         final Working what;
@@ -148,15 +165,92 @@ final class Actions {
         return Anatomy.of(body) == null || place(kind, body, false) != null;
     }
 
+    /** What the item would do; null for what has no body screen. */
+    static Kind kindOf(ItemStack stack) {
+        return stack.getItem() instanceof Things.Treatment t ? t.kind : stack.is(Things.TONGS) ? Kind.PULL : null;
+    }
+
+    /**
+     * Whether an item makes sense on a region. The one rule for this: the body screen darkens what it refuses and the
+     * server refuses it too.
+     */
+    static boolean fits(Kind kind, LivingEntity body, String region) {
+        var anatomy = Anatomy.of(body);
+        if (anatomy == null || !anatomy.regions().contains(region)) return false;
+        boolean lost = Vitals.get(body, region + ".lost") > 0, limb = region.contains("arm") || region.contains("thigh") || region.contains("shin") || region.contains("leg");
+        return switch (kind) {
+            // Goes anywhere, also on a stump; on a whole place it does nothing.
+            case BANDAGE, UNWRAP -> true;
+            case TOURNIQUET, UNTIE -> !lost && limb;
+            case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0;
+            case ANTISEPTIC, SUTURE -> need(kind, body, region) > 0;
+            case PULL, BREAK, SNAP -> Stuck.of(body).stream().anyMatch(s -> s.region().equals(region));
+            // A body without the usual place takes it anywhere.
+            default -> !lost && (site(kind, region) || anatomy.regions().stream().noneMatch(r -> site(kind, r)));
+        };
+    }
+
+    /** Where a needle goes. */
+    private static boolean site(Kind kind, String region) {
+        return switch (kind) {
+            case PAINKILLER -> region.contains("upper_arm") || region.contains("thigh");
+            case BOOSTER -> region.equals("belly");
+            case EPINEPHRINE -> region.contains("thigh") || region.equals("belly");
+            case SALINE, BLOOD -> region.contains("forearm") || region.contains("thigh");
+            default -> true;
+        };
+    }
+
+    /** How much a region calls for this item, to order the choices; 0 when nothing there asks for it. */
+    static float urgency(Kind kind, LivingEntity body, String region) {
+        if (kind.atEnd()) return need(kind, body, region);
+        if (kind == Kind.BANDAGE && Vitals.get(body, region + ".bandage") > 0.6f) return 0;
+        float open = 0;
+        for (String wound : List.of(".cut", ".hole", ".burn", ".bite", ".infection")) open = Math.max(open, Vitals.get(body, region + wound));
+        return 2 * Vitals.get(body, region + ".bleed") + open;
+    }
+
+    /** A wish from a client, or a tap. Everything in it is checked; a wrong one changes nothing. */
+    static boolean ask(ServerPlayer player, Ask ask) {
+        var hand = ask.offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        var kind = kindOf(player.getItemInHand(hand));
+        var target = ask.target == player.getId() ? player : player.level().getEntity(ask.target) instanceof LivingEntity l ? l : null;
+        if (kind == null || target == null || !target.isAlive() || Vitals.useless(player, hand)) return false;
+        if (target != player && (target.distanceTo(player) > 3.5 || !player.canInteractWithEntity(target, 1) || !player.hasLineOfSight(target))) return false;
+        String region = ask.region.isEmpty() ? null : ask.region;
+        if (region != null && !fits(kind, target, region)) return false;
+        // Aiming counts only where there is something for the item to do, or a healthy part would swallow it.
+        if (region == null && ask.wound < 0 && target != player && Hitboxes.aimed(target, player) instanceof String aimed && fits(kind, target, aimed)
+                && (kind.work > 1 && kind.work < 5 || kind == Kind.PULL || urgency(kind, target, aimed) > 0)) region = aimed;
+        if (kind == Kind.PULL) {
+            var all = new ArrayList<>(Stuck.of(target));
+            int at = ask.wound;
+            if (at >= all.size() || at >= 0 && region != null && !all.get(at).region().equals(region)) return false;
+            for (int i = all.size() - 1; at < 0 && region != null && i >= 0; i--) if (all.get(i).region().equals(region)) at = i;
+            if (at >= 0 && at < all.size() - 1) {
+                // Whoever pulls takes the newest one, so the chosen one becomes that.
+                all.add(all.remove(at));
+                Stuck.set(target, all);
+            }
+            region = null;
+        }
+        return start(player, target, kind, hand, region);
+    }
+
     /** Returns false if it can't start now. */
     static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand) {
+        return start(player, target, kind, hand, null);
+    }
+
+    /** @param chosen the region, or null for the one that needs it most */
+    private static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand, String chosen) {
         if (busy(player) || Dressing.busy(player) || !hasHand(player)) return false;
         boolean left = (hand == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.LEFT);
         // A hand that is gone leaves the work to the other one.
         if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) left = !left;
         var arrow = kind.work >= 0 && kind.work <= 1 ? next(target, bare(player)) : null;
         if (kind.work >= 0 && kind.work <= 1 && arrow == null) return false;
-        String region = arrow != null ? arrow.region() : place(kind, target, left);
+        String region = arrow != null ? arrow.region() : chosen != null ? chosen : place(kind, target, left);
         if (region == null) {
             player.displayClientMessage(Component.translatable(kind.atEnd() ? "realhumancraft.nothingToDo" : "realhumancraft.noWound"), true);
             return false;
@@ -203,25 +297,9 @@ final class Actions {
         float most = 0;
         for (int i = 0; i < anatomy.regions().size(); i++) {
             String region = anatomy.regions().get(i);
-            boolean limb = region.contains("arm") || region.contains("thigh") || region.contains("shin"), lost = Vitals.get(body, region + ".lost") > 0;
-            float need = switch (kind) {
-                case TOURNIQUET -> {
-                    if (Vitals.get(body, region + ".tourniquet") > 0) tied = region;
-                    String artery = region.contains("upper_arm") ? "artery_arm_" : region.contains("thigh") ? "artery_thigh_" : null;
-                    float torn = artery == null ? 0 : Vitals.get(body, artery + (region.startsWith("left_") ? "left" : "right"));
-                    float bleeds = Math.max(Vitals.get(body, region + ".bleed"), torn);
-                    yield limb && bleeds > 0.1f && Vitals.get(body, region + ".tourniquet") == 0 ? bleeds : 0;
-                }
-                case SPLINT -> limb && !lost && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".bone") >= 0.5f ? Vitals.get(body, region + ".bone") : 0;
-                case ANTISEPTIC -> {
-                    float open = 0;
-                    for (String wound : List.of(".cut", ".hole", ".burn", ".bite")) open = Math.max(open, Vitals.get(body, region + wound));
-                    float germs = Vitals.get(body, region + ".infection");
-                    yield lost ? 0 : germs > 0 ? 1 + germs : open > 0.1f ? open : 0;
-                }
-                case SUTURE -> !lost && Vitals.get(body, region + ".stuck") == 0 && Vitals.get(body, region + ".cut") >= 0.2f ? Vitals.get(body, region + ".cut") : 0;
-                default -> 0;
-            };
+            if (kind == Kind.TOURNIQUET && Vitals.get(body, region + ".tourniquet") > 0) tied = region;
+            boolean lost = Vitals.get(body, region + ".lost") > 0;
+            float need = need(kind, body, region);
             if (need <= most) continue;
             most = need;
             // What is gone cannot be tied; the next one towards the torso can.
@@ -229,6 +307,28 @@ final class Actions {
             worst = lost && inner >= 0 ? anatomy.regions().get(inner) : region;
         }
         return worst != null ? worst : tied;
+    }
+
+    /** How much one region needs one of the things that are done all at once. */
+    private static float need(Kind kind, LivingEntity body, String region) {
+        boolean limb = region.contains("arm") || region.contains("thigh") || region.contains("shin"), lost = Vitals.get(body, region + ".lost") > 0;
+        return switch (kind) {
+            case TOURNIQUET -> {
+                String artery = region.contains("upper_arm") ? "artery_arm_" : region.contains("thigh") ? "artery_thigh_" : null;
+                float torn = artery == null ? 0 : Vitals.get(body, artery + (region.startsWith("left_") ? "left" : "right"));
+                float bleeds = Math.max(Vitals.get(body, region + ".bleed"), torn);
+                yield limb && bleeds > 0.1f && Vitals.get(body, region + ".tourniquet") == 0 ? bleeds : 0;
+            }
+            case SPLINT -> limb && !lost && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".bone") >= 0.5f ? Vitals.get(body, region + ".bone") : 0;
+            case ANTISEPTIC -> {
+                float open = 0;
+                for (String wound : List.of(".cut", ".hole", ".burn", ".bite")) open = Math.max(open, Vitals.get(body, region + wound));
+                float germs = Vitals.get(body, region + ".infection");
+                yield lost ? 0 : germs > 0 ? 1 + germs : open > 0.1f ? open : 0;
+            }
+            case SUTURE -> !lost && Vitals.get(body, region + ".stuck") == 0 && Vitals.get(body, region + ".cut") >= 0.2f ? Vitals.get(body, region + ".cut") : 0;
+            default -> 0;
+        };
     }
 
     /** What the whole treatment does, all at once. */
@@ -288,7 +388,7 @@ final class Actions {
             }
             // The old one is off, now the new one.
             if (r.what.kind == Kind.EXAMINE) Journal.examine(player, r.target);
-            if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand);
+            if (r.what.kind == Kind.UNWRAP) start(player, r.target, Kind.BANDAGE, r.hand, r.what.region);
         }
     }
 

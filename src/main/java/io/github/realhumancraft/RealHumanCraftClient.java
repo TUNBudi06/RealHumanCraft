@@ -99,7 +99,7 @@ public final class RealHumanCraftClient {
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderNameTagEvent e) -> {
-            if (PartPoser.drawingRagdoll()) e.setCanRender(TriState.FALSE);
+            if (PartPoser.drawingRagdoll() || BodyScreen.drawing) e.setCanRender(TriState.FALSE);
         });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (!e.getLevel().isClientSide()) return;
@@ -107,6 +107,7 @@ public final class RealHumanCraftClient {
             Hints.clear();
             Carry.clear(true);
             Works.clear();
+            BodyScreen.clear();
             GhostView.clear();
             Blood.clear();
             Cost.Side.CLIENT.reset();
@@ -125,6 +126,9 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(Senses::onHand);
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
+        // After Senses, which stops what a hurt body can't do.
+        NeoForge.EVENT_BUS.addListener(BodyScreen::onUse);
+        NeoForge.EVENT_BUS.addListener(BodyScreen::onPlayer);
         NeoForge.EVENT_BUS.addListener(WatchView::onRender);
         
         NeoForge.EVENT_BUS.addListener(WatchView::onClick);
@@ -176,6 +180,7 @@ public final class RealHumanCraftClient {
         Reactions.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Keys.tick(mc);
+        BodyScreen.hold(mc);
         Hints.tick(mc);
         Senses.tick(Minecraft.getInstance());
         GhostView.tick(mc);

@@ -229,8 +229,12 @@ final class Ragdoll {
     // --- Reading the model --------------------------------------------------
 
     static PartPoser.Capture findParts(LivingEntity entity, float partial) {
+        return findParts(entity, partial, new PoseStack());
+    }
+
+    /** As the creature is drawn at {@code pose}, which the body screen uses to pick with the mouse. */
+    static PartPoser.Capture findParts(LivingEntity entity, float partial, PoseStack pose) {
         var renderer = renderer(entity);
-        var pose = new PoseStack();
         Vec3 shift = renderer.getRenderOffset(entity, partial);
         pose.translate(shift.x, shift.y, shift.z);
         MultiBufferSource nowhere = type -> NOWHERE;

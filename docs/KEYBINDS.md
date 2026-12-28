@@ -50,6 +50,26 @@ F3+G, F3+B, dan sejenisnya tidak bentrok: selama F3 ditahan, tombol mod tidak me
 
 Antar aksi mod tidak ada bentrok: yang berbagi tombol (G) punya urutan. Di layar Controls mereka tidak diwarnai merah. Mod lain yang memakai G tetap akan terlihat merah.
 
+## Layar tubuh (item medis dan tang)
+
+Ketuk klik kanan (tombol pakai): item langsung dipakai. Tahan sekitar 0,3 detik: layar tubuh terbuka, tubuhmu sendiri atau tubuh yang kamu lihat. Permainan tidak berhenti.
+
+Tombol di bawah hanya berlaku di layar ini dan tidak ada di Controls:
+
+| Tombol | Guna |
+|---|---|
+| Klik kiri pada bagian | pilih |
+| Geser klik kiri / kanan | putar / pindahkan model |
+| Roda tetikus | perbesar, perkecil |
+| Panah | pindahkan model |
+| Tab, Shift+Tab, lalu Enter | pilih lewat keyboard, urut dari yang paling darurat |
+| 1-9 | langsung pilih nomor yang tampil di model |
+| R | ulangi bagian terakhir |
+| B | balik badan |
+| 0 | atur ulang pandangan |
+| H | sembunyikan armor dan lapisan luar kulit (hanya di layar ini) |
+| Esc atau tombol inventaris | tutup |
+
 ## Tombol yang masih kosong
 
 H, I, J, K, M, N, O, R, U, V, Y; F4, F6, F8, F9, F10; `[ ] ; ' , . - = \` dan `` ` ``; Alt kiri, Caps Lock.

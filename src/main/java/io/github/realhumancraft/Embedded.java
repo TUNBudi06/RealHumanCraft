@@ -90,7 +90,7 @@ final class Embedded {
     }
 
     /** Whether a region such as left_forearm is on a model part such as left_arm; creatures with other names just get the nearest. */
-    private static boolean belongs(String region, String part) {
+    static boolean belongs(String region, String part) {
         if (region.startsWith("left_") || region.startsWith("right_")) {
             return part.startsWith(region.substring(0, region.indexOf('_'))) && part.contains("arm") == region.contains("arm");
         }

@@ -237,7 +237,8 @@ public final class Skin {
         model.translateAndRotate(pose);
         // Turned back into the part's own space; models have y down and look to -z.
         var pull = new Matrix3f(pose.last().pose()).transpose().transform(new Vector3f(DOWN)).normalize();
-        if (pull.isFinite()) picture.pulls[part].set(pull.x, -pull.y, -pull.z);
+        // The body screen turns the model about, which must not turn the way the blood runs.
+        if (pull.isFinite() && !BodyScreen.drawing) picture.pulls[part].set(pull.x, -pull.y, -pull.z);
         if (Motion.drawingWorld) {
             picture.eyes = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             for (int half = 0; half < 2; half++) picture.places[part * 2 + half] = PartPoser.bend(model, half * 11, new Matrix4f(pose.last().pose()).scale(1 / 16f));

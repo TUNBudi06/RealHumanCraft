@@ -847,6 +847,81 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** The body screen's wishes: the chosen place is treated, on yourself and on another. */
+    @GameTest(template = "empty")
+    public static void aChosenPlaceIsTreated(GameTestHelper test) {
+        var player = person(test);
+        int now = test.getLevel().getServer().getTickCount();
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("left_forearm.bleed", 0.2f, "right_thigh.bleed", 0.8f)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, player.getId(), "left_forearm", -1)), "refused a valid place");
+        Actions.tick(now + 1000);
+        test.assertTrue(Vitals.get(player, "left_forearm.bandage") == 1 && Vitals.get(player, "right_thigh.bandage") == 0, "not where chosen: " + Injuries.of(player));
+        // Without a choice it still goes to the worst place.
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, player.getId(), "", -1)), "a tap is refused");
+        Actions.tick(now + 1000);
+        test.assertTrue(Vitals.get(player, "right_thigh.bandage") == 1, "a tap missed the worst wound: " + Injuries.of(player));
+
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 1);
+        husk.moveTo(player.position().add(1.5, 0, 0));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, husk.getId(), "right_shin", -1)), "refused on another");
+        Actions.tick(now + 1000);
+        test.assertTrue(Injuries.of(husk).containsKey("right_shin.tourniquet") && player.getMainHandItem().isEmpty(), "not tied: " + Injuries.of(husk));
+
+        // A tap while looking at a leg that bleeds goes there, not to the worse arm.
+        husk.setData(Injuries.STATE, new HashMap<>());
+        var shin = husk.position().add(0, 0.3, 0.12);
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, shin);
+        String aimed = Hitboxes.aimed(husk, player);
+        test.assertTrue(aimed != null && (aimed.endsWith("shin") || aimed.endsWith("thigh")), "looking at the legs aims at " + aimed);
+        husk.setData(Injuries.STATE, new HashMap<>(Map.of(aimed + ".bleed", 0.3f, "right_upper_arm.bleed", 0.9f)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, husk.getId(), "", -1)), "a tap on another is refused");
+        Actions.tick(now + 1000);
+        test.assertTrue(Vitals.get(husk, aimed + ".bandage") == 1 && Vitals.get(husk, "right_upper_arm.bandage") == 0, "not where aimed: " + Injuries.of(husk));
+
+        // Tongs take the arrow that was chosen, not the newest one.
+        var arrows = List.of(new Stuck(new ItemStack(Items.ARROW), "chest", new Vec3(0, 1.2, 0.2), new Vec3(0, 0, -1), 0.1f, true, false),
+                new Stuck(new ItemStack(Items.ARROW), "left_thigh", new Vec3(0.1, 0.5, 0.2), new Vec3(0, 0, -1), 0.1f, true, false));
+        Stuck.set(husk, arrows);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.FORCEPS));
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, husk.getId(), "chest", 0)), "no pull");
+        Actions.tick(now + 1000);
+        test.assertTrue(Stuck.of(husk).size() == 1 && Stuck.of(husk).getFirst().region().equals("left_thigh"), "the wrong arrow: " + Stuck.of(husk));
+        Actions.clear();
+        husk.discard();
+        test.succeed();
+    }
+
+    /** What a changed client could send: all refused, and nothing is used up or changed. */
+    @GameTest(template = "empty")
+    public static void wrongWishesDoNothing(GameTestHelper test) {
+        var player = person(test);
+        var state = new HashMap<>(Map.of("chest.cut", 0.5f, "left_thigh.bleed", 0.5f));
+        player.setData(Injuries.STATE, state);
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 1);
+        husk.moveTo(player.position().add(8, 0, 0));
+        husk.setData(Injuries.STATE, new HashMap<>(Map.of("left_thigh.bleed", 0.5f)));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+        int own = player.getId();
+        var wishes = Map.of("a tourniquet round the chest", new Actions.Ask(false, own, "chest", -1),
+                "a region that is none", new Actions.Ask(false, own, "tail", -1),
+                "a patient far away", new Actions.Ask(false, husk.getId(), "left_thigh", -1),
+                "nobody", new Actions.Ask(false, -5, "left_thigh", -1),
+                "an empty hand", new Actions.Ask(true, own, "left_thigh", -1));
+        wishes.forEach((what, wish) -> test.assertTrue(!Actions.ask(player, wish) && !Actions.busy(player), what + " was taken"));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.FORCEPS));
+        Stuck.set(player, List.of(new Stuck(new ItemStack(Items.ARROW), "chest", new Vec3(0, 1.2, 0.2), new Vec3(0, 0, -1), 0.1f, true, false)));
+        for (var wish : List.of(new Actions.Ask(false, own, "chest", 7), new Actions.Ask(false, own, "left_thigh", 0))) {
+            test.assertTrue(!Actions.ask(player, wish) && !Actions.busy(player), "a wrong arrow was taken: " + wish);
+        }
+        test.assertTrue(player.getMainHandItem().is(Things.FORCEPS) && Vitals.get(player, "chest.cut") == 0.5f && Stuck.of(player).size() == 1, "something changed");
+        husk.discard();
+        test.succeed();
+    }
+
     /** Nothing works at once, breaking off leaves a part of it, and an old bandage comes off before the new one. */
     @GameTest(template = "empty")
     public static void treatmentsTakeTimeAndHalfIsHalf(GameTestHelper test) {
