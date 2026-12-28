@@ -886,7 +886,9 @@ final class DevChecks {
         if (age == LIFE - 1) {
             var missing = new ArrayList<>(kinds);
             missing.removeAll(SEEN);
-            long asleep = Ragdolls.ALL.stream().filter(r -> r.asleep).count();
+            // Only those that have had five seconds to come to rest can be asked whether they have.
+            var settled = Ragdolls.ALL.stream().filter(r -> r.age > 100).toList();
+            long asleep = settled.stream().filter(r -> r.asleep).count();
             // Some take longer to be switched off, but nothing that fell seconds ago may still be seen moving.
             var fresh = Ragdolls.ALL.stream().filter(r -> r.age <= 100).map(Ragdoll::position).toList();
             // Neither may a heap, unless something fell on it since.
@@ -894,9 +896,9 @@ final class DevChecks {
                     .forEach(r -> TROUBLE.add(r.entity.getType().toShortString() + " moved %.2f blocks in the last second".formatted(WAS.get(r).distanceTo(r.position()))));
             var trouble = TROUBLE.stream().distinct().limit(5).toList();
             serverTick = mc.getSingleplayerServer().getAverageTickTimeNanos() / 1e6;
-            step("ragdolls", missing.isEmpty() && trouble.isEmpty() && asleep > Ragdolls.ALL.size() / 2,
-                    "%d of %d creatures fell as ragdolls, %d of the last %d lie still, at most %.2f ms per tick, server tick %.1f ms; missing %s, trouble %s"
-                            .formatted(SEEN.size(), kinds.size(), asleep, Ragdolls.ALL.size(), worstMicros / 1000, serverTick, missing, trouble));
+            step("ragdolls", missing.isEmpty() && trouble.isEmpty() && asleep > settled.size() / 2,
+                    "%d of %d creatures fell as ragdolls, %d of the last %d older than 5 s lie still, at most %.2f ms per tick, server tick %.1f ms; missing %s, trouble %s"
+                            .formatted(SEEN.size(), kinds.size(), asleep, settled.size(), worstMicros / 1000, serverTick, missing, trouble));
             step("graphics cards", USED.contains(-1) && USED.size() == 1 + Ragdolls.cards.length,
                     "ran on the CPU and on %d of %d cards: %s; through CUDA: %s".formatted(USED.size() - 1, Ragdolls.cards.length, String.join(", ", Ragdolls.cards), cuda));
             ClientConfig.COMPUTE.set(ClientConfig.Compute.AUTO);
