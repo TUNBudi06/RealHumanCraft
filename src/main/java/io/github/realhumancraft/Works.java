@@ -377,6 +377,8 @@ public final class Works {
         }
 
         void draw() {
+            // Bare hands: there is no tool to draw.
+            if (w.what.kind() == Actions.Kind.RESET) return;
             var hand = hand(w.what.left()).sub(0, LIFT, 0);
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";

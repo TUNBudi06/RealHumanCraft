@@ -1910,4 +1910,170 @@ public final class ServerTests {
             });
         });
     }
+
+    private static boolean wish(ServerPlayer player, LivingEntity patient, String region) {
+        Actions.clear();
+        return Actions.ask(player, new Actions.Ask(false, patient.getId(), region, -1, true));
+    }
+
+    private static String history(LivingEntity body) {
+        return Journal.notes(body).toString();
+    }
+
+    /** Pain and fear make a patient pull away until the work breaks off; the unconscious and the dead lie still. */
+    @GameTest(template = "empty")
+    public static void aPatientWhoHurtsStruggles(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("left_forearm.cut", 0.6f, "vital.pain", 0.75f)));
+        test.assertTrue(Math.abs(Care.chance(villager) - 0.5f) < 0.01f, "pain alone: " + Care.chance(villager));
+        villager.setLastHurtByMob(healer);
+        test.assertTrue(Care.chance(villager) == 1, "pain and fear: " + Care.chance(villager));
+        Care.calm(villager);
+        test.assertTrue(Care.chance(villager) < 1, "treating well does not calm");
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("left_forearm.cut", 0.6f, "vital.pain", 2f)));
+
+        healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+        int now = test.getLevel().getServer().getTickCount();
+        test.assertTrue(wish(healer, villager, "left_forearm") && Actions.waiting(healer), "could not start");
+        Actions.tick(now + Care.FIRST);
+        Actions.tick(now + Care.FIRST + Care.EVERY);
+        test.assertTrue(Actions.waiting(healer), "broke off too soon");
+        Actions.tick(now + Care.FIRST + 2 * Care.EVERY);
+        test.assertTrue(!Actions.busy(healer) && !healer.getMainHandItem().isEmpty() && Vitals.get(villager, "left_forearm.bandage") == 0, "did not break off, or used the item");
+        test.assertTrue(history(villager).contains("how.struggled"), "history: " + history(villager));
+
+        // Nobody who is out, dead, undead or a player ever struggles.
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.pain", 2f, "vital.out", 100f)));
+        test.assertTrue(Care.chance(villager) == 0, "the unconscious struggle");
+        test.assertTrue(wish(healer, villager, "left_forearm"), "could not start on someone out");
+        for (int i = 0; i < 5; i++) Actions.tick(now + Care.FIRST + i * Care.EVERY);
+        test.assertTrue(Actions.waiting(healer), "the unconscious broke it off");
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 2, 1, 2);
+        husk.setData(Injuries.STATE, new HashMap<>(Map.of("vital.pain", 2f)));
+        var other = hurt(test, Map.of("vital.pain", 2f));
+        test.assertTrue(Care.chance(husk) == 0 && Care.chance(other) == 0, "the undead or a player struggles");
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.pain", 2f)));
+        villager.kill();
+        test.assertTrue(Care.chance(villager) == 0, "a corpse struggles");
+        Actions.clear();
+        test.succeed();
+    }
+
+    /** A joint out of place is pulled back with bare hands: the right way it rests, the wrong way it grinds. */
+    @GameTest(template = "empty")
+    public static void aJointIsPutBack(GameTestHelper test) {
+        String arm = "left_forearm";
+        var player = hurt(test, Map.of(arm + ".dislocated", 1f));
+        int now = test.getLevel().getServer().getTickCount();
+        Actions.clear();
+        test.assertTrue(!Actions.ask(player, new Actions.Ask(false, player.getId(), arm, -1, false)), "a tap put it back");
+        test.assertTrue(!wish(player, player, "right_forearm"), "a sound joint was pulled");
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+        test.assertTrue(!wish(player, player, arm), "with a stick in hand");
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
+        test.assertTrue(wish(player, player, arm) && Actions.waiting(player), "could not start");
+        test.assertTrue(!Actions.step(player, new Actions.Step(player.getId(), arm, Float.NaN, 0.5f, false), now + 40), "NaN taken");
+        test.assertTrue(Actions.step(player, new Actions.Step(player.getId(), arm, 0, 0.5f, false), now + 40), "step refused");
+        Actions.tick(now + 2000);
+        float bone = Vitals.get(player, arm + ".bone");
+        test.assertTrue(Vitals.get(player, arm + ".dislocated") == 1 && bone > 0 && Vitals.get(player, "vital.pain") > 0.3f, "wrong way: " + Injuries.of(player));
+
+        test.assertTrue(wish(player, player, arm), "no second try");
+        Actions.step(player, new Actions.Step(player.getId(), arm, 1, 0.5f, false), now + 40);
+        Actions.tick(now + 2000);
+        test.assertTrue(Vitals.get(player, arm + ".dislocated") == 0 && Vitals.get(player, arm + ".loose") == 1 && Vitals.get(player, arm + ".bone") == bone, "right way: " + Injuries.of(player));
+        test.assertTrue(history(player).contains("how.badly") && history(player).contains("how.well"), "history: " + history(player));
+        test.assertTrue(Actions.fits(Actions.Kind.SPLINT, player, arm) && Actions.urgency(Actions.Kind.SPLINT, player, arm) > 0, "no splint for a loose joint");
+
+        // A hard blunt blow can put one out.
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        boolean out = false;
+        for (int i = 0; i < 80 && !out; i++) {
+            villager.setData(Injuries.STATE, new HashMap<>());
+            Injuries.hit(villager, new Injuries.Blow(Injuries.Kind.BLUNT, 8, "left_shin", null, null));
+            out = Vitals.get(villager, "left_shin.dislocated") > 0;
+        }
+        test.assertTrue(out, "eighty blows and no knee gave: " + Injuries.of(villager));
+        test.succeed();
+    }
+
+    /** Fingers feel the heart, and nothing beyond what is tied off. */
+    @GameTest(template = "empty")
+    public static void aPulseIsFelt(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        test.assertTrue(Care.felt(villager, "neck").rate() == 70, "an untouched body has no pulse");
+        var state = new HashMap<>(Map.of("vital.pulse", 130f, "vital.pressure", 50f, "heart", 0.4f));
+        villager.setData(Injuries.STATE, state);
+        var neck = Care.felt(villager, "neck");
+        test.assertTrue(neck.rate() == 130 && neck.weak() && neck.irregular(), "a failing heart: " + neck);
+
+        state = new HashMap<>(Map.of("vital.pulse", 80f, "vital.pressure", 93f, "left_upper_arm.tourniquet", 1f, "right_forearm.tight", 0.8f, "left_thigh.tourniquet", 1f));
+        villager.setData(Injuries.STATE, state);
+        test.assertTrue(Care.felt(villager, "left_forearm").rate() == 0, "felt beyond a tourniquet");
+        var tight = Care.felt(villager, "right_forearm");
+        test.assertTrue(tight.rate() == 80 && tight.weak(), "beyond a tight bandage: " + tight);
+        test.assertTrue(!Care.felt(villager, "neck").weak() && !Care.felt(villager, "left_thigh").weak(), "the neck or groin was cut off");
+        test.assertTrue(Care.felt(villager, "chest") == null && Care.felt(villager, "tail") == null, "felt where there is nothing to feel");
+
+        test.assertTrue(Care.feel(healer, new Care.Feel(villager.getId(), "neck")) != null && history(villager).contains("note.pulse"), "not felt: " + history(villager));
+        test.assertTrue(Care.feel(healer, new Care.Feel(987654, "neck")) == null, "nobody there");
+        villager.setPos(villager.position().add(9, 0, 0));
+        test.assertTrue(Care.feel(healer, new Care.Feel(villager.getId(), "neck")) == null, "felt from afar");
+        test.succeed();
+    }
+
+    /** Coloured marks with a note: checked, limited, cleaned and saved. */
+    @GameTest(template = "empty")
+    public static void marksAreCheckedAndSaved(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        int id = villager.getId();
+        test.assertTrue(Care.flags(villager).isEmpty(), "marked from the start");
+        test.assertTrue(Care.pin(healer, new Care.Pin(id, "chest", 1, "  a\u0007§b\n ")), "refused");
+        var one = Care.flags(villager).getFirst();
+        test.assertTrue(one.text().equals("ab") && one.color() == 1 && one.by().equals("test"), "not cleaned: " + one);
+        test.assertTrue(Care.pin(healer, new Care.Pin(id, "chest", 2, "new")) && Care.flags(villager).size() == 1, "two on one place");
+        test.assertTrue(!Care.pin(healer, new Care.Pin(id, "head", 1, "x".repeat(Care.LETTERS + 1))), "too long");
+        test.assertTrue(!Care.pin(healer, new Care.Pin(id, "head", 99, "")) && !Care.pin(healer, new Care.Pin(id, "tail", 1, ""))
+                && !Care.pin(healer, new Care.Pin(987654, "head", 1, "")) && !Care.pin(healer, new Care.Pin(id, "head", -1, "")), "a wrong wish was taken");
+        for (String region : Anatomy.of(villager).regions()) Care.pin(healer, new Care.Pin(id, region, 0, ""));
+        test.assertTrue(Care.flags(villager).size() == Care.MOST, "more than " + Care.MOST + ": " + Care.flags(villager).size());
+        test.assertTrue(history(villager).contains("note.marked_note"), "history: " + history(villager));
+
+        var saved = villager.saveWithoutId(new CompoundTag());
+        var copy = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 2);
+        copy.load(saved);
+        test.assertTrue(Care.flags(copy).equals(Care.flags(villager)), "lost in the save: " + Care.flags(copy));
+        copy.discard();
+
+        test.assertTrue(Care.pin(healer, new Care.Pin(id, "chest", -1, "")) && Care.flags(villager).size() == Care.MOST - 1, "not taken off");
+        villager.setPos(villager.position().add(9, 0, 0));
+        test.assertTrue(!Care.pin(healer, new Care.Pin(id, "chest", 1, "")), "marked from afar");
+        test.succeed();
+    }
+
+    /** A limp body is rolled over where it lies; a standing one is not. */
+    @GameTest(template = "empty", batch = "turning", timeoutTicks = 200)
+    public static void aLimpBodyIsTurnedOver(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        test.assertTrue(!Care.turn(healer, villager.getId()), "turned someone who stands");
+        var push = DeathPayload.quiet(villager, DeathPayload.Manner.LIMP).pushed(new Vec3(0, 0.1, 0.15), DeathPayload.NONE, villager.position(), Vec3.ZERO, 0)
+                .acting(DeathPayload.Manner.LIMP, Orders.Act.GUARD, "", 0.8f, 10);
+        test.assertTrue(Fallen.tumble(villager, push), "not knocked over");
+        Fallen.mark(villager, "vital.out", 1000);
+        test.runAfterDelay(30, () -> {
+            var fallen = Fallen.of(villager);
+            test.assertTrue(fallen != null && fallen.id >= 0, "nobody lies there");
+            healer.moveTo(villager.position().add(1, 0, 0));
+            test.assertTrue(Care.turn(healer, villager.getId()) && history(villager).contains("note.turned"), "not turned");
+            healer.moveTo(villager.position().add(9, 0, 0));
+            test.assertTrue(!Care.turn(healer, villager.getId()), "turned from afar");
+            villager.discard();
+            test.succeed();
+        });
+    }
 }

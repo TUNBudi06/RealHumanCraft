@@ -16,7 +16,7 @@ final class Steps {
     static final int SHOWS = 20;
     private static final int WHITE = 0xFFF0F0F0, GOOD = 0xFF70D070, BAD = 0xFFFF6050, GOLD = 0xFFFFD870, SHADE = 0xFF202020;
     /** Rounds of a whole bandage, stitches of a cut, ticks of holding, and pixels an arrow has to be drawn. */
-    private static final int ROUNDS = 5, STITCHES = 5, HOLDS = 30, PRESSES = 40, DRAWS = 60;
+    private static final int ROUNDS = 5, STITCHES = 5, HOLDS = 30, PRESSES = 40, DRAWS = 60, PULLED = 24;
 
     final Actions.Kind kind;
     /** Only holding the button. */
@@ -39,7 +39,7 @@ final class Steps {
     private float px, py, mx, my;
     private boolean held, has, grabbed;
     float progress;
-    private float turned, angle, tensions, weight, wobble, score, penalty, grabX, grabY, lastX, lastY, lift = 30, warned;
+    private float jolt, turned, angle, tensions, weight, wobble, score, penalty, grabX, grabY, lastX, lastY, lift = 30, warned;
     private int count;
     private final float[][] stitches = new float[STITCHES][];
     /** Which cells of the antiseptic's wound are brown, seven across and eleven down. */
@@ -72,13 +72,14 @@ final class Steps {
             case SPLINT -> "splint";
             case ANTISEPTIC -> "antiseptic";
             case PULL, BREAK -> "pull";
+            case RESET -> "reset";
             default -> "needle";
         };
         return Component.translatable("realhumancraft.step." + name);
     }
 
     private float shakeX() {
-        return shake * (float) (Math.sin(age * 0.23) + 0.6 * Math.sin(age * 0.61 + 1)) / 1.6f;
+        return shake * (float) (Math.sin(age * 0.23) + 0.6 * Math.sin(age * 0.61 + 1)) / 1.6f + jolt * 18 * (float) Math.sin(age * 2.3);
     }
 
     private float shakeY() {
@@ -104,6 +105,9 @@ final class Steps {
             case SPLINT -> {
                 if (grabbed) lift = Math.clamp(grabX + px - cx, -30, 30);
             }
+            case RESET -> {
+                if (grabbed) setJoint();
+            }
             default -> {}
         }
     }
@@ -127,6 +131,11 @@ final class Steps {
                 // Where the end is, seen from the hand.
                 grabX = lift - (px - cx);
             }
+            case RESET -> {
+                grabbed = far(px - cx - lift, py - cy - h * 0.38f - progress * PULLED) < 12;
+                grabX = lift - (px - cx);
+                grabY = py - progress * PULLED;
+            }
             case PULL, BREAK -> {
                 grabbed = far(px - nockX(), py - nockY()) < 12;
                 grabX = px - outX * progress * DRAWS;
@@ -147,7 +156,33 @@ final class Steps {
             quality = 1 - Math.abs(lift) / 30;
             done = true;
         }
+        else if (kind == Actions.Kind.RESET && grabbed && progress >= 1 && Math.abs(lift) < 15) {
+            quality = 1 - Math.abs(lift) / 30;
+            done = true;
+        }
         grabbed = false;
+    }
+
+    /** First a pull away from the joint, then the end is turned back into line. Pushing, or turning further out, is wrong. */
+    private void setJoint() {
+        float pull = py - grabY, aside = grabX + px - cx;
+        if (pull < -16 || aside > 46) {
+            quality = 0;
+            warned = 40;
+            done = true;
+            return;
+        }
+        progress = Math.max(progress, Math.min(1, pull / PULLED));
+        // It does not turn before it has been pulled clear.
+        if (progress >= 1) lift = Math.max(-30, aside);
+    }
+
+    /** The patient moved: the hand is thrown off and part of the work is undone. */
+    void jolt() {
+        jolt = 1;
+        progress = Math.max(0, progress - 0.3f);
+        turned = Math.max(0, turned - (float) Math.PI * 2);
+        grabbed = held = false;
     }
 
     void scroll(double down) {
@@ -190,6 +225,7 @@ final class Steps {
 
     void tick() {
         age++;
+        jolt = jolt < 0.05f ? 0 : jolt * 0.85f;
         if (warned > 0) warned--;
         // The hand shakes even while the mouse rests.
         if (has) {
@@ -347,6 +383,7 @@ final class Steps {
             case TOURNIQUET -> tourniquet(g, font);
             case SUTURE -> suture(g, font);
             case SPLINT -> splint(g, font);
+            case RESET -> joint(g, font);
             case ANTISEPTIC -> antiseptic(g, font);
             case PULL, BREAK -> arrow(g, font);
             default -> syringe(g, font);
@@ -440,6 +477,31 @@ final class Steps {
         }
         boolean straight = Math.abs(lift) <= 30 * (1 - Actions.FAIR);
         label(g, font, Component.translatable(straight ? "realhumancraft.step.straight" : "realhumancraft.step.bent"), top - 22, straight ? GOOD : BAD);
+    }
+
+    private void joint(GuiGraphics g, Font font) {
+        float top = cy - h * 0.38f, low = cy + h * 0.38f, down = progress * PULLED;
+        g.fill((int) cx - 44, (int) top - 10, (int) cx + 58, (int) low + PULLED + 12, 0xC0000000);
+        // Where the end belongs.
+        for (float y = cy; y < low + PULLED; y += 8) {
+            g.fill((int) cx - 10, (int) y, (int) cx - 9, (int) y + 4, GOOD);
+            g.fill((int) cx + 9, (int) y, (int) cx + 10, (int) y + 4, GOOD);
+        }
+        line(g, cx, top, cx, cy, 18, 0xFFC89878);
+        line(g, cx + lift * 0.6f, cy + down * 0.6f, cx + lift, low + down, 16, 0xFFD8A888);
+        ring(g, cx, cy, 7, 2, done && quality >= Actions.FAIR ? GOOD : BAD);
+        float x = cx + lift, y = low + down;
+        ring(g, x, y, 7, 2, grabbed ? GOLD : age % 12 < 6 ? GOLD : WHITE);
+        // Which way to go now.
+        float tx = progress < 1 ? 0 : -1, ty = progress < 1 ? 1 : 0;
+        if (!done) {
+            float ax = x + tx * 24, ay = y + ty * 20;
+            line(g, x + tx * 10, y + ty * 10, ax, ay, 2.5f, GOLD);
+            line(g, ax, ay, ax - tx * 6 + ty * 5, ay - ty * 6 + tx * 5, 2.5f, GOLD);
+            line(g, ax, ay, ax - tx * 6 - ty * 5, ay - ty * 6 - tx * 5, 2.5f, GOLD);
+        }
+        String word = warned > 0 ? "rough" : done ? "straight" : progress < 1 ? "pullDown" : "turnBack";
+        label(g, font, Component.translatable("realhumancraft.step." + word), top - 22, warned > 0 ? BAD : done ? GOOD : WHITE);
     }
 
     private void antiseptic(GuiGraphics g, Font font) {

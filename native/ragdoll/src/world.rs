@@ -7,7 +7,7 @@ use crate::forces::{self, Capsule, Limbs, Neighbour, Orders};
 use crate::gpu::{self, Flight};
 use crate::rig::{self, Rig, Role};
 use crate::solver::{merge_boxes, step, Aabb, Body, Link, State, MAX_BODIES, ROUGH, TICK};
-use rhc_core::math::{v, V3};
+use rhc_core::math::{v, Quat, V3};
 use rhc_gpu::schedule::{balance, shares, Cuda, Game, Mode, Race, View, Worth};
 use rhc_gpu::{cards, known_cards, Card, Outcome};
 use rhc_pace::{crew, wide::wide};
@@ -243,6 +243,29 @@ impl World {
 
     pub fn remove(&mut self, id: u32) {
         self.ragdolls.retain(|r| r.id != id);
+    }
+
+    /// Someone turns a body over: all of it half a turn about the line from one end to the other, so joints stay
+    /// as they are, and no lower than it lay.
+    pub fn roll(&mut self, id: u32) {
+        // What a card is working on would undo it.
+        self.lanes.iter_mut().for_each(|l| l.flight = None);
+        let Some(r) = self.ragdolls.iter_mut().find(|r| r.id == id) else { return };
+        let count = r.states.len() as f32;
+        let middle = r.states.iter().fold(V3::default(), |sum, s| sum + s.pos) * (1.0 / count);
+        let flat = |p: V3| v(p.x, 0.0, p.z);
+        let far = r.states.iter().map(|s| flat(s.pos - middle)).fold(V3::default(), |a, b| if b.len() > a.len() { b } else { a });
+        let turn = Quat { v: far.unit_or(v(0.0, 0.0, 1.0)), w: 0.0 };
+        let low = |states: &[State]| states.iter().fold(f32::MAX, |low, s| low.min(s.pos.y));
+        let before = low(&r.states);
+        for s in &mut r.states {
+            s.pos = middle + turn.turn(s.pos - middle);
+            s.rot = turn * s.rot;
+            (s.vel, s.spin) = (V3::default(), V3::default());
+        }
+        let lift = before - low(&r.states) + 0.05;
+        r.states.iter_mut().for_each(|s| s.pos.y += lift);
+        r.wake();
     }
 
     pub fn clear(&mut self) {
@@ -582,7 +605,6 @@ fn sample(i: usize) -> Ragdoll {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rhc_core::math::Quat;
 
     fn widest_joint_gap(r: &Ragdoll) -> f32 {
         r.bodies.iter().enumerate().filter(|(_, b)| b.parent >= 0).fold(0.0, |worst, (i, b)| {
@@ -625,6 +647,23 @@ mod tests {
 
     fn middle(r: &Ragdoll) -> V3 {
         r.states[0].pos
+    }
+
+    #[test]
+    fn a_body_is_turned_over_whole() {
+        let mut w = World { ragdolls: vec![sample(0)], ..World::new() };
+        // Which way the torso faces.
+        let face = |r: &Ragdoll| r.states[0].rot.turn(v(0.0, 0.0, 1.0));
+        run(&mut w, 120);
+        let low = |r: &Ragdoll| r.states.iter().fold(f32::MAX, |low, s| low.min(s.pos.y));
+        let (before, gap, floor) = (face(&w.ragdolls[0]), widest_joint_gap(&w.ragdolls[0]), low(&w.ragdolls[0]));
+        let id = w.ragdolls[0].id;
+        w.roll(id);
+        let now = widest_joint_gap(&w.ragdolls[0]);
+        assert!((now - gap).abs() < 1e-3 && low(&w.ragdolls[0]) > floor, "{gap} {now}");
+        let after = face(&w.ragdolls[0]);
+        assert!((after.y + before.y).abs() < 0.01, "{before:?} {after:?}");
+        w.roll(id + 1);
     }
 
     #[test]

@@ -532,6 +532,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollRemove(
     })
 }
 
+/// Turns one ragdoll over.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_ragdollRoll(_: JNIEnv, _: JClass, server: jboolean, id: jint) -> jint {
+    guarded_world(server != 0, |world| {
+        world.roll(u32::try_from(id).ok()?);
+        Some(0)
+    })
+}
+
 /// Looks for graphics cards, which takes a moment. Returns one per line, "i" or "d" before the name.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graphicsCards(env: JNIEnv, _: JClass) -> jstring {

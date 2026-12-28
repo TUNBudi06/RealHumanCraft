@@ -13,12 +13,16 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -94,6 +98,18 @@ public final class BodyScreen extends Screen {
     private boolean zoomed, started;
     /** The way out of the arrow that is pulled, on the screen. */
     private float[] out;
+    /** A choice of bare hands that is no treatment: feeling for a pulse. */
+    private static final int PULSE = -3;
+    /** What was felt last, how long ago, and where the beat is between 0 and 1. */
+    Care.Felt felt;
+    private int feltFor;
+    private float beat, throb;
+    /** The note being written for the focused region, or null. */
+    EditBox note;
+    private int color;
+    private boolean swallow;
+    private Button turner, marker;
+    private final List<AbstractWidget> editor = new ArrayList<>();
 
     // --- Opening -------------------------------------------------------------
 
@@ -107,12 +123,15 @@ public final class BodyScreen extends Screen {
         if (!e.isUseItem() || player.isSpectator()) return;
         var held = player.getItemInHand(e.getHand());
         var kind = Actions.kindOf(held);
-        if (kind == null) return;
         var hit = mc.hitResult;
+        // Bare hands examine: sneaking, at a body, or at nothing for your own.
+        boolean bare = kind == null && e.getHand() == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getMainHandItem().isEmpty()
+                && player.getOffhandItem().isEmpty() && hit != null && (hit instanceof EntityHitResult || hit.getType() == HitResult.Type.MISS);
+        if (kind == null && !bare) return;
         LivingEntity target = player;
         if (hit instanceof EntityHitResult entity) {
             // Anything else does with it what it always does.
-            if (!(entity.getEntity() instanceof LivingEntity body) || !body.isAlive() || Anatomy.of(body) == null) return;
+            if (!(entity.getEntity() instanceof LivingEntity body) || !body.isAlive() && !bare || Anatomy.of(body) == null) return;
             target = body;
         }
         // Tongs with nothing to hold on to are just tongs.
@@ -133,11 +152,18 @@ public final class BodyScreen extends Screen {
         if (mc.screen != null || !mc.player.isAlive() || !ItemStack.isSameItem(p.held, mc.player.getItemInHand(p.hand))) press = null;
         else if (!mc.options.keyUse.isDown()) {
             press = null;
-            send(p.hand, p.target, "", -1);
+            if (!p.held.isEmpty()) send(p.hand, p.target, "", -1);
+            else if (p.target != mc.player) touch(mc, p);
         } else if (++p.ticks[0] >= HOLD) {
             press = null;
             mc.setScreen(new BodyScreen(p.target, p.hand, p.held));
         }
+    }
+
+    /** A short press with bare hands does what it did before there was a screen. */
+    private static void touch(Minecraft mc, Press p) {
+        var at = new EntityHitResult(p.target);
+        if (!mc.gameMode.interactAt(mc.player, p.target, at, p.hand).consumesAction()) mc.gameMode.interact(mc.player, p.target, p.hand);
     }
 
     private static void send(InteractionHand hand, LivingEntity target, String region, int wound) {
@@ -175,7 +201,15 @@ public final class BodyScreen extends Screen {
     List<Choice> choices() {
         List<Choice> all = new ArrayList<>();
         var kind = Actions.kindOf(held);
-        if (kind == Actions.Kind.PULL) {
+        if (held.isEmpty()) {
+            // Joints that are out come first, then where a pulse can be felt.
+            for (String region : Anatomy.of(subject).regions()) {
+                if (Actions.fits(Actions.Kind.RESET, subject, region)) all.add(new Choice(region, -1, Actions.urgency(Actions.Kind.RESET, subject, region)));
+            }
+            for (String region : Anatomy.of(subject).regions()) {
+                if (Care.pulsePoint(region) && Vitals.get(subject, region + ".lost") == 0 && all.stream().noneMatch(c -> c.region.equals(region))) all.add(new Choice(region, PULSE, 0));
+            }
+        } else if (kind == Actions.Kind.PULL) {
             var stuck = Stuck.of(subject);
             for (int i = 0; i < stuck.size(); i++) {
                 var s = stuck.get(i);
@@ -214,7 +248,7 @@ public final class BodyScreen extends Screen {
         else if (of.apply("bleed") > 0.05f) words.add("bleed");
         if (of.apply("muscle") >= 0.5f || of.apply("cut") >= 0.6f) words.add("torn");
         else if (of.apply("cut") > 0.05f) words.add("cut");
-        for (String wound : List.of("hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
+        for (String wound : List.of("dislocated", "loose", "hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
         if (of.apply("bruise") >= 0.3f || of.apply("bone") >= 0.5f) words.add("swollen");
         if (of.apply("lost") == 0 && (of.apply("bone") >= 0.5f || Feelings.pain(subject, region) >= 0.4f)) words.add("hurts");
         var found = subject == minecraft.player ? minecraft.player.getExistingData(Exam.LAST).map(Exam::state).orElse(Map.of()) : EXAMINED.getOrDefault(subject.getUUID(), Map.of());
@@ -236,9 +270,14 @@ public final class BodyScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.back"), b -> turnRound()).bounds(x, height - 58, w, 16).build());
         addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.reset"), b -> reset()).bounds(x, height - 40, w, 16).build());
         addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.bare"), b -> hidden = !hidden).bounds(x, height - 22, w, 16).build());
+        marker = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.mark"), b -> write()).bounds(x, height - 76, w / 2 - 1, 16).build());
+        turner = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.turn"), b -> turnOver()).bounds(x + w / 2 + 1, height - 76, w - w / 2 - 1, 16).build());
+        note = null;
+        editor.clear();
+        marker.active = turner.visible = false;
         // A window resized during a step: zoom in and lay the step out again.
         if (step == null) return;
-        renderables.forEach(r -> ((Button) r).visible = false);
+        renderables.forEach(r -> ((AbstractWidget) r).visible = false);
         zoom = 1;
         panX = panY = 0;
         zoomed = step.placed = false;
@@ -247,6 +286,101 @@ public final class BodyScreen extends Screen {
     private void turnRound() {
         turn = Math.abs(turn - FRONT) < 0.1f ? 0 : FRONT;
         tilt = 0;
+    }
+
+    /** A limp body really is rolled over, on every screen; so what was the back now lies on top. */
+    private void turnOver() {
+        if (turner.visible) PacketDistributor.sendToServer(new Care.Turn(subject.getId()));
+        turnRound();
+    }
+
+    private Care.Flag flag(String region) {
+        return Care.flags(subject).stream().filter(f -> f.region().equals(region)).findFirst().orElse(null);
+    }
+
+    /** Opens the line to write a mark's note in, over the lower buttons. */
+    void write() {
+        if (note != null || step != null || focus == null) return;
+        var old = flag(focus.region);
+        color = old == null ? 0 : old.color();
+        String region = focus.region;
+        int x = width - column() + 4, w = column() - 8;
+        renderables.forEach(r -> ((AbstractWidget) r).visible = false);
+        note = new EditBox(font, x, height - 58, w, 16, Component.translatable("realhumancraft.screen.note"));
+        note.setMaxLength(Care.LETTERS);
+        note.setValue(old == null ? "" : old.text());
+        note.setHint(Component.translatable("realhumancraft.screen.note"));
+        editor.add(addRenderableWidget(note));
+        editor.add(addRenderableWidget(Button.builder(colorName(), b -> colour(b, 1)).bounds(x, height - 40, w, 16).build()));
+        editor.add(addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.save"), b -> pin(region, color)).bounds(x, height - 22, w / 2 - 1, 16).build()));
+        editor.add(addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.unmark"), b -> pin(region, -1)).bounds(x + w / 2 + 1, height - 22, w - w / 2 - 1, 16).build()));
+        setFocused(note);
+    }
+
+    private Component colorName() {
+        return Component.translatable("realhumancraft.colour." + Care.NAMES[color]).withColor(Care.COLORS[color] == 0xFF202020 ? 0xFF808080 : Care.COLORS[color]);
+    }
+
+    private void colour(Button button, int by) {
+        color = Math.floorMod(color + by, Care.COLORS.length);
+        button.setMessage(colorName());
+        setFocused(note);
+    }
+
+    private void pin(String region, int chosen) {
+        PacketDistributor.sendToServer(new Care.Pin(subject.getId(), region, chosen, note.getValue()));
+        closeNote();
+    }
+
+    private void closeNote() {
+        editor.forEach(this::removeWidget);
+        editor.clear();
+        note = null;
+        setFocused(null);
+        renderables.forEach(r -> ((AbstractWidget) r).visible = true);
+    }
+
+    @Override
+    public boolean charTyped(char typed, int modifiers) {
+        // The letter of the key that opened the note is not part of it.
+        if (swallow) {
+            swallow = false;
+            return true;
+        }
+        return super.charTyped(typed, modifiers);
+    }
+
+    /** A pulse the server let this hand feel. */
+    static void felt(Care.Felt felt) {
+        if (!(Minecraft.getInstance().screen instanceof BodyScreen s) || s.subject.getId() != felt.target()) return;
+        s.felt = felt;
+        s.feltFor = 0;
+        s.beat = 0.9f;
+    }
+
+    /** The patient moved under the hand. */
+    static void struggled(int target, boolean over) {
+        if (!(Minecraft.getInstance().screen instanceof BodyScreen s) || s.subject.getId() != target || s.step == null) return;
+        s.step.jolt();
+        if (!over) return;
+        s.step.sent = true;
+        s.onClose();
+    }
+
+    /** The beat under the fingers, at the heart's own pace, for a few seconds. */
+    private void feel() {
+        throb = Math.max(0, throb - 0.2f);
+        if (felt == null || ++feltFor > 20 * 8) {
+            felt = null;
+            return;
+        }
+        if (felt.rate() == 0) return;
+        // An irregular heart skips and hurries.
+        beat += felt.rate() / 1200 * (felt.irregular() ? 0.3f + 1.4f * minecraft.player.getRandom().nextFloat() : 1);
+        if (beat < 1) return;
+        beat = 0;
+        throb = 1;
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.WARDEN_HEARTBEAT, 1.1f, (felt.weak() ? 0.15f : 0.5f) * ClientConfig.BODY_SOUNDS.get() / 100));
     }
 
     private void reset() {
@@ -265,11 +399,14 @@ public final class BodyScreen extends Screen {
     public void tick() {
         var player = minecraft.player;
         // Danger, a patient out of reach and an empty hand all end it.
-        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive()
+        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive() && !held.isEmpty()
                 || subject != player && subject.distanceTo(player) > 3.5 || !ItemStack.isSameItem(held, player.getItemInHand(hand))) {
             onClose();
             return;
         }
+        feel();
+        marker.active = focus != null;
+        if (note == null && step == null) turner.visible = subject != player && Ragdolls.of(subject) != null;
         if (step == null) return;
         step.tick();
         boolean works = Works.busy(player);
@@ -324,8 +461,8 @@ public final class BodyScreen extends Screen {
             stepped(g);
             return;
         }
-        for (var child : renderables) child.render(g, mouseX, mouseY, partial);
         text(g);
+        for (var child : renderables) child.render(g, mouseX, mouseY, partial);
     }
 
     /** First zooms in on the chosen part; once a picture of it has been drawn, the step goes on top. */
@@ -530,33 +667,64 @@ public final class BodyScreen extends Screen {
             String region = choices.get(i).region;
             int wound = choices.get(i).wound;
             var at = dots.entrySet().stream().filter(d -> wound >= 0 && d.getValue() == wound).map(d -> new float[] {d.getKey().x, d.getKey().y - 7}).findFirst().orElse(null);
-            if (at == null) {
-                float x = 0, y = 0;
-                int n = 0;
-                for (var c : cells) {
-                    if (!c.region.equals(region)) continue;
-                    x += (c.x[0] + c.x[2]) / 2;
-                    y += (c.y[0] + c.y[2]) / 2;
-                    n++;
-                }
-                if (n == 0) continue;
-                at = new float[] {x / n, y / n};
-            }
+            if (at == null) at = middle(region);
+            if (at == null) continue;
             g.drawCenteredString(font, String.valueOf(i + 1), Math.round(at[0]), Math.round(at[1]) - 4, i == 0 ? 0xFFFFD870 : 0xFFFFFFFF);
         }
+        if (step != null) return;
+        for (var flag : Care.flags(subject)) {
+            var at = middle(flag.region());
+            if (at == null) continue;
+            int x = Math.round(at[0]) + 6, y = Math.round(at[1]) - 5;
+            // A pennant on a pin.
+            g.fill(x - 1, y - 1, x + 8, y + 6, 0xFF000000);
+            g.fill(x, y, x + 7, y + 5, Care.COLORS[flag.color()]);
+            g.fill(x - 1, y + 6, x + 1, y + 11, 0xFFE0E0E0);
+        }
+        if (felt != null && middle(felt.region()) instanceof float[] at) {
+            // Beside the number, not under it.
+            int x = Math.round(at[0]) - 12, y = Math.round(at[1]), r = felt.rate() == 0 ? 3 : 3 + Math.round(throb * (felt.weak() ? 1 : 4));
+            g.fill(x - r - 1, y - r - 1, x + r + 1, y + r + 1, 0xFF000000);
+            g.fill(x - r, y - r, x + r, y + r, felt.rate() == 0 ? 0xFF808080 : throb > 0.3f ? 0xFFFF5040 : 0xFFA02820);
+        }
+    }
+
+    /** The middle of what is seen of a region, or null. */
+    private float[] middle(String region) {
+        float x = 0, y = 0;
+        int n = 0;
+        for (var c : cells) {
+            if (!c.region.equals(region)) continue;
+            x += (c.x[0] + c.x[2]) / 2;
+            y += (c.y[0] + c.y[2]) / 2;
+            n++;
+        }
+        return n == 0 ? null : new float[] {x / n, y / n};
     }
 
     private void text(GuiGraphics g) {
         int x = width - column() + 6, w = column() - 12, y = 8;
         List<Component> lines = new ArrayList<>();
         lines.add(title);
-        lines.add(Component.translatable("realhumancraft.screen.item", held.getHoverName()));
+        lines.add(Component.translatable("realhumancraft.screen.item", held.isEmpty() ? Component.translatable("realhumancraft.hands") : held.getHoverName()));
         lines.add(CommonComponents.EMPTY);
         if (focus == null) lines.add(Component.translatable("realhumancraft.screen.point"));
         else {
             lines.add(name(focus));
             if (behind(focus.region)) lines.add(Component.translatable("realhumancraft.screen.noback"));
-            else if (step == null && (focus.wound == -2 || choices().stream().noneMatch(c -> c.region.equals(focus.region)))) lines.add(Component.translatable("realhumancraft.screen.no"));
+            else if (step == null && (focus.wound == -2 || choices().stream().noneMatch(c -> c.region.equals(focus.region)))) {
+                lines.add(Component.translatable(held.isEmpty() ? "realhumancraft.screen.noHand" : "realhumancraft.screen.no"));
+            }
+            // What the fingers or the eyes of someone before found goes above what is merely seen.
+            if (felt != null && felt.region().equals(focus.region)) {
+                var said = Component.translatable("realhumancraft.screen.pulse");
+                for (var word : felt.words()) said.append(said.getSiblings().isEmpty() ? " " : ", ").append(word);
+                lines.add(said);
+            }
+            var flag = flag(focus.region);
+            if (flag != null) {
+                lines.add(Component.translatable("realhumancraft.colour." + Care.NAMES[flag.color()]).append(": ").append(flag.text()).append(" (" + flag.by() + ")"));
+            }
             lines.addAll(seen(focus.region));
         }
         int at = 0;
@@ -565,13 +733,14 @@ public final class BodyScreen extends Screen {
             at++;
             if (line == CommonComponents.EMPTY) y += 6;
             else for (var row : font.split(line, w)) {
-                if (y > height - 82) return;
+                if (y > height - 90) return;
                 g.drawString(font, row, x, y, color);
                 y += 10;
             }
         }
-        var help = font.split(Component.translatable(step == null ? "realhumancraft.screen.help" : "realhumancraft.screen.breakOff"), w);
-        int top = height - 62 - help.size() * 10;
+        String said = step != null ? "breakOff" : note != null ? "noteHelp" : "help";
+        var help = font.split(Component.translatable("realhumancraft.screen." + said), w);
+        int top = height - 80 - help.size() * 10;
         for (var row : help) {
             if (top > y) g.drawString(font, row, x, top, 0xFF909090);
             top += 10;
@@ -600,7 +769,8 @@ public final class BodyScreen extends Screen {
     @Override
     public void mouseMoved(double x, double y) {
         if (step != null) step.move(x, y);
-        else if (under(x, y) instanceof Choice c) focus = c;
+        // While a note is written, its place does not move with the mouse.
+        else if (note == null && under(x, y) instanceof Choice c) focus = c;
     }
 
     @Override
@@ -635,7 +805,7 @@ public final class BodyScreen extends Screen {
             return true;
         }
         // The button that opened this is let go of here too; only the left one chooses.
-        if (button == 0 && moved < 3 && under(x, y) instanceof Choice c) choose(c);
+        if (note == null && button == 0 && moved < 3 && under(x, y) instanceof Choice c) choose(c);
         return super.mouseReleased(x, y, button);
     }
 
@@ -666,7 +836,11 @@ public final class BodyScreen extends Screen {
         // Dark: nothing happens.
         if (choices().stream().noneMatch(o -> o.region.equals(c.region) && o.wound == c.wound)) return;
         lastRegion = c.region;
-        var kind = Actions.kindOf(held);
+        if (c.wound == PULSE) {
+            PacketDistributor.sendToServer(new Care.Feel(subject.getId(), c.region));
+            return;
+        }
+        var kind = held.isEmpty() ? Actions.Kind.RESET : Actions.kindOf(held);
         // Read now: the server moves the chosen arrow to the end of the list.
         out = way();
         boolean steps = Actions.stepped(kind, subject, c.region);
@@ -676,7 +850,8 @@ public final class BodyScreen extends Screen {
             return;
         }
         step = new Steps(kind, ClientConfig.SIMPLE_STEPS.get(), shake());
-        renderables.forEach(r -> ((Button) r).visible = false);
+        renderables.forEach(r -> ((AbstractWidget) r).visible = false);
+        felt = null;
         // Only the drawn hand counts, which shakes.
         GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
     }
@@ -688,6 +863,13 @@ public final class BodyScreen extends Screen {
             else step.key(key);
             return true;
         }
+        if (note != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) closeNote();
+            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) pin(focus.region, color);
+            else if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) colour((Button) editor.get(1), key == GLFW.GLFW_KEY_UP ? 1 : -1);
+            else return super.keyPressed(key, scan, modifiers);
+            return true;
+        }
         var choices = choices();
         if (key == GLFW.GLFW_KEY_TAB && !choices.isEmpty()) {
             int at = choices.indexOf(focus), step = hasShiftDown() ? -1 : 1;
@@ -697,6 +879,11 @@ public final class BodyScreen extends Screen {
             if (key - GLFW.GLFW_KEY_1 < choices.size()) choose(choices.get(key - GLFW.GLFW_KEY_1));
         } else if (key == GLFW.GLFW_KEY_R) choices.stream().filter(c -> c.region.equals(lastRegion)).findFirst().ifPresent(this::choose);
         else if (key == GLFW.GLFW_KEY_B) turnRound();
+        else if (key == GLFW.GLFW_KEY_T) turnOver();
+        else if (key == GLFW.GLFW_KEY_N && focus != null) {
+            write();
+            swallow = true;
+        }
         else if (key == GLFW.GLFW_KEY_0) reset();
         else if (key == GLFW.GLFW_KEY_H) hidden = !hidden;
         else if (key == GLFW.GLFW_KEY_LEFT) pan(-10, 0);

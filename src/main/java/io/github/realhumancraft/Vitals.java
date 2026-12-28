@@ -131,7 +131,7 @@ final class Vitals {
     /** An arm that can't help with eating: gone, broken or badly torn. */
     static boolean armHurt(LivingEntity entity) {
         for (String arm : new String[] {"left_upper_arm", "left_forearm", "right_upper_arm", "right_forearm"}) {
-            if (get(entity, arm + ".lost") > 0 || get(entity, arm + ".hang") > 0 || get(entity, arm + ".bone") >= 0.5f || get(entity, arm + ".muscle") >= 0.5f) return true;
+            if (get(entity, arm + ".lost") > 0 || get(entity, arm + ".hang") > 0 || get(entity, arm + ".bone") >= 0.5f || get(entity, arm + ".muscle") >= 0.5f || get(entity, arm + ".dislocated") >= 1) return true;
         }
         return false;
     }

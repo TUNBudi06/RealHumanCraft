@@ -4,6 +4,7 @@
 
 use rhc_core::math::{v, Quat, V3};
 use rhc_core::wound::*;
+use rhc_physiology::{FINGER, SLIPS_FROM, SLIPS_MOST, SLIPS_PER};
 
 use crate::armor::{Shell, SHELL};
 use crate::bounds::Bounds;
@@ -37,6 +38,7 @@ pub(crate) struct Region {
     load: f32,
     pub(crate) comes: Comes,
     pub(crate) leg: bool,
+    arm: bool,
     shell: Shell,
     pose: Pose,
     /// The region that comes off together with this one.
@@ -133,6 +135,24 @@ impl Body<'_> {
             }
         }
         energy
+    }
+
+    /// A blunt blow or a fall that reaches a shoulder, elbow or knee may put it out of place, and a forearm may
+    /// lose a finger's joint instead. A broken limb breaks, so it does not slip.
+    fn slips(&mut self, r: usize, energy: f32, dice: &mut Dice) {
+        let region = &self.regions[r];
+        let end = region.beyond.is_none();
+        // Of the four that can: upper arms have something beyond them, forearms and shins nothing. Thighs never.
+        if !(region.arm || region.leg && end) || self.lost(r) {
+            return;
+        }
+        let finger = region.arm && end;
+        let chance = ((energy - SLIPS_FROM) * SLIPS_PER).clamp(0.0, SLIPS_MOST);
+        let own = &mut self.state[r * CHANNELS..][..CHANNELS];
+        if own[BONE] < 1.0 && dice.next() < chance {
+            let out = if finger && dice.next() < 0.5 { FINGER } else { 1.0 };
+            own[DISLOCATED] = own[DISLOCATED].max(out);
+        }
     }
 
     /// A blow against the armour of a region first. Returns what is left behind both, and the share that got through the armour.
@@ -232,6 +252,7 @@ impl Input<'_> {
                 load: f[9],
                 comes: Comes::read(f[12]),
                 leg: matches!(roles[i], stance::LEFT_LEG | stance::RIGHT_LEG),
+                arm: matches!(roles[i], stance::LEFT_ARM | stance::RIGHT_ARM),
                 shell: Shell::read(&shells[i * SHELL..]),
                 pose: poses[i],
                 // Only outwards, so a file can't make a circle.
@@ -347,6 +368,9 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 }
                 if share > 0.0 {
                     let (_, passed) = body.strike(kind_id, i, energy * share, None);
+                    if kind_id == FALL {
+                        body.slips(i, energy * share * passed, &mut dice);
+                    }
                     sum += share;
                     got += share * passed;
                     if kind_id == BLAST && energy * share * passed >= BLOWS_OFF && body.state[i * CHANNELS + BONE] >= 1.0 {
@@ -411,6 +435,9 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 let pose = body.regions[r].pose;
                 let (from, dir) = (pose.back(from), pose.back_way(dir));
                 let (behind, passed) = body.strike(kind_id, r, left, Some((from, dir)));
+                if kind_id == 0 {
+                    body.slips(r, left * passed, &mut dice);
+                }
                 if i == 0 {
                     let_in = passed;
                 }
@@ -485,7 +512,10 @@ mod tests {
 
     impl Blow {
         fn on(&self, state: &[f32]) -> Vec<f32> {
-            let mut input = vec![self.kind as f32, self.damage, self.posture, self.yaw, 0.6, 1.8, 7.0, self.aimed as f32];
+            self.with(state, 7.0)
+        }
+        fn with(&self, state: &[f32], seed: f32) -> Vec<f32> {
+            let mut input = vec![self.kind as f32, self.damage, self.posture, self.yaw, 0.6, 1.8, seed, self.aimed as f32];
             input.extend(self.from.array());
             input.extend(self.dir.array());
             input.extend([4.0, 3.0]);
@@ -501,6 +531,9 @@ mod tests {
             assert!(out[RESULT..].iter().zip(state).all(|(new, old)| new >= old && *new <= 1.0), "wounds only grow, up to 1");
             out
         }
+        fn seeded(&self, seed: f32) -> Vec<f32> {
+            self.with(&[0.0; 4 * CHANNELS + 6], seed)
+        }
         fn once(&self) -> Vec<f32> {
             self.on(&[0.0; 4 * CHANNELS + 6])
         }
@@ -511,6 +544,26 @@ mod tests {
     }
     fn organ(out: &[f32], i: usize) -> f32 {
         out[RESULT + 4 * CHANNELS + i]
+    }
+
+    #[test]
+    fn hard_blows_put_joints_out_but_not_the_thigh_or_a_soft_one() {
+        // Many dice, on the left arm (nothing beyond it: a forearm) and the shin.
+        let tries = |damage: f32, region: usize| {
+            (0..400)
+                .map(|seed| {
+                    let blow = Blow { damage, aimed: region as i32, ..Default::default() };
+                    of(&blow.seeded(seed as f32), region, DISLOCATED)
+                })
+                .collect::<Vec<f32>>()
+        };
+        let soft = tries(3.0, LEFT_ARM);
+        assert!(soft.iter().all(|&d| d == 0.0));
+        let hard = tries(8.0, LEFT_ARM);
+        let (elbows, fingers) = (hard.iter().filter(|&&d| d == 1.0).count(), hard.iter().filter(|&&d| d == FINGER).count());
+        assert!(elbows > 10 && fingers > 10 && elbows + fingers < 200, "{elbows} {fingers}");
+        assert!(tries(8.0, LEFT_SHIN).iter().any(|&d| d == 1.0));
+        assert!(tries(8.0, CHEST).iter().all(|&d| d == 0.0));
     }
 
     #[test]

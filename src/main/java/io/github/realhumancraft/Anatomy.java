@@ -39,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
  */
 record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, float[] inner, float[] loads, Bodies.Kind body, int blood, List<String> keys) {
     static final int USUAL = -1, NONE = -2;
-    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck", "bandage", "at", "digits", "hang", "splint", "tourniquet", "tight", "slack", "seam");
+    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck", "bandage", "at", "digits", "hang", "splint", "tourniquet", "tight", "slack", "seam", "dislocated", "loose");
     /** Floats per region in {@link #shape}; must match REGION in native/src/anatomy.rs. */
     private static final int REGION = 13;
     private static final int ORGAN = 10;

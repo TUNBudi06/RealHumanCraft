@@ -1,13 +1,14 @@
 //! What each wound does during one step: it bleeds, festers, hurts and closes.
 
 use rhc_core::wound::{
-    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, CUT_SKIN, INFECTION, LOST, MUSCLE, OPEN, PLUGGED, ROT, SEAM, SLACK, SPLINT,
-    STUCK, STUMP_LOSS, TIGHT, TOURNIQUET, WITHER, WOUND_LOSS,
+    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, CUT_SKIN, DISLOCATED, INFECTION, LOOSE, LOST, MUSCLE, OPEN, PLUGGED, ROT,
+    SEAM, SLACK, SPLINT, STUCK, STUMP_LOSS, TIGHT, TOURNIQUET, WITHER, WOUND_LOSS,
 };
 
 use crate::body::{Body, Care, Toll};
 use crate::tuning::{
-    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, BONE_MENDS, CLOSES, CLOSES_PRESSED, CLOT, GERMS_FOUGHT, GERMS_GROW,
+    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, BONE_MENDS, CLOSES, CLOSES_PRESSED, CLOT, DISLOCATED_ACHES, GERMS_FOUGHT,
+    GERMS_GROW, LOOSE_ACHES, LOOSE_MENDS,
     REOPENED_BLEED, REOPENED_CUT, SEAM_STRAINS, SPLINT_MENDS, SPLINT_OFF, STARVES, STEP, STRANGLED_MOST, STRANGLES, TOURNIQUET_HARMS,
     TOURNIQUET_HOLDS,
 };
@@ -41,7 +42,7 @@ impl Body<'_> {
                 toll.ache += 0.3 * strangled;
             }
             strain(own, strains);
-            if own[SPLINT] > 0.0 && own[BONE] < SPLINT_OFF {
+            if own[SPLINT] > 0.0 && own[BONE] < SPLINT_OFF && own[LOOSE] == 0.0 {
                 own[SPLINT] = 0.0;
             }
             let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
@@ -49,7 +50,15 @@ impl Body<'_> {
             let past = tied.map_or(care.pressed * let_through(own[BANDAGE]), |(_, slack)| slack);
             bleed(own, past, closes, toll);
             wear_out(own);
+            // A joint that was put back holds again with rest or in a splint; hard use without one stops that.
+            if own[LOOSE] > 0.0 && (own[SPLINT] > 0.0 || !strains) {
+                let held = if own[SPLINT] > 0.0 { SPLINT_MENDS } else { 1.0 };
+                own[LOOSE] = (own[LOOSE] - LOOSE_MENDS * held * care.heal).max(0.0);
+            }
+            toll.ache += DISLOCATED_ACHES * own[DISLOCATED] + LOOSE_ACHES * own[LOOSE];
             if own[LOST] > 0.0 {
+                own[DISLOCATED] = 0.0;
+                own[LOOSE] = 0.0;
                 if own[BLEED] == 0.0 {
                     // At half the stump has grown over; what is gone stays gone.
                     own[LOST] = (own[LOST] - STUMP_HEALS * care.heal).max(0.5);

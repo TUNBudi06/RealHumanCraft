@@ -904,6 +904,7 @@ dependencies = [
  "rhc_core",
  "rhc_gpu",
  "rhc_pace",
+ "rhc_physiology",
 ]
 
 [[package]]

@@ -404,3 +404,6 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Pasang bidai: pasang bilah, lalu ikat | FPP + TPP | Klik kanan dengan bidai | 5.5 | ya | 6 | jadi (`work.rs` Brace); difoto pada lengan sendiri |
 | Oles antiseptik: miringkan botol, tepuk-tepuk | FPP + TPP | Klik kanan dengan antiseptik | 3.0 | ya | 6 | jadi (`work.rs` Dab); difoto ke dada pasien, FPP saja |
 | Jahit luka: tusukan kecil dengan benang | FPP + TPP | Klik kanan dengan kit jahit | 7.5 | ya | 6 | jadi (`work.rs` Stitch); difoto ke dada pasien, FPP saja |
+| Pasien meronta: gambar tubuhnya tersentak dan menoleh, penduduk desa geleng | dunia + layar tubuh | Server: pasien sadar kesakitan atau takut saat langkah | 1.0 | - | 6 | jadi (`Struggling`); difoto |
+| Kembalikan sendi | FPP + TPP | Langkah tangan kosong di layar tubuh | 3.0 | ya | 6 | jadi, meminjam gerak lepas torniket, tanpa model alat |
+| Gulingkan tubuh terkulai | dunia | T di layar tubuh | seketika | - | 6 | jadi (ragdoll diputar 180 derajat, tanpa gerak penolong); tidak difoto |

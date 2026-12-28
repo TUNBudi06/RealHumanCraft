@@ -55,6 +55,10 @@ final class RagdollWorld {
         return spare;
     }
 
+    void roll(int id) {
+        NativeEngine.ragdollRoll(server, id);
+    }
+
     void remove(int id) {
         NativeEngine.ragdollRemove(server, id);
     }

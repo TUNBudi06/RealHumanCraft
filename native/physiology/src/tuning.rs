@@ -81,3 +81,15 @@ pub(crate) const FAINT_PAIN: f32 = 0.8;
 pub(crate) const CLOSES: f32 = 0.75;
 pub(crate) const CLOSES_PRESSED: f32 = 1.1;
 pub(crate) const CLOT: f32 = 0.02;
+
+/// A blunt blow or fall that reaches a shoulder, elbow or knee with more than this (of 20 health points) may put it
+/// out; the chance for each point more, and the most. Half of what happens to a forearm happens to a finger.
+pub const SLIPS_FROM: f32 = 4.0;
+pub const SLIPS_PER: f32 = 0.06;
+pub const SLIPS_MOST: f32 = 0.35;
+pub const FINGER: f32 = 0.5;
+/// What a joint costs while it is out, and after it was put back.
+pub(crate) const DISLOCATED_ACHES: f32 = 0.5;
+pub(crate) const LOOSE_ACHES: f32 = 0.1;
+/// How fast a joint that was put back holds again, per second of good care: an hour, half of that in a splint.
+pub(crate) const LOOSE_MENDS: f32 = 1.0 / 3600.0;

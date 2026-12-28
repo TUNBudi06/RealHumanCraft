@@ -81,6 +81,11 @@ public final class RealHumanCraft {
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
                 .playToServer(Actions.Ask.TYPE, Actions.Ask.CODEC, (p, c) -> Actions.ask((ServerPlayer) c.player(), p))
                 .playToServer(Actions.Step.TYPE, Actions.Step.CODEC, (p, c) -> Actions.step((ServerPlayer) c.player(), p, ((ServerPlayer) c.player()).server.getTickCount()))
+                .playToServer(Care.Turn.TYPE, Care.Turn.CODEC, (p, c) -> Care.turn((ServerPlayer) c.player(), p.target()))
+                .playToServer(Care.Feel.TYPE, Care.Feel.CODEC, (p, c) -> Care.feel((ServerPlayer) c.player(), p))
+                .playToServer(Care.Pin.TYPE, Care.Pin.CODEC, (p, c) -> Care.pin((ServerPlayer) c.player(), p))
+                .playToClient(Care.Felt.TYPE, Care.Felt.CODEC, (p, c) -> BodyScreen.felt(p))
+                .playToClient(Care.Struggle.TYPE, Care.Struggle.CODEC, (p, c) -> Struggling.receive(p))
                 .playToClient(Splash.TYPE, Splash.CODEC, (p, c) -> Blood.receive(p))
                 .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
@@ -105,6 +110,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watches"), () -> Watches.WORN);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("flags"), () -> Care.FLAGS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("laden"), () -> Ghost.LADEN);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {

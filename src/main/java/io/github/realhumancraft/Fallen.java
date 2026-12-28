@@ -481,6 +481,15 @@ final class Fallen {
         body.setData(Injuries.STATE, state);
     }
 
+    /** Turns the body over, here and on every screen. */
+    boolean roll() {
+        if (id < 0) return false;
+        RagdollWorld.SERVER.roll(id);
+        // A strike that moves nothing means this.
+        Net.tell(body, new Struck(body.getId(), Vec3.ZERO, Vec3.ZERO));
+        return true;
+    }
+
     void strike(Vec3 at, Vec3 speed) {
         if (id >= 0) orders.strike(at.subtract(origin), speed);
     }

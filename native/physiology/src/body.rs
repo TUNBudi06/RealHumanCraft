@@ -1,6 +1,8 @@
 //! One body while time passes: its state and the order in which everything happens.
 
-use rhc_core::wound::{BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, HANG, LOST, MUSCLE, OPEN, SLACK, SPLINT, STUCK, TIGHT, TOURNIQUET};
+use rhc_core::wound::{
+    BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, DISLOCATED, HANG, LOOSE, LOST, MUSCLE, OPEN, SLACK, SPLINT, STUCK, TIGHT, TOURNIQUET,
+};
 
 use crate::organ::Organ;
 use crate::tuning::{SLIME_GROWS, STEP};
@@ -168,6 +170,8 @@ impl<'a> Body<'a> {
             } else {
                 (0.8 * own[BONE] * f32::from(own[BONE] >= 0.5) * if own[SPLINT] > 0.0 { 0.6 } else { 1.0 })
                     .max(0.7 * own[MUSCLE] * f32::from(own[MUSCLE] >= 0.4))
+                    .max(0.8 * own[DISLOCATED])
+                    .max(0.4 * own[LOOSE] * if own[SPLINT] > 0.0 { 0.6 } else { 1.0 })
             };
             let sore = OPEN.iter().map(|&c| own[c]).fold(own[STUCK], f32::max) * 0.35;
             useless.max(if self.now.kind < UNDEAD { sore } else { 0.0 })

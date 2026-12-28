@@ -15,6 +15,8 @@ mod tuning;
 mod vitals;
 mod wounds;
 
+pub use tuning::{FINGER, SLIPS_FROM, SLIPS_MOST, SLIPS_PER};
+
 use body::{Body, Now};
 use rhc_core::wound::CHANNELS;
 use rhc_pace::crew;
@@ -443,6 +445,27 @@ mod tests {
             p.state[CUT_SKIN]
         };
         assert!(run(0.8, 0.0) <= 0.1 && run(0.0, 2.0) <= 0.1 && run(0.8, 2.0) > 0.4, "{} {}", run(0.8, 0.0), run(0.8, 2.0));
+    }
+
+    #[test]
+    fn a_joint_hurts_while_out_and_holds_again_with_rest_or_a_splint() {
+        let pain = |channel: usize| Person::with(&[(channel, 1.0)]).live(30.0).state[V + PAIN];
+        assert!(pain(DISLOCATED) > 0.2 && pain(DISLOCATED) > 2.0 * pain(LOOSE), "{} {}", pain(DISLOCATED), pain(LOOSE));
+        let after = |wounds: &[(usize, f32)], effort: f32| {
+            let mut p = Person::with(wounds);
+            let mut record = p.record(600.0);
+            record[3] = effort;
+            let mut out = vec![0.0; SIZE + RESULT];
+            tick(&record, &mut out).unwrap();
+            p.state.copy_from_slice(&out[..SIZE]);
+            (p.state[LOOSE], p.state[SPLINT])
+        };
+        let (rest, _) = after(&[(LOOSE, 1.0)], 0.0);
+        let (splinted, splint) = after(&[(LOOSE, 1.0), (SPLINT, 1.0)], 0.0);
+        let (run, _) = after(&[(LOOSE, 1.0)], 2.0);
+        assert!(rest < 0.95 && splinted < rest && splint == 1.0 && run == 1.0, "{rest} {splinted} {splint} {run}");
+        // Out of place, it never mends by itself.
+        assert_eq!(Person::with(&[(DISLOCATED, 1.0)]).live(600.0).state[DISLOCATED], 1.0);
     }
 
     #[test]

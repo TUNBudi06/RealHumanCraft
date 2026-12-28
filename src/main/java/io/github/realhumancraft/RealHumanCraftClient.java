@@ -21,6 +21,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.entity.EntityType;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -35,6 +36,7 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.RenderNameTagEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -90,6 +92,10 @@ public final class RealHumanCraftClient {
                 Motion.drawingWorld = false;
                 Cost.Side.CLIENT.pictures++;
             }
+            // After every model has been drawn, or the folded arms of a villager would be drawn over it.
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+                Highlight.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
+            }
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
                 RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
@@ -129,6 +135,8 @@ public final class RealHumanCraftClient {
         // After Senses, which stops what a hurt body can't do.
         NeoForge.EVENT_BUS.addListener(BodyScreen::onUse);
         NeoForge.EVENT_BUS.addListener(BodyScreen::onPlayer);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (RenderLivingEvent.Pre<?, ?> e) -> Struggling.before(e));
+        NeoForge.EVENT_BUS.addListener((RenderLivingEvent.Post<?, ?> e) -> Struggling.after(e));
         NeoForge.EVENT_BUS.addListener(WatchView::onRender);
         
         NeoForge.EVENT_BUS.addListener(WatchView::onClick);

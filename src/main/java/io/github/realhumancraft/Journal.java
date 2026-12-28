@@ -41,7 +41,7 @@ final class Journal {
 
     private record Note(long time, Component what) {}
 
-    /** Notes kept for each player, and ticks after which one is forgotten. */
+    /** Notes kept for each body, and ticks after which one is forgotten. */
     private static final int MOST = 24;
     private static final long OLD = 20 * 60 * 10;
     /** Damage from which an organ is worth a line, and from which the brain is what kills. */
@@ -51,10 +51,12 @@ final class Journal {
     private static final Map<LivingEntity, Component> CAUSES = new WeakHashMap<>();
 
     static void note(LivingEntity body, String key, Object... words) {
-        if (!(body instanceof ServerPlayer)) return;
+        if (body.level().isClientSide) return;
         long now = body.level().getGameTime();
         var notes = NOTES.computeIfAbsent(body.getUUID(), id -> new ArrayDeque<>());
         var what = text(key, words);
+        // Mobs come and go; nobody asks about one that was left alone this long.
+        NOTES.values().removeIf(d -> d != notes && !d.isEmpty() && now - d.getLast().time > OLD);
         // The same again within a moment, such as fire, is one event.
         if (!notes.isEmpty() && now - notes.getLast().time < 40 && notes.getLast().what.equals(what)) return;
         notes.add(new Note(now, what));
@@ -162,6 +164,11 @@ final class Journal {
         } else lines.addAll(Vitals.describe(Injuries.of(body), body instanceof Player));
         var wounds = Injuries.describe(Injuries.of(body), Bodies.of(body));
         lines.addAll(wounds.isEmpty() ? List.of(text("exam.whole")) : wounds);
+        var history = notes(body);
+        if (!history.isEmpty()) {
+            lines.add(text("exam.history"));
+            lines.addAll(history);
+        }
         if (reader.connection.hasChannel(Report.TYPE)) PacketDistributor.sendToPlayer(reader, new Report(false, text(body.isAlive() ? "exam.title" : "exam.corpse", body.getDisplayName()), lines, 0));
     }
 

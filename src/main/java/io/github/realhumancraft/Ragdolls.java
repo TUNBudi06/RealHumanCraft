@@ -270,6 +270,10 @@ public final class Ragdolls {
     }
 
     static void strike(int entity, Vec3 at, Vec3 speed) {
+        if (at.equals(Vec3.ZERO) && speed.equals(Vec3.ZERO)) {
+            for (var r : ALL) if (r.entity.getId() == entity) RagdollWorld.CLIENT.roll(r.id);
+            return;
+        }
         STRIKES.add(new Strike(entity, at, speed));
     }
 

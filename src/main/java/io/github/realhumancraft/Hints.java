@@ -178,6 +178,8 @@ final class Hints {
             case "stuck_whole" -> Actions.next(aimed, true) != null;
             case "torn" -> Clothes.torn(player) != null;
             case "bloody" -> Clothes.bloody(player);
+            case "body" -> aimed != player && Anatomy.of(aimed) != null && player.getOffhandItem().isEmpty();
+            case "sneak_air" -> player.isShiftKeyDown() && player.getOffhandItem().isEmpty() && Minecraft.getInstance().hitResult.getType() == HitResult.Type.MISS;
             case "dead_player" -> aimed instanceof Player && !aimed.isAlive();
             case "piece" -> aimed != player && Pieces.is(aimed) && !aimed.isAlive();
             default -> false;

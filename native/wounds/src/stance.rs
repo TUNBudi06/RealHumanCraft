@@ -16,8 +16,8 @@ pub(crate) const LIMP: i32 = 5;
 
 /// What a region is part of; must match Anatomy.java. Everything above OTHER_LIMB swings while walking.
 const HEAD: i32 = -1;
-const LEFT_ARM: i32 = 2;
-const RIGHT_ARM: i32 = 3;
+pub(crate) const LEFT_ARM: i32 = 2;
+pub(crate) const RIGHT_ARM: i32 = 3;
 pub const LEFT_LEG: i32 = 4;
 pub const RIGHT_LEG: i32 = 5;
 const LEFT_FRONT: i32 = 6;

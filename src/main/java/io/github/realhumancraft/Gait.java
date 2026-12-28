@@ -46,6 +46,8 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
 
     /** Must match GAIT_IN in gait.rs. */
     private static final int INPUT = 23;
+    /** How much of a broken limb a joint is that was just put back. */
+    private static final float LOOSE_JOINT = 0.4f;
     static final Gait SOUND = new Gait(Way.WALK, 0, 0, 1, 1, 1, 1);
     static final TagKey<Item> TWO_HANDED = TagKey.create(Registries.ITEM, Injuries.id("two_handed"));
     /** How far the hand that takes over from a lost one has learnt its work, 0 to 1. */
@@ -114,13 +116,13 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         float[] in = new float[INPUT];
         for (var leg : LEGS) {
             for (String part : leg) in[at++] = gone(state, part, leg[0]);
-            in[at++] = worst(state, leg, List.of(".bone"));
+            in[at++] = Math.max(worst(state, leg, List.of(".bone", ".dislocated")), LOOSE_JOINT * worst(state, leg, List.of(".loose")));
             in[at++] = Math.max(worst(state, leg, List.of(".muscle")), TOES * state.getOrDefault(leg[1] + ".digits", 0f));
             in[at++] = worst(state, leg, HURTS);
         }
         for (var arm : ARMS) {
             for (String part : arm) in[at++] = gone(state, part, arm[0]);
-            in[at++] = Math.max(worst(state, arm, List.of(".bone", ".muscle")), FINGERS * (1 - Vitals.fingers(state, arm[1].startsWith("left") ? "left" : "right") / 5f));
+            in[at++] = Math.max(Math.max(worst(state, arm, List.of(".bone", ".muscle", ".dislocated")), LOOSE_JOINT * worst(state, arm, List.of(".loose"))), FINGERS * (1 - Vitals.fingers(state, arm[1].startsWith("left") ? "left" : "right") / 5f));
         }
         for (var e : state.entrySet()) if (e.getKey().startsWith("spine") && !e.getKey().endsWith(Anatomy.LASTING) && e.getValue() >= 0.7f) in[e.getKey().equals("spine_neck") ? 17 : 16] = 1;
         in[18] = crutch;

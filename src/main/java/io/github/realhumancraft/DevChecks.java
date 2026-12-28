@@ -56,6 +56,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
 /** Drives a real world for --screenshot and --self-test, then closes the game. Inactive in normal play. */
 final class DevChecks {
@@ -895,6 +896,9 @@ final class DevChecks {
                     life(mc, age);
                 } else if (age < END - 25) {
                     firstAid(mc, age - aidFrom);
+                } else if (cared < 99) {
+                    care(mc);
+                    END = age + 25;
                 } else {
                     death(mc);
                 }
@@ -1647,6 +1651,137 @@ final class DevChecks {
         if (within == 11 && own) photograph(mc, name + "_tpp");
     }
 
+    private static int cared, caredSince;
+
+    /** A patient again: lit under the crosshair, struggling, a joint put back, a pulse felt and a mark set. */
+    private static void care(Minecraft mc) throws Exception {
+        var player = mc.player;
+        var server = mc.getSingleplayerServer();
+        mc.getToasts().clear();
+        mc.gui.getChat().clearMessages(true);
+        if (caredSince == 0) caredSince = age;
+        int waited = age - caredSince, next = cared + 1;
+        boolean late = waited > 60;
+        var other = mc.level.getEntity(patient) instanceof LivingEntity l ? l : null;
+        var screen = mc.screen instanceof BodyScreen open ? open : null;
+        java.util.function.Consumer<java.util.function.Consumer<net.minecraft.server.level.ServerPlayer>> there = what -> server.execute(() -> what.accept(server.getPlayerList().getPlayers().getFirst()));
+        boolean pictured = screen != null && screen.frames >= frameSeen + 2;
+        if (cared < 2) {
+            player.setYRot(0);
+            player.setXRot(24);
+        }
+        try {
+            // Never longer than this in one phase, whatever it waits for.
+            if (waited > 100) throw new IllegalStateException("stuck in phase " + cared + " with screen " + mc.screen + ", dislocated " + (other == null ? null : Vitals.get(other, "left_forearm.dislocated")));
+            switch (cared) {
+                case 0 -> {
+                    // What the last check cleared away by chat has to be gone first.
+                    if (!late && !player.getInventory().getItem(5).isEmpty()) return;
+                    RealHumanCraftClient.panelOpen = false;
+                    there.accept(p -> {
+                        // Bodies left over from before would be in the picture.
+                        server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4), "bodysim corpses clear");
+                        var villager = EntityType.VILLAGER.create(p.serverLevel());
+                        // Away from the bodies of the check before, which would lie in the picture.
+                        p.teleportTo(p.getX() + 12, p.getY(), p.getZ());
+                        villager.moveTo(p.position().add(0, 0, 1.7), 180, 0);
+                        villager.setYBodyRot(180);
+                        villager.setYHeadRot(180);
+                        villager.setNoAi(true);
+                        villager.setSilent(true);
+                        p.serverLevel().addFreshEntity(villager);
+                        Map<String, Float> cuts = new HashMap<>();
+                        for (String region : Anatomy.of(villager).regions()) cuts.put(region + ".cut", 0.4f);
+                        villager.setData(Injuries.STATE, cuts);
+                        Vitals.watch(villager);
+                        p.getInventory().selected = 0;
+                        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BANDAGE));
+                        patient = villager.getId();
+                    });
+                }
+                case 1 -> {
+                    if (!late && (other == null || Highlight.region == null || !player.getMainHandItem().is(Things.BANDAGE) || waited < 8)) return;
+                    photograph(mc, "care_highlight");
+                    step("highlight", Highlight.region != null, "with a bandage in hand the part under the crosshair lights up: " + Highlight.region);
+                    mc.setScreen(new BodyScreen(other, InteractionHand.MAIN_HAND, player.getMainHandItem()));
+                }
+                case 2 -> {
+                    if (!late && !pictured) return;
+                    screen.choose(screen.choices().getFirst());
+                }
+                case 3 -> {
+                    if (!late && (screen == null || screen.step == null || !screen.step.placed || waited < 6)) return;
+                    there.accept(p -> Care.struggle((LivingEntity) p.serverLevel().getEntity(patient), false));
+                }
+                case 4 -> {
+                    if (!late && (!Struggling.of(other) || waited < 4)) return;
+                    photograph(mc, "care_struggle");
+                    step("struggle", Struggling.of(other) && screen != null && screen.step != null, "the patient jerks under the hand: " + Struggling.of(other));
+                    mc.setScreen(null);
+                    there.accept(p -> {
+                        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        var villager = (LivingEntity) p.serverLevel().getEntity(patient);
+                        villager.setData(Injuries.STATE, new HashMap<>(Map.of("left_forearm.dislocated", 1f, "vital.pulse", 120f, "vital.pressure", 93f)));
+                        Vitals.watch(villager);
+                    });
+                }
+                case 5, 7 -> {
+                    if (!late && (!player.getMainHandItem().isEmpty() || Vitals.get(other, "left_forearm.dislocated") == 0 || Works.busy(player) || waited < 4)) return;
+                    mc.setScreen(new BodyScreen(other, InteractionHand.MAIN_HAND, player.getMainHandItem()));
+                }
+                case 6 -> {
+                    if (!late && (screen == null || screen.step == null && !pictured)) return;
+                    if (screen.step == null) {
+                        screen.choose(screen.choices().getFirst());
+                        return;
+                    }
+                    if (!late && (!screen.step.placed || waited < 12)) return;
+                    photograph(mc, "care_joint");
+                    mc.setScreen(null);
+                }
+                case 8 -> {
+                    if (!late && !pictured) return;
+                    screen.choose(screen.choices().stream().filter(c -> c.region().equals("neck")).findFirst().orElseThrow());
+                }
+                case 9 -> {
+                    if (!late && (screen == null || screen.felt == null || waited < 8)) return;
+                    photograph(mc, "care_pulse");
+                    step("pulse", screen.felt != null && screen.felt.rate() > 0, "felt at the neck: " + screen.felt);
+                    screen.write();
+                    screen.note.setValue("Cek lagi nanti");
+                    frameSeen = screen.frames;
+                }
+                case 10 -> {
+                    if (!late && !pictured) return;
+                    photograph(mc, "care_note");
+                    screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+                }
+                case 11 -> {
+                    if (!late && (Care.flags(other).isEmpty() || waited < 6)) return;
+                    photograph(mc, "care_mark");
+                    step("region mark", !Care.flags(other).isEmpty(), "the mark came back from the server: " + Care.flags(other));
+                    mc.setScreen(null);
+                    there.accept(p -> p.serverLevel().getEntity(patient).discard());
+                    next = 99;
+                }
+                default -> {}
+            }
+        } catch (RuntimeException e) {
+            RealHumanCraft.LOG.error("The care check stopped in phase {}", cared, e);
+            mc.setScreen(null);
+            next = 99;
+        }
+        if (screen != mc.screen && mc.screen instanceof BodyScreen opened) frameSeen = opened.frames;
+        caredSince = age;
+        cared = next;
+        if (next == 99) {
+            // Death measures how the head turns from here.
+            player.setXRot(0);
+            RealHumanCraftClient.panelOpen = true;
+        }
+        RealHumanCraft.LOG.info("Care check goes on to {} at {}", next, age);
+    }
+
     private static int sank, rests;
     private static final Vector2f seen = new Vector2f();
 
@@ -1697,7 +1832,7 @@ final class DevChecks {
             "shared keys", "command", "reactions", "burns", "heal", "layers", "feelings", "performance",
             "panel pages", "skin and arrows", "body screen", "tap", "steps by hand", "steps broken off", "ragdolls", "graphics cards",
             "body screen keys", "own back", "body screen closes", "blood", "watch", "motion", "conditions", "lost limb",
-            "faint and wake", "network", "first aid", "own death", "respawn");
+            "faint and wake", "network", "first aid", "highlight", "struggle", "pulse", "region mark", "own death", "respawn");
 
     private static void finish(Minecraft mc) throws Exception {
         var told = new java.util.HashSet<String>();

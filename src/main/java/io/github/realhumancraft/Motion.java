@@ -197,6 +197,7 @@ public final class Motion {
         float broken = 0;
         for (String part : new String[] {"_upper_arm", "_forearm"}) {
             broken = Math.max(broken, Math.max(Vitals.get(body, side + part + ".bone"), Vitals.get(body, side + part + ".muscle")));
+            broken = Math.max(broken, Vitals.get(body, side + part + ".dislocated"));
         }
         return Mth.clamp(broken * 2 - 0.5f, 0, 1);
     }

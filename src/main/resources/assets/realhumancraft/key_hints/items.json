@@ -9,5 +9,7 @@
   {"items": ["realhumancraft:forceps"], "key": "key.use", "label": "pull_own", "at": "no_entity", "when": "stuck"},
   {"items": ["#realhumancraft:tongs"], "key": "key.use", "label": "pull_other", "at": "entity", "when": "stuck"},
   {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_watch"},
-  {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_other", "sneak": true}
+  {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_other", "sneak": true},
+  {"items": ["minecraft:air"], "key": "key.use", "label": "examine_other", "at": "entity", "sneak": true, "when": "body"},
+  {"items": ["minecraft:air"], "key": "key.use", "label": "examine_self", "at": "no_entity", "sneak": true, "when": "sneak_air"}
 ]}

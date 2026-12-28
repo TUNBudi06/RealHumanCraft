@@ -197,7 +197,10 @@ public final class Limbs {
 
     /** How far a badly set bone turns its limb away from the body. */
     private static float crooked(Map<String, Float> state, String region) {
-        return state.containsKey(region + ".crooked") ? CROOKED * Math.min(1, state.get(region + ".crooked")) : 0;
+        float out = state.getOrDefault(region + ".crooked", 0f);
+        // A joint out of place shows the same way; a finger does not.
+        if (state.getOrDefault(region + ".dislocated", 0f) >= 1) out = 1;
+        return CROOKED * Math.min(1, out);
     }
 
     /** A second layer is hidden with the head, but has no neck of its own. */

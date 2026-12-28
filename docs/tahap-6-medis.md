@@ -54,14 +54,22 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Keempat item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`) serta gerak sendiri (`native/motion/src/work.rs`).
 - Villager sekarang juga menampilkan luka dan perban.
 
+## Pasien meronta, sendi lepas, nadi, riwayat, tanda, sorotan (L4-133, L4-137, L4-142 sampai L4-144, L4-146)
+
+- **Meronta:** hanya mob dari daging yang sadar dan bukan musuh; pemain, mayat, mayat hidup, dan yang pingsan tidak pernah. Saat langkah berlangsung, mulai detik ke-1 lalu tiap 1,25 detik: peluang = (nyeri + 0,4 kalau baru dipukul - 0,2 kalau baru diobati dengan baik - 0,5) x 2. Tiga kali: tindakan batal, item utuh. Pereda nyeri, menunggu, dan bekerja dengan baik menurunkannya.
+- **Sendi lepas:** bahu, siku, lutut (atau satu jari di lengan bawah) bisa lepas kena pukulan tumpul atau jatuh yang keras (di atas 4 dari 20 darah, 6% per poin, paling tinggi 35%; tulang patah tidak lepas). Sakit, anggota lemah, tampak bengkok. Dikembalikan dengan tangan kosong di layar tubuh; salah arah menambah sakit dan merusak tulang. Sesudahnya "longgar" sekitar satu jam, separuhnya dengan bidai; dipakai keras tanpa bidai tidak membaik. Angka di `native/physiology/src/tuning.rs`.
+- **Nadi:** leher, pergelangan, selangkangan. Hanya kata (cepat, lambat, teratur, lemah, tidak beraturan, tidak teraba) dan denyut kecil selama 8 detik. Pergelangan di bawah torniket tidak teraba; di bawah perban terlalu ketat atau torniket longgar lemah.
+- **Riwayat:** tindakan, nadi, tanda, dan guling masuk `Journal` (siapa, apa, di mana, bagaimana), tampil saat diperiksa dengan stetoskop dan di layar kematian. Seperti sebelumnya, riwayat tidak disimpan ke dunia dan dilupakan setelah 10 menit.
+- **Tanda:** satu per bagian, paling banyak 8 per tubuh, catatan 48 huruf, dibersihkan dan diperiksa server, disimpan, terlihat semua orang.
+- **Sorotan:** bagian di bawah bidikan menyala samar kalau item di tangan bisa mengobatinya; matikan di `regionHighlight`. Pada ragdoll hanya di dunia sendiri. Sorotannya tembus pandang dari depan maupun belakang model.
+
 ## Belum ada
 
-- Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada), pasien meronta (L4-137).
+- Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
 - Gips dan salep (L4-134 baru bidai dan antiseptik). Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
-- L4-141 sampai L4-144 dan L4-146 (pinset, sendi lepas, denyut, catatan dari layar, tanda periksa). Catatan "dipakai/diberi" yang sudah ada tetap tertulis.
+- L4-141 (pinset).
 - Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
-- Sorotan tipis di dunia sebelum dipakai (L4-133).
 - Tes dua klien multiplayer (L4-147).
 - Kotak P3K, medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
 - Transplantasi, bius, sengatan lebah dan alergi, kursi roda, tas medis, tandu.

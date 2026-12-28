@@ -102,6 +102,9 @@ final class NativeEngine {
 
     static native int ragdollRemove(boolean server, int id);
 
+    /** Turns one ragdoll over. */
+    static native int ragdollRoll(boolean server, int id);
+
     static native String graphicsCards();
 
     /** Most bytes on a card with its own memory. */
