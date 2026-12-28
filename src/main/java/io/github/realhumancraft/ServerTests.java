@@ -100,6 +100,10 @@ public final class ServerTests {
         var from = zombie.blockPosition().above(30);
         for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(-2, -1, -4), from.offset(12, -1, 10))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
         for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(5, 0, -4), from.offset(5, 2, 6))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        // Only the test's own chunks tick by themselves: a walker that leaves them freezes where it is.
+        var chunks = net.minecraft.world.level.ChunkPos.rangeClosed(new net.minecraft.world.level.ChunkPos(from.offset(-2, 0, -4)), new net.minecraft.world.level.ChunkPos(from.offset(12, 0, 10)))
+                .filter(c -> !test.getLevel().getForcedChunks().contains(c.toLong())).toList();
+        chunks.forEach(c -> test.getLevel().setChunkForced(c.x, c.z, true));
         zombie.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(from));
         var goal = zombie.position().add(10, 0, 6);
         test.onEachTick(() -> {
@@ -108,12 +112,12 @@ public final class ServerTests {
             if (test.getTick() > 20 && test.getTick() % 5 == 0) Paths.walk(zombie, goal);
         });
         test.succeedWhen(() -> {
-            // shortcut: it can stall at the end of the wall, so only most of the way is asked; steer at corners before turning it on by default.
-            test.assertTrue(zombie.position().distanceToSqr(goal) < 64, "only " + Math.sqrt(zombie.position().distanceToSqr(goal)) + " blocks off");
+            test.assertTrue(zombie.position().distanceToSqr(goal) < 4, "only " + Math.sqrt(zombie.position().distanceToSqr(goal)) + " blocks off");
             ServerConfig.RUST_PATHS.set(false);
             Paths.HEADING.remove(zombie);
             zombie.discard();
             for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(-2, -1, -4), from.offset(12, 2, 10))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            chunks.forEach(c -> test.getLevel().setChunkForced(c.x, c.z, false));
         });
     }
 
