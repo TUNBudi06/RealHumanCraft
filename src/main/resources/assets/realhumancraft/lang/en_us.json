@@ -400,5 +400,6 @@
   "realhumancraft.bloodtest.infected": "%s is infected: %s%% of the way.",
   "realhumancraft.configuration.hordes": "Few zombies, and hordes",
   "realhumancraft.configuration.zombiesNear": "Zombies per area",
+  "realhumancraft.configuration.rustPaths": "Path search in Rust",
   "realhumancraft.configuration.zombiesRise": "The infected rise"
 }

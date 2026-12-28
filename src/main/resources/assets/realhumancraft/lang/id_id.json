@@ -400,5 +400,6 @@
   "realhumancraft.bloodtest.infected": "%s terinfeksi: sudah %s%%.",
   "realhumancraft.configuration.hordes": "Zombie sedikit dan gerombolan",
   "realhumancraft.configuration.zombiesNear": "Zombie per area",
+  "realhumancraft.configuration.rustPaths": "Pencari jalan di Rust",
   "realhumancraft.configuration.zombiesRise": "Yang terinfeksi bangkit"
 }

@@ -82,6 +82,7 @@ final class Undead {
         UNWASHED.clear();
         GUARDED.clear();
         NOISES.clear();
+        Paths.HEADING.clear();
     }
 
     /** Explosions, and later gunshots, draw them from far off. */
@@ -133,6 +134,7 @@ final class Undead {
     static void tick(MinecraftServer server) {
         long now = server.overworld().getGameTime();
         struggle(now);
+        Paths.tick();
         if (server.getTickCount() % EVERY != 0) return;
         wash(now);
         NOISES.removeIf(n -> n.until < now);
@@ -318,6 +320,7 @@ final class Undead {
 
     private static void carry(Zombie z, int act, Vec3 goal, float speed, LivingEntity target, List<LivingEntity> dead, long now) {
         pace(z, act == WANDER ? 1 : speed);
+        Paths.HEADING.remove(z);
         var hold = HOLDS.get(z);
         if (act == GRAB || act == BITE) {
             if (hold == null) HOLDS.put(z, hold = new Hold());
@@ -342,7 +345,7 @@ final class Undead {
         if (hold != null) hold.victim = null;
         // Seen, or given away by noise or blood; otherwise it only walks to where it last was.
         if (act == CHASE && (z.getSensing().hasLineOfSight(target) || target.isSprinting())) z.setTarget(target);
-        else if (act != WANDER && z.getTarget() == null) z.getNavigation().moveTo(goal.x, goal.y, goal.z, 1);
+        else if (act != WANDER && z.getTarget() == null) Paths.walk(z, goal);
         if (act == EAT) eat(z, goal, dead);
     }
 

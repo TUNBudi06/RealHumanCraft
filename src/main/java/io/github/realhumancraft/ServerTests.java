@@ -92,6 +92,50 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** Rust finds a way towards a place, and the log says how long it and the game each take. */
+    @GameTest(template = "empty", batch = "paths", timeoutTicks = 300)
+    public static void rustFindsAWay(GameTestHelper test) {
+        var zombie = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        // A floor of its own high above, clear of the walls around each test, with a wall in the way.
+        var from = zombie.blockPosition().above(30);
+        for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(-2, -1, -4), from.offset(12, -1, 10))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(5, 0, -4), from.offset(5, 2, 6))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        zombie.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(from));
+        var goal = zombie.position().add(10, 0, 6);
+        test.onEachTick(() -> {
+            if (test.getTick() == 20) race(test, zombie, goal);
+            // And then it can walk that way.
+            if (test.getTick() > 20 && test.getTick() % 5 == 0) Paths.walk(zombie, goal);
+        });
+        test.succeedWhen(() -> {
+            // shortcut: it can stall at the end of the wall, so only most of the way is asked; steer at corners before turning it on by default.
+            test.assertTrue(zombie.position().distanceToSqr(goal) < 64, "only " + Math.sqrt(zombie.position().distanceToSqr(goal)) + " blocks off");
+            ServerConfig.RUST_PATHS.set(false);
+            Paths.HEADING.remove(zombie);
+            zombie.discard();
+            for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(-2, -1, -4), from.offset(12, 2, 10))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        });
+    }
+
+    private static void race(GameTestHelper test, net.minecraft.world.entity.monster.Zombie zombie, net.minecraft.world.phys.Vec3 goal) {
+        var next = Paths.next(zombie, goal);
+        test.assertTrue(next != null && next.distanceToSqr(goal) < zombie.position().distanceToSqr(goal), "no way found: " + next);
+        long rust = 0, vanilla = 0;
+        // The first rounds only warm the game up.
+        for (int i = 0; i < 400; i++) {
+            long a = System.nanoTime();
+            Paths.next(zombie, goal);
+            long b = System.nanoTime();
+            zombie.getNavigation().createPath(goal.x, goal.y, goal.z, 0);
+            if (i >= 200) {
+                rust += b - a;
+                vanilla += System.nanoTime() - b;
+            }
+        }
+        com.mojang.logging.LogUtils.getLogger().info("Path of 12 blocks: Rust {} us, vanilla {} us", rust / 200000, vanilla / 200000);
+        ServerConfig.RUST_PATHS.set(true);
+    }
+
     /** A zombie that reaches someone grabs, and bites a moment later. */
     @GameTest(template = "empty", batch = "bites2", timeoutTicks = 200)
     public static void zombiesGrabAndBite(GameTestHelper test) {

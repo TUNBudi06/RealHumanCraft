@@ -351,6 +351,24 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindThink(
     })
 }
 
+/// The next column on the way somewhere: rhc_mind::step. The number of columns when there is none.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindStep(
+    env: JNIEnv,
+    _: JClass,
+    floors: JByteBuffer,
+    side: jint,
+    start: jint,
+    goal: jint,
+) -> jint {
+    guarded(Part::Mind, || {
+        let side = usize::try_from(side).ok()?;
+        let cells = side.checked_mul(side)?;
+        let floors = floats(&env, &floors, cells)?;
+        rhc_mind::step(floors, side, start.try_into().ok()?, goal.try_into().ok()?).unwrap_or(cells).try_into().ok()
+    })
+}
+
 /// How many zombies gather now: rhc_mind::horde.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindHorde(

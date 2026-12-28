@@ -30,3 +30,7 @@ pub const HORDE: (u32, u32) = (5, 8);
 pub const HURT: f32 = 0.5;
 pub const BLEEDS_BADLY: f32 = 0.6;
 pub const NEARLY_DEAD: f32 = 0.2;
+/// Blocks a walker climbs and drops in one step, and how many steps ahead it heads.
+pub const CLIMBS: f32 = 1.0;
+pub const DROPS: f32 = 3.0;
+pub const LOOKS_AHEAD: usize = 2;
