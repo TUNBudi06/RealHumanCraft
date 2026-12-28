@@ -140,6 +140,7 @@ public final class RealHumanCraft {
                 Fallen.tick(e.getServer());
             });
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
+            timed(Cost.MIND, () -> Undead.tick(e.getServer()));
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
                 Ghost.tick();
@@ -153,6 +154,7 @@ public final class RealHumanCraft {
         });
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
+            Undead.clear();
             BodyBatch.SERVER.begin();
             Actions.clear();
             Ghost.clear();
@@ -237,6 +239,9 @@ public final class RealHumanCraft {
             else if (e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity body && Fallen.struck(p, body) && !body.isAlive()) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(Scrapes::arrow);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ExplosionEvent.Detonate e) -> {
+            if (e.getLevel() instanceof ServerLevel level) Undead.noise(level, e.getExplosion().center());
+        });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
             Scrapes.slash(e);
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);

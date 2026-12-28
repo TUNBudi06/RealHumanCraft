@@ -385,5 +385,9 @@
   "realhumancraft.exam.weapon.bite": "Tooth marks: a bite.",
   "realhumancraft.exam.weapon.claws": "Parallel scratches: claws.",
   "realhumancraft.exam.defence": "Wounds on the forearms: they tried to fend it off.",
-  "realhumancraft.configuration.deepWounds": "Wounds with depth"
+  "realhumancraft.configuration.deepWounds": "Wounds with depth",
+  "realhumancraft.configuration.zombieBites": "Bites until infection",
+  "realhumancraft.configuration.zombieAi": "Own zombie mind",
+  "realhumancraft.grabbed": "A zombie has you! Press sneak again and again, or hit it.",
+  "realhumancraft.cost.mind": "Zombie minds"
 }

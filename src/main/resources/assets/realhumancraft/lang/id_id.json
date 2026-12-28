@@ -385,5 +385,9 @@
   "realhumancraft.exam.weapon.bite": "Bekas gigi: gigitan.",
   "realhumancraft.exam.weapon.claws": "Goresan sejajar: cakar.",
   "realhumancraft.exam.defence": "Luka di lengan bawah: korban sempat menangkis.",
-  "realhumancraft.configuration.deepWounds": "Luka berkedalaman (3D)"
+  "realhumancraft.configuration.deepWounds": "Luka berkedalaman (3D)",
+  "realhumancraft.configuration.zombieBites": "Gigitan sampai terinfeksi",
+  "realhumancraft.configuration.zombieAi": "Otak zombie dari mod",
+  "realhumancraft.grabbed": "Kamu dicengkeram! Tekan jongkok berulang-ulang, atau pukul zombienya.",
+  "realhumancraft.cost.mind": "Otak zombie"
 }

@@ -143,6 +143,8 @@ final class NativeEngine {
     static native int motionWork(ByteBuffer buffer);
 
     /** The end of a severed limb; see native/gore/src/lib.rs. Returns the floats written. */
+    static native int mindThink(ByteBuffer input, int used, ByteBuffer output, int room);
+
     static native int goreEnd(ByteBuffer input, ByteBuffer output, int room);
 
     static native int goreWound(ByteBuffer input, ByteBuffer output, int room);

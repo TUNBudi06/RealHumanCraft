@@ -1,0 +1,23 @@
+//! Every number that decides how zombies behave. Lengths in blocks.
+
+/// How far a zombie sees someone who walks upright, and someone who sneaks.
+pub const SEES: f32 = 24.0;
+pub const SEES_SNEAKING: f32 = 9.0;
+/// How far it hears someone who runs or fights, and smells someone who bleeds hard.
+pub const HEARS: f32 = 32.0;
+pub const SMELLS: f32 = 24.0;
+/// Arm's length, and thinks of the same hold before it bites.
+pub const REACH: f32 = 1.3;
+pub const BITES_AFTER: u32 = 8;
+/// How near another must be to be followed.
+pub const FOLLOWS: f32 = 10.0;
+/// How near a scent must be to start eating.
+pub const EATS: f32 = 1.6;
+/// Block light from which a zombie hesitates, how much slower it gets, and how near prey makes it forget.
+pub const BRIGHT: f32 = 10.0;
+pub const HESITATES: f32 = 0.65;
+pub const HUNGRY: f32 = 6.0;
+/// Speeds as shares of a walking zombie's: with a scent, without legs, and in water.
+pub const SNIFFING: f32 = 0.8;
+pub const CRAWLS: f32 = 0.5;
+pub const WADES: f32 = 0.6;

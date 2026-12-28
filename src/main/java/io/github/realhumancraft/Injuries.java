@@ -117,12 +117,15 @@ final class Injuries {
         var victim = e.getEntity();
         if (victim.level().isClientSide || !(e.getNewDamage() > 0)) return;
         if (e.getSource().is(DamageTypes.DROWN)) e.setNewDamage(Bodies.inWater(victim, e.getNewDamage()));
-        Kind kind = kind(e.getSource());
+        Kind kind = Undead.biting != null && e.getSource().getDirectEntity() == Undead.biting ? Kind.BITE : kind(e.getSource());
         if (kind == null) return;
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
+        if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
         boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, e.getSource());
         var result = hit(victim, blow, ours);
         if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
+        // Armour that stops the teeth stops the infection.
+        if (result != null && kind == Kind.BITE && e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.monster.Zombie && result.letIn > 0.3f) Undead.bitten(victim, result.region);
         if (result != null) Scrapes.after(victim, e.getSource(), e.getNewDamage());
         if (result != null && (blow.kind == Kind.CUT || blow.kind == Kind.PIERCE || blow.kind == Kind.SEVER) && e.getSource().getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
         if (result != null && ours) {

@@ -335,6 +335,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyGait(env: 
     guarded(Part::Bodies, || rhc_motion::gait(floats_mut(&env, &buffer, rhc_motion::GAIT_IN)?)?.try_into().ok())
 }
 
+/// One think of every zombie: rhc_mind::think. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindThink(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::think(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// The end of a severed limb: rhc_gore::end. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_goreEnd(

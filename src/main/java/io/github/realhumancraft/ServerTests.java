@@ -68,6 +68,33 @@ public final class ServerTests {
     }
 
     /** Fails every part of Rust on purpose: each must answer with a code, and the game must go on with the fallback. */
+    /** Three bites infect, and no fewer. */
+    @GameTest(template = "empty", batch = "bites")
+    public static void theThirdBiteInfects(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        for (int i = 1; i <= 3; i++) {
+            test.assertTrue(Vitals.get(villager, "vital.zombie") == 0, "infected after " + (i - 1));
+            Undead.bitten(villager, "left_forearm");
+        }
+        test.assertTrue(Vitals.get(villager, "vital.zombie") > 0 && Vitals.get(villager, "left_forearm.rot") > 0, "not infected: " + Injuries.of(villager));
+        villager.discard();
+        test.succeed();
+    }
+
+    /** A zombie that reaches someone grabs, and bites a moment later. */
+    @GameTest(template = "empty", batch = "bites2", timeoutTicks = 200)
+    public static void zombiesGrabAndBite(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        var zombie = test.spawn(EntityType.ZOMBIE, 1, 1, 1);
+        zombie.setPos(villager.position().add(0.7, 0, 0));
+        villager.setInvulnerable(false);
+        test.succeedWhen(() -> {
+            test.assertTrue(Vitals.get(villager, "vital.bites") > 0 || !villager.isAlive(), "not bitten yet");
+            zombie.discard();
+            villager.discard();
+        });
+    }
+
     @GameTest(template = "empty")
     public static void rustErrorsNeverStopTheGame(GameTestHelper test) {
         var in = Engine.buffer(64);
@@ -86,6 +113,7 @@ public final class ServerTests {
                 case BUDGET -> NativeEngine.device(out, 64);
                 case CACHE -> NativeEngine.cacheRead(0, "minecraft:cow", in, 0);
                 case GORE -> NativeEngine.goreEnd(in, out, 64);
+                case MIND -> NativeEngine.mindThink(in, 5, out, 64);
             };
             test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);
         }

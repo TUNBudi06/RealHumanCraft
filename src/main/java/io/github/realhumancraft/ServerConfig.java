@@ -7,8 +7,8 @@ final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue HEALING_SPEED, DYING_SECONDS;
-    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES;
-    static final ModConfigSpec.IntValue ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
+    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI;
+    static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -42,6 +42,10 @@ final class ServerConfig {
         PIECES = b.comment("Most severed parts lying in each dimension; the oldest disappear first. 0 for none").defineInRange("pieces", 24, 0, 200);
         b.translation("realhumancraft.configuration.pieceMinutes");
         PIECE_MINUTES = b.comment("Minutes a severed part stays in the world").defineInRange("pieceMinutes", 10, 1, 600);
+        b.translation("realhumancraft.configuration.zombieBites");
+        ZOMBIE_BITES = b.comment("Zombie bites that start the infection").defineInRange("zombieBites", 3, 1, 20);
+        b.translation("realhumancraft.configuration.zombieAi");
+        ZOMBIE_AI = b.comment("Zombies see, hear, smell, gather, grab and bite with this mod's own mind").define("zombieAi", true);
         SPEC = b.build();
     }
 

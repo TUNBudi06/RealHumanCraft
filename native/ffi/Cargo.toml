@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 [dependencies]
 rhc_blood.workspace = true
 rhc_gore.workspace = true
+rhc_mind.workspace = true
 rhc_cache.workspace = true
 rhc_core.workspace = true
 rhc_gpu.workspace = true
