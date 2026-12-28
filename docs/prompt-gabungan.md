@@ -1,9 +1,9 @@
 # Prompt gabungan RealHumanCraft
 
-Satu dokumen berisi semua permintaanmu: prompt awal, lanjutan 1, lanjutan 3, dan lanjutan 4. Isinya teks aslimu, dikelompokkan per topik. Prompt 2 tidak berdiri sendiri karena sudah kamu gabung ke dalam prompt 3, jadi tidak ada yang kurang.
+Satu rencana untuk semua permintaanmu. Teks asli prompt awal, lanjutan 1, 3, dan 4 ada di bawah, dikelompokkan per topik. Teks asli lanjutan 5 dan 6 tetap di `prompt-lanjutan-5.md` dan `prompt-lanjutan-6.md`; di sini hanya urutan dan koreksinya. Prompt 2 tidak berdiri sendiri karena sudah kamu gabung ke dalam prompt 3, jadi tidak ada yang kurang.
 
 **Cara membaca**
-- Tiap bagian punya kode asal: `A` prompt awal, `L1`, `L3`, `L4` lanjutan. Contoh: `L4-24` adalah butir 24 di lanjutan 4.
+- Tiap bagian punya kode asal: `A` prompt awal, `L1`, `L3`, `L4` lanjutan. Contoh: `L4-24` adalah butir 24 di lanjutan 4. `L5` dan `L6` menunjuk ke file promptnya: `L5-13` adalah butir 13, `L5 b.708` adalah baris 708.
 - Kalimat "bagian 26" di dalam teks menunjuk ke bagian 26 **prompt asalnya sendiri**, jadi di teks `L1` artinya `L1-26`.
 - Kalau dua teks bertentangan, yang berlaku adalah tabel "Kalau bertabrakan" di bawah. Sisanya: prompt yang lebih baru menang.
 - Kalau beberapa prompt membahas hal yang sama, itu **satu sistem** yang diperluas, bukan sistem kedua.
@@ -20,15 +20,22 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 3 | Ragdoll dan tubuh: hitbox, armor per bagian, animasi meninggal, ragdoll nyangkut dan berguling, menyeret, pincang dan merangkak, efek kamera, gentayangan | Bab 5 dan 6, A-4 | selesai |
 | 4 | Gore dan semua efek 3D: tubuh bersegmen, 28 titik potong, luka dan darah 3D. Atas pesanmu, dikerjakan sampai selesai tanpa persetujuan per efek; sisanya di `tahap-4-gore.md` | Bab 7 | selesai |
 | 5 | AI mob di Rust, zombie, dan medis zombie | Bab 8 | sebagian selesai, lihat `tahap-5-zombie.md` |
-| 6 | Medis: pengobatan per bagian tubuh, item sisanya, bius, transplantasi, racun | Bab 9 | sebagian selesai, lihat `tahap-6-medis.md` |
-| 7 | Pertarungan dan mode bertarung otomatis, lalu animasi diam dan gerak | Bab 10, L3-7.146 sampai L3-7.175 | belum |
-| 8 | AI villager. Rancangannya kutunjukkan dulu | L3-5 di bab 12 | belum |
-| 9 | Dunia medis: dokter, klinik, ambulans, farmasi | Bab 11 | belum |
-| 10 | Desa, mata uang perak, dan kehidupan | Bab 12 | belum |
-| 11 | Jagal hewan, buku panduan, quest, preset, perintah admin | Bab 13 dan 15 | belum |
-| 12 | Suara, voice chat, dan mod senjata | Bab 14, L1-43 | belum |
+| K1 | Koreksi kecil: tersandung, shader pack, jalur jalan Rust, VRAM, anggaran tick | L5 b.708-720, b.329, L6 b.384-385 | **berikutnya** |
+| 6 | Medis: pengobatan per bagian tubuh (mulai dari layar tubuh interaktif), item sisanya, bius, transplantasi, racun | Bab 9, L5-1 sampai L5-7 bagian medis | sebagian selesai, lihat `tahap-6-medis.md` |
+| K2 | Koreksi besar: tanpa HP untuk semua makhluk, satu jalur data tubuh, versi save, pilihan GPU per sistem dan `realhumancraft-perf.log`, satu render untuk FPP dan TPP | L6 b.223-237, b.407-421, b.325-331, b.399-405, L5 b.373-411 | belum |
+| 7 | Pertarungan dan mode bertarung otomatis, gerakan per senjata, lempar, item 3D, lalu jongkok, tiarap, lompat, panjat, duduk | Bab 10, L3-7.146 sampai L3-7.175, L5-13 sampai L5-20, L5-24, L5-25, L5-30 sampai L5-36, L6 b.239-323 | belum |
+| K3 | AI semua mob di Rust: tingkat penuh dulu, lalu tingkat port (hewan, piglin, bos) | L6 b.370-397 | belum |
+| 8 | AI villager dan simulasi bertingkat. Rancangan dan perkiraan CPU/RAM kutunjukkan dulu | L3-5 di bab 12, L5-37 sampai L5-52, L5 b.266-371 | belum |
+| 9 | Dunia medis: dokter, klinik, ambulans, farmasi, kartu medis | Bab 11, L5-8 sampai L5-12, L5-29 | belum |
+| 10 | Desa, perak, kehidupan, pengembara, jalan, pembangunan, kota, kendaraan, ekonomi. Rancangan dan perkiraan CPU/RAM dulu | Bab 12, L5-26 sampai L5-28, L5-53 sampai L5-96, bagian ekonomi dan kendaraan L5 | belum |
+| 11 | Jagal hewan, buku panduan, quest, preset, perintah admin, petunjuk tombol | Bab 13 dan 15 | belum |
+| 12 | Fisika suara, lalu voice chat sendiri, dialog, API suara villager, mod senjata | Bab 14, L1-43, L5-21 sampai L5-23, L5 b.491-546 | belum |
+| 13 | Sistem lanjutan 6: umur, sekolah, profesi, pemain sebagai pengembara, dunia yang berjalan sendiri, bandit, tambang, alat | Sisa L6, urutannya di L6 b.491-502 | belum |
 
 **Yang kuubah dari urutan aslimu, dan alasannya**
+- **Koreksi dipecah tiga.** K1 kecil dan memperbaiki yang sekarang salah, jadi duluan. K2 harus sebelum pertarungan, karena serangan dan kematian dibangun di atasnya. K3 sebelum villager, karena villager memakai AI yang sama.
+- **Lanjutan 6 minta menunggu lanjutan 5 selesai.** Yang maju hanya koreksi yang mengubah tahap lain (K1, K2, K3) dan bagian senjata serta item 3D di tahap 7. Sisanya di tahap 13.
+- **Aturan pengikat L6 b.423-489** (prioritas, jalan keluar kalau macet, tombol mati per sistem, versi sederhana dulu) berlaku mulai sekarang di semua tahap.
 - **Gore 3D sebelum zombie.** Lanjutan 4 minta zombie dulu. Tapi model zombie baru harus memakai tubuh bersegmen dari gore 3D. Kalau zombie dulu, modelnya dibuat dua kali.
 - **Dokter dan klinik setelah AI villager.** Dokter, perawat, dan petani obat adalah villager, jadi memakai AI yang sama.
 - **Sisa tahap B sampai F** dari lanjutan 1 dibagi ke tahap 3 sampai 12, jadi tidak ada yang hilang.
@@ -52,7 +59,15 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | Suhu | L1-26 mengukur suhu badan, L3 tanpa suhu dari cuaca | Demam tetap ada. Cuaca tidak memengaruhi tubuh hidup; uap napas dan menggigil hanya tampilan. Dingin tetap memperlambat busuknya mayat dan potongan tubuh |
 | Klik kanan item medis | Sekarang langsung dipakai, L4-130 membuka layar tubuh | Tahan klik kanan membuka layar tubuh, begitu tahap 6 jadi |
 | Cacat setelah respawn | L1-14 minta ditanyakan | Tetap ada, bisa dimatikan. Sudah kamu putuskan |
-| Tes dengan shader pack | L4 minta material mengilap kalau shader aktif | Datanya disiapkan, tapi tidak dites, karena kamu minta jangan pakai shader |
+| Shader pack | L1-7 dan L4 minta peringatan, deteksi Iris/Oculus, dan peta normal/specular | Semua dibuang. Efek harus bagus di render vanilla, dan mod tidak crash kalau Iris terpasang (L5 b.715) |
+| Tersandung | L3-7.16 dan teks L1, L4: mayat dan barang membuat jatuh | Hanya benda diam (batu, akar, tepi blok, tangga, lubang, pagar rendah). Mayat, potongan, mob, dan barang terdorong; yang lewat cuma limbung. Benda yang terjepit dihitung diam (L5 b.708) |
+| HP | L1-1 menerjemahkan HP vanilla, mob memakai HP | Tidak ada HP. Mati hanya dari otak, jantung, darah habis, napas berhenti, atau organ vital. Mob mod lain tanpa data tubuh tetap memakai HP dan dicatat di log (L6 b.223, b.407) |
+| Batas waktu tick | L1-4 minta 2 md | Target 8 md untuk seluruh mod, batas keras 20 md (L5 b.329) |
+| VRAM | L1-7 minta 512 MB | Bawaan sekitar 2 GB di dGPU (L5 b.715) |
+| Voice chat | L3 memberi opsi Simple Voice Chat | Voice chat sendiri saja, setelah fisika suara stabil (L5 b.491) |
+| Ingatan villager | L5 menyebut 50-100 dan 500 | 500, bisa diatur; ukuran data boleh besar |
+| Tahan klik kanan | Item medis membuka layar tubuh, senjata lempar membidik | Tergantung item yang dipegang |
+| Suara | Mod akan dijual | Hanya suara yang boleh dijual dan disebar ulang, dicatat di `SOUNDS_LICENSE.md`. Yang meragukan ditanyakan (L5 b.722) |
 
 ## Satu sistem, beberapa prompt
 
@@ -72,15 +87,30 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | Triase | L1-38, L3-7.127 |
 | Menyerah, diikat, dan penjara | L3-7.83, L3-7.96, L3-8.1, L4-168 |
 
+## Kode yang sudah jadi dan kena koreksi
+
+Hasil pencarian di kode pada 29 Desember 2026.
+
+| Koreksi | Yang kena | Tahap |
+|---|---|---|
+| Tersandung | `Tumbles.java`: `tick` dan `stumble` menjatuhkan orang karena mayat (peluang 30%) dan barang (3%). Benda diam belum membuat tersandung sama sekali | K1 |
+| Shader pack | `ShaderWarning.java`, `Shaders.java`, empat batas di `ClientConfig.java`, `RealHumanCraftClient.java`, `Ragdolls.java` (`game.busy`), `Skin.java`, satu langkah `DevChecks.java`, teks bahasa. Peta normal/specular tidak ada | K1 |
+| Jalur jalan | `Paths.java`: `rustPaths` menyala sebagai bawaan. Yang sudah dites di game: pintu kayu terbuka, api unggun, pagar, air dalam, undakan. Lava, magma, kaktus, beri, salju bubuk, pintu besi, gerbang, pintu jebakan, dan jurang belum dites, jadi bawaannya dimatikan sampai lulus | K1 |
+| VRAM | `ClientConfig.java`: bawaan 512 MB dan angka tiap preset | K1 |
+| Anggaran tick | `ServerTests.java`: tes 20 pemain dan 100 mob gagal di atas 2 md. Penurun detail di `DeviceConfig.java` melihat waktu seluruh server (40 md), belum waktu mod ini sendiri | K1 |
+| Tanpa HP | `Vitals.apply` menulis kondisi tubuh ke HP dan membunuh lewat `hurt`; `Injuries.onDamage` masih meneruskan damage vanilla (pukulan seharga HP penuh langsung membunuh, dan mob selain pemain mati karena HP habis); juga `Fallen`, `Tumbles`, `Scrapes`, `Hitboxes`, `Limbs`, `Undead`, `Bodies`, `Ghost`, `Gait`, `BodySimCommand` | K2 |
+| Satu render FPP dan TPP | `Senses.onHand` masih memakai tangan FPP vanilla | K2 |
+| AI mob | `Undead.java` dan `Paths.java`: Rust memilih tujuan, tapi jalan dan sasaran masih lewat goal dan navigasi vanilla. Mob selain zombie sepenuhnya vanilla | K3 |
+
 ## Yang perlu kamu putuskan
 
-Tidak ada yang menghalangi tahap 4.
+Tidak ada yang menghalangi K1 dan tahap 6.
 
 | Kapan | Pertanyaan | Usulanku |
 |---|---|---|
-| Sekarang | Setuju dengan urutan kerja gabungan? | Ya |
 | Kapan saja | Tes server dua pemain butuh persetujuan EULA Minecraft | Balas "aku setuju EULA Minecraft" |
 | Tahap 5 | A-5B: infeksi setelah 3 gigitan. L4-13: tiap gigitan punya peluang. Pakai yang mana? | Tiap gigitan punya peluang, gigitan ketiga yang tidak diobati pasti menular |
+| Tahap 7 | Daftar semua tombol sebelum dikunci (L5-32) | Kukirim di awal tahap 7 |
 | Tahap 12 | Mod senjata api mana yang didukung? | - |
 
 ## Daftar isi
