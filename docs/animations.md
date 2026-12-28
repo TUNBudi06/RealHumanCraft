@@ -330,8 +330,14 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Semburan arteri | FPP + TPP | Arteri terbuka | loop | tidak | 1.4 | dites |
 | Tetesan luka kecil | FPP + TPP | Luka kecil | loop | tidak | 1.4 | dites |
 | Noda memudar di blok | FPP + TPP | Darah kena blok | lihat MECHANICS | tidak | 1.4 | dites |
+| Potongan tubuh terlempar | FPP + TPP | Dismemberment | ragdoll | tidak | 4 | dites |
+| Anggota setengah putus berayun | FPP + TPP | Potongan tidak bersih | loop | tidak | 4 | dites |
+| Mengambil potongan | FPP + TPP (ayunan tangan) | Klik kanan tangan kosong | 0,3 | tidak | 4 | dites |
+| Usap darah di muka | FPP + TPP (ayunan tangan) | Tombol V | 0,3 | tidak | 4 | dibuat, belum difoto |
+| Gemetar | TPP | Banyak darah hilang atau nyeri berat | loop | tidak | 4 | dibuat, belum difoto |
+| Tulang bengkok | TPP | Lengan atau kaki `crooked` | tetap | tidak | 4 | dibuat, belum difoto |
+| Lalat mengitari mayat | FPP + TPP | Mayat membusuk | loop | tidak | 4 | dites |
 | Jejak darah merangkak | FPP + TPP | Merangkak saat berdarah | loop | tidak | 10 | belum |
-| Potongan tubuh terlempar | TPP | Dismemberment | ragdoll | tidak | 10 | belum |
 
 ## Jagal hewan
 

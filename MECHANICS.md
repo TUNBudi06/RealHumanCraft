@@ -97,3 +97,13 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | CPR | 8,5 detik; tidak bisa kalau otak hancur 95% atau tubuh terbakar 65% | perkiraan |
 | Memeriksa dengan stetoskop | 5,5 detik | perkiraan |
 | Mencuci di kuali / menjahit robekan | 4,5 detik, satu tingkat air / 5,5 detik, satu benang | perkiraan |
+
+## Gore (tahap 4)
+
+| Hal | Nilai | Asal |
+|---|---|---|
+| Mayat jadi tulang | sesuai lama mayat tinggal (10 menit), 0x di tempat beku, 1,6x di panas atau air | pilihan kami |
+| Hewan pemakan bangkai | rubah dan serigala liar dalam 8 blok, mulai busuk 8% | pilihan kami |
+| Lecet jatuh | mulai 2 damage jatuh | perkiraan |
+| Luka 3D digambar | sampai 20 blok, paling banyak 16 tubuh per gambar; lebih sedikit kalau FPS turun | diukur |
+| Tetesan dari potongan atau senjata | tiap 0,3 detik; bilah basah 8 detik | perkiraan |
