@@ -28,6 +28,8 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -44,8 +46,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 
 @Mod(value = RealHumanCraft.ID, dist = Dist.CLIENT)
 public final class RealHumanCraftClient {
-    private static final KeyMapping PANEL =
-            new KeyMapping("key.realhumancraft.panel", InputConstants.KEY_F7, "key.categories.realhumancraft");
+    static final KeyMapping PANEL = new Keys.Shared("panel", InputConstants.KEY_F7);
     static boolean panelOpen;
     /** The second page: what everything costs. */
     static boolean costsShown;
@@ -66,6 +67,8 @@ public final class RealHumanCraftClient {
         });
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
+        modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
+        NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Things.REMAINS, PieceView.Renderer::new));
         modBus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new PieceView.Item(), Things.SEVERED));
         modBus.addListener((RegisterGuiLayersEvent e) -> {
@@ -74,6 +77,7 @@ public final class RealHumanCraftClient {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("lens"), (g, delta) -> OnLens.draw(g));
             e.registerAboveAll(Injuries.id("ghost"), (g, delta) -> GhostView.draw(g));
             e.registerAboveAll(Injuries.id("watch"), (g, delta) -> WatchView.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+            e.registerAboveAll(Injuries.id("hints"), (g, delta) -> Hints.draw(g));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
@@ -100,6 +104,7 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (!e.getLevel().isClientSide()) return;
             Ragdolls.clear();
+            Hints.clear();
             Carry.clear(true);
             Works.clear();
             GhostView.clear();
@@ -154,7 +159,6 @@ public final class RealHumanCraftClient {
     }
 
     private static void tick() {
-        while (PANEL.consumeClick()) turnPage();
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (mc.getOverlay() == null) Device.ready();
@@ -171,6 +175,8 @@ public final class RealHumanCraftClient {
         Works.tick(Minecraft.getInstance());
         Reactions.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
+        Keys.tick(mc);
+        Hints.tick(mc);
         Senses.tick(Minecraft.getInstance());
         GhostView.tick(mc);
         Feelings.tick(Minecraft.getInstance());

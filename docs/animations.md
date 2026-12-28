@@ -105,11 +105,11 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Memegang luka, meringkuk, kejang, meronta (ragdoll) | FPP + TPP | Sekarat menurut sebabnya | sampai 2.5 | tidak | 3 | dites |
 | Terjatuh dan bangun lagi (ragdoll) | FPP + TPP | Kaki kena saat lari, pukulan keras, ledakan, tersandung | 0.7-8 | tidak | 3 | dites |
 | Terlempar dari kendaraan, jatuh dari kasur (ragdoll) | FPP + TPP | Tabrakan, demam atau mimpi buruk | 0.7-8 | tidak | 3 | jadi |
-| Menyeret tubuh | FPP + TPP | V di dekat tubuh yang lemas | loop | ya | 3 | dites |
-| Memanggul tubuh | FPP + TPP | V sekali lagi | loop | ya | 3 | dites |
-| Melempar tubuh | FPP + TPP | V memanggul, lalu klik kiri | 0.7 | tidak | 3 | dites |
-| Menangkap orang yang jatuh | FPP + TPP | V tepat setelah ia ambruk | 1.7 | ya | 3 | dites |
-| Berenang sambil menarik korban | FPP + TPP | V di air | loop | ya | 3 | dites |
+| Menyeret tubuh | FPP + TPP | G di dekat tubuh yang lemas | loop | ya | 3 | dites |
+| Memanggul tubuh | FPP + TPP | G sekali lagi | loop | ya | 3 | dites |
+| Melempar tubuh | FPP + TPP | G memanggul, lalu klik kiri | 0.7 | tidak | 3 | dites |
+| Menangkap orang yang jatuh | FPP + TPP | G tepat setelah ia ambruk | 1.7 | ya | 3 | dites |
+| Berenang sambil menarik korban | FPP + TPP | G di air | loop | ya | 3 | dites |
 | Hantaman tertahan armor | FPP + TPP | Kena di bagian yang berarmor | 0.4 | ya | 3 | dites |
 | Perisai menahan hantaman berat (kiri / kanan) | FPP + TPP | Menangkis pukulan keras | 0.5 | ya | 3 | dites |
 | Memeriksa dengan stetoskop (prosedural) | FPP + TPP | Klik kanan orang atau mayat | 5.5 | ya | 3 | dites |
@@ -334,7 +334,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Potongan tubuh terlempar | FPP + TPP | Dismemberment | ragdoll | tidak | 4 | dites |
 | Anggota setengah putus berayun | FPP + TPP | Potongan tidak bersih | loop | tidak | 4 | dites |
 | Mengambil potongan | FPP + TPP (ayunan tangan) | Klik kanan tangan kosong | 0,3 | tidak | 4 | dites |
-| Usap darah di muka | FPP + TPP (ayunan tangan) | Tombol V | 0,3 | tidak | 4 | dibuat, belum difoto |
+| Usap darah di muka | FPP + TPP (ayunan tangan) | Tombol G | 0,3 | tidak | 4 | dibuat, belum difoto |
 | Gemetar | TPP | Banyak darah hilang atau nyeri berat | loop | tidak | 4 | dibuat, belum difoto |
 | Tulang bengkok | TPP | Lengan atau kaki `crooked` | tetap | tidak | 4 | dibuat, belum difoto |
 | Lalat mengitari mayat | FPP + TPP | Mayat membusuk | loop | tidak | 4 | dites |

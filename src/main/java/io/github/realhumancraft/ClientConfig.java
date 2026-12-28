@@ -39,6 +39,32 @@ final class ClientConfig {
         }
     }
 
+    /** When the keys that can be used are shown. */
+    enum Hinting implements TranslatableEnum {
+        ALWAYS, NEW_ONLY, OFF;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.hinting." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    enum Corner implements TranslatableEnum {
+        BOTTOM_RIGHT(false, false), BOTTOM_LEFT(false, true), TOP_RIGHT(true, false), TOP_LEFT(true, true);
+
+        final boolean top, left;
+
+        Corner(boolean top, boolean left) {
+            this.top = top;
+            this.left = left;
+        }
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.corner." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     /** A set of values for all settings that cost frames or memory. */
     enum Preset implements TranslatableEnum {
         LAPTOP_LOW(12, 10, 128, 12, 200), LAPTOP_MEDIUM(40, 30, 2048, 5, 600), STRONG_PC(150, 90, 4096, 2, 1500);
@@ -69,6 +95,9 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Cuda> CUDA;
     static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
+    static final ModConfigSpec.EnumValue<Hinting> HINTS;
+    static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
+    static final ModConfigSpec.IntValue HINT_SIZE;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -122,6 +151,12 @@ final class ClientConfig {
         EXCEPT = b.comment("Creatures without ragdoll, such as minecraft:cow").defineListAllowEmpty("exceptMobs", List.of(), () -> "", String.class::isInstance);
         b.translation("realhumancraft.configuration.onlyMobs");
         ONLY = b.comment("If not empty, only these creatures get a ragdoll").defineListAllowEmpty("onlyMobs", List.of(), () -> "", String.class::isInstance);
+        b.translation("realhumancraft.configuration.keyHints");
+        HINTS = b.comment("Keys that can be used now; NEW_ONLY hides a hint once you know it").defineEnum("keyHints", Hinting.NEW_ONLY);
+        b.translation("realhumancraft.configuration.keyHintPlace");
+        HINT_PLACE = b.comment("The corner of the screen for key hints").defineEnum("keyHintPlace", Corner.BOTTOM_RIGHT);
+        b.translation("realhumancraft.configuration.keyHintSize");
+        HINT_SIZE = b.comment("Size of the key hints, in percent").defineInRange("keyHintSize", 100, 50, 200);
         SPEC = b.build();
     }
 

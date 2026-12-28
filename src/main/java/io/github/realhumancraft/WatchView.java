@@ -3,6 +3,7 @@ package io.github.realhumancraft;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.ContainerScreenEvent;
@@ -27,7 +29,7 @@ import org.lwjgl.glfw.GLFW;
 
 /** Watches on the arm, their face on the screen while you look at one, and their places in the inventory. */
 final class WatchView {
-    static final KeyMapping LOOK = new KeyMapping("key.realhumancraft.watch", GLFW.GLFW_KEY_B, "key.categories.realhumancraft");
+    static final KeyMapping LOOK = new Keys.Shared("watch", GLFW.GLFW_KEY_B);
     private static final ResourceLocation FACES = Injuries.id("textures/gui/watch.png"), HEART = Injuries.id("textures/gui/heart.png");
     /** Size on the screen; the pictures have twice as many pixels. The heart has one frame per tick of a second. */
     private static final int SIZE = 80, HEART_SIZE = 9, FRAMES = 20;
@@ -44,8 +46,11 @@ final class WatchView {
     /** The face in the last picture, for the self-test. */
     static boolean shown;
 
+    static boolean wears(Player player) {
+        return Arrays.stream(HumanoidArm.values()).anyMatch(arm -> !Vitals.armLost(player, arm) && !Watches.on(player, arm).isEmpty());
+    }
+
     static void tick(Minecraft mc) {
-        while (LOOK.consumeClick()) PacketDistributor.sendToServer(new Watches.Look());
         String now = Reactions.playing(mc.player);
         boolean looks = now.startsWith("watch_") && (now.endsWith("_look") || now.endsWith("_buzz"));
         if (looks) side = now.contains("left") ? HumanoidArm.LEFT : HumanoidArm.RIGHT;

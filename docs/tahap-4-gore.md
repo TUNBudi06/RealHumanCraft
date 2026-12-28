@@ -6,7 +6,7 @@ Semua bentuk dihitung Rust (crate `gore`, `wounds`, `blood`). Sesuai pesanmu "ja
 
 - **Potongan.** Penampang 3D (kulit, lemak, otot, pembuluh, tulang), 28 titik potong, potongan jadi benda berfisika yang bisa diambil, anggota setengah putus menggantung, jari dan telinga.
 - **Luka berkedalaman.** Sayatan, lubang (keluar lebih robek), gigitan, cakaran sejajar, luka bakar bertahap, bengkak dan penyok, tulang menonjol, rusuk, usus, retak tengkorak, serat otot. Luka di tempat sama menyatu. Tulang bengkok membuat anggota badan miring.
-- **Darah.** Tetes berbentuk kubus, cipratan yang menunjukkan arah, jejak kaki berdarah, tetesan dari potongan dan senjata, cap tangan, kabut pada cipratan besar, darah di layar (usap dengan **V**).
+- **Darah.** Tetes berbentuk kubus, cipratan yang menunjukkan arah, jejak kaki berdarah, tetesan dari potongan dan senjata, cap tangan, kabut pada cipratan besar, darah di layar (usap dengan **G**).
 - **Tampilan tubuh.** Pucat, bibir dan jari kebiruan, meringis, mata tertutup, air mata dan keringat, gemetar, pandangan buram sesaat saat melihat luka parah sendiri.
 - **Mayat.** Menghijau seiring waktu (lambat di tempat beku, cepat di panas atau air), lalat, serigala liar dan rubah ikut memakan, meninggalkan tulang. Stetoskop pada mayat memberi perkiraan waktu kematian, jenis senjata, dan luka pertahanan.
 - **Jejak di dunia.** Duri dan kaktus menggores, jatuh membuat lutut dan telapak lecet, stalagmit menusuk, ledakan melempar serpihan, pedang dan panah menggores balok, jejak pincang, perban 3D.

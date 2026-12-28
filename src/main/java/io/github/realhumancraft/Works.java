@@ -92,6 +92,10 @@ public final class Works {
         return body == null ? null : ALL.get(body.getId());
     }
 
+    static boolean busy(LivingEntity body) {
+        return of(body) != null;
+    }
+
     // --- What the rest of the body does ------------------------------------------
 
     /** The animation under the work, or "". */

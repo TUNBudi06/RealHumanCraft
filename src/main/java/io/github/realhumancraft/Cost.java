@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
  */
 enum Cost {
     WEIGHT(Side.SERVER, 200), FALLEN(Side.SERVER, 1000), VITALS(Side.SERVER, 800), ACTIONS(Side.SERVER, 100), WATCHES(Side.SERVER, 100), NETWORK(Side.SERVER, 400),
-    SEEN(Side.CLIENT, 200), RAGDOLLS(Side.CLIENT, 1500), MOTION(Side.CLIENT, 500), BLOOD(Side.CLIENT, 1000), SKIN(Side.CLIENT, 300),
+    SEEN(Side.CLIENT, 200), RAGDOLLS(Side.CLIENT, 1500), MOTION(Side.CLIENT, 500), BLOOD(Side.CLIENT, 1000), SKIN(Side.CLIENT, 300), HINTS(Side.CLIENT, 100),
     // These draw, so they count per picture.
     POSES(Side.CLIENT, 1000), GORE(Side.CLIENT, 500), DRAW_BLOOD(Side.CLIENT, 1000), DRAW_RAGDOLLS(Side.CLIENT, 4000),
     MIND(Side.SERVER, 300);
@@ -104,7 +104,7 @@ enum Cost {
     }
 
     /** These follow from the rules of the game, so they have no detail to lose. */
-    private static final java.util.Set<Cost> FIXED = java.util.EnumSet.of(WEIGHT, ACTIONS, WATCHES, SEEN);
+    private static final java.util.Set<Cost> FIXED = java.util.EnumSet.of(WEIGHT, ACTIONS, WATCHES, SEEN, HINTS);
 
     /** Counts the time since {@code start}, a System.nanoTime(). */
     void since(long start) {

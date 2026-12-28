@@ -86,6 +86,9 @@ public final class RealHumanCraft {
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
                 .playToServer(Carry.Ask.TYPE, Carry.Ask.CODEC, (p, c) -> Carry.ask((ServerPlayer) c.player(), p.toss()))
                 .playToClient(Carry.Told.TYPE, Carry.Told.CODEC, (p, c) -> Carry.receive(c.player().level(), p))
+                .playToClient(Undead.Gripped.TYPE, Undead.Gripped.CODEC, (p, c) -> {
+                    if (p.entity() == c.player().getId()) Hints.gripped = p.held();
+                })
                 .playToClient(Fallen.Struck.TYPE, Fallen.Struck.CODEC, (p, c) -> Ragdolls.strike(p.entity(), p.at(), p.speed()))
                 .playToServer(Ghost.Drift.TYPE, Ghost.Drift.CODEC, (p, c) -> Ghost.drift((ServerPlayer) c.player(), p))
                 .playToClient(Ghost.Seen.TYPE, Ghost.Seen.CODEC, (p, c) -> GhostView.receive(c.player().level(), p))

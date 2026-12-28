@@ -1,0 +1,71 @@
+# Tombol RealHumanCraft
+
+**Status: usulan, belum dikunci.** Semua tombol bisa diganti di *Options → Controls*, kategori RealHumanCraft.
+
+Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya nama pengaturan baru, jadi otomatis pindah ke G. Tombol yang pernah kamu ubah sendiri untuk "seret/panggul" dan "usap darah" perlu diatur ulang.
+
+## Tombol mod
+
+| Aksi | Bawaan | Jalan kalau | Urutan di tombol itu |
+|---|---|---|---|
+| Turunkan / panggul tubuh yang dibawa (jongkok: lepas; kalau dipanggul: lempar) | G | sedang membawa tubuh | 1 |
+| Cabut panah di badan sendiri (jongkok: patahkan batangnya) | G | ada panah utuh, tangan bisa dipakai, tidak sedang sibuk | 2 |
+| Seret tubuh di dekatmu, atau ambil potongan tubuh | G | ada tubuh lemas dalam jangkauan, tidak jongkok, bisa berjalan, masih punya lengan | 3 |
+| Usap darah di muka | G | ada darah di layar, tidak pingsan | 4 |
+| Pesan "butuh alat" (tinggal mata panah) | G | hanya mata panah yang tertinggal dan tidak ada yang lain | 5 |
+| Berbaring / bangun | Z | tidak pingsan | |
+| Lirik jam tangan | B | memakai jam, tidak rebah, tidak sibuk | |
+| Panel info mesin | F7 | selalu | |
+
+Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya terpenuhi di antara aksi pada tombol itu. Kalau tidak ada yang terpenuhi, aksi pertama di tombol itu tetap dikirim dan server yang menolak dengan pesannya sendiri. Aksi yang diberi tombol sendiri jalan di tombol itu saja. Server selalu memeriksa ulang.
+
+## Tombol vanilla yang artinya berubah
+
+| Tombol | Tambahan dari mod | Kapan |
+|---|---|---|
+| Serang (klik kiri) | lempar atau lepas tubuh | sedang membawa tubuh |
+| | tendang | kedua lengan tidak bisa dipakai |
+| | pukul zombie supaya lepas | dicengkeram |
+| | tendang tubuh yang tergeletak | kena tubuh itu |
+| Pakai (klik kanan) | obati dia, periksa dengan stetoskop, tes darah | memegang alatnya, melihat makhluk |
+| | jongkok + tangan kosong: kompresi dada / cabut panahnya | melihat pemain yang mati / makhluk berpanah |
+| | ambil potongan tubuh; cuci darah di kawah air; jahit baju dengan benang | tangan kosong / benang |
+| | pakai jam (jongkok: tangan satunya) | memegang jam |
+| | tidak bisa apa-apa | rebah, lengan hilang, membawa tubuh |
+| Jongkok | tekan berulang: lepaskan diri | dicengkeram zombie |
+| Jalan / lompat | bangun; lompat ditahan kalau kaki tidak kuat | berbaring / kaki rusak |
+| Lari | ditahan | terluka, kehabisan napas, membawa tubuh |
+| Lompat / jongkok | melayang naik / turun | menjadi hantu |
+| Buang, tukar tangan, inventaris | tidak berfungsi | menjadi hantu |
+
+## Cek terhadap semua tombol bawaan vanilla 1.21.1
+
+Vanilla memakai W A S D, Spasi, Shift kiri, Ctrl kiri, E, F, Q, 1–9, ketiga tombol tetikus, T, `/`, Tab, P, L, C dan X (simpan/muat hotbar di kreatif), F2, F5, F11, serta yang tidak bisa diganti: Esc, F1, F3 (dan kombinasinya), Ctrl+B (narator).
+
+G, B, Z, dan F7 tidak dipakai vanilla. Satu bentrok:
+
+- **Ctrl+B** (narator) dan **B** (lirik jam): kalau melirik jam sambil menahan Ctrl untuk lari, narator ikut berganti mode, asalkan narator tersedia di komputer itu dan "Narrator Hotkey" menyala di Accessibility Settings.
+
+F3+G, F3+B, dan sejenisnya tidak bentrok: selama F3 ditahan, tombol mod tidak menerima tekanan.
+
+Antar aksi mod tidak ada bentrok: yang berbagi tombol (G) punya urutan. Di layar Controls mereka tidak diwarnai merah. Mod lain yang memakai G tetap akan terlihat merah.
+
+## Tombol yang masih kosong
+
+H, I, J, K, M, N, O, R, U, V, Y; F4, F6, F8, F9, F10; `[ ] ; ' , . - = \` dan `` ` ``; Alt kiri, Caps Lock.
+
+## Petunjuk tombol di layar
+
+Pojok kanan bawah, paling banyak 5 baris, paling mendesak di atas, memakai tombol yang kamu atur. Pengaturan (menu Mods → RealHumanCraft): selalu / hanya yang baru (bawaan) / mati, sudut, dan ukuran. Pada "hanya yang baru", petunjuk hilang setelah aksinya dipakai 8 kali dan muncul lagi kalau tidak dipakai selama satu jam bermain; cengkeraman zombie dan panah di badan selalu tampil. Hitungannya disimpan di `config/realhumancraft-keyhints.json`.
+
+Petunjuk untuk item dibaca dari `assets/<namespace>/key_hints/*.json` di resource pack atau mod mana pun:
+
+```json
+{"hints": [
+  {"items": ["#minecraft:swords"], "key": "key.attack", "label": "strike"}
+]}
+```
+
+- `items`: id, `#tag`, `@food`, `@drink`, `@block`, atau `minecraft:air` untuk tangan kosong.
+- `key`: nama tombol di Controls. `label`: teksnya ada di `realhumancraft.hint.<label>`.
+- Opsional: `sneak`, `at` (`entity`, `no_entity`), `block` (id atau `#tag` blok yang dilihat), `when` (`block`, `fluid`, `ammo`, `charged`, `fishing`, `not_fishing`, `stuck`, `stuck_whole`, `torn`, `bloody`, `dead_player`, `piece`).

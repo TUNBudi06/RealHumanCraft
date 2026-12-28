@@ -1,7 +1,13 @@
 package io.github.realhumancraft;
 
+import io.netty.buffer.ByteBuf;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -71,6 +77,7 @@ final class Undead {
     private record Fresh(long time, int bites) {}
 
     private static final Map<Zombie, Hold> HOLDS = new WeakHashMap<>();
+    private static final Set<ServerPlayer> GRIPPED = new HashSet<>();
     private static final Map<LivingEntity, Fresh> UNWASHED = new WeakHashMap<>();
     private static final List<Noise> NOISES = new ArrayList<>();
     /** Set for the length of one bite, so the blow knows what it is. */
@@ -80,6 +87,7 @@ final class Undead {
 
     static void clear() {
         HOLDS.clear();
+        GRIPPED.clear();
         UNWASHED.clear();
         GUARDED.clear();
         NOISES.clear();
@@ -135,6 +143,7 @@ final class Undead {
     static void tick(MinecraftServer server) {
         long now = server.overworld().getGameTime();
         struggle(now);
+        tellGripped();
         Paths.tick();
         if (server.getTickCount() % EVERY != 0) return;
         wash(now);
@@ -255,6 +264,30 @@ final class Undead {
         float come = Vitals.get(body, "vital.zombie");
         reader.displayClientMessage(net.minecraft.network.chat.Component.translatable(come <= 0 ? "realhumancraft.bloodtest.clean" : "realhumancraft.bloodtest.infected",
                 body.getDisplayName(), Math.round(come * 100)), false);
+    }
+
+    /** A player's game learns that a zombie has hold of them, or no longer. */
+    record Gripped(int entity, boolean held) implements CustomPacketPayload {
+        static final Type<Gripped> TYPE = new Type<>(Injuries.id("gripped"));
+        static final StreamCodec<ByteBuf, Gripped> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Gripped::entity, ByteBufCodecs.BOOL, Gripped::held, Gripped::new);
+
+        @Override
+        public Type<Gripped> type() {
+            return TYPE;
+        }
+    }
+
+    private static void tellGripped() {
+        Set<ServerPlayer> now = new HashSet<>();
+        HOLDS.forEach((zombie, hold) -> {
+            if (zombie.isAlive() && !zombie.isRemoved() && hold.victim instanceof ServerPlayer p) now.add(p);
+        });
+        for (var p : now) if (GRIPPED.add(p)) Net.tell(p, new Gripped(p.getId(), true));
+        for (var p : List.copyOf(GRIPPED)) {
+            if (now.contains(p)) continue;
+            GRIPPED.remove(p);
+            Net.tell(p, new Gripped(p.getId(), false));
+        }
     }
 
     /** Pressing sneak again and again, or hitting the zombie, gets you loose. */

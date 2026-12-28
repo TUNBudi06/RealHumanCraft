@@ -10,10 +10,11 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Player;
 
 /** Blood that hit your face, seen until it runs off or you wipe it. */
 final class OnLens {
-    static final KeyMapping WIPE = new KeyMapping("key.realhumancraft.wipe", InputConstants.KEY_V, "key.categories.realhumancraft");
+    static final KeyMapping WIPE = new Keys.Shared("face", InputConstants.KEY_G);
     private static final ResourceLocation PICTURE = Injuries.id("textures/misc/blood.png");
     /** Ticks a splat stays, and most of them at once. */
     private static final int STAYS = 160, MOST = 24;
@@ -45,12 +46,17 @@ final class OnLens {
 
     static void tick(Minecraft mc) {
         SPLATS.removeIf(s -> ++s.age > STAYS || mc.player == null || mc.player.isUnderWater());
-        // The arm comes up over the face; everyone else sees it swing.
-        while (WIPE.consumeClick()) {
-            if (mc.player == null || SPLATS.isEmpty()) continue;
-            mc.player.swing(InteractionHand.MAIN_HAND);
-            SPLATS.clear();
-        }
+    }
+
+    static boolean bloodied() {
+        return !SPLATS.isEmpty();
+    }
+
+    /** The arm comes up over the face; everyone else sees it swing. */
+    static void wipe(Player player) {
+        if (SPLATS.isEmpty()) return;
+        player.swing(InteractionHand.MAIN_HAND);
+        SPLATS.clear();
     }
 
     static void draw(GuiGraphics g) {

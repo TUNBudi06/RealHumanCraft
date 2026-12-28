@@ -17,6 +17,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -125,19 +126,32 @@ final class Carry {
     }
 
     private static boolean canHold(ServerPlayer player) {
-        return !Vitals.down(player) && !player.isSpectator() && player.isAlive() && !Actions.busy(player) && Gait.of(player).way() == Gait.Way.WALK
+        return !Actions.busy(player) && hands(player);
+    }
+
+    /** What both sides know of whether someone can take a body. */
+    static boolean hands(Player player) {
+        return !Vitals.down(player) && !player.isSpectator() && player.isAlive() && Gait.of(player).way() == Gait.Way.WALK
                 && !(Vitals.armLost(player, HumanoidArm.LEFT) && Vitals.armLost(player, HumanoidArm.RIGHT));
+    }
+
+    /** How far a body is from where the hands would take it, squared. */
+    private static double far(Player player, LivingEntity body) {
+        Vec3 middle = body.position().add(0, 0.3, 0), aim = player.getEyePosition().add(player.getLookAngle().scale(1.6));
+        return Math.min(middle.distanceToSqr(aim), middle.distanceToSqr(player.position()) + 0.5);
+    }
+
+    static boolean near(Player player, LivingEntity body) {
+        return far(player, body) < REACH * REACH;
     }
 
     /** The limp body nearest to where the player looks. */
     private static LivingEntity nearest(ServerPlayer player) {
-        Vec3 aim = player.getEyePosition().add(player.getLookAngle().scale(1.6));
         LivingEntity best = null;
         double least = REACH * REACH;
         for (var f : Fallen.ALL.values()) {
             if (f.body == player || f.body.level() != player.level() || SERVER.containsKey(f.body)) continue;
-            Vec3 middle = f.body.position().add(0, 0.3, 0);
-            double far = Math.min(middle.distanceToSqr(aim), middle.distanceToSqr(player.position()) + 0.5);
+            double far = far(player, f.body);
             if (far < least) {
                 least = far;
                 best = f.body;

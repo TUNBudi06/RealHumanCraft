@@ -33,7 +33,7 @@ Dunia baru, mode Survival, cheat aktif. Ketik `/bodysim heal` di antara dua perc
 | Coba | Yang harus terjadi |
 |---|---|
 | `/summon villager`, lalu bunuh | Ambruk menurut lukanya, mayatnya tinggal |
-| Tekan V di dekat mayat | Diseret. V lagi: dipanggul. V lagi: diturunkan pelan |
+| Tekan G di dekat mayat | Diseret. G lagi: dipanggul. G lagi: diturunkan pelan |
 | Klik kiri saat memanggul | Mayat terlempar |
 | Bunuh mob di atas tangga | Berguling turun, tidak menembus blok |
 | `/bodysim corpses clear` | Semua mayat hilang |

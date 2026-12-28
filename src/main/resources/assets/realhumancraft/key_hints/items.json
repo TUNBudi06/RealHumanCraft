@@ -1,0 +1,13 @@
+{"hints": [
+  {"items": ["realhumancraft:bandage", "realhumancraft:painkiller", "realhumancraft:epinephrine", "realhumancraft:booster", "realhumancraft:saline", "realhumancraft:blood_bag", "realhumancraft:tourniquet", "realhumancraft:splint", "realhumancraft:antiseptic", "realhumancraft:suture_kit"], "key": "key.use", "label": "treat_self", "at": "no_entity"},
+  {"items": ["realhumancraft:bandage", "realhumancraft:painkiller", "realhumancraft:epinephrine", "realhumancraft:booster", "realhumancraft:saline", "realhumancraft:blood_bag", "realhumancraft:tourniquet", "realhumancraft:splint", "realhumancraft:antiseptic", "realhumancraft:suture_kit"], "key": "key.use", "label": "treat_other", "at": "entity"},
+  {"items": ["realhumancraft:stethoscope"], "key": "key.use", "label": "listen_self", "at": "no_entity"},
+  {"items": ["realhumancraft:stethoscope"], "key": "key.use", "label": "listen_other", "at": "entity"},
+  {"items": ["realhumancraft:blood_test"], "key": "key.use", "label": "test_self", "at": "no_entity"},
+  {"items": ["realhumancraft:blood_test"], "key": "key.use", "label": "test_other", "at": "entity"},
+  {"items": ["realhumancraft:antidote", "realhumancraft:activated_charcoal", "realhumancraft:zombie_serum", "realhumancraft:wound_serum"], "key": "key.use", "label": "take"},
+  {"items": ["realhumancraft:forceps"], "key": "key.use", "label": "pull_own", "at": "no_entity", "when": "stuck"},
+  {"items": ["#realhumancraft:tongs"], "key": "key.use", "label": "pull_other", "at": "entity", "when": "stuck"},
+  {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_watch"},
+  {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_other", "sneak": true}
+]}

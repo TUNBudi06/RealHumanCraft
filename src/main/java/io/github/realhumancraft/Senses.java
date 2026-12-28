@@ -25,10 +25,10 @@ import org.joml.Vector3f;
 
 /** What you see, hear and can still do yourself with a hurt body. */
 public final class Senses {
-    static final KeyMapping LIE = new KeyMapping("key.realhumancraft.lie", InputConstants.KEY_Z, "key.categories.realhumancraft");
-    static final KeyMapping GRAB = new KeyMapping("key.realhumancraft.grab", InputConstants.KEY_G, "key.categories.realhumancraft");
-    /** Drags a limp body, then takes it on the shoulder, then puts it down. */
-    static final KeyMapping CARRY = new KeyMapping("key.realhumancraft.carry", InputConstants.KEY_V, "key.categories.realhumancraft");
+    static final KeyMapping LIE = new Keys.Shared("lie", InputConstants.KEY_Z);
+    static final KeyMapping GRAB = new Keys.Shared("grab", InputConstants.KEY_G);
+    /** Drags a limp body, then takes it on the shoulder, then puts it down. Not "carry" any more, so a saved V does not stay. */
+    static final KeyMapping CARRY = new Keys.Shared("body", InputConstants.KEY_G);
     /** Animations that your legs are too busy for. */
     private static final Set<String> ROOTED = Set.of("wake", "wake_front", "get_up");
     /** How much a movement shakes your view; blows on any part count the same. */
@@ -59,9 +59,6 @@ public final class Senses {
 
     static void tick(Minecraft mc) {
         var player = mc.player;
-        while (LIE.consumeClick()) PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(player, Vitals.REST) == 0));
-        while (GRAB.consumeClick()) PacketDistributor.sendToServer(new Actions.Grab(player.isShiftKeyDown()));
-        while (CARRY.consumeClick()) PacketDistributor.sendToServer(new Carry.Ask(player.isShiftKeyDown()));
         shakeBefore = shake;
         shake *= SHAKE_STAYS;
         if (ringing > 0) ringing--;

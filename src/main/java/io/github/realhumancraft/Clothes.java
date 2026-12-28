@@ -32,7 +32,7 @@ final class Clothes {
         }
     }
 
-    private static boolean bloody(LivingEntity body) {
+    static boolean bloody(LivingEntity body) {
         return Injuries.of(body).keySet().stream().anyMatch(key -> key.startsWith(STAIN) || key.equals(Vitals.HANDS))
                 || Armor.SLOTS.stream().anyMatch(slot -> Armor.dents(body.getItemBySlot(slot)).stream().anyMatch(m -> m.kind() == Armor.BLOOD));
     }

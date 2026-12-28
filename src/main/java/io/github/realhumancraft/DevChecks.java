@@ -3,6 +3,8 @@ package io.github.realhumancraft;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
@@ -25,6 +27,7 @@ import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.util.Mth;
@@ -767,6 +770,8 @@ final class DevChecks {
             dip = Math.max(dip, moves[24]);
         }
         if (body != null) peakSpeed = Math.max(peakSpeed, body.speed());
+        // While the other engine and the presets are looked at, the keys get their turn.
+        if (age >= 112 && age <= 170) hints(mc);
         switch (age) {
             case 20 -> {
                 from = player.position();
@@ -780,6 +785,10 @@ final class DevChecks {
                 double metres = player.position().distanceTo(from);
                 step("move", metres > 5 && Math.abs(peakSpeed - 4.317) < 0.1 && restSpeed == 0,
                         "walked %.1f m, engine measured %.2f m/s walking and %.2f m/s standing".formatted(metres, peakSpeed, restSpeed));
+            }
+            // Holds the game up, which nothing measured here may notice.
+            case 65 -> {
+                if (Ragdolls.cards != null) RealHumanCraft.LOG.info("1000 ragdolls on the last card: {} ms", NativeEngine.graphicsSpeed(Ragdolls.cards.length - 1));
             }
             case 80 -> {
                 from = player.position();
@@ -803,7 +812,6 @@ final class DevChecks {
             }
             case 140 -> ClientConfig.PRESET.set(ClientConfig.Preset.STRONG_PC);
             case 155 -> {
-                RealHumanCraft.LOG.info("1000 ragdolls on the last card: {} ms", NativeEngine.graphicsSpeed(Ragdolls.cards.length - 1));
                 step("presets", ClientConfig.ragdolls() == 150 && ClientConfig.VIDEO_MEMORY.get() == 4096,
                         "%s with %d MB: the strong preset gives %d ragdolls and %d MB".formatted(Hardware.RENDERER, Hardware.MEMORY, ClientConfig.ragdolls(), ClientConfig.VIDEO_MEMORY.get()));
                 ClientConfig.PRESET.set(ClientConfig.Preset.LAPTOP_MEDIUM);
@@ -831,6 +839,140 @@ final class DevChecks {
                 }
             }
         }
+    }
+
+    private static final Map<String, long[]> USED_BEFORE = new HashMap<>();
+    private static final List<String> HINTS_WRONG = new ArrayList<>(), KEYS_WRONG = new ArrayList<>();
+    private static ClientConfig.Hinting hintsBefore;
+    private static int ranBefore;
+
+    /** The key hints follow what is held, worn and the matter, and one key does one thing at a time. */
+    private static void hints(Minecraft mc) throws Exception {
+        var player = mc.player;
+        var server = mc.getSingleplayerServer();
+        java.util.function.Consumer<java.util.function.Consumer<net.minecraft.server.level.ServerPlayer>> there = what -> server.execute(() -> what.accept(server.getPlayerList().getPlayers().getFirst()));
+        java.util.function.Consumer<net.minecraft.world.item.Item> hold = item -> there.accept(p -> p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item)));
+        switch (age) {
+            case 112 -> {
+                hintsBefore = ClientConfig.HINTS.get();
+                USED_BEFORE.putAll(Hints.USED);
+                ClientConfig.HINTS.set(ClientConfig.Hinting.ALWAYS);
+                hold.accept(Items.IRON_SWORD);
+                // Whatever died at the start still lies about, and would be in reach.
+                player.connection.sendCommand("bodysim corpses clear");
+                var bad = Hints.read(Map.of(Injuries.id("a"), JsonParser.parseString("{\"hints\": [{\"items\": []}]}"),
+                        Injuries.id("b"), JsonParser.parseString("[1]"),
+                        Injuries.id("c"), JsonParser.parseString("{\"hints\": [{\"items\": [\"minecraft:stick\"], \"key\": \"key.use\", \"label\": \"read\"}]}")));
+                var unknown = Hints.items.stream().filter(h -> Hints.mapping(h.key()) == null || !I18n.exists("realhumancraft.hint." + h.label())).toList();
+                step("hint files", bad.size() == 1 && Hints.items.size() > 40 && unknown.isEmpty(),
+                        "%d hints loaded, %d of 3 test files counted, unknown keys or labels: %s".formatted(Hints.items.size(), bad.size(), unknown));
+            }
+            case 118 -> {
+                expect("strike", true);
+                hold.accept(Items.WRITTEN_BOOK);
+            }
+            case 124 -> {
+                expect("read", true);
+                expect("strike", false);
+            }
+            case 132 -> {
+                player.connection.sendCommand("bodysim hit left_forearm cut 5");
+                hold.accept(Things.BANDAGE);
+                there.accept(p -> Watches.put(p, HumanoidArm.LEFT, new ItemStack(Things.SMART)));
+            }
+            case 139 -> {
+                expect("treat_self", true);
+                expect("watch", true);
+                expect("read", false);
+                if (Hints.linesDrawn == 0) HINTS_WRONG.add("nothing drawn");
+                photograph(mc, "hints_bandage_watch");
+                var old = Hints.USED.put("treat_self", new long[] {8, Hints.played});
+                ClientConfig.HINTS.set(ClientConfig.Hinting.NEW_ONLY);
+                expect("treat_self", false);
+                if (old == null) Hints.USED.remove("treat_self");
+                else Hints.USED.put("treat_self", old);
+                ClientConfig.HINTS.set(ClientConfig.Hinting.OFF);
+            }
+            // A picture has been drawn since.
+            case 142 -> {
+                if (Hints.linesDrawn != 0 || !Hints.rows(mc).isEmpty()) HINTS_WRONG.add("shown although off");
+                ClientConfig.HINTS.set(ClientConfig.Hinting.ALWAYS);
+                // The preset has just written the file, which the game reads again.
+                ClientConfig.SPEC.save();
+                WatchView.LOOK.setKey(InputConstants.getKey("key.keyboard.k"));
+                KeyMapping.resetMapping();
+            }
+            case 145 -> {
+                var cap = Hints.rows(mc).stream().filter(r -> r.label().equals("watch")).map(r -> r.cap().getString()).findFirst().orElse("");
+                if (!cap.equals("K")) HINTS_WRONG.add("rebound watch key shows " + cap);
+                WatchView.LOOK.setKey(WatchView.LOOK.getDefaultKey());
+                KeyMapping.resetMapping();
+                player.connection.sendCommand("bodysim heal");
+                there.accept(p -> {
+                    p.removeData(Watches.WORN);
+                    p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                });
+                OnLens.splash(30, Splash.RED);
+            }
+            case 147 -> pressG();
+            case 149 -> {
+                ran("wipe", !OnLens.bloodied());
+                player.connection.sendCommand("execute at @s run summon villager ^ ^ ^1.1 {NoAI:1b,Silent:1b,Tags:[\"h\"]}");
+            }
+            case 152 -> player.connection.sendCommand("damage @e[tag=h,limit=1] 1000 minecraft:generic");
+            case 156 -> OnLens.splash(30, Splash.RED);
+            case 157 -> {
+                expect("drag", true);
+                expect("wipe", false);
+                pressG();
+            }
+            case 159 -> ran("drag", OnLens.bloodied());
+            // The server has had time to answer.
+            case 164 -> {
+                if (Carry.by(player) == null) KEYS_WRONG.add("the server did not give the body");
+                there.accept(p -> {
+                    if (Carry.by(p) instanceof Carry.Hold h) Carry.set(p, h.body(), Carry.Mode.NONE);
+                    var as = p.createCommandSourceStack().withPermission(2).withSuppressedOutput();
+                    for (String command : List.of("kill @e[tag=h]", "bodysim corpses clear", "bodysim embed arrow chest")) server.getCommands().performPrefixedCommand(as, command);
+                });
+            }
+            case 168 -> {
+                expect("pull", true);
+                expect("snap", true);
+                expect("wipe", false);
+                pressG();
+            }
+            case 169 -> photograph(mc, "hints_arrow");
+            case 170 -> {
+                ran("pull", OnLens.bloodied());
+                step("key hints", HINTS_WRONG.isEmpty(), "hints follow the items, the watch, a rebound key, the body and the settings; wrong: " + HINTS_WRONG);
+                step("shared keys", KEYS_WRONG.isEmpty(), "G wiped, dragged and pulled, one thing per press; wrong: " + KEYS_WRONG);
+                ClientConfig.HINTS.set(hintsBefore);
+                ClientConfig.SPEC.save();
+                Hints.USED.clear();
+                Hints.USED.putAll(USED_BEFORE);
+                OnLens.wipe(player);
+                there.accept(p -> Actions.clear());
+                Works.clear();
+                player.connection.sendCommand("bodysim heal");
+            }
+            default -> {}
+        }
+    }
+
+    private static void expect(String label, boolean shown) {
+        // Asked now, not as kept for the picture, which may be some ticks old.
+        var all = Hints.rows(Minecraft.getInstance()).stream().map(Hints.Row::label).toList();
+        if (all.contains(label) != shown) HINTS_WRONG.add("tick %d: %s in %s".formatted(age, label, all));
+    }
+
+    private static void pressG() {
+        ranBefore = Keys.ran;
+        KeyMapping.click(Senses.GRAB.getKey());
+    }
+
+    private static void ran(String action, boolean after) {
+        if (!Keys.last.equals(action) || Keys.ran != ranBefore + 1 || !after) KEYS_WRONG.add("%s: ran %s, %d actions, result %s".formatted(action, Keys.last, Keys.ran - ranBefore, after));
     }
 
     /** Ticks at which the scenes start, right after the ragdoll check, and at which the player dies. */

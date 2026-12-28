@@ -143,6 +143,11 @@ final class Actions {
         else start(player, player, snap ? Kind.SNAP : player.getRandom().nextFloat() < BREAKS ? Kind.BREAK : Kind.PULL, InteractionHand.MAIN_HAND);
     }
 
+    /** For the key hints: true if there is something for this treatment to do, or a client can't tell. */
+    static boolean treats(Kind kind, LivingEntity body) {
+        return Anatomy.of(body) == null || place(kind, body, false) != null;
+    }
+
     /** Returns false if it can't start now. */
     static boolean start(ServerPlayer player, LivingEntity target, Kind kind, InteractionHand hand) {
         if (busy(player) || Dressing.busy(player) || !hasHand(player)) return false;
