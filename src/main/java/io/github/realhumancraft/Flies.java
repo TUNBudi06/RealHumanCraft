@@ -3,7 +3,9 @@ package io.github.realhumancraft;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.FastColor;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.LivingEntity;
 
 /** How the dead look as they rot: greener, and with flies around them. */
@@ -18,7 +20,14 @@ public final class Flies {
         if (mc.player.tickCount % 20 != 0) return;
         AROUND.clear();
         for (var e : mc.level.entitiesForRendering()) {
-            if (AROUND.size() < MOST && e instanceof LivingEntity l && l.distanceToSqr(mc.player) < SEEN * SEEN && Vitals.get(l, Rot.ROT) >= FROM) AROUND.add(l);
+            if (!(e instanceof LivingEntity l) || l.distanceToSqr(mc.player) >= SEEN * SEEN) continue;
+            boolean old = ZombieLook.fits(l) && ZombieLook.stage(l) == 2;
+            if (AROUND.size() < MOST && (old || Vitals.get(l, Rot.ROT) >= FROM)) AROUND.add(l);
+            // Drool while it is after something.
+            if (l instanceof Zombie z && z.isAggressive() && z.isAlive()) {
+                var at = z.getEyePosition().add(z.getViewVector(1).scale(0.3));
+                mc.level.addParticle(ParticleTypes.FALLING_WATER, at.x, at.y - 0.2, at.z, 0, 0, 0);
+            }
         }
     }
 

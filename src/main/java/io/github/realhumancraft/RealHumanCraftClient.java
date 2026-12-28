@@ -146,6 +146,7 @@ public final class RealHumanCraftClient {
                 renderer.addLayer(new Embedded.Layer(renderer));
                 renderer.addLayer(new Stumps(renderer));
                 if (!(renderer.getModel() instanceof HumanoidModel)) continue;
+                renderer.addLayer(new ZombieLook(renderer));
                 renderer.addLayer(new Battered(renderer));
                 renderer.addLayer(new Wounds3d(renderer));
             }

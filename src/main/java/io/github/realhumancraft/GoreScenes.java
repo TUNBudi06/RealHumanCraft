@@ -75,6 +75,11 @@ final class GoreScenes {
             new Scene("marks_world", 30, "respawn", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "fill ~-2 ~ ~2 ~2 ~3 ~2 minecraft:oak_planks", "bodysim hit left_forearm cut 6", "bodysim hit chest cut 6",
                     "summon arrow ~-0.3 ~1.4 ~1 {Motion:[0.0,0.0,1.5]}", "summon arrow ~0.4 ~1.2 ~1 {Motion:[0.0,0.0,1.5]}"),
             new Scene("marks_bandaged", 130, TREAT + "bandage"),
+            new Scene("zombie_grab", 24, "respawn", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "give @s realhumancraft:zombie_serum", "give @s realhumancraft:wound_serum", "give @s realhumancraft:blood_test",
+                    "summon husk ~ ~ ~1.1 {Silent:1b,Invulnerable:1b,Tags:[\"z\"]}"),
+            new Scene("zombie_bitten", 40, "kill @e[tag=z]"),
+            new Scene("zombie_looks", 30, "kill @e[tag=z]", "bodysim heal", CLEAR, "bodysim corpses clear",
+                    "summon zombie ^-1.5 ^ ^3 {NoAI:1b,Silent:1b,Tags:[\"z\"],Rotation:[180f,0f],UUID:[I;1,2,3,4]}", "summon husk ^ ^ ^3 {NoAI:1b,Silent:1b,Tags:[\"z\"],Rotation:[180f,0f]}", "summon zombie ^1.5 ^ ^3 {NoAI:1b,Silent:1b,Tags:[\"z\"],Rotation:[180f,0f]}"),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 
