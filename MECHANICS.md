@@ -107,3 +107,12 @@ Gerak dan serangan orang sehat masih persis Minecraft 1.21.1. Sejak tahap 4, HP 
 | Lecet jatuh | mulai 2 damage jatuh | perkiraan |
 | Luka 3D digambar | sampai 20 blok, paling banyak 16 tubuh per gambar; lebih sedikit kalau FPS turun | diukur |
 | Tetesan dari potongan atau senjata | tiap 0,3 detik; bilah basah 8 detik | perkiraan |
+
+## Zombie (perkiraan)
+
+| Nilai | Angka |
+|---|---|
+| Gigitan sampai menular | 3 |
+| Zombie yang muncul sendiri per area | 2 |
+| Besar gerombolan | 5 sampai 8 |
+| Jarak lihat / dengar / cium darah | 24 / 32 / 24 balok |

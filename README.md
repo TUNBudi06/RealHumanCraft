@@ -18,7 +18,7 @@ Hasilnya satu file jar di `build/libs`. Taruh di folder `mods` bersama NeoForge 
 
 ## Mencoba
 
-`/bodysim` berisi semua perintah tes, F7 menampilkan panel info. Cara mencoba tiap fitur ada di [docs/tahap-4-gore.md](docs/tahap-4-gore.md), [docs/tahap-3-ragdoll-tubuh.md](docs/tahap-3-ragdoll-tubuh.md), [docs/tahap-2-optimasi.md](docs/tahap-2-optimasi.md), [docs/tahap-1-animasi.md](docs/tahap-1-animasi.md) dan [docs/tahap-a.md](docs/tahap-a.md), daftar animasi di [docs/animations.md](docs/animations.md), dan rencana berikutnya di [docs/prompt-gabungan.md](docs/prompt-gabungan.md).
+`/bodysim` berisi semua perintah tes, F7 menampilkan panel info. Cara mencoba tiap fitur ada di [docs/tahap-5-zombie.md](docs/tahap-5-zombie.md), [docs/tahap-4-gore.md](docs/tahap-4-gore.md), [docs/tahap-3-ragdoll-tubuh.md](docs/tahap-3-ragdoll-tubuh.md), [docs/tahap-2-optimasi.md](docs/tahap-2-optimasi.md), [docs/tahap-1-animasi.md](docs/tahap-1-animasi.md) dan [docs/tahap-a.md](docs/tahap-a.md), daftar animasi di [docs/animations.md](docs/animations.md), dan rencana berikutnya di [docs/prompt-gabungan.md](docs/prompt-gabungan.md).
 
 ## Lisensi
 

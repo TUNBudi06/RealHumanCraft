@@ -380,3 +380,12 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Pasang jam (kiri / kanan) | FPP + TPP | Klik kanan dengan jam, atau slot pergelangan | 1.6 | ya | A | dites |
 | Lepas jam (kiri / kanan) | FPP + TPP | Slot pergelangan | 1.3 | ya | A | dites |
 | Jantung berdenyut di layar jam | HUD (AniCraft) | Mengikuti detak jantung | loop | - | A | dites |
+
+## Zombie (tahap 5)
+
+| Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
+|---|---|---|---|---|---|---|
+| Cengkeram (zombie dan korban) | FPP + TPP | Zombie dalam jangkauan | loop | ya | 5 | belum, pakai ayunan tangan bawaan |
+| Gigit | FPP + TPP | Setelah cengkeraman | 0.6 | ya | 5 | belum, pakai ayunan tangan bawaan |
+| Meronta lepas | FPP + TPP | Tekan sneak berkali-kali | 0.8 | ya | 5 | belum |
+| Zombie makan mayat | TPP | Di dekat mayat | loop | ya | 5 | belum, pakai ayunan tangan bawaan |
