@@ -62,6 +62,7 @@ public final class RealHumanCraftClient {
             e.register(Senses.GRAB);
             e.register(Senses.CARRY);
             e.register(WatchView.LOOK);
+            e.register(OnLens.WIPE);
         });
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
@@ -70,6 +71,7 @@ public final class RealHumanCraftClient {
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAbove(VanillaGuiLayers.PLAYER_HEALTH, Injuries.id("feelings"), (g, delta) -> Feelings.draw(g, delta.getGameTimeDeltaPartialTick(false)));
+            e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("lens"), (g, delta) -> OnLens.draw(g));
             e.registerAboveAll(Injuries.id("ghost"), (g, delta) -> GhostView.draw(g));
             e.registerAboveAll(Injuries.id("watch"), (g, delta) -> WatchView.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
@@ -172,6 +174,7 @@ public final class RealHumanCraftClient {
         Senses.tick(Minecraft.getInstance());
         GhostView.tick(mc);
         Feelings.tick(Minecraft.getInstance());
+        OnLens.tick(mc);
         WatchView.tick(Minecraft.getInstance());
         Embedded.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.SKIN, () -> Skin.tick(mc));

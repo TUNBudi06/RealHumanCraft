@@ -8,6 +8,7 @@ pub mod tuning;
 
 use drops::{Drops, Splash, Wound, SPLASH, WOUND};
 use stains::Stains;
+use tuning::{AHEAD, SPATTERS};
 
 /// Numbers at the start of the input: intensity, most stains, wounds, splashes, hits, washes.
 const HEAD: usize = 6;
@@ -55,7 +56,17 @@ impl Blood {
             if let Some(drop) = self.drops.get(h[0] as usize) {
                 landed.push(h[0] as usize);
                 if h[4] >= 0.0 {
-                    self.stains.add([h[1], h[2], h[3]], h[4] as u8, drop.volume, drop.color, most);
+                    let (at, face) = ([h[1], h[2], h[3]], h[4] as u8);
+                    self.stains.add(at, face, drop.volume, drop.color, most);
+                    // A drop that comes in fast throws smaller ones ahead: the floor shows where it came from.
+                    let (x, z) = (drop.speed.x, drop.speed.z);
+                    let fast = x.hypot(z);
+                    if face == 1 && fast > SPATTERS {
+                        for n in [1.0, 2.0] {
+                            let far = n * AHEAD / fast;
+                            self.stains.add([at[0] + x * far, at[1], at[2] + z * far], face, drop.volume * 0.1 / n, drop.color, most);
+                        }
+                    }
                 }
             }
         }

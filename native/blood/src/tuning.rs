@@ -46,3 +46,6 @@ pub const DRIES: f32 = 90.0;
 pub const POOL_DRIES: f32 = 600.0;
 /// Most stains in one chunk.
 pub const PER_CHUNK: usize = 64;
+/// Speed along the ground from which a landing drop spatters on, and metres between the small stains.
+pub const SPATTERS: f32 = 1.2;
+pub const AHEAD: f32 = 0.11;

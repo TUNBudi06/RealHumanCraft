@@ -47,8 +47,42 @@ public final class Blood {
     private static final int SPOTS = 3;
     private static final float SPOT = 0.58f, POOL = 0.88f;
 
+    /** Millilitres from which a splash mists and from which it reaches the eyes, and how near those must be. */
+    private static final float MIST = 15, SPATTER = 4, NEAR_EYES = 2.5f;
+    /** Steps that bloody shoes print, and blocks between two. */
+    private static final int PRINTS = 14;
+    private static final double STEP = 0.7;
+    /** Per walker: steps left, and where the last one was. */
+    private static final Map<LivingEntity, double[]> SHOES = new java.util.WeakHashMap<>();
+
+    /** Whoever walked through a wet pool leaves prints that get fainter. */
+    private static void prints(LivingEntity body) {
+        if (!body.onGround() || body.isInWater()) return;
+        var feet = body.position().subtract(origin);
+        var shoes = SHOES.get(body);
+        boolean wet = STAINS.values().stream().anyMatch(s -> s.face == Direction.UP && s.radius > 0.15f && s.dry < 0.6f && Math.abs(s.at.y - feet.y) < 0.1
+                && Math.hypot(s.at.x - feet.x, s.at.z - feet.z) < s.radius);
+        if (wet) {
+            SHOES.put(body, new double[] {PRINTS, feet.x, feet.z});
+            return;
+        }
+        if (shoes == null || Math.hypot(feet.x - shoes[1], feet.z - shoes[2]) < STEP) return;
+        double yaw = Math.toRadians(body.yBodyRot), side = shoes[0] % 2 == 0 ? 0.12 : -0.12;
+        var at = body.position().add(Math.cos(yaw) * side, 0.05, Math.sin(yaw) * side);
+        SPLASHES.add(new Splash(body.getId(), at.toVector3f(), new Vector3f(0, -1, 0), 0.2f + 1.2f * (float) shoes[0] / PRINTS, COLORS.getOrDefault(body.getId(), Splash.RED)));
+        shoes[1] = feet.x;
+        shoes[2] = feet.z;
+        if (--shoes[0] <= 0) SHOES.remove(body);
+    }
+
     static void receive(Splash s) {
         COLORS.put(s.entity(), s.color());
+        var mc = Minecraft.getInstance();
+        if (mc.level != null) {
+            // Much blood at once leaves a mist, and near the eyes some of it lands there.
+            if (s.volume() >= MIST) dust(mc.level, s);
+            if (s.volume() >= SPATTER && mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(s.at().x, s.at().y, s.at().z) < NEAR_EYES * NEAR_EYES) OnLens.splash(s.volume(), s.color());
+        }
         if (SPLASHES.size() < 32) SPLASHES.add(s);
     }
 
@@ -183,6 +217,7 @@ public final class Blood {
         for (var r : Ragdolls.ALL) if (r.position().distanceToSqr(eyes) < near * near) bodies.add(r.entity);
         int wounds = 0, bleeding = 0;
         for (var body : bodies) {
+            prints(body);
             int count = bleeding < most ? wounds(body, input) : 0;
             wounds += count;
             if (count > 0) bleeding++;
@@ -345,20 +380,26 @@ public final class Blood {
             var at = new Vector3f(d.from).lerp(d.to, partial);
             var pos = BlockPos.containing(origin.add(at.x, at.y, at.z));
             float light = Math.max(0.15f, LightTexture.getBrightness(mc.level.dimensionType(), mc.level.getMaxLocalRawBrightness(pos)));
-            // A bead that its own speed draws out.
+            // A little box that its own speed draws out.
             var way = new Vector3f(d.to).sub(d.from);
-            float size = 0.008f + 0.006f * (float) Math.cbrt(d.volume);
-            var along = way.length() < 1e-3f ? new Vector3f(0, size, 0) : new Vector3f(way).normalize(Math.min(size + way.length() * 0.35f, 0.12f));
-            var side = new Vector3f(along).cross(new Vector3f(eyes).sub(at));
-            if (side.lengthSquared() < 1e-9f) continue;
-            side.normalize(size);
-            int color = shade(d.color, 0, light, 1);
+            float size = 0.008f + 0.006f * (float) Math.cbrt(d.volume), long_ = Math.min(size + way.length() * 0.35f, 0.12f);
+            var along = way.length() < 1e-3f ? new Vector3f(0, 1, 0) : way.normalize();
+            var side = along.orthogonalize(new Vector3f(Math.abs(along.y) < 0.9f ? 0 : 1, Math.abs(along.y) < 0.9f ? 1 : 0, 0), new Vector3f()).normalize(size);
+            var up = along.cross(side, new Vector3f()).normalize(size);
+            along.mul(long_);
             // The middle of the pool is all blood.
             float u = (SPOTS + 0.5f) / (SPOTS + 1);
-            corner(out, last, at.x - along.x - side.x, at.y - along.y - side.y, at.z - along.z - side.z, u, 0.5f, color);
-            corner(out, last, at.x - along.x + side.x, at.y - along.y + side.y, at.z - along.z + side.z, u, 0.5f, color);
-            corner(out, last, at.x + along.x + side.x, at.y + along.y + side.y, at.z + along.z + side.z, u, 0.5f, color);
-            corner(out, last, at.x + along.x - side.x, at.y + along.y - side.y, at.z + along.z - side.z, u, 0.5f, color);
+            for (int face = 0; face < 6; face++) {
+                // Two faces across each of its three ways; the ones seen from above are lighter.
+                var axes = new Vector3f[] {side, up, along};
+                Vector3f n = axes[face / 2], a = axes[(face / 2 + 1) % 3], b = axes[(face / 2 + 2) % 3];
+                float out1 = face % 2 == 0 ? 1 : -1;
+                int color = shade(d.color, 0, light * (n.y * out1 > 0 ? 1 : 0.7f), 1);
+                for (int k = 0; k < 4; k++) {
+                    float s = k == 1 || k == 2 ? 1 : -1, t = k < 2 ? -1 : 1;
+                    corner(out, last, at.x + n.x * out1 + a.x * s + b.x * t, at.y + n.y * out1 + a.y * s + b.y * t, at.z + n.z * out1 + a.z * s + b.z * t, u, 0.5f, color);
+                }
+            }
         }
         pose.popPose();
         buffers.endBatch(type);

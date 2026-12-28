@@ -66,7 +66,10 @@ final class GoreScenes {
             new Scene("wound_empty", 60, CLEAN, CLEAR),
             new Scene("wound_burns", 20, hurt("left_forearm burn 7", "chest burn 4", "chest burn 9", "chest bite 7")),
             new Scene("wound_empty", 60, CLEAN, CLEAR),
-            new Scene("wound_deep", 20, hurt("left_forearm bite 6", "chest cut 16", "belly cut 16", "left_thigh blunt 16")));
+            new Scene("wound_deep", 20, hurt("left_forearm bite 6", "chest cut 16", "belly cut 16", "left_thigh blunt 16")),
+            new Scene("blood_lens", 8, "gore ALL", DAY, SWEEP, CLEAR, "bodysim heal", "summon husk ~ ~ ~1.5 {NoAI:1b,Invulnerable:1b,Silent:1b,Tags:[\"k\"],Rotation:[180f,0f]}",
+                    "bodysim hit left_upper_arm blast 40 @e[tag=k,limit=1]", "bodysim hit chest cut 14 @e[tag=k,limit=1]"),
+            new Scene("blood_pool", 60, "bodysim hit left_thigh cut 14"));
 
     private GoreScenes() {}
 }

@@ -64,7 +64,7 @@ final class ClientConfig {
     static final ModConfigSpec.BooleanValue SHADER_WARNING;
     static final ModConfigSpec.IntValue EFFECTS, SHAKE, BODY_SOUNDS;
     static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY, FPS;
-    static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN;
+    static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN, LENS;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
     static final ModConfigSpec.EnumValue<Cuda> CUDA;
@@ -115,6 +115,8 @@ final class ClientConfig {
         SKIN_TICKS = b.comment("Ticks between two paintings of one player's wounds").defineInRange("skinTicks", 5, 1, 100);
         b.translation("realhumancraft.configuration.blood");
         BLOOD = b.comment("How much blood is shown, in percent of what a body really loses; 0 shows none").defineInRange("blood", 100, 0, 200);
+        b.translation("realhumancraft.configuration.cameraBlood");
+        LENS = b.comment("Blood from close by lands on your view until it runs off or you wipe it").define("cameraBlood", true);
         b.translation("realhumancraft.configuration.maxStains");
         STAINS = b.comment("The oldest stain of blood disappears when there are more than this").defineInRange("maxStains", 600, 0, 5000);
         b.translation("realhumancraft.configuration.exceptMobs");

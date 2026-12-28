@@ -372,5 +372,7 @@
   "death.attack.realhumancraft.dismembered": "%1$s was torn apart",
   "death.attack.realhumancraft.dismembered.player": "%1$s was torn apart",
   "item.realhumancraft.severed_part": "Severed part",
-  "entity.realhumancraft.remains": "Severed part"
+  "entity.realhumancraft.remains": "Severed part",
+  "realhumancraft.configuration.cameraBlood": "Blood on the camera",
+  "key.realhumancraft.wipe": "Wipe blood off your face"
 }

@@ -206,7 +206,10 @@ public final class RealHumanCraft {
             // Asked for the first time from inside the constructor, before there is any data.
             if (e.getEntity() instanceof LivingEntity l && l.tickCount > 0) e.setNewSize(Vitals.size(l, e.getNewSize()));
         });
-        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> Vitals.checkSize(e.getEntity()));
+        NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
+            Vitals.checkSize(e.getEntity());
+            Drips.tick(e.getEntity());
+        });
         NeoForge.EVENT_BUS.addListener((LivingEntityUseItemEvent.Start e) -> {
             if (!(e.getEntity() instanceof Player p)) return;
             if (Vitals.down(p)) e.setCanceled(true);
@@ -241,7 +244,7 @@ public final class RealHumanCraft {
             else if (Clothes.wash(e.getEntity(), e.getHand(), e.getPos())) {
                 e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
                 e.setCanceled(true);
-            }
+            } else Drips.touch(e.getEntity(), e.getPos(), e.getHitVec().getDirection(), e.getHitVec().getLocation());
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem e) -> {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);

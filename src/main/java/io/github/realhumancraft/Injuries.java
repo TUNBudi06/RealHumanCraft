@@ -123,6 +123,7 @@ final class Injuries {
         boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, e.getSource());
         var result = hit(victim, blow, ours);
         if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
+        if (result != null && (blow.kind == Kind.CUT || blow.kind == Kind.PIERCE || blow.kind == Kind.SEVER) && e.getSource().getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
         if (result != null && ours) {
             e.setNewDamage(blow.damage * result.letIn);
             if (Armor.afterHit(victim, e.getSource(), kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
