@@ -160,3 +160,14 @@ pub const PLANTED: (f32, f32) = (0.55, 0.72);
 /// Pixels from the skin to the fingers that hold a stethoscope, and the share of the time at one place in which it moves on.
 pub const LISTEN_GRIP: f32 = 2.4;
 pub const LISTEN_MOVES: f32 = 0.22;
+
+/// Turns of a tourniquet strap round the limb, turns of its rod, and how wide the hand circles.
+pub const CINCH_WRAP: f32 = 1.25;
+pub const CINCH_TURNS: f32 = 2.5;
+pub const CINCH_REACH: f32 = 1.5;
+/// Dabs of antiseptic and stitches in one treatment.
+pub const DABS: f32 = 3.0;
+pub const STITCHES: f32 = 5.0;
+/// Pixels from the tip of a bottle or needle to the hand that holds it.
+pub const DAB_GRIP: f32 = 4.0;
+pub const STITCH_GRIP: f32 = 3.0;

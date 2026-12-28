@@ -154,9 +154,10 @@ public final class RealHumanCraftClient {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
                 renderer.addLayer(new Embedded.Layer(renderer));
                 renderer.addLayer(new Stumps(renderer));
-                if (!(renderer.getModel() instanceof HumanoidModel)) continue;
-                renderer.addLayer(new ZombieLook(renderer));
-                renderer.addLayer(new Battered(renderer));
+                if (renderer.getModel() instanceof HumanoidModel) {
+                    renderer.addLayer(new ZombieLook(renderer));
+                    renderer.addLayer(new Battered(renderer));
+                } else if (!(renderer.getModel() instanceof net.minecraft.client.model.VillagerModel)) continue;
                 renderer.addLayer(new Wounds3d(renderer));
             }
         }

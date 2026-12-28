@@ -895,6 +895,50 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** A stitched cut keeps its threads until it has closed; antiseptic leaves a stain that wears off. */
+    @GameTest(template = "empty")
+    public static void stitchesAndStainsLastAWhile(GameTestHelper test) {
+        var player = person(test);
+        int now = test.getLevel().getServer().getTickCount();
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.CUT, 6, "left_forearm", null, null));
+        var state = Injuries.copy(Injuries.of(player));
+        state.put("right_shin.infection", 0.5f);
+        player.setData(Injuries.STATE, state);
+        test.assertTrue(Marks.of(player).stream().noneMatch(Marks.Mark::stitched), "stitched by itself: " + Marks.of(player));
+        for (var item : List.of(Things.SUTURE_KIT, Things.ANTISEPTIC)) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
+            test.assertTrue(Actions.start(player, player, ((Things.Treatment) item).kind, InteractionHand.MAIN_HAND), "could not start " + item);
+            Actions.tick(now + 1000);
+        }
+        java.util.function.Predicate<Marks.Mark> arm = m -> m.region().equals("left_forearm") && Marks.KINDS.get(m.kind()).equals("cut") && m.stitched();
+        test.assertTrue(Marks.of(player).stream().anyMatch(arm), "no threads: " + Marks.of(player));
+        test.assertTrue(Vitals.get(player, "right_shin.iodine") == 1, "no stain: " + Injuries.of(player));
+
+        var saved = player.saveWithoutId(new CompoundTag());
+        var back = person(test);
+        back.load(saved);
+        test.assertTrue(Marks.of(back).equals(Marks.of(player)) && Vitals.get(back, "right_shin.iodine") == 1, "lost in the save: " + Marks.of(back));
+        // What is sent to others keeps the threads.
+        var mark = Marks.of(player).stream().filter(arm).findFirst().orElseThrow();
+        var buf = io.netty.buffer.Unpooled.buffer();
+        Marks.Mark.PACKED.encode(buf, mark);
+        test.assertTrue(Marks.Mark.PACKED.decode(buf).stitched(), "not sent: " + mark);
+        // A save from before there were threads, without a version number.
+        var old = Marks.Mark.CODEC.listOf().encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, List.of(new Marks.Mark("chest", 1, 1, new Vec3(0.5, 0.5, 1), 0.5f, 0.5f, 7))).getOrThrow();
+        var read = Save.numbered(Marks.Mark.CODEC.listOf()).parse(net.minecraft.nbt.NbtOps.INSTANCE, old).getOrThrow();
+        test.assertTrue(read.size() == 1 && !read.getFirst().stitched(), "an old save: " + read);
+
+        Vitals.live(List.of(player), 30, 2, Vitals.NOTHING);
+        float left = Vitals.get(player, "right_shin.iodine");
+        test.assertTrue(left > 0.4f && left < 0.9f, "the stain does not wear off: " + left);
+        // Everything heals at once.
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("vital.protein", 0f, "right_shin.iodine", 0.1f)));
+        Vitals.live(List.of(player), 30, 2, Vitals.NOTHING);
+        test.assertTrue(Marks.of(player).stream().noneMatch(Marks.Mark::stitched) && !Injuries.of(player).containsKey("right_shin.iodine"), "still there: " + Marks.of(player) + Injuries.of(player));
+        Actions.clear();
+        test.succeed();
+    }
+
     /** What a changed client could send: all refused, and nothing is used up or changed. */
     @GameTest(template = "empty")
     public static void wrongWishesDoNothing(GameTestHelper test) {

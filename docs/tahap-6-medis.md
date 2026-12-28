@@ -25,6 +25,14 @@ Untuk antibiotik, pakai serum luka yang sudah ada.
 - Layar tertutup sendiri kalau kamu pingsan, mati, atau kehilangan dua hati atau lebih sejak dibuka, pasien mati atau lebih dari 3,5 blok, atau item lepas dari tangan.
 - Klien hanya mengirim tangan, sasaran, bagian, dan nomor panah; server memeriksa jarak, garis pandang, item, bagian, dan kesibukan.
 
+## Bentuk dan gerak torniket, bidai, antiseptik, kit jahit
+
+- Di badan (dunia, ragdoll, mayat, gambar inventori, layar tubuh): torniket berupa pita ketat dengan tongkat pemutar dan penjepit; bidai berupa dua bilah kayu dengan tiga ikatan; jahitan berupa benang gelap melintang di sayatan; antiseptik berupa noda iodin yang pudar sekitar 90 detik. Kodenya `Wear.java`, lewat `Wounds3d` seperti perban.
+- Dengan "deepWounds" mati, semuanya hanya dilukis di kulit pemain (makhluk lain tidak, sama seperti perban).
+- Jahitan disimpan sebagai tanda pada luka (bit `SEWN` di `Marks`), ikut tersimpan dan tersinkron, dan hilang saat sayatan tertutup. Save lama tetap terbaca.
+- Keempat item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`) serta gerak sendiri (`native/motion/src/work.rs`).
+- Villager sekarang juga menampilkan luka dan perban.
+
 ## Belum ada
 
 - Mini-game tiap item (L4-134), tangan gemetar dan keahlian (L4-135), ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada), pasien meronta (L4-137).
@@ -35,8 +43,8 @@ Untuk antibiotik, pakai serum luka yang sudah ada.
 - Tes dua klien multiplayer (L4-147).
 - Kotak P3K, medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
 - Transplantasi, bius, sengatan lebah dan alergi, kursi roda, tas medis, tandu.
-- Model, ikon, dan gerakan khusus: keempatnya masih meminjam bentuk item lain dan gerak membalut.
-- Tampilan 3D torniket, bidai, dan jahitan belum ada di badan.
+- Gerak melepas torniket masih gerak perban.
+- Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 
 ## Cara mencoba
 

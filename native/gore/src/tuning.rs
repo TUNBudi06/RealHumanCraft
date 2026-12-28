@@ -83,3 +83,8 @@ pub(crate) const BLISTERS: f32 = 0.22;
 pub(crate) const CHARS: f32 = 0.55;
 /// Between two scratches of a paw.
 pub(crate) const CLAW_APART: f32 = 0.75;
+
+/// Pixels between two stitches, how far each reaches beside the cut, and how thick its thread is.
+pub(crate) const STITCH_APART: f32 = 1.0;
+pub(crate) const STITCH_REACH: f32 = 0.8;
+pub(crate) const STITCH_THICK: f32 = 0.28;

@@ -52,7 +52,7 @@ fn cross(a: P, b: P) -> P {
 
 impl Mesh {
     /// `texels` are where each corner is in its tile. The normal points away from `inside`.
-    fn quad(&mut self, corners: [P; 4], texels: [[f32; 2]; 4], look: Look, light: f32, inside: P) {
+    pub(crate) fn quad(&mut self, corners: [P; 4], texels: [[f32; 2]; 4], look: Look, light: f32, inside: P) {
         let look = if self.plain { Look::Plain } else { look };
         let (column, row) = (look as usize % 4, look as usize / 4);
         for (p, t) in corners.iter().zip(texels) {

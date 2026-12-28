@@ -7,8 +7,8 @@ pub const SIZE: usize = 128;
 const FINE: i32 = 2;
 const HEADER: usize = 8;
 const PART: usize = 4;
-const AREA: usize = 9;
-const MARK: usize = 10;
+const AREA: usize = 11;
+const MARK: usize = 11;
 
 /// Where each part starts on the skin, its width, height and depth, and the way to its outer layer.
 /// Head, body, left arm, right arm, left leg, right leg.
@@ -38,6 +38,9 @@ const FOLD: Color = [178.0, 168.0, 148.0];
 const SOAKED: Color = [116.0, 16.0, 14.0];
 const DRIED: Color = [88.0, 14.0, 10.0];
 const THREAD: Color = [30.0, 26.0, 26.0];
+const STRAP: Color = [28.0, 28.0, 32.0];
+const WOOD: Color = [176.0, 132.0, 78.0];
+const IODINE: Color = [168.0, 90.0, 14.0];
 const PALE: Color = [222.0, 214.0, 208.0];
 const BLUE: Color = [86.0, 92.0, 168.0];
 const TEETH: Color = [232.0, 226.0, 212.0];
@@ -65,6 +68,8 @@ pub(crate) const STAIN: u32 = 5;
 const TORN: u32 = 1 << 20;
 /// In the seed of a mark: the clothes over it are torn.
 const BARES: u32 = 1 << 21;
+/// In the seed of a mark: the cut was stitched.
+const SEWN: u32 = 1 << 23;
 
 /// One stroke of the brush; the shader reads the same.
 #[repr(C)]
@@ -170,9 +175,10 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
 
 /// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue); per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
-/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes; then per mark: part,
+/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes, tourniquet, splint;
+/// then per mark: part,
 /// place on it (xyz from 0 to 1), kind (0 bruise, 1 cut, 2 hole, 3 burn, 4 bite), size, what is
-/// left of the wound (0 is a scar), bleeding, infection, seed.
+/// left of the wound (0 is a scar), bleeding, infection, seed, antiseptic on it.
 pub fn plan(input: &[f32]) -> Option<Plan> {
     let (head, rest) = input.split_at_checked(HEADER)?;
     let (parts, rest) = rest.split_at_checked(PARTS.len() * PART)?;
@@ -200,6 +206,7 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         let at = s.place(v(m[1], m[2], m[3]));
         let (size, left, bleeds, germs, seed) = (m[5].clamp(0.0, 1.0), m[6].clamp(0.0, 1.0), m[7], m[8], m[9] as u32);
         let open = left > 0.0 && m[4] >= 1.0;
+        let iodine = m[10].clamp(0.0, 1.0);
         if seed & BARES != 0 {
             // A hole in the clothes with dark, frayed edges, and skin in it.
             let wide = 2.5 + 4.0 * size;
@@ -220,6 +227,9 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         };
         let alpha = if left <= 0.0 { 0.25 + 0.4 * size } else { 0.9 };
         let turn = noise(1, 2, seed) * std::f32::consts::PI;
+        if open && iodine > 0.02 {
+            s.blob(at, 3.0 + 4.0 * size, IODINE, 0.25 + 0.35 * iodine, seed ^ 21);
+        }
         match m[4] as i32 {
             0 => {
                 // It fades from the edge, so the middle is one colour behind.
@@ -236,10 +246,23 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
                     let (x, y) = (at[0] + turn.cos() * t * half - turn.sin() * bend, at[1] + turn.sin() * t * half + turn.cos() * bend);
                     s.blend(x.floor() as i32, y.floor() as i32, color, alpha);
                     // Wide in the middle, and dark inside while it is open.
-                    if open && t.abs() < 0.6 {
+                    if open && seed & SEWN == 0 && t.abs() < 0.6 {
                         s.blend((x - turn.sin()).floor() as i32, (y + turn.cos()).floor() as i32, color, alpha * 0.8);
                         if left > 0.5 && t.abs() < 0.4 {
                             s.blend(x.floor() as i32, y.floor() as i32, DEEP, 0.7);
+                        }
+                    }
+                }
+                // Threads across a stitched one.
+                if open && seed & SEWN != 0 {
+                    for n in 0..1 + half as i32 {
+                        let along = -half + 2.0 * half * (n as f32 + 0.5) / (1 + half as i32) as f32;
+                        for over in -2..=2 {
+                            let (x, y) = (
+                                at[0] + turn.cos() * along - turn.sin() * over as f32,
+                                at[1] + turn.sin() * along + turn.cos() * over as f32,
+                            );
+                            s.blend(x.floor() as i32, y.floor() as i32, THREAD, 0.95);
                         }
                     }
                 }
@@ -341,6 +364,40 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
             alpha: a[6].min(1.0),
             ..Stroke::default()
         });
+    }
+    for a in areas.chunks_exact(AREA).filter(|a| a[9] > 0.0 || a[10] > 0.0) {
+        let part = (a[0] as usize).min(PARTS.len() - 1);
+        let [width, height, depth] = measures(part, plan.slim);
+        let (top, bottom) = (((1.0 - a[1]) * height as f32).round() as i32, ((1.0 - a[2]) * height as f32).round() as i32);
+        let mut s = Strip { strokes: &mut plan.parts[part], width, height, depth };
+        let around = s.around();
+        if a[10] > 0.0 {
+            // A slat down each side and three turns of cloth over them.
+            for y in top..bottom {
+                for x in 0..around {
+                    let side = x < depth - 1 && x > 0 || x > depth + width && x < 2 * depth + width - 1;
+                    if side {
+                        s.blend(x, y, WOOD, 1.0);
+                    }
+                    if [1, (bottom - top) / 2, bottom - top - 3].iter().any(|r| y - top >= *r && y - top < r + 2) {
+                        s.blend(x, y, CLOTH, 1.0);
+                    }
+                }
+            }
+        }
+        if a[9] > 0.0 {
+            // As high on the part as the one with depth: a little under its top.
+            let from = top + (bottom - top) / 5;
+            for x in 0..around {
+                for y in from..from + 3 {
+                    s.blend(x, y, STRAP, 1.0);
+                }
+            }
+            // The rod across the front.
+            for x in depth..depth + width {
+                s.blend(x, from + 1, PALE, 1.0);
+            }
+        }
     }
     if head[1] > 0.0 {
         for part in [2, 3] {
@@ -591,17 +648,17 @@ mod tests {
     #[test]
     fn a_wound_lands_on_the_right_side_of_the_right_part() {
         // A hole in the front of the chest, and nothing else.
-        let p = picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 2.0, 0.5, 1.0, 0.0, 0.0, 3.0]]);
+        let p = picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 2.0, 0.5, 1.0, 0.0, 0.0, 3.0, 0.0]]);
         let (front, all) = (painted(&p, 20, 20, 8, 12), painted(&p, 0, 0, 64, 64));
         assert!(front > 4 && front + painted(&p, 20, 36, 8, 12) == all, "{front} of {all}");
         // The outer side of the left arm.
-        let p = picture(0.0, DOWN, &[], &[[2.0, 1.0, 0.5, 0.5, 1.0, 0.1, 1.0, 0.0, 0.0, 3.0]]);
+        let p = picture(0.0, DOWN, &[], &[[2.0, 1.0, 0.5, 0.5, 1.0, 0.1, 1.0, 0.0, 0.0, 3.0, 0.0]]);
         assert!(painted(&p, 40, 52, 4, 12) > 0 && painted(&p, 36, 52, 4, 12) == 0);
     }
 
     #[test]
     fn blood_runs_down_and_scars_stay() {
-        let mark = |left, bleeds| [1.0, 0.5, 0.7, 1.0, 2.0, 0.5, left, bleeds, 0.0, 3.0];
+        let mark = |left, bleeds| [1.0, 0.5, 0.7, 1.0, 2.0, 0.5, left, bleeds, 0.0, 3.0, 0.0];
         let (dry, wet) = (picture(0.0, DOWN, &[], &[mark(1.0, 0.0)]), picture(0.0, DOWN, &[], &[mark(1.0, 1.0)]));
         assert!(painted(&wet, 20, 25, 8, 7) > painted(&dry, 20, 25, 8, 7) + 10);
         // On the back, blood runs around the side instead.
@@ -609,7 +666,7 @@ mod tests {
             0.0,
             [0.0, 0.0, -1.0],
             &[],
-            &[[1.0, 0.95, 0.7, 1.0, 2.0, 0.5, 1.0, 1.0, 0.0, 3.0], [1.0, 1.0, 0.7, 0.5, 2.0, 0.5, 1.0, 1.0, 0.0, 3.0]],
+            &[[1.0, 0.95, 0.7, 1.0, 2.0, 0.5, 1.0, 1.0, 0.0, 3.0, 0.0], [1.0, 1.0, 0.7, 0.5, 2.0, 0.5, 1.0, 1.0, 0.0, 3.0, 0.0]],
         );
         assert!(painted(&flat, 28, 20, 4, 5) > 10 && painted(&flat, 20, 27, 8, 5) == 0);
         let scar = picture(0.0, DOWN, &[], &[mark(0.0, 0.0)]);
@@ -618,9 +675,9 @@ mod tests {
 
     #[test]
     fn rot_grows_in_its_own_area_and_bad_input_is_refused() {
-        let rot = |r| painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, r, 0.0, 0.0, 0.0, 0.0]], &[]), 16, 52, 16, 6);
+        let rot = |r| painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, r, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]], &[]), 16, 52, 16, 6);
         assert!(rot(0.2) > 0 && rot(0.9) > 2 * rot(0.2));
-        let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]], &[]);
+        let p = picture(1.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]], &[]);
         assert!(painted(&p, 16, 59, 16, 5) == 0 && painted(&p, 32, 60, 16, 4) > 20, "blood on the hands, no rot below the knee");
         assert!(plan(&[0.0; 8]).is_none());
         assert!(plan(&[f32::NAN; 30]).is_none());
@@ -628,20 +685,32 @@ mod tests {
 
     #[test]
     fn a_bandage_covers_the_wound_and_blood_comes_through() {
-        let cut = [2.0, 0.5, 0.25, 1.0, 1.0, 0.6, 1.0, 0.0, 0.0, 3.0];
+        let cut = [2.0, 0.5, 0.25, 1.0, 1.0, 0.6, 1.0, 0.0, 0.0, 3.0, 0.0];
         let red = |p: &[u32]| p.iter().filter(|c| **c >> 24 > 0 && (**c & 255) > 2 * (**c >> 8 & 255)).count();
-        let arm = |bandage, bleeds| picture(0.0, DOWN, &[[2.0, 0.5, 0.0, 0.0, 0.0, 0.0, bandage, bleeds, 0.0]], &[cut]);
+        let arm = |bandage, bleeds| picture(0.0, DOWN, &[[2.0, 0.5, 0.0, 0.0, 0.0, 0.0, bandage, bleeds, 0.0, 0.0, 0.0]], &[cut]);
         assert!(red(&arm(0.0, 0.0)) > 8 && red(&arm(1.0, 0.0)) == 0, "covered");
         assert!(red(&arm(1.0, 0.5)) > 30, "soaked");
         assert!(painted(&arm(0.3, 0.0), 32, 48, 16, 16) < painted(&arm(1.0, 0.0), 32, 48, 16, 16), "a worn one slips");
     }
 
     #[test]
+    fn a_tourniquet_a_splint_stitches_and_antiseptic_are_painted() {
+        let band = |tourniquet, splint| {
+            painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, tourniquet, splint]], &[]), 16, 48, 16, 16)
+        };
+        assert!(band(0.0, 0.0) == 0 && band(1.0, 0.0) > 20 && band(0.0, 1.0) > band(1.0, 0.0));
+        let cut = |seed: u32, iodine| picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 1.0, 0.5, 0.2, 0.0, 0.0, seed as f32, iodine]]);
+        let dark = |p: &[u32]| p.iter().filter(|c| **c >> 24 > 200 && (**c & 255) < 45).count();
+        assert!(dark(&cut(3 | SEWN, 0.0)) > dark(&cut(3, 0.0)) + 8, "threads");
+        assert!(painted(&cut(3, 1.0), 20, 20, 8, 12) > painted(&cut(3, 0.0), 20, 20, 8, 12) + 8, "stain");
+    }
+
+    #[test]
     fn clothes_are_stained_and_torn_over_the_wound() {
-        let stain = |much| painted(&picture(0.0, DOWN, &[[1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, much]], &[]), 16, 20, 24, 6);
+        let stain = |much| painted(&picture(0.0, DOWN, &[[1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, much, 0.0, 0.0]], &[]), 16, 20, 24, 6);
         assert!(stain(0.0) == 0 && stain(0.3) > 20 && stain(1.0) > 2 * stain(0.3), "{} {}", stain(0.3), stain(1.0));
         let skin = |seed: u32| {
-            let p = picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 1.0, 0.5, 0.0, 0.0, 0.0, seed as f32]]);
+            let p = picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 1.0, 0.5, 0.0, 0.0, 0.0, seed as f32, 0.0]]);
             p.iter().filter(|c| **c >> 24 > 100 && **c & 255 > 185).count()
         };
         assert!(skin(3 | BARES) > skin(3) + 20, "{} {}", skin(3 | BARES), skin(3));
@@ -650,7 +719,7 @@ mod tests {
     #[test]
     fn a_torn_way_out_and_a_deep_burn_are_larger() {
         let one = |kind, size, seed: u32| {
-            painted(&picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, kind, size, 1.0, 0.0, 0.0, seed as f32]]), 16, 16, 24, 16)
+            painted(&picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, kind, size, 1.0, 0.0, 0.0, seed as f32, 0.0]]), 16, 16, 24, 16)
         };
         assert!(one(2.0, 0.8, 3 | TORN) > one(2.0, 0.8, 3) + 8);
         assert!(one(3.0, 0.8, 3) > one(3.0, 0.15, 3));
@@ -673,6 +742,7 @@ mod tests {
                         [0.6, 0.0, 0.0, 0.0][s],
                         0.0,
                         (k * 7 + s) as f32,
+                        0.0,
                     ]
                 })
             })
@@ -681,10 +751,10 @@ mod tests {
             0.0,
             DOWN,
             &[
-                [0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0],
-                [2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-                [3.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.4, 0.0],
-                [4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+                [3.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 0.4, 0.0, 0.0, 0.0],
+                [4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0],
             ],
             &marks,
         );

@@ -139,7 +139,7 @@ final class Vitals {
     /** Anything worse than a bruise. */
     static boolean injured(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
-                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && e.getValue() > 0.1f);
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && e.getValue() > 0.1f);
     }
 
     /** How badly someone wants to vomit and sways, 0 to 1. */
@@ -340,6 +340,10 @@ final class Vitals {
                 Gait.learn(p, after, seconds);
                 Ghost.live(p, after);
             }
+            // Antiseptic dries off in a minute and a half.
+            float dried = seconds / 90;
+            after.replaceAll((k, v) -> k.endsWith(".iodine") ? v - dried : v);
+            after.entrySet().removeIf(e -> e.getKey().endsWith(".iodine") && e.getValue() <= 0);
             Marks.heal(job.entity, after, seconds);
             apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
             at += 3;

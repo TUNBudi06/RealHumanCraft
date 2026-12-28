@@ -138,7 +138,7 @@ public final class BodyScreen extends Screen {
         PacketDistributor.sendToServer(new Actions.Ask(hand == InteractionHand.OFF_HAND, target.getId(), region, wound));
     }
 
-    private BodyScreen(LivingEntity subject, InteractionHand hand, ItemStack held) {
+    BodyScreen(LivingEntity subject, InteractionHand hand, ItemStack held) {
         super(subject == Minecraft.getInstance().player ? Component.translatable("realhumancraft.screen.own") : subject.getDisplayName());
         this.subject = subject;
         this.hand = hand;

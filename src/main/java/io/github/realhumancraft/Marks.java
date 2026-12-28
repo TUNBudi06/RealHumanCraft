@@ -31,6 +31,8 @@ final class Marks {
     private static final int BARES = 1 << 21;
     /** In a seed: scratched by a paw. */
     static final int CLAWS = 1 << 22;
+    /** A stitched cut; must match the same file. A new bit, so older saves read as they are. */
+    static final int SEWN = 1 << 23;
     /** How near two wounds are that grow into one. */
     private static final double SAME = 0.2;
     /** Hands stick out of the sleeves, up to this share of an arm. */
@@ -70,6 +72,11 @@ final class Marks {
         /** There is a hole in the clothes. */
         boolean bares() {
             return (seed & BARES) != 0;
+        }
+
+        /** Threads hold a cut until it has closed. */
+        boolean stitched() {
+            return (seed & SEWN) != 0 && peak > 0;
         }
 
         Mark sewn() {
@@ -161,10 +168,30 @@ final class Marks {
         for (int i = 0; i < marks.size(); i++) {
             var old = marks.get(i);
             if (old.peak <= 0 || old.kind != fresh.kind || !old.region.equals(fresh.region) || old.spot.distanceTo(fresh.spot) > SAME) continue;
-            marks.set(i, new Mark(old.region, old.part, old.kind, old.spot, Math.min(1, old.size + fresh.size / 2), Math.max(old.peak, fresh.peak), old.seed | fresh.seed & (CLAWS | BARES)));
+            marks.set(i, new Mark(old.region, old.part, old.kind, old.spot, Math.min(1, old.size + fresh.size / 2), Math.max(old.peak, fresh.peak), old.seed & ~SEWN | fresh.seed & (CLAWS | BARES)));
             return;
         }
         marks.add(fresh);
+    }
+
+    /** Puts threads in every open cut of a region, before the cut is closed to a trace. */
+    static void stitch(LivingEntity body, String region, Map<String, Float> state) {
+        List<Mark> marks = new ArrayList<>(of(body));
+        int cut = KINDS.indexOf("cut");
+        boolean found = false;
+        for (int i = 0; i < marks.size(); i++) {
+            var m = marks.get(i);
+            if (m.kind != cut || m.peak <= 0 || !m.region.equals(region)) continue;
+            marks.set(i, new Mark(region, m.part, cut, m.spot, m.size, m.peak, m.seed | SEWN));
+            found = true;
+        }
+        // A cut without a mark, from a command or after many other wounds, gets one in front.
+        for (var area : found ? List.<Layout.Area>of() : Layout.of(Anatomy.of(body)).areas) {
+            if (!area.region.equals(region)) continue;
+            var m = mark(area, cut, new Vec3(0.5, 0.5, 1), 0.5f, state.getOrDefault(region + ".cut", 0f), body.getRandom());
+            marks.add(new Mark(region, m.part, cut, m.spot, m.size, m.peak, m.seed | SEWN));
+        }
+        if (!marks.equals(of(body))) body.setData(MARKS, List.copyOf(marks));
     }
 
     static Mark mark(Layout.Area area, int kind, Vec3 spot, float size, float peak, RandomSource random) {
@@ -206,7 +233,7 @@ final class Marks {
     }
 
     static void keepScars(LivingEntity from, LivingEntity to) {
-        var scars = of(from).stream().map(m -> new Mark(m.region, m.part, m.kind, m.spot, m.size, 0, m.seed & ~BARES)).filter(m -> m.kind > 0 && m.size >= 0.12f).toList();
+        var scars = of(from).stream().map(m -> new Mark(m.region, m.part, m.kind, m.spot, m.size, 0, m.seed & ~(BARES | SEWN))).filter(m -> m.kind > 0 && m.size >= 0.12f).toList();
         if (!scars.isEmpty()) to.setData(MARKS, scars);
     }
 

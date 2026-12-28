@@ -34,7 +34,7 @@ final class Actions {
     enum Kind {
         PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Done all at once at the end: broken off, nothing came of it. */
-        TOURNIQUET(5, 40), UNTIE(6, 40), SPLINT(5, 110), ANTISEPTIC(5, 60), SUTURE(5, 150),
+        TOURNIQUET(8, 40), UNTIE(6, 40), SPLINT(9, 110), ANTISEPTIC(10, 60), SUTURE(11, 150),
         /** Quick, and an animation of its own. */
         SNAP(-1, 15), CPR(-1, 170), WASH(-1, 90), SEW(-1, 110);
 
@@ -49,7 +49,7 @@ final class Actions {
 
         /** Something from a hand is used up. */
         boolean isItem() {
-            return work > 1 && work < 6;
+            return work > 1 && work < 6 || work >= 8;
         }
 
         boolean atEnd() {
@@ -350,8 +350,11 @@ final class Actions {
                 float germs = state.getOrDefault(region + ".infection", 0f);
                 if (germs < 0.3f) state.remove(region + ".infection");
                 else state.put(region + ".infection", germs - 0.2f);
+                // A brown stain that wears off.
+                state.put(region + ".iodine", 1f);
             }
             case SUTURE -> {
+                Marks.stitch(body, region, state);
                 state.computeIfPresent(region + ".cut", (k, v) -> Math.min(v, 0.1f));
                 state.remove(region + ".bleed");
             }
@@ -421,7 +424,9 @@ final class Actions {
     private static void hear(ServerPlayer player, Kind kind, float before, float now) {
         if (kind == Kind.WASH) {
             if ((int) (before * 6) < (int) (now * 6)) sound(player, SoundEvents.PLAYER_SWIM);
-        } else if (kind.work == 5 || kind.work == 6 || kind == Kind.SEW) {
+        } else if (kind == Kind.ANTISEPTIC) {
+            if (before < 0.3f && now >= 0.3f) sound(player, SoundEvents.BOTTLE_EMPTY);
+        } else if (kind.work == 5 || kind.work == 6 || kind.work >= 8 || kind == Kind.SEW) {
             if ((int) (before * 8) < (int) (now * 8)) sound(player, SoundEvents.WOOL_PLACE);
         } else if (kind.work > 1) {
             if (before < 0.14f && now >= 0.14f) sound(player, SoundEvents.ITEM_FRAME_REMOVE_ITEM);

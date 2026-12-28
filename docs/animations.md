@@ -49,7 +49,7 @@ Tangan, alat, dan jarum dihitung Rust dari waktu saja (`native/motion/src/work.r
 | Lepas perban lama | dibuka pelan, lalu dipasang yang baru | sama | 3.3 | FPP + TPP | dites / jadi | dites |
 | Cabut benda | genggam, 2-6 tarikan pelan sambil tahan napas, keluar, tekan luka | tempat benda | 1.7 + dalamnya | FPP + TPP | dites / jadi | dites |
 
-Bagian bisa dipilih (layar tubuh atau bidikan, tahap 6): gerak tangan menuju bagian yang dipilih (`Works.spot`, semua bagian badan manusia). Diri sendiri: lengan memakai `treat_arm`, paha dan betis `treat_leg`, sisanya `treat_body`; orang lain `treat_other`, atau `treat_leg` kalau ia rebah atau pendek. Pada makhluk bukan manusia tangan menuju kira-kira tingginya. FPP dan TPP memakai satu sumber. Yang difoto baru torniket ke paha villager dari FPP; bagian lain belum dilihat satu per satu.
+Bagian bisa dipilih (layar tubuh atau bidikan, tahap 6): gerak tangan menuju bagian yang dipilih (`Works.spot`, semua bagian badan manusia). Diri sendiri: lengan memakai `treat_arm`, paha dan betis `treat_leg`, sisanya `treat_body`; orang lain `treat_other`, atau `treat_leg` kalau ia rebah atau pendek. Pada makhluk bukan manusia tangan menuju kira-kira tingginya. FPP dan TPP memakai satu sumber. Yang difoto: torniket ke paha villager dan empat gerak tahap 6 (lengan sendiri, dada pasien); bagian lain belum dilihat satu per satu. Membidik paha atau betis sendiri dari FPP masih lemah: tangan sering di tepi bawah layar.
 
 ## Darah dan bentuk luka (tahap 1.4)
 
@@ -242,12 +242,12 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
 | Perban / kasa: buka lalu balut | FPP + TPP | Tahan klik kanan | 3.0 | ya | 6 | jadi, lihat Item medis |
-| Torniket: pasang lalu kencangkan | FPP + TPP | Tahan klik kanan | 3.5 | ya | 6 | belum |
-| Bidai: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | belum |
+| Torniket: pasang lalu kencangkan | FPP + TPP | Tahan klik kanan | 3.5 | ya | 6 | jadi, lihat Medis (tahap 6) |
+| Bidai: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Kotak P3K: buka, bersihkan, balut | FPP + TPP | Tahan klik kanan | 7.0 | ya | 6 | belum |
-| Antiseptik: oles | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | belum |
+| Antiseptik: oles | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Tang / alat cabut | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Item medis |
-| Kit jahit: jahit luka | FPP + TPP | Tahan klik kanan | 6.0 | ya | 6 | belum |
+| Kit jahit: jahit luka | FPP + TPP | Tahan klik kanan | 6.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Pereda nyeri: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | jadi, lihat Item medis |
 | Adrenalin: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | jadi, lihat Item medis |
 | Antibiotik: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
@@ -263,12 +263,12 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
 | Perban / kasa: buka lalu balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.0 | ya | 6 | jadi, lihat Item medis |
-| Torniket: pasang lalu kencangkan (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.5 | ya | 6 | belum |
-| Bidai: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | belum |
+| Torniket: pasang lalu kencangkan (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.5 | ya | 6 | jadi, lihat Medis (tahap 6) |
+| Bidai: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Kotak P3K: buka, bersihkan, balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 7.0 | ya | 6 | belum |
-| Antiseptik: oles (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | belum |
+| Antiseptik: oles (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Tang / alat cabut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Item medis |
-| Kit jahit: jahit luka (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 6.0 | ya | 6 | belum |
+| Kit jahit: jahit luka (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 6.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Pereda nyeri: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | jadi, lihat Item medis |
 | Adrenalin: lepas tutup, suntik, buang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | jadi, lihat Item medis |
 | Antibiotik: minum (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 1.6 | ya | 6 | belum |
@@ -397,7 +397,8 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Torniket pasang / lepas | FPP + TPP | Klik kanan dengan torniket | 2.0 | ya | 6 | jadi, masih gerak perban |
-| Pasang bidai | FPP + TPP | Klik kanan dengan bidai | 5.5 | ya | 6 | jadi, masih gerak perban |
-| Oles antiseptik | FPP + TPP | Klik kanan dengan antiseptik | 3.0 | ya | 6 | jadi, masih gerak perban |
-| Jahit luka | FPP + TPP | Klik kanan dengan kit jahit | 7.5 | ya | 6 | jadi, masih gerak perban |
+| Torniket pasang: lilit lalu putar tongkatnya | FPP + TPP | Klik kanan dengan torniket | 2.0 | ya | 6 | jadi (`work.rs` Cinch); difoto pada lengan sendiri |
+| Torniket lepas | FPP + TPP | Klik kanan lagi | 2.0 | ya | 6 | jadi, masih gerak perban |
+| Pasang bidai: pasang bilah, lalu ikat | FPP + TPP | Klik kanan dengan bidai | 5.5 | ya | 6 | jadi (`work.rs` Brace); difoto pada lengan sendiri |
+| Oles antiseptik: miringkan botol, tepuk-tepuk | FPP + TPP | Klik kanan dengan antiseptik | 3.0 | ya | 6 | jadi (`work.rs` Dab); difoto ke dada pasien, FPP saja |
+| Jahit luka: tusukan kecil dengan benang | FPP + TPP | Klik kanan dengan kit jahit | 7.5 | ya | 6 | jadi (`work.rs` Stitch); difoto ke dada pasien, FPP saja |

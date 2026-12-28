@@ -54,7 +54,7 @@ public final class Works {
 
     private static final class Work {
         final Actions.Working what;
-        final double since = Motion.clock;
+        double since = Motion.clock;
         /** What Rust said for the last picture, and where the work was in it, in pixels of the model. */
         final float[] now = new float[SIZE];
         final Vector3f site = new Vector3f();
@@ -80,6 +80,13 @@ public final class Works {
         else ALL.put(what.entity(), new Work(what));
     }
 
+    /** Puts a work {@code at} this share of its time, without a server; for the pictures of the self-test. */
+    static void show(Actions.Working what, float at) {
+        var work = new Work(what);
+        work.since -= at * what.ticks() / 20.0;
+        ALL.put(what.entity(), work);
+    }
+
     static void tick(Minecraft mc) {
         var own = mc.player == null ? null : ALL.get(mc.player.getId());
         // Listened to the end: what was found out stays known.
@@ -97,6 +104,20 @@ public final class Works {
 
     static boolean busy(LivingEntity body) {
         return of(body) != null;
+    }
+
+    /** True while someone puts a tourniquet or a splint on this body, which then shows bit by bit. */
+    static boolean treated(LivingEntity body) {
+        for (var w : ALL.values()) if (w.what.target() == body.getId() && (w.what.kind() == Actions.Kind.TOURNIQUET || w.what.kind() == Actions.Kind.SPLINT)) return true;
+        return false;
+    }
+
+    /** How far that work on this place is, 0 to 1, or -1 for none. */
+    static float progress(LivingEntity body, Actions.Kind kind, String region) {
+        for (var w : ALL.values()) {
+            if (w.what.target() == body.getId() && w.what.kind() == kind && w.what.region().equals(region)) return Mth.clamp(w.time(Motion.now()), 0, 1);
+        }
+        return -1;
     }
 
     // --- What the rest of the body does ------------------------------------------
@@ -286,6 +307,8 @@ public final class Works {
         if (w == null || !w.drawn || w.now[LOOK] <= 0) return eyes;
         if (own(w)) eyes = eyes.add(Vec3.directionFromRotation(0, Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot)).scale(LEAN * w.now[LOOK]));
         Vec3 way = new Vec3(world(body, eyes, partial).transformPosition(new Vector3f(w.site)));
+        // Sitting down to reach your own leg lowers the whole model, which the place in it does not know.
+        if (own(w) && body instanceof AbstractClientPlayer player) way = way.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
         float much = w.now[LOOK], facing = (float) Math.toRadians(Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
         // Nobody turns around to look at their own belly.
         Vec3 ahead = own(w) ? way.add(-Math.sin(facing) * 2 * LEAN, 0, Math.cos(facing) * 2 * LEAN) : way;
@@ -329,7 +352,8 @@ public final class Works {
 
     static void draw(PlayerModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
         var w = of(player);
-        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1) return;
+        // A splint takes a second thing into the hand: the cloth that ties it.
+        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !(w.what.kind() == Actions.Kind.SPLINT && w.now[SHOWN] == 2)) return;
         new Drawing(w, pose, buffers, light, model, player).draw();
     }
 
@@ -348,7 +372,10 @@ public final class Works {
             var hand = hand(w.what.left()).sub(0, LIFT, 0);
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";
-                case UNWRAP, TOURNIQUET, UNTIE, SPLINT, ANTISEPTIC, SUTURE -> "bandage";
+                case UNWRAP -> "bandage";
+                case UNTIE -> "tourniquet";
+                case SPLINT -> w.now[SHOWN] == 2 ? "bandage" : "splint";
+                case SUTURE -> "suture_kit";
                 case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
             };
@@ -368,6 +395,8 @@ public final class Works {
                 return;
             }
             part(name + "_body", tip, way, TOOL, 0, 1, 1);
+            // The thread runs from the needle back into the skin.
+            if (w.what.kind() == Actions.Kind.SUTURE) ribbon(tip, w.site, new Vector3f(0.12f, 0, 0), 0.8f, 0xFF141416);
             if (w.what.kind() == Actions.Kind.EXAMINE) {
                 // From the ears over the chest down to the hand.
                 // Your own eyes are too close to what hangs from your ears.
@@ -377,6 +406,8 @@ public final class Works {
                 ribbon(neck, new Vector3f(tip).sub(new Vector3f(way).mul(2.6f)), new Vector3f(0.3f, 0, 0), 2, 0xFF2B2B2F);
                 return;
             }
+            // Only syringes and pens have more than a body.
+            if (w.what.kind().work > 3) return;
             if (w.what.kind().work == 2) {
                 part(name + "_liquid", tip, way, TOOL, 3.3f * pressed, 1, Math.max(0.02f, 1 - pressed));
                 part(name + "_plunger", tip, way, TOOL, -PRESSED * pressed, 1, 1);

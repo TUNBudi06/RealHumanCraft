@@ -7,7 +7,7 @@ use crate::tuning::*;
 use std::f32::consts::TAU;
 
 /// Kind (bruise, cut, hole, burn, bite), size, depth of the damage, what is left of it (0 is a scar), flags
-/// (1 torn way out, 2 claws), seed, how much gore, whether the bone sticks out, what shows inside (1 ribs,
+/// (1 torn way out, 2 claws, 4 stitched), seed, how much gore, whether the bone sticks out, what shows inside (1 ribs,
 /// 2 bowels, 3 cracked skull).
 pub const WOUND_INPUT: usize = 9;
 
@@ -18,6 +18,7 @@ struct Wound {
     left: f32,
     torn: bool,
     claws: bool,
+    sewn: bool,
     noise: Noise,
 }
 
@@ -34,6 +35,7 @@ pub fn wound(input: &[f32], out: &mut [f32]) -> Option<usize> {
         left: left.clamp(0.0, 1.0),
         torn: flags as u32 & 1 != 0,
         claws: flags as u32 & 2 != 0,
+        sewn: flags as u32 & 4 != 0,
         noise: Noise(seed as u32).fork(100),
     };
     let mut mesh = Mesh { plain: gore <= 0.0, ..Mesh::default() };
@@ -135,6 +137,10 @@ fn cut(w: &Wound, mesh: &mut Mesh) {
     let (s, c) = turn.sin_cos();
     let half = (long * c.abs() + 1.0, long * s.abs() + 1.0);
     let wide = 0.3 + 0.55 * w.depth * w.size.sqrt();
+    if w.sewn && w.left > 0.0 {
+        stitches(mesh, long, (s, c));
+        return;
+    }
     patch(mesh, half, |x, z, i, j| {
         let (along, across) = (x * c + z * s, z * c - x * s);
         if along.abs() > long {
@@ -147,6 +153,29 @@ fn cut(w: &Wound, mesh: &mut Mesh) {
         let thick = wide * (1.0 - (along / long).powi(2)).sqrt().max(0.25) * (0.4 + 0.6 * w.left.max(0.3));
         inside_of(w, across.abs() / thick + 0.2 * (w.noise.at(i, j) - 0.5), i, j)
     });
+}
+
+/// The cut drawn shut, with dark threads across it and their knots to one side.
+fn stitches(mesh: &mut Mesh, long: f32, (s, c): (f32, f32)) {
+    // From along and across the cut to the face of the limb.
+    let at = |along: f32, across: f32, high: f32| [along * c - across * s, high, along * s + across * c];
+    let mut bar = |from: (f32, f32), to: (f32, f32), wide: f32, high: f32, look: Look, light: f32| {
+        let (dx, dz) = (to.0 - from.0, to.1 - from.1);
+        let n = wide / 2.0 / dx.hypot(dz).max(1e-3);
+        let (ox, oz) = (-dz * n, dx * n);
+        let corners = [(from.0 + ox, from.1 + oz), (to.0 + ox, to.1 + oz), (to.0 - ox, to.1 - oz), (from.0 - ox, from.1 - oz)]
+            .map(|(a, b)| at(a, b, high));
+        mesh.quad(corners, [[4.0, 4.0], [28.0, 4.0], [28.0, 12.0], [4.0, 12.0]], look, light, at(from.0, from.1, -1.0));
+    };
+    // The puffed, red edges and the dark line between them.
+    bar((-long, 0.0), (long, 0.0), 0.9, 0.05, Look::Rim, 1.0);
+    bar((-long, 0.0), (long, 0.0), 0.22, 0.08, Look::Clot, 0.6);
+    let count = (2.0 * long / STITCH_APART).floor().max(2.0) as i32;
+    for n in 0..count {
+        let along = -long + 2.0 * long * (n as f32 + 0.5) / count as f32;
+        bar((along, -STITCH_REACH), (along + 0.15, STITCH_REACH), STITCH_THICK, 0.14, Look::Clot, 0.15);
+        bar((along + 0.15, STITCH_REACH - 0.1), (along + 0.6, STITCH_REACH + 0.25), STITCH_THICK * 0.7, 0.15, Look::Clot, 0.15);
+    }
 }
 
 /// A round hole; the way out is torn like a star.

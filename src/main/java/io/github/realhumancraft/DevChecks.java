@@ -836,6 +836,8 @@ final class DevChecks {
                     ragdolls(mc, age - 171);
                 } else if (age < LIFE + sceneTicks()) {
                     life(mc, age - LIFE);
+                } else if (age < LIFE + sceneTicks() + AID) {
+                    firstAid(mc, age - LIFE - sceneTicks());
                 } else {
                     death(mc);
                 }
@@ -1118,6 +1120,8 @@ final class DevChecks {
                 WatchView.LOOK.setKey(WatchView.LOOK.getDefaultKey());
                 KeyMapping.resetMapping();
                 player.connection.sendCommand("bodysim heal");
+                // Something may have died in the sun since, and would be dragged first.
+                player.connection.sendCommand("bodysim corpses clear");
                 there.accept(p -> {
                     p.removeData(Watches.WORN);
                     p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
@@ -1186,7 +1190,9 @@ final class DevChecks {
     }
 
     /** Ticks at which the scenes start, right after the ragdoll check, and at which the player dies. */
-    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, END = LIFE + sceneTicks() + 25;
+    /** Ticks for the pictures of what first aid leaves on a body, and of the work itself. */
+    private static final int AID = 75;
+    private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80, END = LIFE + sceneTicks() + AID + 25;
     private static double worstMicros, serverTick, offView = 999;
     private static final Map<Ragdoll, Vec3> WAS = new HashMap<>();
     private static boolean cuda;
@@ -1243,6 +1249,179 @@ final class DevChecks {
             player.connection.sendCommand("bodysim gpu");
             player.connection.sendCommand("difficulty easy");
         }
+    }
+
+    private static final Actions.Kind[] AIDS = {Actions.Kind.TOURNIQUET, Actions.Kind.SPLINT, Actions.Kind.ANTISEPTIC, Actions.Kind.SUTURE};
+    /** When in each work its picture is taken, and on which place. */
+    private static final float[] AID_AT = {0.72f, 0.75f, 0.5f, 0.6f};
+    private static final String[] AID_ON = {"left_forearm", "left_forearm", "chest", "chest"};
+    private static int aidSince = -1, aidPatient;
+    private static boolean aidShown = true;
+
+    /** A player, a husk and a villager with everything on them; then the player at each of the four works. */
+    private static void firstAid(Minecraft mc, int n) throws Exception {
+        var player = mc.player;
+        var server = mc.getSingleplayerServer();
+        mc.getToasts().clear();
+        mc.gui.getChat().clearMessages(true);
+        if (n == 0) {
+            RealHumanCraftClient.panelOpen = false;
+            mc.options.hideGui = true;
+            player.connection.sendCommand("bodysim heal");
+            player.connection.sendCommand("kill @e[type=!player]");
+            player.connection.sendCommand("bodysim corpses clear");
+            // The bed and the walls of earlier scenes would be in the picture.
+            player.connection.sendCommand("fill ~-6 ~ ~-6 ~6 ~3 ~6 minecraft:air");
+            // The items in frames over the heads and floating like dropped ones, in the hands and in the hotbar.
+            player.connection.sendCommand("fill ~-2 ~2 ~-2 ~2 ~2 ~-2 minecraft:smooth_quartz");
+            var items = List.of(Things.TOURNIQUET, Things.SPLINT, Things.ANTISEPTIC, Things.SUTURE_KIT);
+            for (int k = 0; k < items.size(); k++) {
+                var item = "{id:\"%s\",count:1}".formatted(BuiltInRegistries.ITEM.getKey(items.get(k)));
+                player.connection.sendCommand("summon item_frame ~%s ~2 ~-1 {Facing:3b,Tags:[\"aid\"],Item:%s}".formatted(k < 2 ? k - 2 : k - 1, item));
+                player.connection.sendCommand("summon item ~%s ~2.9 ~-1 {NoGravity:1b,PickupDelay:32767s,Tags:[\"aid\"],Item:%s}".formatted(k * 0.7 - 1.05, item));
+                player.connection.sendCommand("item replace entity @s hotbar.%d with %s".formatted(5 + k, BuiltInRegistries.ITEM.getKey(items.get(k))));
+            }
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                Actions.clear();
+                p.getInventory().selected = 0;
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.SPLINT));
+                p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Things.TOURNIQUET));
+                for (var slot : Armor.SLOTS) p.setItemSlot(slot, ItemStack.EMPTY);
+                // Removing it would not reach the client.
+                if (p.hasData(Watches.WORN)) p.setData(Watches.WORN, new Watches(ItemStack.EMPTY, ItemStack.EMPTY));
+                p.moveTo(p.getX(), p.getY(), p.getZ(), 0, 0);
+                List<LivingEntity> bodies = new ArrayList<>(List.of(p));
+                for (var type : List.of(EntityType.HUSK, EntityType.VILLAGER)) {
+                    var mob = (net.minecraft.world.entity.Mob) type.create(p.serverLevel());
+                    mob.moveTo(p.position().add(type == EntityType.HUSK ? 1.15 : -1.15, 0, 0), 0, 0);
+                    mob.setYBodyRot(0);
+                    mob.setYHeadRot(0);
+                    mob.setNoAi(true);
+                    mob.setSilent(true);
+                    mob.addTag("aid");
+                    p.serverLevel().addFreshEntity(mob);
+                    bodies.add(mob);
+                }
+                for (var body : bodies) {
+                    // No blows: a reaction to one would twist the pose in the pictures.
+                    var state = Injuries.copy(Injuries.of(body));
+                    state.putAll(Map.of("left_upper_arm.tourniquet", 0.01f, "right_thigh.tourniquet", 0.01f, "right_forearm.splint", 1f, "left_shin.splint", 1f, "chest.iodine", 1f, "right_forearm.bone", 0.6f, "left_shin.bone", 0.6f));
+                    for (String region : List.of("chest", "left_forearm", "left_thigh", "right_shin")) {
+                        state.put(region + ".cut", 0.5f);
+                        Marks.stitch(body, region, state);
+                    }
+                    body.setData(Injuries.STATE, state);
+                    Vitals.watch(body);
+                }
+            });
+            return;
+        }
+        if (aidSince < 0) {
+            var mobs = java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false)
+                    .filter(e -> e instanceof LivingEntity l && l != player && Marks.of(l).stream().anyMatch(Marks.Mark::stitched)).count();
+            if (mobs < 2 || Marks.of(player).stream().noneMatch(Marks.Mark::stitched) || Vitals.get(player, "left_shin.splint") == 0) return;
+            aidSince = n;
+            for (var e : mc.level.entitiesForRendering()) if (e.getType() == EntityType.HUSK) aidPatient = e.getId();
+            mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        }
+        int at = n - aidSince;
+        // The same body in the body screen.
+        if (at >= 12 && at < 15) {
+            // The screen closes unless its item is held; only this side has to know.
+            if (at == 12) {
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.TOURNIQUET));
+                mc.setScreen(new BodyScreen(player, InteractionHand.MAIN_HAND, player.getMainHandItem()));
+            }
+            if (at == 14) {
+                aidShown &= mc.screen instanceof BodyScreen;
+                photograph(mc, "aid_screen");
+                mc.setScreen(null);
+                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            }
+            return;
+        }
+        if (at < 12) {
+            player.setYRot(0);
+            player.setXRot(8);
+            mc.options.fov().set(at < 6 ? 45 : 30);
+            if (at == 5) {
+                photograph(mc, "aid_body");
+                // What is held would hide the forearms in the close pictures.
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                });
+            }
+            if (at == 9) {
+                photograph(mc, "aid_close");
+                ClientConfig.DEPTH.set(false);
+            }
+            if (at == 11) {
+                photograph(mc, "aid_painted");
+                ClientConfig.DEPTH.set(true);
+            }
+            return;
+        }
+        int step = 12, i = (at - 15) / step, within = (at - 15) % step;
+        if (i >= AIDS.length) {
+            if (i == AIDS.length && within == 0) {
+                step("first aid", aidShown, "a tourniquet, splint and stitches on a player, a husk and a villager, and all four works drawn: " + aidShown);
+                Works.clear();
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                mc.options.fov().set(70);
+                mc.options.hideGui = false;
+                player.setXRot(0);
+                player.connection.sendCommand("kill @e[tag=aid]");
+                player.connection.sendCommand("fill ~-2 ~2 ~-2 ~2 ~2 ~-2 minecraft:air");
+                player.connection.sendCommand("clear @s");
+                player.connection.sendCommand("bodysim heal");
+                RealHumanCraftClient.panelOpen = true;
+            }
+            return;
+        }
+        var kind = AIDS[i];
+        // The first two on your own leg, the others on a patient in front.
+        boolean own = i < 2;
+        var name = "aid_work_" + kind.name().toLowerCase(java.util.Locale.ROOT);
+        if (within == 0) {
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                for (var e : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(8), e -> e.getTags().contains("aid"))) {
+                    if (e.getId() != aidPatient) e.discard();
+                    // Out of the way until it is the patient.
+                    else if (own) e.moveTo(p.getX(), p.getY(), p.getZ() - 5, 0, 0);
+                    else {
+                        e.moveTo(p.getX(), p.getY(), p.getZ() + 1.1, 180, 0);
+                        e.setYBodyRot(180);
+                        e.setData(Injuries.STATE, new HashMap<>(Map.of("chest.cut", 0.5f, "chest.iodine", 1f)));
+                    }
+                }
+                // What was on before would be in the way of the view.
+                p.setData(Injuries.STATE, new HashMap<>());
+                p.removeData(Marks.MARKS);
+            });
+            Works.clear();
+            Works.show(new Actions.Working(player.getId(), own ? player.getId() : aidPatient, kind, AID_ON[i], kind.ticks, false, 0), AID_AT[i] - 8f / kind.ticks);
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+        }
+        player.setYRot(0);
+        player.setXRot(35);
+        // A hidden interface hides your own hands too.
+        mc.options.hideGui = false;
+        mc.options.fov().set(70);
+        if (within == 8) {
+            aidShown &= Works.busy(player);
+            photograph(mc, name + "_fpp");
+            if (own) mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        }
+        if (within > 8 && own) {
+            // From in front and above, so that the legs are in the picture.
+            player.setXRot(-35);
+            mc.options.fov().set(48);
+        }
+        if (within == 11 && own) photograph(mc, name + "_tpp");
     }
 
     private static int sank, rests;
