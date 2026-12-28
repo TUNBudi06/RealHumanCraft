@@ -68,7 +68,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | Voice chat | L3 memberi opsi Simple Voice Chat | Voice chat sendiri saja, setelah fisika suara stabil (L5 b.491) |
 | Ingatan villager | L5 menyebut 50-100 dan 500 | 500, bisa diatur; ukuran data boleh besar |
 | Tahan klik kanan | Item medis membuka layar tubuh, senjata lempar membidik | Tergantung item yang dipegang |
-| Satu tombol, beberapa aksi | L5-32 melarang bentrok dalam konteks yang sama | Boleh berbagi tombol. Yang jalan adalah aksi yang syaratnya terpenuhi; kalau ada beberapa, yang paling mendesak menang. Contoh G: ada panah menancap berarti cabut, kalau tidak ada berarti usap darah. HUD menampilkan aksi yang akan jalan. Yang dihitung bentrok hanya aksi yang bisa aktif bersamaan tanpa urutan prioritas |
+| Satu tombol, beberapa aksi | L5-32 melarang bentrok dalam konteks yang sama | Boleh berbagi tombol. Yang jalan adalah aksi yang syaratnya terpenuhi; kalau ada beberapa, yang paling mendesak menang. G adalah tombol aksi, urutannya: turunkan tubuh yang sedang dibawa, cabut panah di badan sendiri, seret atau panggul tubuh yang dilihat, usap darah di muka. Tiap aksi tetap bisa diberi tombol sendiri di Controls. HUD menampilkan aksi yang akan jalan. Yang dihitung bentrok hanya aksi yang bisa aktif bersamaan tanpa urutan prioritas |
 | Suara | Mod akan dijual | Hanya suara yang boleh dijual dan disebar ulang, dicatat di `SOUNDS_LICENSE.md`. Yang meragukan ditanyakan (L5 b.722) |
 
 ## Satu sistem, beberapa prompt
