@@ -679,7 +679,7 @@ final class DevChecks {
     }
 
     private static int stains;
-    private static boolean ragdolled, kept, hopped, watched;
+    private static boolean ragdolled, walked, kept, hopped, watched;
 
     /** Plays every scene, and checks that its animation really ran. */
     private static void life(Minecraft mc, int n) {
@@ -696,7 +696,8 @@ final class DevChecks {
             if (scene.name.equals("faint") && n > PAUSE + 30 && n < PAUSE + 45) {
                 lowest = Math.min(lowest, eyes);
                 ragdolled |= Ragdolls.of(player) != null && player.getBbHeight() < 0.7f;
-                // Nobody walks while unconscious.
+                // Nobody walks while unconscious, although the key is held.
+                walked |= player.zza != 0;
                 mc.options.keyUp.setDown(true);
             } else {
                 mc.options.keyUp.setDown(false);
@@ -726,8 +727,10 @@ final class DevChecks {
                                 .formatted((breath[1] - breath[0]) * 100, Math.toDegrees(knee), dip, held, Motion.micros));
                 step("conditions", missing.isEmpty(), "%d body states each played their animation; missing %s".formatted(SCENES.size() - missing.size(), missing));
                 step("lost limb", kept && hopped, "a severed forearm stays gone after the bleeding stops; hops on one leg: " + hopped);
-                step("faint and wake", ragdolled && lowest < 0.6 && player.position().distanceTo(from) < 1.5 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
-                        "fell as a ragdoll: %s, eyes at %.2f blocks, could not walk, stood up again with eyes at %.2f".formatted(ragdolled, lowest, eyes));
+                step("faint and wake", ragdolled && lowest < 0.6 && !walked
+                        // Falling over alone moves a body by up to its own length.
+                        && player.position().distanceTo(from) < 2.2 && Ragdolls.of(player) == null && Math.abs(eyes - 1.62) < 0.1,
+                        "fell as a ragdoll: %s, eyes at %.2f blocks, walked: %s, ended %.2f blocks from where it began, stood up again with eyes at %.2f, ragdoll left: %s".formatted(ragdolled, lowest, walked, player.position().distanceTo(from), eyes, Ragdolls.of(player) != null));
                 var truth = Injuries.of(mc.getSingleplayerServer().getPlayerList().getPlayers().getFirst());
                 var known = Injuries.of(player);
                 var wrong = Stream.concat(truth.keySet().stream(), known.keySet().stream()).distinct()
