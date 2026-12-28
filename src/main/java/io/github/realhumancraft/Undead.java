@@ -142,6 +142,7 @@ final class Undead {
         if (server.getTickCount() % GATHER == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) gather(level);
         if (!ServerConfig.ZOMBIE_AI.get() || !Engine.Part.MIND.ready()) {
             HOLDS.clear();
+            Paths.HEADING.clear();
             return;
         }
         long start = System.nanoTime();

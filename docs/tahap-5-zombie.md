@@ -12,7 +12,7 @@ Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
 - **Serum zombie, serum luka, tes darah.**
 - **Mob luka.** Hewan lari dari penyerangnya, monster jadi lebih cepat.
 - **Tampilan zombie.** Tiga tahap busuk di atas model asli: urat gelap, daging terbuka, rusuk, gigi, mata keruh atau merah yang samar terlihat di gelap, liur, lalat.
-- **Pencari jalan Rust** untuk zombie yang menuju suara atau bau (`rustPaths`, bawaan mati).
+- **Pencari jalan Rust** untuk zombie yang menuju suara atau bau (`rustPaths`, bawaan nyala).
 
 ## Belum ada
 
@@ -36,7 +36,7 @@ Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
 
 ## Ukuran
 
-- Jalan 12 balok melewati tembok: Rust sekitar 0,16 ms, bawaan Minecraft sekitar 0,35 ms. Di lantai polos keduanya hampir sama. Bawaannya tetap Minecraft karena pencari Rust belum mengerti pintu dan sudah jauh lebih sedikit diuji. Macet yang dulu terlihat di tes ternyata karena zombie keluar dari petak dunia yang aktif saat tes, bukan salah pencari jalan.
+- Jalan 12 balok melewati tembok: Rust sekitar 0,16 ms, bawaan Minecraft sekitar 0,35 ms. Di lantai polos keduanya hampir sama. Rust sekarang jadi bawaan (`rustPaths`): mengerti pintu terbuka, pagar, api, air dalam, anak tangga, dan menyerahkan ke pencari Minecraft kalau tidak bisa lebih dekat lagi (misalnya pintu tertutup). Belum bisa memanjat tangga, berenang, atau mencari jalan memutar yang lebih jauh dari 12 balok.
 - AI zombie: di bawah 0,2 ms per tick.
 - Uji 20 pemain dan 100 mob: **2,2 sampai 3,2 ms, di atas target 2 ms**. Kode sebelum tahap 5 juga 2,3 sampai 2,5 ms di mesin ini hari ini (sebelumnya 1,4 sampai 1,9 ms); bagian terbesar adalah badan yang tergeletak.
 - RAM dan FPS belum diukur ulang untuk tahap ini.

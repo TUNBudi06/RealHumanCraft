@@ -113,7 +113,6 @@ public final class ServerTests {
         });
         test.succeedWhen(() -> {
             test.assertTrue(zombie.position().distanceToSqr(goal) < 4, "only " + Math.sqrt(zombie.position().distanceToSqr(goal)) + " blocks off");
-            ServerConfig.RUST_PATHS.set(false);
             Paths.HEADING.remove(zombie);
             zombie.discard();
             for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(-2, -1, -4), from.offset(12, 2, 10))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
@@ -137,7 +136,63 @@ public final class ServerTests {
             }
         }
         com.mojang.logging.LogUtils.getLogger().info("Path of 12 blocks: Rust {} us, vanilla {} us", rust / 200000, vanilla / 200000);
-        ServerConfig.RUST_PATHS.set(true);
+    }
+
+    /**
+     * One course with everything that used to fool it: a wall with only an open door, a campfire, a fence with a
+     * gap at one end, a step up, and deep water that must not count as ground.
+     */
+    @GameTest(template = "empty", batch = "course", timeoutTicks = 1500)
+    public static void rustWalksTheCourse(GameTestHelper test) {
+        var zombie = test.spawn(EntityType.HUSK, 1, 1, 1);
+        var level = test.getLevel();
+        var from = zombie.blockPosition().above(60);
+        var chunks = net.minecraft.world.level.ChunkPos.rangeClosed(new net.minecraft.world.level.ChunkPos(from.offset(-2, 0, -8)), new net.minecraft.world.level.ChunkPos(from.offset(14, 0, 5)))
+                .filter(c -> !level.getForcedChunks().contains(c.toLong())).toList();
+        chunks.forEach(c -> level.setChunkForced(c.x, c.z, true));
+        var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        fill(level, from, -2, -1, -3, 13, -1, 3, stone);
+        fill(level, from, 9, 0, -3, 13, 0, 3, stone);
+        fill(level, from, 3, 0, -3, 3, 2, 3, stone);
+        var door = net.minecraft.world.level.block.Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.EAST)
+                .setValue(net.minecraft.world.level.block.DoorBlock.OPEN, true);
+        level.setBlock(from.offset(3, 0, 0), door, 18);
+        level.setBlock(from.offset(3, 1, 0), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER), 18);
+        fill(level, from, 5, 0, -1, 5, 0, 0, net.minecraft.world.level.block.Blocks.CAMPFIRE.defaultBlockState());
+        fill(level, from, 7, 0, -3, 7, 0, 1, net.minecraft.world.level.block.Blocks.OAK_FENCE.defaultBlockState());
+        // A pool two deep, walled in so it stays.
+        fill(level, from, 0, -1, -8, 2, 2, -6, stone);
+        fill(level, from, 1, 0, -7, 1, 2, -7, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
+        zombie.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(from));
+        var goal = zombie.position().add(11, 1, 0);
+        var cursor = new net.minecraft.core.BlockPos.MutableBlockPos();
+        test.onEachTick(() -> {
+            if (test.getTick() == 5) {
+                for (var bad : new int[][] {{1, -7}, {5, 0}, {7, 0}, {3, 1}}) {
+                    float floor = Paths.floor(level, cursor, from.getX() + bad[0], from.getY(), from.getZ() + bad[1]);
+                    test.assertTrue(Float.isNaN(floor) || floor > 1, "stands at " + bad[0] + "," + bad[1] + ": " + floor);
+                }
+                test.assertTrue(Paths.floor(level, cursor, from.getX() + 3, from.getY(), from.getZ()) == 0, "the open door is shut to it");
+                ServerConfig.RUST_PATHS.set(true);
+                // It gets there by its own mind: something loud at the far end.
+            }
+            // A noise lasts half a minute; light makes them slow.
+            if (test.getTick() % 500 == 5) Undead.noise(level, goal);
+        });
+        test.succeedWhen(() -> {
+            test.assertTrue(zombie.position().distanceToSqr(goal) < 2, "stuck at " + zombie.position().subtract(net.minecraft.world.phys.Vec3.atBottomCenterOf(from)));
+            test.assertTrue(zombie.getHealth() == zombie.getMaxHealth() && !zombie.isOnFire(), "hurt on the way by " + (zombie.getLastDamageSource() == null ? "?" : zombie.getLastDamageSource().getMsgId()) + " hp " + zombie.getHealth() + " of " + zombie.getMaxHealth() + " " + Injuries.of(zombie) + " fire " + zombie.isOnFire() + " at " + zombie.position().subtract(net.minecraft.world.phys.Vec3.atBottomCenterOf(from)));
+            // The noise would draw the zombies of later tests.
+            Undead.clear();
+            zombie.discard();
+            var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            fill(level, from, -2, -1, -8, 13, 2, 3, air);
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+        });
+    }
+
+    private static void fill(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos from, int x, int y, int z, int x2, int y2, int z2, net.minecraft.world.level.block.state.BlockState block) {
+        for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(x, y, z), from.offset(x2, y2, z2))) level.setBlockAndUpdate(at, block);
     }
 
     /** A zombie that reaches someone grabs, and bites a moment later. */
@@ -762,11 +817,13 @@ public final class ServerTests {
             RealHumanCraft.LOG.info("{} bodies lie there, Rust needs {} us for them", Fallen.ALL.size(), (int) Fallen.rust);
             RealHumanCraft.LOG.info("Costs in us: {}", java.util.Arrays.stream(Cost.values()).filter(c -> c.spent > 600_000).map(c -> c + " " + (c.spent - before[c.ordinal()]) / 60_000).toList());
             RealHumanCraft.LOG.info("20 players and 100 creatures cost {} us per tick, their bodies {} us of a round", (int) RealHumanCraft.tickMicros, (int) Vitals.micros);
-            test.assertTrue(RealHumanCraft.tickMicros < 2000, "the mod takes " + RealHumanCraft.tickMicros + " us per tick");
+            // Cleared before the verdict: made-up players left lying would crash the server with their next mark.
+            double cost = RealHumanCraft.tickMicros;
             for (var body : all) {
                 if (body instanceof ServerPlayer player) player.server.getPlayerList().remove(player);
                 else body.discard();
             }
+            test.assertTrue(cost < 2000, "the mod takes " + cost + " us per tick");
             test.succeed();
         });
     }

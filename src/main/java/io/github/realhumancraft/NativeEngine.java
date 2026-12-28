@@ -145,7 +145,7 @@ final class NativeEngine {
     /** The end of a severed limb; see native/gore/src/lib.rs. Returns the floats written. */
     static native int mindThink(ByteBuffer input, int used, ByteBuffer output, int room);
 
-    static native int mindStep(ByteBuffer floors, int side, int start, int goal);
+    static native int mindStep(ByteBuffer floors, int side, int start, int goal, float x, float z);
 
     static native int mindHorde(float blood, float noises, float dead, boolean rare, float roll);
 

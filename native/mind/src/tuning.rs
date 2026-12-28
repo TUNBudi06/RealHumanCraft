@@ -34,3 +34,5 @@ pub const NEARLY_DEAD: f32 = 0.2;
 pub const CLIMBS: f32 = 1.0;
 pub const DROPS: f32 = 3.0;
 pub const LOOKS_AHEAD: usize = 2;
+/// Half the width of a walker.
+pub const HALF_WIDTH: f32 = 0.3;

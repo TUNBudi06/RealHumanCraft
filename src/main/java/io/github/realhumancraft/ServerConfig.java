@@ -53,7 +53,7 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.zombiesRise");
         ZOMBIES_RISE = b.comment("Players who die of the zombie infection get up as zombies").define("zombiesRise", false);
         b.translation("realhumancraft.configuration.rustPaths");
-        RUST_PATHS = b.comment("Zombies walk to noises and smells by the path search in Rust instead of the game's own").define("rustPaths", false);
+        RUST_PATHS = b.comment("Zombies walk to noises and smells by the path search in Rust instead of the game's own").define("rustPaths", true);
         SPEC = b.build();
     }
 

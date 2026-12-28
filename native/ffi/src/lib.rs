@@ -360,12 +360,14 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindStep(
     side: jint,
     start: jint,
     goal: jint,
+    x: jfloat,
+    z: jfloat,
 ) -> jint {
     guarded(Part::Mind, || {
         let side = usize::try_from(side).ok()?;
         let cells = side.checked_mul(side)?;
         let floors = floats(&env, &floors, cells)?;
-        rhc_mind::step(floors, side, start.try_into().ok()?, goal.try_into().ok()?).unwrap_or(cells).try_into().ok()
+        rhc_mind::step(floors, side, start.try_into().ok()?, goal.try_into().ok()?, [x, z]).unwrap_or(cells).try_into().ok()
     })
 }
 
