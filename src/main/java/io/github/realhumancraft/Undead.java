@@ -25,6 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
@@ -265,7 +266,9 @@ final class Undead {
                 if (p.isShiftKeyDown() && !hold.down) hold.presses++;
                 hold.down = p.isShiftKeyDown();
             }
-            if (hold.presses < STRUGGLES && e.getKey().hurtTime == 0) continue;
+            // Only a blow: one that burns in the sun holds on.
+            boolean struck = e.getKey().hurtTime > 0 && e.getKey().getLastDamageSource() instanceof DamageSource by && by.getEntity() != null;
+            if (hold.presses < STRUGGLES && !struck) continue;
             e.getKey().knockback(0.5, hold.victim.getX() - e.getKey().getX(), hold.victim.getZ() - e.getKey().getZ());
             hold.victim = null;
             hold.thinks = 0;

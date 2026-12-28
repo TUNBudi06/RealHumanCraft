@@ -62,7 +62,7 @@ public final class Ragdolls {
     record Game(boolean busy, int drawing) {}
 
     static Game game() {
-        return new Game(Shaders.active() || Minecraft.getInstance().getFps() < 40, Hardware.drawing());
+        return new Game(Minecraft.getInstance().getFps() < 40, Hardware.drawing());
     }
 
     /**
@@ -86,7 +86,7 @@ public final class Ragdolls {
         if (cards == null || !Engine.Part.RAGDOLLS.ready() || System.nanoTime() - asked < 1_000_000_000L) return;
         double seconds = (System.nanoTime() - asked) / 1e9;
         asked = System.nanoTime();
-        NativeEngine.graphicsLimit(ClientConfig.VIDEO_MEMORY.get() * 1024L * 1024, ClientConfig.CUDA.get().ordinal(), ClientConfig.CUDA_FROM.get());
+        NativeEngine.graphicsLimit(ClientConfig.videoMemory(Hardware.MEMORY) * 1024L * 1024, ClientConfig.CUDA.get().ordinal(), ClientConfig.CUDA_FROM.get());
         if (!warned && Hardware.wrongCard()) RealHumanCraft.LOG.warn("The game is drawn by {}, although this computer has a stronger card. On Linux, start it with prime-run or with "
                 + "__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia (AMD: DRI_PRIME=1)", Hardware.RENDERER);
         warned = true;

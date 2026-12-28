@@ -1,14 +1,15 @@
 package io.github.realhumancraft;
 
+import java.util.EnumSet;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
 
 /** The way there: this reads the ground around a mob, Rust picks the next step over it. */
@@ -16,6 +17,9 @@ final class Paths {
     /** Columns from the mob to the edge of what is looked at, and blocks up and down. */
     private static final int REACH = 12, SIDE = 2 * REACH + 1, UP = 2, DOWN = 3;
     private static final java.nio.ByteBuffer FLOORS = Engine.buffer(SIDE * SIDE);
+    /** No way through: what burns, stings or swallows, and shut doors. */
+    private static final Set<PathType> BARRED = EnumSet.of(PathType.LAVA, PathType.DAMAGE_FIRE, PathType.DAMAGE_OTHER, PathType.DAMAGE_CAUTIOUS,
+            PathType.POWDER_SNOW, PathType.DOOR_WOOD_CLOSED, PathType.DOOR_IRON_CLOSED);
 
     /** Where each one walking by Rust heads until its next think. */
     static final java.util.Map<PathfinderMob, Vec3> HEADING = new java.util.WeakHashMap<>();
@@ -64,17 +68,23 @@ final class Paths {
 
     /**
      * The height to stand at in a column, counted from the mob's feet, or NaN: something that carries with two
-     * blocks of room above, and nothing there that hurts, drowns or is too high to get over.
+     * blocks of room above, and nothing there that hurts, drowns, is shut or is too high to get over.
+     * What a block is, the game's own path types tell, so blocks of other mods count too.
      */
     static float floor(Level level, BlockPos.MutableBlockPos at, int x, int y, int z) {
+        var types = ((ServerLevel) level).getPathTypeCache();
         int free = 0, deep = 0;
         for (int dy = UP + 1; dy >= -DOWN - 1; dy--) {
             at.set(x, y + dy, z);
             var block = level.getBlockState(at);
-            if (dy <= 1 && hurts(block)) return Float.NaN;
+            var type = types.getOrCompute(level, at);
+            // Shut doors are left to the game's own search, which knows how to break a wooden one.
+            if (dy <= 1 && BARRED.contains(type)) return Float.NaN;
             var shape = block.getCollisionShape(level, at);
-            // An open door stands to the side.
-            if (shape.isEmpty() || block.getBlock() instanceof DoorBlock && block.getValue(DoorBlock.OPEN)) {
+            // An open door or trapdoor stands to the side.
+            // shortcut: which side is not looked at; do when a walker gets stuck on such a panel.
+            boolean aside = (type == PathType.DOOR_OPEN || type == PathType.TRAPDOOR) && block.hasProperty(BlockStateProperties.OPEN) && block.getValue(BlockStateProperties.OPEN);
+            if (shape.isEmpty() || aside) {
                 free++;
                 deep = block.getFluidState().is(FluidTags.WATER) ? deep + 1 : 0;
                 continue;
@@ -89,10 +99,6 @@ final class Paths {
             free = deep = 0;
         }
         return Float.NaN;
-    }
-
-    private static boolean hurts(BlockState block) {
-        return WalkNodeEvaluator.isBurningBlock(block) || block.is(Blocks.CACTUS) || block.is(Blocks.SWEET_BERRY_BUSH) || block.is(Blocks.POWDER_SNOW) || block.is(Blocks.WITHER_ROSE);
     }
 
     private Paths() {}

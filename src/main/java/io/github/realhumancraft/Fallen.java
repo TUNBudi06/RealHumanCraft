@@ -62,6 +62,8 @@ final class Fallen {
     private static final int STAGGER_ENDS = 10;
     /** Blocks per second a blow gives a body. */
     private static final double KICK = 18;
+    /** How far behind a part a block holds it. */
+    private static final double WEDGED = 0.25;
     /** Speed down from which a falling body hurts whoever is below. */
     private static final double CRUSHES = 5;
     /** Ticks after which a corpse begins to stiffen, is stiff, softens again and is soft. */
@@ -413,6 +415,15 @@ final class Fallen {
         return new Quaternionf(places[at + 3], places[at + 4], places[at + 5], places[at + 6]);
     }
 
+    /** Blocks stand right behind some part of it, so a push this way moves it nowhere. */
+    boolean jammed(Vec3 way) {
+        for (int i = 0; i < places.length / 7; i++) {
+            // Looked at a little above the part, so that the floor it lies on does not count.
+            if (!body.level().noCollision(AABB.ofSize(at(i).add(way.scale(WEDGED)).add(0, 0.1, 0), 0.1, 0.1, 0.1))) return true;
+        }
+        return false;
+    }
+
     /** Where the middle of a part is in the world. */
     Vec3 at(int part) {
         return origin.add(places[part * 7], places[part * 7 + 1], places[part * 7 + 2]);
@@ -525,7 +536,7 @@ final class Fallen {
 
     /** Falls on whoever is below, and takes them along. */
     private void land(Vec3 speed) {
-        for (var other : body.level().getEntitiesOfClass(LivingEntity.class, body.getBoundingBox().inflate(0.35, 0.6, 0.35), e -> e != body && e.isAlive() && !Vitals.limp(e))) {
+        for (var other : body.level().getEntitiesOfClass(LivingEntity.class, body.getBoundingBox().inflate(0.35, 0.6, 0.35), e -> e != body && e.isAlive() && !e.isInvulnerable() && !Vitals.limp(e))) {
             var hold = Carry.of(body);
             if (hold != null && hold.carrier() == other) continue;
             float mass = (float) (body.getBbWidth() * body.getBbWidth() * body.getBbHeight());

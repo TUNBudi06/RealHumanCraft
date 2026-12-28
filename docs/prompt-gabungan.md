@@ -20,8 +20,8 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 3 | Ragdoll dan tubuh: hitbox, armor per bagian, animasi meninggal, ragdoll nyangkut dan berguling, menyeret, pincang dan merangkak, efek kamera, gentayangan | Bab 5 dan 6, A-4 | selesai |
 | 4 | Gore dan semua efek 3D: tubuh bersegmen, 28 titik potong, luka dan darah 3D. Atas pesanmu, dikerjakan sampai selesai tanpa persetujuan per efek; sisanya di `tahap-4-gore.md` | Bab 7 | selesai |
 | 5 | AI mob di Rust, zombie, dan medis zombie | Bab 8 | sebagian selesai, lihat `tahap-5-zombie.md` |
-| K1 | Koreksi kecil: tersandung, shader pack, jalur jalan Rust, VRAM, anggaran tick | L5 b.708-720, b.329, L6 b.384-385 | **berikutnya** |
-| H | HUD petunjuk tombol yang berubah otomatis menurut item yang dipegang atau dipakai (pedang, buku, perban, jam tangan) dan keadaan saat itu; datanya per item atau tag item, jadi item mod lain ikut. Dengan tombol yang diatur pemain di Controls dan `KEYBINDS.md` untuk aksi yang sudah ada. Didahulukan atas permintaanmu | L5-33, L5-32 | belum |
+| K1 | Koreksi kecil: tersandung, shader pack, jalur jalan Rust, VRAM, anggaran tick | L5 b.708-720, b.329, L6 b.384-385 | selesai |
+| H | HUD petunjuk tombol yang berubah otomatis menurut item yang dipegang atau dipakai (pedang, buku, perban, jam tangan) dan keadaan saat itu; datanya per item atau tag item, jadi item mod lain ikut. Dengan tombol yang diatur pemain di Controls dan `KEYBINDS.md` untuk aksi yang sudah ada. Didahulukan atas permintaanmu | L5-33, L5-32 | **berikutnya** |
 | 6 | Medis: pengobatan per bagian tubuh (mulai dari layar tubuh interaktif), item sisanya, bius, transplantasi, racun | Bab 9, L5-1 sampai L5-7 bagian medis | sebagian selesai, lihat `tahap-6-medis.md` |
 | K2 | Koreksi besar: tanpa HP untuk semua makhluk, satu jalur data tubuh, versi save, pilihan GPU per sistem dan `realhumancraft-perf.log`, satu render untuk FPP dan TPP | L6 b.223-237, b.407-421, b.325-331, b.399-405, L5 b.373-411 | belum |
 | 7 | Pertarungan dan mode bertarung otomatis, gerakan per senjata, lempar, item 3D, lalu jongkok, tiarap, lompat, panjat, duduk | Bab 10, L3-7.146 sampai L3-7.175, L5-13 sampai L5-20, L5-24, L5-25, L5-30, L5-31, L5-34 sampai L5-36, L6 b.239-323 | belum |
@@ -91,15 +91,10 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 
 ## Kode yang sudah jadi dan kena koreksi
 
-Hasil pencarian di kode pada 29 Desember 2026.
+Hasil pencarian di kode pada 29 Desember 2026. Yang termasuk K1 sudah dibetulkan.
 
 | Koreksi | Yang kena | Tahap |
 |---|---|---|
-| Tersandung | `Tumbles.java`: `tick` dan `stumble` menjatuhkan orang karena mayat (peluang 30%) dan barang (3%). Benda diam belum membuat tersandung sama sekali | K1 |
-| Shader pack | `ShaderWarning.java`, `Shaders.java`, empat batas di `ClientConfig.java`, `RealHumanCraftClient.java`, `Ragdolls.java` (`game.busy`), `Skin.java`, satu langkah `DevChecks.java`, teks bahasa. Peta normal/specular tidak ada | K1 |
-| Jalur jalan | `Paths.java`: `rustPaths` menyala sebagai bawaan. Yang sudah dites di game: pintu kayu terbuka, api unggun, pagar, air dalam, undakan. Lava, magma, kaktus, beri, salju bubuk, pintu besi, gerbang, pintu jebakan, dan jurang belum dites, jadi bawaannya dimatikan sampai lulus | K1 |
-| VRAM | `ClientConfig.java`: bawaan 512 MB dan angka tiap preset | K1 |
-| Anggaran tick | `ServerTests.java`: tes 20 pemain dan 100 mob gagal di atas 2 md. Penurun detail di `DeviceConfig.java` melihat waktu seluruh server (40 md), belum waktu mod ini sendiri | K1 |
 | Tanpa HP | `Vitals.apply` menulis kondisi tubuh ke HP dan membunuh lewat `hurt`; `Injuries.onDamage` masih meneruskan damage vanilla (pukulan seharga HP penuh langsung membunuh, dan mob selain pemain mati karena HP habis); juga `Fallen`, `Tumbles`, `Scrapes`, `Hitboxes`, `Limbs`, `Undead`, `Bodies`, `Ghost`, `Gait`, `BodySimCommand` | K2 |
 | Satu render FPP dan TPP | `Senses.onHand` masih memakai tangan FPP vanilla | K2 |
 | AI mob | `Undead.java` dan `Paths.java`: Rust memilih tujuan, tapi jalan dan sasaran masih lewat goal dan navigasi vanilla. Mob selain zombie sepenuhnya vanilla | K3 |

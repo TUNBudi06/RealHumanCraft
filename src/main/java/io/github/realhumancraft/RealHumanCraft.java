@@ -54,6 +54,8 @@ public final class RealHumanCraft {
 
     /** What this mod adds to a server tick, on average. */
     static double tickMicros;
+    /** Microseconds of a tick this mod may take on average; 20 ms is the hard limit. */
+    private static final double OWN = 8000;
 
     public RealHumanCraft(IEventBus modBus, ModContainer mod) {
         mod.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
@@ -149,7 +151,7 @@ public final class RealHumanCraft {
             });
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
             timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
-            Cost.Side.SERVER.tick(0, 0, e.getServer().getAverageTickTimeNanos() / 1e6, DeviceConfig.TICK_LIMIT.get(), 0);
+            Cost.Side.SERVER.tick(0, 0, load(e.getServer().getAverageTickTimeNanos() / 1e6, tickMicros, DeviceConfig.TICK_LIMIT.get()), DeviceConfig.TICK_LIMIT.get(), 0);
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
             tickMicros += ((System.nanoTime() - start) / 1000.0 - tickMicros) * 0.05;
         });
@@ -167,6 +169,11 @@ public final class RealHumanCraft {
             Vitals.clear();
             Cost.Side.SERVER.reset();
         });
+    }
+
+    /** Milliseconds to hold against the limit of the whole server: this mod over its own share counts as much. */
+    static double load(double server, double micros, int limit) {
+        return Math.max(server, micros / OWN * limit);
     }
 
     static void timed(Cost cost, Runnable work) {

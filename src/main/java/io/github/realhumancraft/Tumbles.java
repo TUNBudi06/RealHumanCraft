@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,6 +14,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -21,14 +24,27 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** What takes people off their feet while they live: blows, corpses in the way, crashes, sand, and bad dreams. */
+/**
+ * What takes people off their feet while they live: blows, steps and jammed bodies on the run, crashes, sand, and bad
+ * dreams. Whatever can give way (bodies, creatures, items) is pushed aside instead and only makes one stagger.
+ */
 final class Tumbles {
     /** Damage (of 20) from which a blow on a leg stops a runner, and from which a blow or blast can knock anyone over. */
     private static final float LEG = 1.5f, PUSH = 5, BLAST = 4;
     /** Chance for each point of damage above PUSH, and with a running start or for weak legs. */
     private static final float EACH = 0.09f, START = 0.2f, WEAK = 0.4f;
-    /** Chance to stumble over a corpse and over an item, and how much more in the dark or in fear. */
-    private static final float CORPSE = 0.3f, ITEM = 0.03f, DARK = 2.2f, FEAR = 1.6f;
+    /** Chance to stumble over a body that is jammed, and how much more in the dark or in fear. */
+    private static final float JAMMED = 0.3f, DARK = 2.2f, FEAR = 1.6f;
+    /** Chance to trip on each step up at a run; the self-test of the server makes it certain. */
+    static float step = 0.01f;
+    /** Height of a step that can catch a foot: from a slab or stair to a whole block. */
+    private static final double LOW = 0.4, HIGH = 1.1;
+    /** Ticks a stagger slows, and the share of speed it takes. */
+    private static final int STAGGERS = 10;
+    private static final float SLOWED = 0.35f;
+    private static final ResourceLocation STAGGER = Injuries.id("stagger");
+    /** A foot meets a body this near its middle. */
+    private static final double NEAR = 0.45;
     /** Ticks before the same person can stumble again, and before a blow can knock over someone who just got up. */
     private static final int CAREFUL = 40, STEADY = 100;
     /** Speed of a vehicle in blocks per tick that throws people off when it is suddenly gone. */
@@ -39,7 +55,9 @@ final class Tumbles {
     /** A block that falls faster than this (blocks per tick) takes people down. */
     private static final double HEAVY = 0.35;
 
-    private static final Map<LivingEntity, Integer> TRIED = new WeakHashMap<>(), DOWN = new WeakHashMap<>();
+    private static final Map<LivingEntity, Integer> TRIED = new WeakHashMap<>(), DOWN = new WeakHashMap<>(), SHAKEN = new WeakHashMap<>();
+    /** Height of the ground last stood on. */
+    private static final Map<LivingEntity, Double> GROUND = new WeakHashMap<>();
     private static final Map<LivingEntity, Ride> RIDES = new WeakHashMap<>();
     private static final List<FallingBlockEntity> BLOCKS = new ArrayList<>();
 
@@ -83,18 +101,59 @@ final class Tumbles {
     // --- Each tick ----------------------------------------------------------
 
     static void tick(MinecraftServer server) {
+        SHAKEN.forEach((body, since) -> {
+            if (body.tickCount - since >= STAGGERS) body.getAttribute(Attributes.MOVEMENT_SPEED).removeModifier(STAGGER);
+        });
         if (!ServerConfig.TUMBLES.get()) return;
         for (var player : server.getPlayerList().getPlayers()) {
             crash(player);
             if (player.isSleeping() && player.tickCount % SLEEP_CHECK == 0) sleep(player);
-            if (Dying.runs(player) && player.onGround() && !player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox(), ItemEntity::onGround).isEmpty()) stumble(player, ITEM);
+        }
+        for (var level : server.getAllLevels()) {
+            for (var e : level.getEntities(EntityTypeTest.forClass(LivingEntity.class), e -> e.onGround() && walker(e))) walk(e);
         }
         for (var f : List.copyOf(Fallen.ALL.values())) {
             if (f.id < 0 || Carry.of(f.body) != null) continue;
-            for (var e : f.body.level().getEntitiesOfClass(LivingEntity.class, new AABB(f.at(0), f.at(0)).inflate(0.45, 0.3, 0.45), e -> person(e) && e != f.body && e.onGround() && Dying.runs(e))) stumble(e, CORPSE);
+            for (var e : f.body.level().getEntitiesOfClass(LivingEntity.class, new AABB(f.at(0), f.at(0)).inflate(NEAR, 0.3, NEAR), e -> e != f.body && e.onGround() && Orders.walks(e) && walker(e))) trod(e, f);
         }
         if (server.getTickCount() % SLEEP_CHECK == 0) for (var level : server.getAllLevels()) villagers(level);
         BLOCKS.removeIf(b -> b.isRemoved() || !buries(b));
+    }
+
+    /** Those who walk on two legs like people. */
+    private static boolean walker(LivingEntity e) {
+        return person(e) || Gait.likePerson(e);
+    }
+
+    /** Items fly off the feet, a runner bumps into creatures, and a step up can catch a foot. */
+    private static void walk(LivingEntity body) {
+        Double before = GROUND.put(body, body.getY());
+        if (!Orders.walks(body)) return;
+        boolean runs = Dying.runs(body);
+        Vec3 way = Orders.speed(body).scale(0.05);
+        for (var item : body.level().getEntitiesOfClass(ItemEntity.class, body.getBoundingBox(), ItemEntity::onGround)) {
+            item.setDeltaMovement(way.x, 0.1, way.z);
+            item.hasImpulse = true;
+            if (runs) stagger(body);
+        }
+        if (!runs) return;
+        // Minecraft itself pushes the creature.
+        if (!body.level().getEntitiesOfClass(LivingEntity.class, body.getBoundingBox(), e -> e != body && e.isAlive() && !e.isSpectator() && !Vitals.limp(e)).isEmpty()) stagger(body);
+        if (before != null && body.getY() - before > LOW && body.getY() - before < HIGH) stumble(body, step);
+    }
+
+    /** The ragdoll itself is pushed by whoever walks through it, see Orders; only one that can't give way can trip. */
+    private static void trod(LivingEntity walker, Fallen f) {
+        if (Dying.runs(walker) && f.jammed(Orders.speed(walker).multiply(1, 0, 1).normalize())) stumble(walker, JAMMED);
+        else stagger(walker);
+    }
+
+    /** Caught for a moment, and on. */
+    private static void stagger(LivingEntity body) {
+        if (body.tickCount - SHAKEN.getOrDefault(body, -CAREFUL) < CAREFUL) return;
+        SHAKEN.put(body, body.tickCount);
+        body.getAttribute(Attributes.MOVEMENT_SPEED).addOrUpdateTransientModifier(new AttributeModifier(STAGGER, -SLOWED, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        Vitals.react(body, body.getRandom().nextBoolean() ? "hit_left_leg" : "hit_right_leg");
     }
 
     private static void stumble(LivingEntity body, float chance) {
@@ -185,6 +244,9 @@ final class Tumbles {
         RIDES.clear();
         TRIED.clear();
         DOWN.clear();
+        SHAKEN.keySet().forEach(body -> body.getAttribute(Attributes.MOVEMENT_SPEED).removeModifier(STAGGER));
+        SHAKEN.clear();
+        GROUND.clear();
     }
 
     private Tumbles() {}

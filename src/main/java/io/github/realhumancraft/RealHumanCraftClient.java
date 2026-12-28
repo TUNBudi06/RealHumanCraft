@@ -165,7 +165,6 @@ public final class RealHumanCraftClient {
             BodyBatch.CLIENT.run();
         });
         ClientConfig.followPreset();
-        ShaderWarning.tick(mc);
         if (mc.isPaused()) return;
         RealHumanCraft.timed(Cost.RAGDOLLS, () -> Ragdolls.tick(mc));
         Engine.report(line -> Minecraft.getInstance().player.displayClientMessage(line, false));
@@ -181,7 +180,7 @@ public final class RealHumanCraftClient {
         Embedded.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.SKIN, () -> Skin.tick(mc));
         RealHumanCraft.timed(Cost.BLOOD, () -> Blood.tick(mc));
-        Cost.Side.CLIENT.tick(ClientConfig.FPS.get(), limiter(mc), mc.getFrameTimeNs() / 1e6, 0, Shaders.tooHeavy() ? 3 : 0);
+        Cost.Side.CLIENT.tick(ClientConfig.FPS.get(), limiter(mc), mc.getFrameTimeNs() / 1e6, 0, 0);
     }
 
     /** Your body, then what everything costs, then nothing. */

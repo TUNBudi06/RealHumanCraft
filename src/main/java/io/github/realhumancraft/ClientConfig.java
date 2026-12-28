@@ -41,7 +41,7 @@ final class ClientConfig {
 
     /** A set of values for all settings that cost frames or memory. */
     enum Preset implements TranslatableEnum {
-        LAPTOP_LOW(12, 10, 128, 12, 200), LAPTOP_MEDIUM(40, 30, 512, 5, 600), STRONG_PC(150, 90, 1024, 2, 1500);
+        LAPTOP_LOW(12, 10, 128, 12, 200), LAPTOP_MEDIUM(40, 30, 2048, 5, 600), STRONG_PC(150, 90, 4096, 2, 1500);
 
         final int ragdolls, seconds, videoMemory, skinTicks, stains;
 
@@ -61,7 +61,6 @@ final class ClientConfig {
 
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Preset> PRESET;
-    static final ModConfigSpec.BooleanValue SHADER_WARNING;
     static final ModConfigSpec.IntValue EFFECTS, SHAKE, BODY_SOUNDS;
     static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY, FPS;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN, LENS, DEPTH;
@@ -89,8 +88,6 @@ final class ClientConfig {
         SHAKE = b.comment("How much blows shake your view, in percent; 0 for not at all").defineInRange("shake", 100, 0, 100);
         b.translation("realhumancraft.configuration.bodySounds");
         BODY_SOUNDS = b.comment("Your own heartbeat and ringing ears, in percent; 0 for none").defineInRange("bodySounds", 100, 0, 100);
-        b.translation("realhumancraft.configuration.shaderWarning");
-        SHADER_WARNING = b.comment("Warn when a shader pack is on and the graphics card is not strong enough for it").define("shaderWarning", true);
         b.translation("realhumancraft.configuration.strongMemory");
         STRONG_MEMORY = b.comment("Megabytes of video memory from which a graphics card may count as strong").defineInRange("strongMemory", 6000, 0, 100000);
         b.translation("realhumancraft.configuration.ragdolls");
@@ -106,7 +103,7 @@ final class ClientConfig {
         b.translation("realhumancraft.configuration.split");
         SPLIT = b.comment("Percent of the work for the discrete card when compute is SPLIT").defineInRange("split", 70, 0, 100);
         b.translation("realhumancraft.configuration.videoMemory");
-        VIDEO_MEMORY = b.comment("Most megabytes this mod uses on a graphics card with its own memory; beyond that the other card or the CPU works").defineInRange("videoMemory", 512, 0, 8192);
+        VIDEO_MEMORY = b.comment("Most megabytes this mod uses on a graphics card with its own memory; beyond that the other card or the CPU works").defineInRange("videoMemory", 2048, 0, 8192);
         b.translation("realhumancraft.configuration.cuda");
         CUDA = b.comment("Whether an NVIDIA card does heavy work through CUDA; AUTO measures first which way is faster").defineEnum("cuda", Cuda.AUTO);
         b.translation("realhumancraft.configuration.cudaFrom");
@@ -149,22 +146,26 @@ final class ClientConfig {
         applied = chosen;
     }
 
-    // With shaders on a weak card nothing gets more than the lightest preset, whatever is set. While the game is slow
-    // everything gets a part of its setting.
+    // While the game is slow everything gets a part of its setting.
     static int ragdolls() {
-        return Shaders.tooHeavy() ? Math.min(MAX.get(), Preset.LAPTOP_LOW.ragdolls) : Math.max(1, MAX.get() * Math.min(Cost.RAGDOLLS.pick(100, 70, 45, 25), Cost.DRAW_RAGDOLLS.pick(100, 70, 45, 25)) / 100);
+        return Math.max(1, MAX.get() * Math.min(Cost.RAGDOLLS.pick(100, 70, 45, 25), Cost.DRAW_RAGDOLLS.pick(100, 70, 45, 25)) / 100);
     }
 
     static int seconds() {
-        return Shaders.tooHeavy() ? Math.min(SECONDS.get(), Preset.LAPTOP_LOW.seconds) : SECONDS.get();
+        return SECONDS.get();
     }
 
     static int skinTicks() {
-        return Shaders.tooHeavy() ? Math.max(SKIN_TICKS.get(), Preset.LAPTOP_LOW.skinTicks) : SKIN_TICKS.get() * Cost.SKIN.pick(1, 2, 3, 5);
+        return SKIN_TICKS.get() * Cost.SKIN.pick(1, 2, 3, 5);
     }
 
     static int stains() {
-        return Shaders.tooHeavy() ? Math.min(STAINS.get(), Preset.LAPTOP_LOW.stains) : STAINS.get() * Cost.BLOOD.pick(100, 60, 35, 15) / 100;
+        return STAINS.get() * Cost.BLOOD.pick(100, 60, 35, 15) / 100;
+    }
+
+    /** Megabytes of video memory to take at most: half of the card stays for Minecraft, when its size is known. */
+    static int videoMemory(int card) {
+        return card > 0 ? Math.min(VIDEO_MEMORY.get(), card / 2) : VIDEO_MEMORY.get();
     }
 
     private ClientConfig() {}

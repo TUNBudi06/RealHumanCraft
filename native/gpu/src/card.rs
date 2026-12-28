@@ -18,7 +18,7 @@ pub const FAILED: u8 = 3;
 const IDLE: Duration = Duration::from_secs(60);
 
 /// Bytes our buffers may take on a card with its own memory.
-static LIMIT: AtomicU64 = AtomicU64::new(512 << 20);
+static LIMIT: AtomicU64 = AtomicU64::new(2048 << 20);
 static CARDS: OnceLock<Vec<Card>> = OnceLock::new();
 
 pub fn set_limit(bytes: u64) {

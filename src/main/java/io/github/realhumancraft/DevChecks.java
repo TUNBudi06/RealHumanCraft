@@ -98,7 +98,7 @@ final class DevChecks {
             return;
         }
         // The death screen may be up during the last check, and another one while in bed.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof ShaderWarning) && !(mc.screen instanceof DeathView.Notes)) return;
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof DeathView.Notes)) return;
         age++;
         if (age == 1) {
             RealHumanCraftClient.panelOpen = true;
@@ -745,7 +745,7 @@ final class DevChecks {
         }
     }
 
-    private static boolean weak, held;
+    private static boolean held;
     private static final float[] breath = {9, 0};
     private static float knee, dip;
 
@@ -801,28 +801,11 @@ final class DevChecks {
                 player.connection.sendCommand("bodysim bench");
                 player.connection.sendCommand("bodysim status");
             }
-            case 140 -> {
-                // A real shader pack is not installed, so the self-test only pretends.
-                Shaders.pretended = true;
-                ClientConfig.PRESET.set(ClientConfig.Preset.STRONG_PC);
-            }
-            case 145 -> {
-                weak = ClientConfig.MAX.get() == 150 && ClientConfig.ragdolls() == 12;
-                if (mc.screen instanceof ShaderWarning w) ((Button) w.children().get(3)).onPress();
-            }
-            case 148 -> {
-                // "Keep" changes nothing, and the question does not come back by itself.
-                weak &= mc.screen == null && Shaders.active() && ClientConfig.SHADER_WARNING.get();
-                ShaderWarning.forget();
-            }
-            case 150 -> {
-                photograph(mc, "shader_warning");
-                if (mc.screen instanceof ShaderWarning w) ((Button) w.children().get(2)).onPress();
-            }
+            case 140 -> ClientConfig.PRESET.set(ClientConfig.Preset.STRONG_PC);
             case 155 -> {
                 RealHumanCraft.LOG.info("1000 ragdolls on the last card: {} ms", NativeEngine.graphicsSpeed(Ragdolls.cards.length - 1));
-                step("presets and shaders", weak && !Shaders.active() && mc.screen == null && ClientConfig.ragdolls() == 150,
-                        "%s with %d MB is strong: %s; the warning came, kept the shaders, then switched them off: %s".formatted(Hardware.RENDERER, Hardware.MEMORY, Hardware.strong(), !Shaders.active()));
+                step("presets", ClientConfig.ragdolls() == 150 && ClientConfig.VIDEO_MEMORY.get() == 4096,
+                        "%s with %d MB: the strong preset gives %d ragdolls and %d MB".formatted(Hardware.RENDERER, Hardware.MEMORY, ClientConfig.ragdolls(), ClientConfig.VIDEO_MEMORY.get()));
                 ClientConfig.PRESET.set(ClientConfig.Preset.LAPTOP_MEDIUM);
             }
             case 170 -> {

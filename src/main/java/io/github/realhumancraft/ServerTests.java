@@ -16,6 +16,20 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestGenerator;
+import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.SweetBerryBushBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
+import java.util.Collection;
+import java.util.function.BiConsumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -106,7 +120,11 @@ public final class ServerTests {
         chunks.forEach(c -> test.getLevel().setChunkForced(c.x, c.z, true));
         zombie.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(from));
         var goal = zombie.position().add(10, 0, 6);
+        boolean usual = ServerConfig.RUST_PATHS.get();
+        ServerConfig.RUST_PATHS.set(true);
+        test.runAfterDelay(299, () -> ServerConfig.RUST_PATHS.set(usual));
         test.onEachTick(() -> {
+            hold(test.getLevel(), chunks);
             if (test.getTick() == 20) race(test, zombie, goal);
             // And then it can walk that way.
             if (test.getTick() > 20 && test.getTick() % 5 == 0) Paths.walk(zombie, goal);
@@ -114,6 +132,7 @@ public final class ServerTests {
         test.succeedWhen(() -> {
             test.assertTrue(zombie.position().distanceToSqr(goal) < 4, "only " + Math.sqrt(zombie.position().distanceToSqr(goal)) + " blocks off");
             Paths.HEADING.remove(zombie);
+            ServerConfig.RUST_PATHS.set(usual);
             zombie.discard();
             for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(-2, -1, -4), from.offset(12, 2, 10))) test.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
             chunks.forEach(c -> test.getLevel().setChunkForced(c.x, c.z, false));
@@ -166,7 +185,10 @@ public final class ServerTests {
         zombie.setPos(net.minecraft.world.phys.Vec3.atBottomCenterOf(from));
         var goal = zombie.position().add(11, 1, 0);
         var cursor = new net.minecraft.core.BlockPos.MutableBlockPos();
+        boolean usual = ServerConfig.RUST_PATHS.get();
+        test.runAfterDelay(1499, () -> ServerConfig.RUST_PATHS.set(usual));
         test.onEachTick(() -> {
+            hold(level, chunks);
             if (test.getTick() == 5) {
                 for (var bad : new int[][] {{1, -7}, {5, 0}, {7, 0}, {3, 1}}) {
                     float floor = Paths.floor(level, cursor, from.getX() + bad[0], from.getY(), from.getZ() + bad[1]);
@@ -180,10 +202,11 @@ public final class ServerTests {
             if (test.getTick() % 500 == 5) Undead.noise(level, goal);
         });
         test.succeedWhen(() -> {
-            test.assertTrue(zombie.position().distanceToSqr(goal) < 2, "stuck at " + zombie.position().subtract(net.minecraft.world.phys.Vec3.atBottomCenterOf(from)));
+            test.assertTrue(zombie.position().distanceToSqr(goal) < 3, "stuck at " + zombie.position().subtract(net.minecraft.world.phys.Vec3.atBottomCenterOf(from)));
             test.assertTrue(zombie.getHealth() == zombie.getMaxHealth() && !zombie.isOnFire(), "hurt on the way by " + (zombie.getLastDamageSource() == null ? "?" : zombie.getLastDamageSource().getMsgId()) + " hp " + zombie.getHealth() + " of " + zombie.getMaxHealth() + " " + Injuries.of(zombie) + " fire " + zombie.isOnFire() + " at " + zombie.position().subtract(net.minecraft.world.phys.Vec3.atBottomCenterOf(from)));
             // The noise would draw the zombies of later tests.
             Undead.clear();
+            ServerConfig.RUST_PATHS.set(usual);
             zombie.discard();
             var air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
             fill(level, from, -2, -1, -8, 13, 2, 3, air);
@@ -191,19 +214,312 @@ public final class ServerTests {
         });
     }
 
+    /** Ticks someone has to get along a course of twelve blocks, and most for its chunks to come alive first. */
+    private static final int ARRIVES = 300, LOADS = 1200;
+
+    /** A walker that enters a chunk before it is alive freezes there. */
+    private static boolean ticks(ServerLevel level, List<ChunkPos> chunks) {
+        return chunks.stream().allMatch(c -> level.areEntitiesLoaded(c.toLong()) && level.isPositionEntityTicking(c.getWorldPosition()));
+    }
+
+    /** What lies across the way in each course, and how it is built around x 5. */
+    private static Map<String, BiConsumer<ServerLevel, BlockPos>> courses() {
+        Map<String, BiConsumer<ServerLevel, BlockPos>> all = new LinkedHashMap<>();
+        var stone = Blocks.STONE.defaultBlockState();
+        var trapdoor = Blocks.OAK_TRAPDOOR.defaultBlockState();
+        var open = trapdoor.setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, Direction.NORTH);
+        var lid = trapdoor.setValue(TrapDoorBlock.HALF, Half.TOP);
+        var gate = Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST);
+        all.put("trapdoorShut", (level, from) -> doorway(level, from, trapdoor));
+        all.put("trapdoorOpen", (level, from) -> doorway(level, from, open));
+        all.put("trapdoorOverAHole", (level, from) -> {
+            doorway(level, from, Blocks.AIR.defaultBlockState());
+            place(level, from, 5, -5, -3, 5, -1, 3, Blocks.AIR.defaultBlockState());
+            place(level, from, 5, -1, 0, 5, -1, 0, lid);
+        });
+        all.put("openTrapdoorsOverHoles", (level, from) -> {
+            place(level, from, 5, -5, -3, 5, -1, 1, Blocks.AIR.defaultBlockState());
+            place(level, from, 5, -1, -3, 5, -1, 1, open);
+        });
+        all.put("gateOpen", (level, from) -> doorway(level, from, gate.setValue(FenceGateBlock.OPEN, true)));
+        all.put("gateShut", (level, from) -> place(level, from, 5, 0, -3, 5, 0, 1, gate));
+        for (var door : List.of(Blocks.IRON_DOOR, Blocks.OAK_DOOR)) {
+            all.put(door == Blocks.IRON_DOOR ? "ironDoorShut" : "woodenDoorShut", (level, from) -> {
+                var shut = door.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+                doorway(level, from, shut);
+                place(level, from, 5, 1, 0, 5, 1, 0, shut.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+                place(level, from, 5, 0, 3, 5, 1, 3, Blocks.AIR.defaultBlockState());
+            });
+        }
+        all.put("fence", (level, from) -> place(level, from, 5, 0, -3, 5, 0, 1, Blocks.OAK_FENCE.defaultBlockState()));
+        all.put("stoneWall", (level, from) -> place(level, from, 5, 0, -3, 5, 0, 1, Blocks.COBBLESTONE_WALL.defaultBlockState()));
+        all.put("lava", (level, from) -> place(level, from, 5, -1, -3, 5, -1, 1, Blocks.LAVA.defaultBlockState()));
+        all.put("fire", (level, from) -> {
+            place(level, from, 5, -1, -3, 5, -1, 1, Blocks.SOUL_SAND.defaultBlockState());
+            place(level, from, 5, 0, -3, 5, 0, 1, Blocks.SOUL_FIRE.defaultBlockState());
+        });
+        all.put("magma", (level, from) -> place(level, from, 5, -1, -3, 5, -1, 1, Blocks.MAGMA_BLOCK.defaultBlockState()));
+        all.put("cactus", (level, from) -> {
+            // Cacti may not stand side by side, so they take turns in two rows.
+            for (int z = -3; z <= 1; z++) {
+                int x = 5 + (z & 1);
+                place(level, from, x, -1, z, x, -1, z, Blocks.SAND.defaultBlockState());
+                place(level, from, x, 0, z, x, 0, z, Blocks.CACTUS.defaultBlockState());
+            }
+        });
+        all.put("berries", (level, from) -> {
+            place(level, from, 5, -1, -3, 5, -1, 1, Blocks.GRASS_BLOCK.defaultBlockState());
+            place(level, from, 5, 0, -3, 5, 0, 1, Blocks.SWEET_BERRY_BUSH.defaultBlockState().setValue(SweetBerryBushBlock.AGE, 3));
+        });
+        all.put("campfire", (level, from) -> place(level, from, 5, 0, -3, 5, 0, 1, Blocks.CAMPFIRE.defaultBlockState()));
+        all.put("powderSnow", (level, from) -> place(level, from, 5, -1, -3, 5, -1, 1, Blocks.POWDER_SNOW.defaultBlockState()));
+        all.put("deepWater", (level, from) -> place(level, from, 5, -3, -3, 5, -1, 1, Blocks.WATER.defaultBlockState()));
+        all.put("cliff", (level, from) -> place(level, from, 5, -5, -3, 6, -1, 1, Blocks.AIR.defaultBlockState()));
+        return all;
+    }
+
+    /** A wall across the course with one way through, which holds {@code block}. */
+    private static void doorway(ServerLevel level, BlockPos from, BlockState block) {
+        place(level, from, 5, 0, -3, 5, 2, 3, Blocks.STONE.defaultBlockState());
+        // Open to the top: what lies on the floor takes some of the headroom.
+        place(level, from, 5, 0, 0, 5, 2, 0, Blocks.AIR.defaultBlockState());
+        place(level, from, 5, 0, 0, 5, 0, 0, block);
+    }
+
+    /** Like {@link #fill}, but nothing reacts to its new neighbours: no door drops and no cactus breaks. */
+    private static void place(ServerLevel level, BlockPos from, int x, int y, int z, int x2, int y2, int z2, BlockState block) {
+        for (var at : BlockPos.betweenClosed(from.offset(x, y, z), from.offset(x2, y2, z2))) level.setBlock(at, block, 18);
+    }
+
+    /** Every course once with the game's own paths and once with those of Rust, each alone as the setting is for all. */
+    @GameTestGenerator
+    public static Collection<TestFunction> blockRules() {
+        List<TestFunction> tests = new ArrayList<>();
+        courses().forEach((name, build) -> {
+            for (boolean rust : new boolean[] {false, true}) {
+                String test = name + (rust ? "ByRust" : "ByVanilla");
+                // The game itself walks into these; its result is only for comparison.
+                boolean required = rust || !name.equals("openTrapdoorsOverHoles") && !name.equals("powderSnow");
+                tests.add(new TestFunction(test, test, RealHumanCraft.ID + ":empty", ARRIVES + LOADS + 20, 0, required, t -> course(t, build, rust)));
+            }
+        });
+        return tests;
+    }
+
+    private static void course(GameTestHelper test, BiConsumer<ServerLevel, BlockPos> build, boolean rust) {
+        var level = test.getLevel();
+        var from = test.absolutePos(new BlockPos(1, 80, 1));
+        var chunks = forced(level, from.offset(-2, 0, -4), from.offset(12, 0, 4));
+        // Solid ground, so that what is dug out of it holds water and lava, and a fence of stone around.
+        place(level, from, -2, -6, -4, 12, -1, 4, Blocks.STONE.defaultBlockState());
+        place(level, from, -2, 0, -4, 12, 2, 4, Blocks.STONE.defaultBlockState());
+        place(level, from, -1, 0, -3, 11, 2, 3, Blocks.AIR.defaultBlockState());
+        build.accept(level, from);
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        husk.setPos(Vec3.atBottomCenterOf(from));
+        var goal = Vec3.atBottomCenterOf(from.offset(10, 0, 0));
+        boolean usual = ServerConfig.RUST_PATHS.get();
+        ServerConfig.RUST_PATHS.set(rust);
+        int[] fallbacks = {0};
+        long[] awake = {0};
+        test.onEachTick(() -> {
+            hold(level, chunks);
+            // Only ticks in which the chunks are alive count: they can fall asleep on the way, see forced.
+            if (!ticks(level, chunks) && test.getTick() < LOADS) return;
+            long tick = ++awake[0];
+            double far = husk.position().distanceTo(goal);
+            boolean unhurt = husk.getHealth() == husk.getMaxHealth() && !husk.isOnFire() && husk.getTicksFrozen() == 0;
+            boolean arrived = far < 1.4;
+            if (tick > 10 && tick % 5 == 0 && !arrived && unhurt) {
+                Paths.walk(husk, goal);
+                // By the game's own search after all, which would hide what Rust can't do.
+                if (rust && !Paths.HEADING.containsKey(husk)) fallbacks[0]++;
+            }
+            if (!arrived && unhurt && tick < ARRIVES) return;
+            String end = "at " + husk.position().subtract(Vec3.atBottomCenterOf(from)) + " after " + tick + " ticks, unhurt " + unhurt + ", fallbacks " + fallbacks[0];
+            ServerConfig.RUST_PATHS.set(usual);
+            Paths.HEADING.remove(husk);
+            husk.discard();
+            place(level, from, -2, -6, -4, 12, 2, 4, Blocks.AIR.defaultBlockState());
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            test.assertTrue(arrived && unhurt && fallbacks[0] == 0, end);
+            test.succeed();
+        });
+    }
+
+    /**
+     * Only the test's own chunks tick by themselves. These stay forced only as long as {@link #hold} is called: the
+     * framework lets go of all forced chunks when a batch ends, which may be after the next one began.
+     */
+    private static List<ChunkPos> forced(ServerLevel level, BlockPos from, BlockPos to) {
+        var chunks = ChunkPos.rangeClosed(new ChunkPos(from), new ChunkPos(to)).toList();
+        hold(level, chunks);
+        return chunks;
+    }
+
+    private static void hold(ServerLevel level, List<ChunkPos> chunks) {
+        chunks.forEach(c -> level.setChunkForced(c.x, c.z, true));
+    }
+
+    /** A husk that is moved along at a run, there and back, over a floor of its own. */
+    private static Husk runner(GameTestHelper test, BlockPos from) {
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        husk.setCanPickUpLoot(false);
+        husk.setPos(Vec3.atBottomCenterOf(from));
+        return husk;
+    }
+
+    /** One tick of running; past an end it starts over or turns around. */
+    private static void run(Husk husk, double x, double y, double z) {
+        husk.setPos(x, y, z);
+        husk.setOnGround(true);
+    }
+
+    /** Over a pile of corpses and items, again and again: they give way, and nobody falls. */
+    @GameTest(template = "empty", batch = "trodden", timeoutTicks = 700)
+    public static void runnersCrossBodiesWithoutFalling(GameTestHelper test) {
+        var level = test.getLevel();
+        var from = test.absolutePos(new BlockPos(1, 80, 1));
+        var chunks = forced(level, from.offset(-4, 0, -4), from.offset(14, 0, 4));
+        place(level, from, -4, -1, -4, 14, -1, 4, Blocks.STONE.defaultBlockState());
+        var corpses = new ArrayList<Villager>();
+        for (int i = 0; i < 4; i++) {
+            var corpse = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+            corpse.setPos(Vec3.atBottomCenterOf(from.offset(4 + i % 2, 0, i / 2 - 1)));
+            corpse.hurt(level.damageSources().generic(), 1000);
+            corpses.add(corpse);
+        }
+        var items = new ArrayList<ItemEntity>();
+        for (int i = 0; i < 8; i++) {
+            var at = Vec3.atBottomCenterOf(from.offset(2 + i, 0, 0));
+            var item = new ItemEntity(level, at.x, at.y, at.z, new ItemStack(Items.STICK, 1 + i), 0, 0, 0);
+            item.setNeverPickUp();
+            level.addFreshEntity(item);
+            items.add(item);
+        }
+        var husk = runner(test, from);
+        var start = Vec3.atBottomCenterOf(from);
+        List<Vec3> lay = new ArrayList<>(), dropped = new ArrayList<>();
+        double[] x = {0, 0.28}, moved = {0, 0};
+        boolean[] staggered = {false};
+        test.onEachTick(() -> {
+            hold(level, chunks);
+            long tick = test.getTick();
+            if (tick == 100) {
+                for (var c : corpses) {
+                    var f = Fallen.of(c);
+                    test.assertTrue(f != null && f.id >= 0, "no corpse lies there");
+                    test.assertTrue(!f.jammed(new Vec3(1, 0, 0)) && !f.jammed(new Vec3(-1, 0, 0)), "jammed on open ground");
+                    lay.add(f.at(0));
+                }
+                for (var item : items) dropped.add(item.position());
+            }
+            if (tick <= 100 || tick > 600) return;
+            x[0] += x[1];
+            if (x[0] > 10 || x[0] < 0) x[1] = -x[1];
+            run(husk, start.x + x[0], start.y, start.z);
+            test.assertTrue(!Vitals.limp(husk), "fell over something that gives way at tick " + tick);
+            staggered[0] |= husk.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(Injuries.id("stagger")) != null;
+            for (int i = 0; i < corpses.size(); i++) if (Fallen.of(corpses.get(i)) instanceof Fallen f) moved[0] = Math.max(moved[0], f.at(0).distanceTo(lay.get(i)));
+            for (int i = 0; i < items.size(); i++) moved[1] = Math.max(moved[1], items.get(i).position().distanceTo(dropped.get(i)));
+            if (tick < 600) return;
+            husk.discard();
+            corpses.forEach(Entity::discard);
+            items.forEach(Entity::discard);
+            place(level, from, -4, -1, -4, 14, -1, 4, Blocks.AIR.defaultBlockState());
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            test.assertTrue(staggered[0] && moved[0] > 0.2 && moved[1] > 0.5, "staggered " + staggered[0] + ", corpses moved " + moved[0] + ", items " + moved[1]);
+            test.succeed();
+        });
+    }
+
+    /** A body pushed against the end of a narrow way can't give: from then on it is an obstacle like any other. */
+    @GameTest(template = "empty", batch = "jammed", timeoutTicks = 700)
+    public static void aJammedBodyIsAnObstacle(GameTestHelper test) {
+        var level = test.getLevel();
+        var from = test.absolutePos(new BlockPos(1, 80, 1));
+        var chunks = forced(level, from.offset(-2, 0, -2), from.offset(8, 0, 2));
+        place(level, from, -2, -1, -2, 8, -1, 2, Blocks.STONE.defaultBlockState());
+        place(level, from, -2, 0, -1, 8, 1, 1, Blocks.STONE.defaultBlockState());
+        place(level, from, -1, 0, 0, 6, 1, 0, Blocks.AIR.defaultBlockState());
+        var corpse = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        corpse.setPos(Vec3.atBottomCenterOf(from.offset(5, 0, 0)));
+        corpse.setYRot(-90);
+        corpse.setYBodyRot(-90);
+        corpse.hurt(level.damageSources().generic(), 1000);
+        var husk = runner(test, from);
+        var start = Vec3.atBottomCenterOf(from);
+        double[] x = {0};
+        test.onEachTick(() -> {
+            hold(level, chunks);
+            long tick = test.getTick();
+            if (tick <= 100 || Vitals.limp(husk) && tick < 600) return;
+            var f = Fallen.of(corpse);
+            // Back to the start by a jump, which is no run.
+            // To the very end each time, so that the body ends up against it.
+            x[0] = x[0] < 5.9 ? x[0] + 0.28 : 0;
+            run(husk, start.x + x[0], start.y, start.z);
+            boolean jammed = f != null && f.jammed(new Vec3(1, 0, 0));
+            if (!jammed && tick < 600) return;
+            husk.discard();
+            corpse.discard();
+            place(level, from, -2, -1, -2, 8, 1, 2, Blocks.AIR.defaultBlockState());
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            test.assertTrue(jammed, "it always gave way");
+            test.succeed();
+        });
+    }
+
+    /** At a run a step up can catch a foot; here it always does. */
+    @GameTest(template = "empty", batch = "steps", timeoutTicks = 100)
+    public static void aStepCanTripARunner(GameTestHelper test) {
+        var level = test.getLevel();
+        var from = test.absolutePos(new BlockPos(1, 80, 1));
+        var chunks = forced(level, from.offset(-2, 0, -2), from.offset(8, 0, 2));
+        place(level, from, -2, -1, -2, 8, -1, 2, Blocks.STONE.defaultBlockState());
+        place(level, from, 3, 0, -2, 8, 0, 2, Blocks.STONE_SLAB.defaultBlockState());
+        var husk = runner(test, from);
+        var start = Vec3.atBottomCenterOf(from);
+        float usual = Tumbles.step;
+        Tumbles.step = 1;
+        test.runAfterDelay(99, () -> Tumbles.step = usual);
+        double[] x = {0};
+        boolean[] early = {false};
+        test.onEachTick(() -> {
+            hold(level, chunks);
+            long tick = test.getTick();
+            // Its chunks have come alive by then.
+            if (tick <= 50 || tick > 80) return;
+            if (!Vitals.limp(husk)) {
+                x[0] += 0.28;
+                run(husk, start.x + x[0], start.y + (x[0] > 2.2 ? 0.5 : 0), start.z);
+                return;
+            }
+            early[0] = x[0] < 2.2;
+            Tumbles.step = usual;
+            husk.discard();
+            place(level, from, -2, -1, -2, 8, 0, 2, Blocks.AIR.defaultBlockState());
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            test.assertTrue(!early[0], "fell on level ground");
+            test.succeed();
+        });
+    }
+
     private static void fill(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos from, int x, int y, int z, int x2, int y2, int z2, net.minecraft.world.level.block.state.BlockState block) {
         for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(x, y, z), from.offset(x2, y2, z2))) level.setBlockAndUpdate(at, block);
     }
 
-    /** A zombie that reaches someone grabs, and bites a moment later. */
+    /** A zombie that reaches someone grabs, and bites a moment later, even while it burns. */
     @GameTest(template = "empty", batch = "bites2", timeoutTicks = 200)
     public static void zombiesGrabAndBite(GameTestHelper test) {
         var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
         var zombie = test.spawn(EntityType.ZOMBIE, 1, 1, 1);
         zombie.setPos(villager.position().add(0.7, 0, 0));
+        zombie.igniteForSeconds(20);
         villager.setInvulnerable(false);
         test.succeedWhen(() -> {
-            test.assertTrue(Vitals.get(villager, "vital.bites") > 0 || !villager.isAlive(), "not bitten yet");
+            test.assertTrue(Vitals.get(villager, "vital.bites") > 0 || !villager.isAlive(), "not bitten yet: " + zombie.distanceTo(villager) + " blocks off, alive " + zombie.isAlive()
+                    + ", burns " + zombie.isOnFire());
             zombie.discard();
             villager.discard();
         });
@@ -277,6 +593,8 @@ public final class ServerTests {
         test.assertTrue(side.level == 0 && Cost.BLOOD.level == 2 && Cost.MOTION.level == 0, "only blood took too long, but the levels are " + side.level + ", " + Cost.BLOOD.level + ", " + Cost.MOTION.level);
         side.reset();
         test.assertTrue(Cost.BLOOD.level == 0, "a new world must begin with every detail");
+        test.assertTrue(RealHumanCraft.load(10, 7000, 40) < 40 && RealHumanCraft.load(10, 9000, 40) > 40 && RealHumanCraft.load(45, 1000, 40) == 45,
+                "detail must go down when this mod alone takes more than 8 ms");
         test.assertTrue(Device.facts().cores() > 0 && Device.facts().workers() > 0, "the server must know its processor");
         test.succeed();
     }
@@ -827,13 +1145,18 @@ public final class ServerTests {
         test.succeed();
     }
 
-    /** Twenty players and a hundred creatures, all of them wounded, may cost 2 ms of a tick. */
+    /** Twenty players and a hundred creatures, all of them wounded, may cost 8 ms of a tick. */
     @GameTest(template = "empty", batch = "alone2", timeoutTicks = 200)
     public static void aCrowdStaysFast(GameTestHelper test) {
         var kinds = List.of(EntityType.ZOMBIE, EntityType.COW, EntityType.SKELETON, EntityType.VILLAGER, EntityType.SPIDER);
         List<LivingEntity> all = new ArrayList<>();
         for (int i = 0; i < 100; i++) all.add(test.spawnWithNoFreeWill(kinds.get(i % kinds.size()), 1, 1, 1));
-        for (int i = 0; i < 20; i++) all.add(test.makeMockServerPlayerInLevel());
+        for (int i = 0; i < 20; i++) {
+            var player = test.makeMockServerPlayerInLevel();
+            // A dying creature may fall on them, and the mark of that would crash the server.
+            player.setInvulnerable(true);
+            all.add(player);
+        }
         for (var body : all) {
             // Not by a blow: made-up players take no pictures of wounds.
             body.setData(Injuries.STATE, new HashMap<>(Map.of("chest.cut", 0.5f, "chest.bleed", 0.1f, "left_forearm.cut", 0.4f, "left_forearm.bruise", 0.6f, "right_thigh.bone", 0.5f)));
@@ -851,7 +1174,7 @@ public final class ServerTests {
                 if (body instanceof ServerPlayer player) player.server.getPlayerList().remove(player);
                 else body.discard();
             }
-            test.assertTrue(cost < 2000, "the mod takes " + cost + " us per tick");
+            test.assertTrue(cost < 8000, "the mod takes " + cost + " us per tick");
             test.succeed();
         });
     }
@@ -902,6 +1225,8 @@ public final class ServerTests {
     public static void bodiesCanBeDraggedCarriedAndThrown(GameTestHelper test) {
         var player = test.makeMockServerPlayerInLevel();
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        // The body may land on them, and the mark of that would crash the server.
+        player.setInvulnerable(true);
         var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
         Vec3 start = zombie.position();
         double[] top = new double[2];

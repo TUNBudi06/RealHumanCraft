@@ -136,6 +136,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Kena hit: lengan kanan | FPP + TPP | Hit di lengan kanan | 0.4 | ya | 3 | dites |
 | Kena hit: kaki kiri | FPP + TPP | Hit di kaki kiri | 0.4 | ya | 3 | dites |
 | Kena hit: kaki kanan | FPP + TPP | Hit di kaki kanan | 0.4 | ya | 3 | dites |
+| Oleng menabrak benda yang bisa bergeser (mayat, potongan, orang tergeletak, mob, item): memakai "Kena hit: kaki kiri/kanan" acak, langkah melambat; bendanya yang terdorong | FPP + TPP | Kaki menabrak sambil berjalan atau lari | 0.5 | ya | K1 | jadi, pemain saja; villager dan zombie cuma melambat |
 | Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.2 | tidak | 3 | dites |
 | Terbakar, menepuk api | FPP + TPP | Kena api atau lava | loop | ya | 3 | dites |
 | Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.0 | tidak | 3 | dites |
