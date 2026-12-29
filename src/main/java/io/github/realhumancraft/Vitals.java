@@ -21,7 +21,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.monster.AbstractIllager;
+import net.minecraft.world.entity.monster.Witch;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -219,7 +224,7 @@ final class Vitals {
             if (got == away.room) finish(away);
             away = null;
         }
-        var batch = gather(far, seconds, -1, NOTHING);
+        var batch = gather(far, seconds, -1, NOTHING, 0);
         if (batch.jobs.isEmpty()) return;
         count += batch.jobs.size();
         number = Engine.later(in, INPUT.size(), batch.room);
@@ -261,13 +266,48 @@ final class Vitals {
     /** @param room floats Rust will answer with */
     private record Batch(List<Job> jobs, int room, float seconds) {}
 
+    /** The body looked at between two rounds, and whether that found it dead. */
+    private static LivingEntity settling;
+    private static boolean lethal;
+
+    /**
+     * What a blow or a potion has just done, without time passing. True if that is the end of it; who asked decides how.
+     *
+     * @param healed share of all health that medicine gives back
+     */
+    static boolean settle(LivingEntity body, float healed) {
+        var before = settling;
+        settling = body;
+        lethal = false;
+        var batch = gather(List.of(body), 0, -1, NOTHING, healed);
+        if (!batch.jobs.isEmpty()) {
+            Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
+            finish(batch);
+        }
+        settling = before;
+        return lethal;
+    }
+
     /** Lets {@code seconds} pass. {@code rest} is 0 awake, 1 on the floor, 2 in bed, or -1 to look. */
     static void live(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
-        var batch = gather(entities, seconds, rest, meal);
+        var batch = gather(entities, seconds, rest, meal, 0);
         count = batch.jobs.size();
         if (count == 0) return;
         Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
         finish(batch);
+    }
+
+    /**
+     * What heals a body without Minecraft asking: its regeneration does nothing while the number is full, a dragon's
+     * crystals neither, and a peaceful world heals too.
+     */
+    private static float given(LivingEntity body, float seconds) {
+        float share = 0;
+        var regeneration = body.getEffect(MobEffects.REGENERATION);
+        if (regeneration != null) share += seconds * 20 / Math.max(1, 50 >> regeneration.getAmplifier()) / body.getMaxHealth();
+        if (body instanceof EnderDragon dragon && dragon.nearestCrystal != null) share += seconds * 2 / body.getMaxHealth();
+        if (body instanceof Player && body.level().getDifficulty() == Difficulty.PEACEFUL) share += seconds / 20;
+        return share;
     }
 
     private static ByteBuffer reply(int room) {
@@ -281,7 +321,7 @@ final class Vitals {
     }
 
     /** Writes everyone into {@link #in} as Rust reads it. */
-    private static Batch gather(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
+    private static Batch gather(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal, float healed) {
         List<Job> jobs = new ArrayList<>();
         var input = INPUT;
         input.clear();
@@ -291,14 +331,14 @@ final class Vitals {
             boolean person = e instanceof Player;
             if (anatomy == null || !e.isAlive() || e instanceof Player p && p.getAbilities().invulnerable) continue;
             var state = Injuries.of(e);
-            // Whatever else changed the health since the last round: hunger, potions, commands, other mods.
-            float change = person ? e.getHealth() / e.getMaxHealth() - (1 - state.getOrDefault("vital.hurt", 0f)) : 0;
-            if (Math.abs(change) < 0.002f) change = 0;
+            // Villagers, illagers and witches faint and hunger like players.
+            boolean human = person || e instanceof AbstractVillager || e instanceof AbstractIllager || e instanceof Witch;
+            Health.fill(e);
             int resting = rest >= 0 ? rest : e.isSleeping() ? 2 : state.containsKey(REST) ? 1 : 0;
             int start = input.size();
-            input.addAll(FloatArrayList.of(0, seconds, person ? 1 : Bodies.of(e).number,
+            input.addAll(FloatArrayList.of(0, seconds, human && Bodies.of(e) == Bodies.Kind.FLESH ? 1 : Bodies.of(e).number,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
-                    Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
+                    healed + given(e, seconds), 0, e.getAirSupply() <= 0 || !person && e.isInWall() || person && e.isInWall() && !e.isSpectator() ? 1 : 0,
                     meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,
                     person && inDanger(e) ? 1 : 0, person && (e.swinging || Carry.by(e) != null) ? 1 : 0, Company.held(e) ? 1 : 0));
             input.addElements(input.size(), anatomy.roles());
@@ -338,22 +378,28 @@ final class Vitals {
                     else after.remove(key);
                 }
             }
-            if (job.entity instanceof ServerPlayer p) {
-                stain(p, after, seconds);
-                Clothes.live(p, after, seconds);
-                Gait.learn(p, after, seconds);
-                Ghost.live(p, after);
-            }
-            // Antiseptic dries off in a minute and a half.
-            float dried = seconds / 90;
-            after.replaceAll((k, v) -> k.endsWith(".iodine") ? v - dried : v);
-            after.entrySet().removeIf(e -> e.getKey().endsWith(".iodine") && e.getValue() <= 0);
-            Grafts.live(job.entity, after, seconds);
-            Marks.heal(job.entity, after, seconds);
-            apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
+            // A look between two rounds takes no time.
+            if (seconds > 0) passed(job.entity, after, seconds);
+            apply(job.entity, after, (int) result[at + 1], result[at + 2]);
             at += 3;
         }
         spare = result;
+    }
+
+    /** What else the time that has passed does. */
+    private static void passed(LivingEntity body, Map<String, Float> after, float seconds) {
+        if (body instanceof ServerPlayer p) {
+            stain(p, after, seconds);
+            Clothes.live(p, after, seconds);
+            Gait.learn(p, after, seconds);
+            Ghost.live(p, after);
+        }
+        // Antiseptic dries off in a minute and a half.
+        float dried = seconds / 90;
+        after.replaceAll((k, v) -> k.endsWith(".iodine") ? v - dried : v);
+        after.entrySet().removeIf(e -> e.getKey().endsWith(".iodine") && e.getValue() <= 0);
+        Grafts.live(body, after, seconds);
+        Marks.heal(body, after, seconds);
     }
 
     /** Hands get bloody from pressing on a wound. Water washes them, and any wound that has not festered yet. */
@@ -370,29 +416,26 @@ final class Vitals {
         else after.remove(HANDS);
     }
 
-    private static void apply(LivingEntity body, Map<String, Float> after, float condition, int death, float slow) {
+    private static void apply(LivingEntity body, Map<String, Float> after, int death, float slow) {
         boolean person = body instanceof Player, wasOut = out(body);
         float nausea = get(body, "vital.nausea");
         // Someone put to sleep on a table stays on it.
         if (after.containsKey("vital.out") && after.getOrDefault(REST, 0f) < OperatingTable.ON) after.remove(REST);
         body.setData(Injuries.STATE, after);
-        float health = condition * body.getMaxHealth();
-        // Animals keep Minecraft's health points; wounds can only take them away.
-        if (person ? Math.abs(health - body.getHealth()) > 0.01f : health < body.getHealth()) body.setHealth(Math.max(health, 0.01f));
         if (death == 0 && Pieces.ruined(after)) {
-            fallApart(body);
+            if (body == settling) lethal = true;
+            else fallApart(body);
             return;
         }
-        if (death > 0) {
-            var cause = ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id(CAUSES[death - 1]));
-            body.hurt(body.damageSources().source(cause), Float.MAX_VALUE);
-            // A totem or another mod kept them alive, which only makes sense if the body can go on.
-            if (body.isAlive()) stabilise(body);
+        // Without a body of its own it keeps its health points.
+        if (death > 0 && Health.hasBody(body)) {
+            if (body == settling) lethal = true;
+            else Health.end(body, body.damageSources().source(ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id(CAUSES[death - 1]))));
             return;
         }
         if (!person) Bodies.live(body, after, slow);
         if (person || Gait.likePerson(body)) Gait.apply(body);
-        if (!person && !after.containsKey(TUMBLE) && !after.containsKey("vital.oxygen") && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")
+        if (!person && !after.containsKey(TUMBLE) && !after.containsKey("vital.oxygen") && !after.containsKey("vital.trauma") && !after.containsKey("vital.venom") && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")
                 && !after.containsKey("vital.anaesthesia") && !after.containsKey("vital.inhaled") && !after.containsKey("vital.out")) {
             body.removeData(Injuries.STATE);
             WOUNDED.remove(body);
@@ -416,7 +459,7 @@ final class Vitals {
 
     /** Nothing helps someone who has lost their head, not even a totem. */
     static void fallApart(LivingEntity body) {
-        body.hurt(body.damageSources().source(ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id("dismembered"))), Float.MAX_VALUE);
+        Health.end(body, body.damageSources().source(ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id("dismembered"))));
         if (body.isAlive()) body.kill();
     }
 
@@ -451,13 +494,14 @@ final class Vitals {
     static void stabilise(LivingEntity body) {
         Map<String, Float> after = new HashMap<>();
         Injuries.of(body).forEach((key, value) -> {
-            boolean vital = key.startsWith("brain") || key.startsWith("heart") || key.startsWith("lung") || key.equals("vital.concussion");
+            boolean vital = key.startsWith("brain") || key.startsWith("vein") || key.startsWith("heart") || key.startsWith("lung") || key.equals("vital.concussion");
+            if (key.startsWith("vein")) return;
             if (vital) after.put(key, Math.min(value, 0.4f));
             else if (key.equals("vital.blood")) after.put(key, Math.min(value, 0.3f));
-            else if (!key.endsWith(".bleed") && !key.startsWith("artery") && !List.of("vital.oxygen", "vital.out", "vital.trauma", "vital.hurt").contains(key)) after.put(key, value);
+            else if (!key.endsWith(".bleed") && !key.startsWith("artery") && !List.of("vital.oxygen", "vital.out", "vital.trauma", "vital.hurt", "vital.venom").contains(key)) after.put(key, value);
         });
         body.setData(Injuries.STATE, after);
-        if (body instanceof Player) body.setHealth(body.getMaxHealth());
+        Health.fill(body);
         watch(body);
     }
 

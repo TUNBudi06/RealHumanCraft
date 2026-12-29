@@ -182,7 +182,7 @@ public final class BodyScreen extends Screen {
         this.hand = hand;
         this.held = held;
         use = held.isEmpty() ? null : Actions.kindOf(Minecraft.getInstance().player, hand);
-        health = Minecraft.getInstance().player.getHealth();
+        health = Health.condition(Minecraft.getInstance().player);
     }
 
     // --- What the screen knows -------------------------------------------------
@@ -425,7 +425,7 @@ public final class BodyScreen extends Screen {
     public void tick() {
         var player = minecraft.player;
         // Danger, a patient out of reach and an empty hand all end it.
-        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive() && !held.isEmpty() && use != Actions.Kind.SAW
+        if (!player.isAlive() || Vitals.down(player) || Health.condition(player) <= health - 0.2f || subject.isRemoved() || !subject.isAlive() && !held.isEmpty() && use != Actions.Kind.SAW
                 || subject != player && subject.distanceTo(player) > 3.5 || !ItemStack.isSameItem(held, player.getItemInHand(hand))) {
             onClose();
             return;

@@ -1,0 +1,19 @@
+{
+  "regions": {
+    "head": {"part": "head", "box": [-0.39, 0.79, -0.39, 0.39, 1.04, 0.39], "skin": 1.5, "muscle": 1, "bone": 7},
+    "neck": {"part": "head", "box": [-0.2, 0.75, -0.19, 0.2, 0.79, 0.19], "skin": 1.5, "muscle": 3, "bone": 5},
+    "chest": {"part": "chest", "box": [-0.39, 0.57, -0.195, 0.39, 0.75, 0.195], "skin": 2, "muscle": 5, "bone": 8},
+    "belly": {"part": "belly", "box": [-0.39, 0.39, -0.195, 0.39, 0.57, 0.195], "skin": 2, "muscle": 6, "bone": 0},
+    "left_upper_arm": {"part": "left_arm", "beyond": "left_forearm", "box": [0.39, 0.6, -0.195, 0.78, 0.78, 0.195], "skin": 2, "muscle": 7, "bone": 7},
+    "right_upper_arm": {"part": "right_arm", "beyond": "right_forearm", "box": [-0.78, 0.6, -0.195, -0.39, 0.78, 0.195], "skin": 2, "muscle": 7, "bone": 7},
+    "left_forearm": {"part": "left_arm", "box": [0.39, 0.39, -0.195, 0.78, 0.6, 0.195], "skin": 2, "muscle": 5, "bone": 6},
+    "right_forearm": {"part": "right_arm", "box": [-0.78, 0.39, -0.195, -0.39, 0.6, 0.195], "skin": 2, "muscle": 5, "bone": 6},
+    "left_thigh": {"part": "left_leg", "beyond": "left_shin", "box": [0, 0.2, -0.195, 0.39, 0.39, 0.195], "skin": 2.5, "muscle": 10, "bone": 12, "load": 0.6},
+    "right_thigh": {"part": "right_leg", "beyond": "right_shin", "box": [-0.39, 0.2, -0.195, 0, 0.39, 0.195], "skin": 2.5, "muscle": 10, "bone": 12, "load": 0.6},
+    "left_shin": {"part": "left_leg", "box": [0, 0, -0.195, 0.39, 0.2, 0.195], "skin": 2, "muscle": 5, "bone": 9, "load": 1},
+    "right_shin": {"part": "right_leg", "box": [-0.39, 0, -0.195, 0, 0.2, 0.195], "skin": 2, "muscle": 5, "bone": 9, "load": 1}
+  },
+  "organs": {
+    "heart_core": {"in": "chest", "box": [-0.1, 0.6, -0.1, 0.1, 0.72, 0.1], "strength": 4}
+  }
+}

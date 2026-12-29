@@ -1,1 +1,1 @@
-{"template": "realhumancraft:template/humanoid", "toughness": [0, 0, 1, 0], "body": "metal"}
+{"template": "realhumancraft:template/golem", "toughness": [0, 0, 1, 1], "body": "metal"}

@@ -103,7 +103,7 @@ public final class Motion {
             var last = moves.get(bodies.get(i).getId());
             Vapour.breathe(bodies.get(i), last == null ? 0 : last.now[0] - now[0]);
             float hand = input.getFloat(i * INPUT + 16);
-            next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand % 2 == 0, bodies.get(i).getHealth()));
+            next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand % 2 == 0, Health.condition(bodies.get(i)) * bodies.get(i).getMaxHealth()));
         }
         moves = next;
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
@@ -159,7 +159,7 @@ public final class Motion {
             return;
         }
         var last = moves.get(body.getId());
-        float lost = last == null ? 0 : last.health - body.getHealth();
+        float lost = last == null ? 0 : last.health - Health.condition(body) * body.getMaxHealth();
         float from = Push.from(body.getX() - at.x, body.getZ() - at.z, body.yBodyRot);
         // The new health may not be here yet.
         float strength = lost > 0 ? Push.strength(lost, body.getMaxHealth()) : 0.6f;

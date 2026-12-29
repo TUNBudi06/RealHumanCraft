@@ -148,7 +148,7 @@ public final class Ghost {
         p.removeData(LADEN);
         ((DeathLootInvoker) p).rhc$dead(false);
         p.deathTime = 0;
-        p.setHealth(1);
+        Health.revive(p);
         p.setPose(Pose.STANDING);
         Vitals.stabilise(p);
         var state = Injuries.copy(Injuries.of(p));

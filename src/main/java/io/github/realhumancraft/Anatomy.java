@@ -46,8 +46,8 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
     /** Added to an organ's name for damage that never heals. */
     static final String LASTING = ".lasting";
     /** What organs do, told from the start of their name; the numbers follow Organ in native/src/vitals.rs. */
-    private static final List<String> ROLES = List.of("brain", "eye", "ear", "spine_neck", "spine", "heart", "lung", "liver", "kidney", "stomach", "intestines", "artery");
-    private static final int[] ROLE_NUMBERS = {1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10};
+    private static final List<String> ROLES = List.of("brain", "eye", "ear", "spine_neck", "spine", "heart", "lung", "liver", "kidney", "stomach", "intestines", "artery", "vein_head");
+    private static final int[] ROLE_NUMBERS = {1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 9, 10, 11};
 
     static final Shelf<Anatomy> FILES = new Shelf<>("anatomy", 0) {
         @Override
@@ -216,7 +216,8 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
             shape.addAll(FloatArrayList.of(numbers(o, "box", 6)));
             shape.add(GsonHelper.getAsFloat(o, "strength", 4) * tough[3]);
             shape.add(GsonHelper.getAsBoolean(o, "shallow", false) ? 1 : 0);
-            shape.add(strength(o, "load"));
+            // No blow reaches what lies within, see hit.rs.
+            shape.add(GsonHelper.getAsBoolean(o, "within", false) ? -1 : strength(o, "load"));
         }
         float[] loads = new float[names.size()];
         for (int i = 0; i < loads.length; i++) loads[i] = shape.getFloat(i * REGION + 9);

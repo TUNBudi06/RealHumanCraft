@@ -15,13 +15,15 @@ pub(crate) enum Organ {
     Filter, // liver, kidneys
     Gut,
     Artery,
+    /// A vessel inside the skull; its damage is how hard it bleeds there.
+    Inside,
 }
 
 impl Organ {
     /// The order matches Anatomy.ROLES.
     pub(crate) fn from(f: f32) -> Organ {
         use Organ::*;
-        [Other, Brain, Eye, Ear, NeckSpine, Spine, Heart, Lung, Filter, Gut, Artery].get(f as usize).copied().unwrap_or(Other)
+        [Other, Brain, Eye, Ear, NeckSpine, Spine, Heart, Lung, Filter, Gut, Artery, Inside].get(f as usize).copied().unwrap_or(Other)
     }
     /// Blood lost inside, per second at full damage.
     pub(crate) fn loss(self) -> f32 {
@@ -36,7 +38,7 @@ impl Organ {
     /// Damage that never heals once an organ was hurt this badly.
     pub(crate) fn lasting(self, damage: f32) -> f32 {
         match self {
-            Organ::Artery => 0.0,
+            Organ::Artery | Organ::Inside => 0.0,
             _ if damage < 0.7 => 0.0,
             Organ::Eye | Organ::Ear | Organ::Spine | Organ::NeckSpine => damage,
             _ => damage - 0.4,

@@ -31,7 +31,7 @@ import org.joml.Vector3f;
 final class Bodies {
     /** The numbers after FLESH and people are the kinds in native/physiology/src/body.rs. */
     enum Kind {
-        FLESH(0), UNDEAD(2), BONE(3), METAL(4), FLAME(5), SLIME(6);
+        FLESH(0), UNDEAD(2), BONE(3), METAL(4), FLAME(5), SLIME(6), BOSS(7);
 
         final int number;
 
@@ -65,7 +65,7 @@ final class Bodies {
             case METAL -> new BlockParticleOption(ParticleTypes.BLOCK, Blocks.IRON_BLOCK.defaultBlockState());
             case FLAME -> ParticleTypes.LARGE_SMOKE;
             case SLIME -> color == Anatomy.USUAL ? ParticleTypes.ITEM_SLIME : ParticleTypes.LAVA;
-            case UNDEAD, FLESH -> null;
+            case UNDEAD, FLESH, BOSS -> null;
         };
     }
 
@@ -74,7 +74,7 @@ final class Bodies {
         if (!(body.level() instanceof ServerLevel level)) return;
         var made = of(body);
         int color = Anatomy.of(body).blood();
-        boolean bloody = made == Kind.UNDEAD || made == Kind.FLESH && color != Anatomy.NONE;
+        boolean bloody = made == Kind.UNDEAD || made == Kind.BOSS || made == Kind.FLESH && color != Anatomy.NONE;
         var pieces = bloody ? null : pieces(body, 0.9f);
         boolean dull = made == Kind.FLESH && (kind == Injuries.Kind.BLUNT || kind == Injuries.Kind.FALL || kind == Injuries.Kind.BURN);
         Vec3 at = place(body, result);
@@ -103,14 +103,15 @@ final class Bodies {
 
     private static void split(ServerLevel level, Slime slime) {
         int half = slime.getSize() / 2;
-        float left = slime.getHealth() / slime.getMaxHealth();
+        var state = Injuries.of(slime);
         if (!(slime.getType().create(level) instanceof Slime other)) return;
         for (var one : new Slime[] {slime, other}) {
             one.setSize(half, true);
-            one.setHealth(Math.max(1, one.getMaxHealth() * left));
+            if (!state.isEmpty()) one.setData(Injuries.STATE, Injuries.copy(state));
         }
         other.moveTo(slime.getX() + 0.3 * half, slime.getY(), slime.getZ() + 0.3 * half, slime.getYRot(), 0);
         level.addFreshEntity(other);
+        if (!state.isEmpty()) Vitals.watch(other);
         Actions.sound(slime, SoundEvents.SLIME_SQUISH);
     }
 
@@ -151,16 +152,18 @@ final class Bodies {
         var iron = player.getItemInHand(hand);
         if (!iron.is(Items.IRON_INGOT) || of(body) != Kind.METAL || Injuries.of(body).isEmpty()) return false;
         Map<String, Float> state = Injuries.copy(Injuries.of(body));
-        boolean dents = state.entrySet().removeIf(e -> e.getKey().endsWith(".bone") && e.getValue() <= INGOT);
+        boolean dents = state.entrySet().removeIf(e -> (e.getKey().endsWith(".bone") || e.getKey().startsWith("heart")) && e.getValue() <= INGOT);
         for (var e : state.entrySet()) {
-            if (!e.getKey().endsWith(".bone")) continue;
+            if (!e.getKey().endsWith(".bone") && !e.getKey().startsWith("heart")) continue;
             e.setValue(e.getValue() - INGOT);
             dents = true;
         }
         // From the inside out: no hand without an arm.
         if (!dents) Anatomy.of(body).regions().stream().filter(r -> state.containsKey(r + ".lost")).findFirst().ifPresent(r -> state.keySet().removeIf(k -> k.startsWith(r + ".")));
+        state.remove("vital.trauma");
+        state.remove("vital.hurt");
         body.setData(Injuries.STATE, state);
-        body.heal(25);
+        Vitals.watch(body);
         iron.consume(1, player);
         Actions.sound(body, SoundEvents.IRON_GOLEM_REPAIR);
         return true;

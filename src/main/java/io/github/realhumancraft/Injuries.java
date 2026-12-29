@@ -24,6 +24,8 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -103,9 +105,6 @@ final class Injuries {
     /** What is left of a cracked cast. */
     private static final float CRACKED = 0.5f;
 
-    /** Share of a wounding blow that players feel at once, as health points. */
-    private static final float SHOCK = 0.35f;
-
     /** Average cost of one blow. */
     static double micros;
     private static ByteBuffer in = Engine.buffer(1024), out = Engine.buffer(256);
@@ -123,49 +122,93 @@ final class Injuries {
         return new Object2FloatOpenHashMap<>(state);
     }
 
+    /** The one gate: what hurts a body goes into the body, and only a lethal result reaches Minecraft's health. */
     static void onDamage(LivingDamageEvent.Pre e) {
         var victim = e.getEntity();
         if (victim.level().isClientSide || !(e.getNewDamage() > 0)) return;
-        if (e.getSource().is(DamageTypes.DROWN)) e.setNewDamage(Bodies.inWater(victim, e.getNewDamage()));
+        boolean body = Health.decides(victim);
+        float amount = e.getNewDamage(), absorbed = 0;
+        if (body) {
+            if (Health.passes(e)) return;
+            // Minecraft takes this off its hearts after us, and only the rest reaches the body.
+            absorbed = Math.min(victim.getAbsorptionAmount(), amount);
+            amount -= absorbed;
+            if (amount <= 0) return;
+        }
+        var source = e.getSource();
+        if (source.is(DamageTypes.DROWN)) amount = Bodies.inWater(victim, amount);
         // A bee leaves a stinger in living flesh, not a stab wound.
-        if (e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.animal.Bee && Anatomy.of(victim) != null && Bodies.of(victim) == Bodies.Kind.FLESH) {
+        if (source.getDirectEntity() instanceof net.minecraft.world.entity.animal.Bee && Anatomy.of(victim) != null && Bodies.of(victim) == Bodies.Kind.FLESH) {
             Stings.sting(victim);
-            if (victim instanceof Player && !Vitals.out(victim)) e.setNewDamage(shock(victim, e.getNewDamage()));
+            if (body) e.setNewDamage(absorbed);
             return;
         }
-        Kind kind = Undead.biting != null && e.getSource().getDirectEntity() == Undead.biting ? Kind.BITE : kind(e.getSource());
-        if (kind == null) return;
-        var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
-        if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
-        boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, e.getSource());
-        var pegs = Prosthetics.worn(of(victim));
-        var result = hit(victim, blow, ours);
-        if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
-        // Wood and iron neither bleed nor hurt.
-        if (result != null && pegs.contains(result.region) && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.PROJECTILE || kind == Kind.BLUNT || kind == Kind.BITE)) {
-            e.setNewDamage(0);
-            return;
+        Kind kind = Undead.biting != null && source.getDirectEntity() == Undead.biting ? Kind.BITE : kind(source);
+        Result result = null;
+        float harm = 0;
+        if (kind != null) {
+            var blow = blow(kind, victim, source, amount);
+            if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
+            boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, source);
+            var pegs = Prosthetics.worn(of(victim));
+            result = hit(victim, blow, ours);
+            if (result != null && blow.arrow != null) Stuck.takeTrident(source);
+            // Wood and iron neither bleed nor hurt.
+            if (result != null && pegs.contains(result.region) && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.PROJECTILE || kind == Kind.BLUNT || kind == Kind.BITE)) {
+                e.setNewDamage(absorbed);
+                return;
+            }
+            // Armour that stops the teeth stops the infection.
+            if (result != null && kind == Kind.BITE && source.getDirectEntity() instanceof net.minecraft.world.entity.monster.Zombie && result.letIn > 0.3f) Undead.bitten(victim, result.region);
+            if (result != null) Scrapes.after(victim, source, amount);
+            if (result != null && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.SEVER) && source.getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
+            if (result != null && ours) {
+                amount = blow.damage * result.letIn;
+                if (Armor.afterHit(victim, source, kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
+            }
+            // Fire wears out more than the skin.
+            if (kind == Kind.BURN || result == null || Health.boss(victim)) harm = amount;
+            if (result != null && !body) e.setNewDamage(amount);
+            // Nobody lives on in two halves.
+            if (result != null && Pieces.ruined(of(victim)) && !headless) {
+                e.setNewDamage(Health.LETHAL);
+                return;
+            }
+            if (body) e.setNewDamage(settle(victim, harm / victim.getMaxHealth()) ? Health.LETHAL : absorbed);
+            if (result != null && (body ? e.getNewDamage() < Health.LETHAL : e.getNewDamage() < victim.getHealth())) Tumbles.afterHit(victim, source, blow, result);
+        } else if (body) {
+            without(victim, source, amount / victim.getMaxHealth());
+            e.setNewDamage(settle(victim, 0) ? Health.LETHAL : absorbed);
         }
-        // Armour that stops the teeth stops the infection.
-        if (result != null && kind == Kind.BITE && e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.monster.Zombie && result.letIn > 0.3f) Undead.bitten(victim, result.region);
-        if (result != null) Scrapes.after(victim, e.getSource(), e.getNewDamage());
-        if (result != null && (blow.kind == Kind.CUT || blow.kind == Kind.PIERCE || blow.kind == Kind.SEVER) && e.getSource().getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
-        if (result != null && ours) {
-            e.setNewDamage(blow.damage * result.letIn);
-            if (Armor.afterHit(victim, e.getSource(), kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
-        }
-        // Nobody lives on in two halves.
-        if (result != null && Pieces.ruined(of(victim)) && !headless) e.setNewDamage(victim.getMaxHealth() * 10);
-        // For people the wound itself decides what happens next. Only someone who is already down is finished off.
-        // A blow worth all health, such as a fall from a tower, still kills at once.
-        if (victim instanceof Player && !Vitals.out(victim) && e.getNewDamage() < victim.getMaxHealth()) {
-            e.setNewDamage(shock(victim, e.getNewDamage()));
-        }
-        if (result != null && e.getNewDamage() < victim.getHealth()) Tumbles.afterHit(victim, e.getSource(), blow, result);
     }
 
-    static float shock(LivingEntity victim, float damage) {
-        return Math.min(damage * SHOCK, Math.max(0, victim.getHealth() - 1));
+    private static boolean settle(LivingEntity victim, float harm) {
+        if (harm > 0) mark(victim, "vital.trauma", harm, 1);
+        return Vitals.settle(victim, 0);
+    }
+
+    private static void mark(LivingEntity victim, String key, float more, float most) {
+        Map<String, Float> state = copy(of(victim));
+        state.merge(key, Math.min(most, more), (a, b) -> Math.max(a, Math.min(most, a + b)));
+        victim.setData(STATE, state);
+        Vitals.watch(victim);
+    }
+
+    /** Damage without a wound, as what it is in a body. */
+    private static void without(LivingEntity victim, DamageSource source, float share) {
+        boolean breathes = Bodies.of(victim) == Bodies.Kind.FLESH;
+        if (breathes && (source.is(DamageTypes.DROWN) || source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING) || source.is(DamageTypes.DRY_OUT))) {
+            mark(victim, "vital.oxygen", share, 1);
+        } else if (source.is(DamageTypes.MAGIC) && victim.hasEffect(MobEffects.POISON)) {
+            // Like Minecraft's poison it weakens to the brink and no further.
+            mark(victim, "vital.venom", share, 0.7f);
+        } else if (source.is(DamageTypes.STARVE)) {
+            var difficulty = victim.level().getDifficulty();
+            mark(victim, "vital.trauma", share, difficulty == Difficulty.HARD ? 1 : difficulty == Difficulty.NORMAL ? 0.95f : 0.5f);
+        } else {
+            // An equal harm to the whole body, which heals and kills only when it goes on until the organs give up.
+            mark(victim, "vital.trauma", share, 1);
+        }
     }
 
     /** Null for damage that does not wound, such as hunger or drowning. */

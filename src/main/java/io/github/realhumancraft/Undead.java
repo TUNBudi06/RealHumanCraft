@@ -166,7 +166,7 @@ final class Undead {
                 m -> m.isAlive() && !(m instanceof Zombie) && !m.goalSelector.getAvailableGoals().isEmpty() && !Injuries.of(m).isEmpty())) {
             float bleeds = 0;
             for (var e : Injuries.of(mob).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
-            int mood = NativeEngine.mindMood(mob.getHealth() / mob.getMaxHealth(), Math.min(1, bleeds), mob instanceof Enemy);
+            int mood = NativeEngine.mindMood(Health.condition(mob), Math.min(1, bleeds), mob instanceof Enemy);
             pace(mob, mood == 2 ? 1.15f : 1);
             var from = mob.getLastHurtByMob();
             if (mood != 1 || from == null) continue;

@@ -227,7 +227,7 @@ public final class Limbs {
 
     /** How bright a blaze still burns, 0 to 1. */
     public static float flame(LivingEntity body) {
-        return Math.clamp(body.getHealth() / body.getMaxHealth(), 0.15f, 1);
+        return Math.clamp(Health.condition(body), 0.15f, 1);
     }
 
     /** Armour takes over the pose of the body under it, and here also what is missing. */

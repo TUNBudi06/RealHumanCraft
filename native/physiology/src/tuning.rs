@@ -86,6 +86,17 @@ pub(crate) const DEAD_OXYGEN: f32 = 0.9;
 pub(crate) const DEAD_BRAIN: f32 = 0.95;
 pub(crate) const FAINT_PAIN: f32 = 0.8;
 
+/// A heart torn this far pumps nothing any more.
+pub(crate) const HEART_STOPS: f32 = 0.45;
+/// Harm to the brain each second from a vessel that bleeds inside the skull: about ten minutes to death.
+pub(crate) const PRESSES: f32 = 0.0015;
+/// The core of a golem, a fire creature or a slime is gone, and so is what is left of a slime.
+pub(crate) const DEAD_CORE: f32 = 0.95;
+pub(crate) const DEAD_SLIME: f32 = 0.9;
+/// A skeleton falls apart with this share of its bones broken or gone, or with its neck cut.
+pub(crate) const DEAD_BONES: f32 = 0.6;
+pub(crate) const CUT_SPINE: f32 = 0.7;
+
 /// Wounds up to this size close by themselves; when pressed, all do.
 pub(crate) const CLOSES: f32 = 0.75;
 pub(crate) const CLOSES_PRESSED: f32 = 1.1;

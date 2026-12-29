@@ -31,6 +31,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -133,6 +134,10 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener(Armor::onShield);
         // Last, so armour and other mods have already taken their share.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Health::onHeal);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingUseTotemEvent e) -> {
+            if (!e.isCanceled() && !e.getEntity().level().isClientSide && Health.decides(e.getEntity())) Vitals.stabilise(e.getEntity());
+        });
         listenForBodies();
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) ->
                 e.getRelevantPlayers().forEach(p -> {
@@ -217,6 +222,7 @@ public final class RealHumanCraft {
     private static void listenForBodies() {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
+            if (!e.getLevel().isClientSide && e.loadedFromDisk() && e.getEntity() instanceof Mob m && m.isAlive()) Health.moveIn(m);
             if (!e.getLevel().isClientSide && e.loadedFromDisk() && e.getEntity() instanceof Mob m && !m.isAlive()) Pieces.back(m);
             if (!e.getLevel().isClientSide && !e.loadedFromDisk() && e.getEntity() instanceof AbstractArrow a) Gait.onShot(a);
             if (!e.getLevel().isClientSide && e.getEntity() instanceof FallingBlockEntity b) Tumbles.onFallingBlock(b);
@@ -238,6 +244,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             Vitals.moveIn((ServerPlayer) e.getEntity());
+            Health.moveIn((ServerPlayer) e.getEntity());
             // Saved while holding a hand: nobody does now.
             Company.stop((ServerPlayer) e.getEntity());
             Dressing.settle((ServerPlayer) e.getEntity());

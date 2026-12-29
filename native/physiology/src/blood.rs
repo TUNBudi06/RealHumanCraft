@@ -4,11 +4,12 @@ use rhc_core::wound::{let_through, BANDAGE, CHANNELS, LOST, NUMBNESS, WITHER};
 
 use crate::body::{Body, Care, Toll};
 use crate::organ::Organ;
-use crate::tuning::{ALLERGY_PRESSURE, DRIPS, NUMBED_SOOTHES, SALINE_LEAVES, STEP};
+use crate::tuning::{ALLERGY_PRESSURE, DRIPS, HEART_STOPS, NUMBED_SOOTHES, PRESSES, SALINE_LEAVES, STEP};
 use crate::vitals::*;
 
 impl Body<'_> {
     pub(crate) fn live_with_organs(&mut self, care: &Care, toll: &mut Toll) {
+        let inside = self.average(Organ::Inside);
         for (i, (organ, region)) in self.organs().enumerate() {
             let tied = self.tied(region);
             if self.wounds[region * CHANNELS + LOST] > 0.0 {
@@ -35,9 +36,15 @@ impl Body<'_> {
             let rate = match organ {
                 Organ::Artery if *damage > 0.25 => 0.0,
                 Organ::Artery => 0.003,
+                Organ::Inside if *damage > 0.25 => 0.0,
+                // Nothing heals under the pressure.
+                Organ::Brain if inside > 0.0 => 0.0,
                 _ => 0.0007,
             };
             *damage = (*damage - rate * care.heal).max(self.lasting[i]).max(0.0);
+            if organ == Organ::Brain {
+                *damage = (*damage + PRESSES * inside * STEP).min(1.0);
+            }
         }
     }
 
@@ -65,7 +72,7 @@ impl Body<'_> {
     /// 1 is normal.
     pub(crate) fn pressure(&self) -> f32 {
         (1.0 - 1.5 * (self.v[BLOOD] - 0.08).max(0.0)).clamp(0.0, 1.0)
-            * (1.0 - 0.95 * self.average(Organ::Heart))
+            * if self.average(Organ::Heart) >= HEART_STOPS { 0.0 } else { 1.0 - 0.95 * self.average(Organ::Heart) }
             * (1.0 + 0.25 * self.v[ADRENALINE])
             * (1.0 - ALLERGY_PRESSURE * self.v[ANAPHYLAXIS])
     }

@@ -211,12 +211,11 @@ final class BodySimCommand {
         level.addFreshEntityWithPassengers(victim);
         if (victim instanceof EnderDragon) {
             // It ignores blows while it can still fly off to die somewhere else.
-            victim.setHealth(0);
+            Health.dead(victim);
             return 1;
         }
-        victim.setHealth(1);
         var player = source.getPlayer();
-        victim.hurt(player == null ? level.damageSources().generic() : level.damageSources().playerAttack(player), 8);
+        Health.end(victim, player == null ? level.damageSources().generic() : level.damageSources().playerAttack(player));
         if (victim.isAlive()) victim.kill();
         return 1;
     }
@@ -231,7 +230,7 @@ final class BodySimCommand {
         return names;
     }
 
-    /** Wounds the body as a blow of that kind would, and takes the health points too. */
+    /** Wounds the body as a blow of that kind would. */
     private static int hit(CommandContext<CommandSourceStack> c, Entity target) {
         var source = c.getSource();
         String part = StringArgumentType.getString(c, "part"), kind = StringArgumentType.getString(c, "kind");
@@ -248,7 +247,8 @@ final class BodySimCommand {
         }
         String region = regions.get(victim.getRandom().nextInt(regions.size()));
         var result = Injuries.hit(victim, new Injuries.Blow(chosen.get(), damage, region, null, null));
-        victim.hurt(victim.damageSources().generic(), victim instanceof Player ? Injuries.shock(victim, damage) : damage);
+        if (Health.decides(victim)) Health.settle(victim, victim.damageSources().generic());
+        else victim.hurt(victim.damageSources().generic(), damage);
         say(source, result.through() ? "hit.through" : "hit", Injuries.name(result.region()));
         return body(source, victim);
     }
@@ -427,7 +427,7 @@ final class BodySimCommand {
         victim.removeData(Stuck.STUCK);
         victim.removeData(Exam.LAST);
         if (victim instanceof Player) victim.removeEffect(MobEffects.CONFUSION);
-        victim.setHealth(victim.getMaxHealth());
+        Health.fill(victim);
         say(source, "body.healthy", victim.getDisplayName());
         return 1;
     }

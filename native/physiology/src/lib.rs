@@ -104,9 +104,8 @@ fn live((head, roles, inner, loads, own): &mut Job) {
     if head[7] > 0.0 {
         body.mend(head[7]);
     }
-    // Harm Minecraft took itself never kills here; sickness still may.
-    let worn = body.v[TRAUMA];
-    body.v[TRAUMA] = (worn + head[8].max(0.0)).min(worn.max(0.97));
+    // Harm without a wound, to the whole body.
+    body.v[TRAUMA] = (body.v[TRAUMA] + head[8].max(0.0)).min(1.0);
     for (need, eaten) in [PROTEIN, CARBS, VITAMINS, WATER].into_iter().zip(&head[10..14]) {
         body.v[need] = (body.v[need] - eaten.max(0.0)).max(0.0);
     }
@@ -697,4 +696,42 @@ mod tests {
         two[0] = 0.0;
         assert_eq!(tick(&two, &mut both), None);
     }
+
+    #[test]
+    fn each_kind_of_body_dies_of_its_own_cause() {
+        // Seconds no time: what one look at the body says.
+        let dies = |kind: f32, values: &[(usize, f32)]| {
+            let mut record = Person::with(values).record(0.0);
+            record[2] = kind;
+            let mut out = vec![0.0; SIZE + RESULT];
+            tick(&record, &mut out).unwrap();
+            out[SIZE + 1] > 0.0
+        };
+        let heart = [(HEART, 1.0)];
+        assert!(!dies(2.0, &heart) && !dies(3.0, &heart), "the dead need no heart");
+        assert!(dies(4.0, &heart) && dies(5.0, &heart) && dies(6.0, &heart) && dies(7.0, &heart), "a core");
+        let bones = [(BONE, 1.0), (CHANNELS + BONE, 0.5)];
+        assert!(dies(3.0, &bones) && !dies(2.0, &bones) && !dies(1.0, &bones));
+        let torn = [(MUSCLE, 1.0), (CHANNELS + MUSCLE, 0.9)];
+        assert!(dies(6.0, &torn) && !dies(5.0, &torn), "too little slime left");
+        assert!(dies(0.0, &[(V + TRAUMA, 1.0)]) && dies(2.0, &[(V + TRAUMA, 1.0)]), "organs fail");
+    }
+
+    #[test]
+    fn a_vessel_in_the_skull_kills_in_about_ten_minutes() {
+        // The eye of the test body made into the vessel.
+        let mut person = Person::with(&[(EYE, 1.0)]);
+        let mut seconds = 0;
+        while person.death == 0 && seconds < 1800 {
+            let mut record = person.record(1.0);
+            record[HEADER + 8] = 11.0;
+            let mut out = vec![0.0; SIZE + RESULT];
+            tick(&record, &mut out).unwrap();
+            person.state.copy_from_slice(&out[..SIZE]);
+            person.death = out[SIZE + 1] as u32;
+            seconds += 1;
+        }
+        assert!((300..1200).contains(&seconds) && person.death > 0, "{seconds}");
+    }
 }
+

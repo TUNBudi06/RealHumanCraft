@@ -1,1 +1,1 @@
-{"template": "realhumancraft:template/humanoid", "toughness": [0, 0, 1, 0], "body": "bone"}
+{"template": "realhumancraft:template/skeleton", "toughness": [0, 0, 1, 1], "body": "bone"}

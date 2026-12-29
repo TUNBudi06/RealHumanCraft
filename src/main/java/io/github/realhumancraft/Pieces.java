@@ -163,7 +163,7 @@ final class Pieces {
         piece.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
         piece.moveTo(body.getX(), body.getY(), body.getZ(), body.getYRot(), 0);
         piece.yBodyRot = piece.yBodyRotO = piece.yHeadRot = piece.yHeadRotO = body.yBodyRot;
-        piece.setHealth(0);
+        Health.dead(piece);
         if (!piece.getPersistentData().hasUUID(Grafts.FROM)) piece.getPersistentData().putUUID(Grafts.FROM, body.getUUID());
         died(piece, body.level());
         return piece;

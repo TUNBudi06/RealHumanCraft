@@ -9,12 +9,13 @@ use crate::tuning::{CAST_STIFF, CAST_WHOLE, COMPANY_STEADIES, SLIME_GROWS, STEP}
 use crate::vitals::*;
 
 pub(crate) const UNDEAD: u32 = 2;
-pub(crate) const HARD: std::ops::RangeInclusive<u32> = 3..=4;
-const SLIME: u32 = 6;
+pub(crate) const BONES: u32 = 3;
+pub(crate) const HARD: std::ops::RangeInclusive<u32> = BONES..=4;
+pub(crate) const SLIME: u32 = 6;
 
 /// What a body does right now.
 pub(crate) struct Now {
-    /// 0 animal, 1 person, 2 undead, 3 bone, 4 metal, 5 flame, 6 slime; from 2 on without blood that matters.
+    /// 0 animal, 1 person, 2 undead, 3 bone, 4 metal, 5 flame, 6 slime, 7 boss; from 2 on without blood that matters.
     pub(crate) kind: u32,
     /// 0 still, 1 walking, 2 sprinting.
     pub(crate) effort: f32,

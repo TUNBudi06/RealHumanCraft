@@ -84,7 +84,7 @@ final class Net {
     private static final int WRAPPING = 24;
     /** Nobody but the owner has any use for these. */
     private static final List<String> PRIVATE = List.of("vital.protein", "vital.carbs", "vital.vitamins", "vital.water", "vital.pulse",
-            "vital.pressure", "vital.hurt", "vital.bites", "vital.trauma", "vital.zombie",
+            "vital.pressure", "vital.bites", "vital.trauma", "vital.zombie",
             "vital.numb", "vital.boost", "vital.saline", "vital.transfused",
             "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
             "vital.anaesthesia", "vital.inhaled", "vital.immune");

@@ -29,6 +29,15 @@ const ORGAN_COST: f32 = 0.3;
 const BACK_LIMIT: f32 = 3.0;
 /// Share of a dull blow through armour that costs health.
 const DULL: f32 = 0.5;
+/// A dull blow harms what is inside no further than its share of this, unless it lands on a broken skull: a body
+/// does not die of the number of blows.
+const DULL_FULL: f32 = 16.0;
+/// A skull is broken from here; it mends a little between two blows.
+const SKULL_BROKEN: f32 = 0.9;
+/// A fall from which the sudden stop itself harms every organ, and how fast that grows.
+const STOPS: (f32, f32) = (12.0, 16.0);
+/// A dull blow on the head from this may open a vessel inside the skull; the chance for each point more, and the most.
+const BLEEDS_INSIDE: (f32, f32, f32) = (4.0, 0.03, 0.5);
 
 pub(crate) struct Region {
     bounds: Bounds,
@@ -65,6 +74,13 @@ pub(crate) struct Organ {
     load: f32,
 }
 
+impl Organ {
+    /// A vessel inside the skull: no blow reaches it by its way, only by the shaking. Java marks it with a load below 0.
+    fn within(&self) -> bool {
+        self.load < 0.0
+    }
+}
+
 pub(crate) struct Body<'a> {
     pub(crate) regions: Vec<Region>,
     pub(crate) organs: Vec<Organ>,
@@ -83,6 +99,9 @@ impl Body<'_> {
     /// Sends a blow of `energy` through one region. Returns what is left behind it.
     fn wound(&mut self, kind: &Kind, r: usize, mut energy: f32, ray: Option<(V3, V3)>) -> f32 {
         let layers = self.regions[r].layers;
+        let skull = self.regions[r].comes == Comes::Head && self.state[r * CHANNELS + BONE] >= SKULL_BROKEN;
+        // Only blunt blows and falls do nothing but bruise.
+        let most = if kind.skin[0] == 1.0 && !skull { energy / DULL_FULL } else { 1.0 };
         let (wounds, organs) = self.state.split_at_mut(self.regions.len() * CHANNELS);
         let own = &mut wounds[r * CHANNELS..][..CHANNELS];
 
@@ -115,7 +134,7 @@ impl Body<'_> {
             .organs
             .iter()
             .enumerate()
-            .filter(|(_, o)| o.region == r)
+            .filter(|(_, o)| o.region == r && !o.within())
             .filter_map(|(i, o)| match ray {
                 Some((from, dir)) => o.bounds.entry(from, dir, kind.reach * self.width).map(|t| (t, i)),
                 None => Some((0.0, i)),
@@ -130,7 +149,8 @@ impl Body<'_> {
             }
             for &(_, i) in reached.iter().filter(|(_, i)| self.organs[*i].shallow == shallow) {
                 let strength = self.organs[i].strength;
-                add(&mut organs[i], energy * kind.tears[3] / strength);
+                let more = (energy * kind.tears[3] / strength).min(most - organs[i]);
+                add(&mut organs[i], more);
                 energy = (energy - ORGAN_COST * strength).max(0.0);
             }
         }
@@ -152,6 +172,17 @@ impl Body<'_> {
         if own[BONE] < 1.0 && dice.next() < chance {
             let out = if finger && dice.next() < 0.5 { FINGER } else { 1.0 };
             own[DISLOCATED] = own[DISLOCATED].max(out);
+        }
+    }
+
+    /// The skull is shaken hard: a vessel inside may open, and what bleeds there kills much later.
+    fn shaken(&mut self, r: usize, energy: f32, dice: &mut Dice) {
+        let (from, each, most) = BLEEDS_INSIDE;
+        if dice.next() < ((energy - from) * each).clamp(0.0, most) {
+            let at = self.regions.len() * CHANNELS;
+            for (i, _) in self.organs.iter().enumerate().filter(|(_, o)| o.region == r && o.within()) {
+                self.state[at + i] = 1.0;
+            }
         }
     }
 
@@ -384,6 +415,9 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 let organs = &mut body.state[regions * CHANNELS..];
                 for (o, state) in body.organs.iter().zip(organs) {
                     add(state, (energy * o.load - BACK_LIMIT) / o.strength);
+                    if !o.within() {
+                        add(state, (energy - STOPS.0) / STOPS.1);
+                    }
                 }
             }
         }
@@ -450,6 +484,9 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 }
             }
             through = kind.through && left > 0.0;
+            if kind_id == 0 && body.regions[first].comes == Comes::Head {
+                body.shaken(first, energy * let_in, &mut dice);
+            }
             body.take_off(kind_id, first, spot, energy * let_in, was_broken[first]);
         }
     }
@@ -515,6 +552,14 @@ mod tests {
             self.with(state, 7.0)
         }
         fn with(&self, state: &[f32], seed: f32) -> Vec<f32> {
+            let input = self.input(state, seed);
+            let mut out = vec![0.0; RESULT + state.len()];
+            assert_eq!(hit(&input, &mut out), Some(out.len()));
+            assert!(out.iter().all(|x| x.is_finite()));
+            assert!(out[RESULT..].iter().zip(state).all(|(new, old)| new >= old && *new <= 1.0), "wounds only grow, up to 1");
+            out
+        }
+        fn input(&self, state: &[f32], seed: f32) -> Vec<f32> {
             let mut input = vec![self.kind as f32, self.damage, self.posture, self.yaw, 0.6, 1.8, seed, self.aimed as f32];
             input.extend(self.from.array());
             input.extend(self.dir.array());
@@ -525,11 +570,7 @@ mod tests {
             input.extend(ORGANS);
             (0..4).for_each(|r| input.extend(if self.armor == r { [15.0, 0.0, 0.0, 1.0, 1.0] } else { [0.0; 5] }));
             input.extend(state);
-            let mut out = vec![0.0; RESULT + state.len()];
-            assert_eq!(hit(&input, &mut out), Some(out.len()));
-            assert!(out.iter().all(|x| x.is_finite()));
-            assert!(out[RESULT..].iter().zip(state).all(|(new, old)| new >= old && *new <= 1.0), "wounds only grow, up to 1");
-            out
+            input
         }
         fn seeded(&self, seed: f32) -> Vec<f32> {
             self.with(&[0.0; 4 * CHANNELS + 6], seed)
@@ -544,6 +585,37 @@ mod tests {
     }
     fn organ(out: &[f32], i: usize) -> f32 {
         out[RESULT + 4 * CHANNELS + i]
+    }
+
+    #[test]
+    fn dull_blows_never_reach_the_heart_however_many() {
+        let mut state = vec![0.0; 4 * CHANNELS + 6];
+        for seed in 0..200 {
+            let blow = Blow { damage: 3.0, aimed: CHEST as i32, ..Default::default() };
+            let out = blow.with(&state, seed as f32);
+            state.copy_from_slice(&out[RESULT..]);
+        }
+        assert!(state[CHEST * CHANNELS + BONE] >= 1.0, "ribs still whole");
+        assert!(state[4 * CHANNELS + 1] <= 3.0 / DULL_FULL, "{}", state[4 * CHANNELS + 1]);
+    }
+
+    #[test]
+    fn a_hard_blow_on_the_head_now_and_then_bleeds_inside() {
+        // The head of the test body with a vessel in it, the last of the organs.
+        let inside = (0..400)
+            .filter(|seed| {
+                let mut input = Blow { damage: 9.0, aimed: HEAD as i32, ..Default::default() }.input(&[0.0; 4 * CHANNELS + 6], *seed as f32);
+                let input_len = input.len();
+                input[input_len - (4 * CHANNELS + 6) - 4 * 5 - ORGAN + 9] = -1.0;
+                input[input_len - (4 * CHANNELS + 6) - 4 * 5 - ORGAN] = HEAD as f32;
+                // It comes off as a head does.
+                input[HEADER + 12] = 5.0;
+                let mut out = vec![0.0; RESULT + 4 * CHANNELS + 6];
+                hit(&input, &mut out).unwrap();
+                out[RESULT + 4 * CHANNELS + 2] > 0.0
+            })
+            .count();
+        assert!((20..120).contains(&inside), "{inside}");
     }
 
     #[test]

@@ -186,6 +186,11 @@ final class Engine {
         return useRust == rust;
     }
 
+    /** Whether Rust can wound bodies and let them live right now; the fallback in Java knows no death of organs. */
+    static boolean bodies() {
+        return useRust && System.nanoTime() >= Part.HITS.until && System.nanoTime() >= Part.VITALS.until;
+    }
+
     static boolean isRust() {
         return useRust;
     }
