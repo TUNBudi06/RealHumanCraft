@@ -383,6 +383,10 @@ final class Ragdoll {
 
     /** Someone who saws draws an arm out from the trunk, or a leg from the other, and it sags when the saw is nearly through. */
     private void pull(Works.Pull pull) {
+        if (pull.part().equals("head")) {
+            tuck(pull.out());
+            return;
+        }
         Slot limb = names.get(pull.part()), trunk = names.get("body");
         if (limb == null || trunk == null || soft || pull.out() + pull.sag() == 0) return;
         Piece piece = limb.pieces.getFirst(), chest = trunk.pieces.getFirst();
@@ -410,6 +414,40 @@ final class Ragdoll {
             var elbow = at.transformPosition(new Vector3f(0, piece.lower >= 0 ? piece.cut / 16 : 0, 0));
             var axis = new Vector3f(target).cross(0, -1, 0);
             if (axis.lengthSquared() > 1e-6f) turn(new Quaternionf().rotationAxis(0.25f * pull.sag(), axis.normalize()), elbow, hangs);
+        }
+    }
+
+    /** Lays the arms along the trunk, level, and turns the face up, by the share {@code much}. */
+    private void tuck(float much) {
+        Slot trunk = names.get("body");
+        if (trunk == null || soft || much == 0) return;
+        Piece chest = trunk.pieces.getFirst();
+        var feet = new Matrix4f(frame[chest.body]).mul(chest.offset).transformDirection(new Vector3f(0, 1, 0)).normalize();
+        feet.y = 0;
+        if (feet.lengthSquared() < 1e-6f) return;
+        feet.normalize();
+        Slot head = names.get("head");
+        if (head != null) {
+            // The head rolls on its neck, or the face is on the far side.
+            Piece skull = head.pieces.getFirst();
+            var place = new Matrix4f(frame[skull.body]).mul(skull.offset);
+            var neck = place.transformDirection(new Vector3f(0, 1, 0)).normalize();
+            var front = place.transformDirection(new Vector3f(0, 0, -1)).normalize();
+            var up = new Vector3f(0, 1, 0).sub(new Vector3f(neck).mul(neck.y));
+            if (up.lengthSquared() > 1e-6f) {
+                var by = new Quaternionf().rotationAxis(much * front.angleSigned(up.normalize(), neck), neck);
+                turn(by, place.transformPosition(new Vector3f()), skull.body);
+            }
+        }
+        for (String name : new String[] {"left_arm", "right_arm"}) {
+            if (names.get(name) == null) continue;
+            Piece arm = names.get(name).pieces.getFirst();
+            var place = new Matrix4f(frame[arm.body]).mul(arm.offset);
+            var joint = place.transformPosition(new Vector3f());
+            var down = place.transformDirection(new Vector3f(0, 1, 0)).normalize();
+            var turn = new Quaternionf().rotationTo(down, new Vector3f(down).lerp(feet, much).normalize());
+            turn(turn, joint, arm.body);
+            if (arm.lower >= 0) turn(turn, joint, arm.lower);
         }
     }
 

@@ -138,12 +138,9 @@ public final class Blood {
             at = new Vector3f(spot.at());
             out = new Vector3f(spot.out());
         } else {
-            float[] b = BOXES.get(part);
-            Vec3 s = mark.spot();
-            at = new Vector3f(b[0] + (float) s.x * b[3], b[1] + (1 - (float) s.y) * b[4], b[2] + (1 - (float) s.z) * b[5]);
-            // The nearest of the four sides, as in native/wounds/src/skin.rs.
-            float side = Math.min((float) s.x, 1 - (float) s.x) * b[3], front = Math.min((float) s.z, 1 - (float) s.z) * b[5];
-            out = side < front ? new Vector3f(s.x < 0.5 ? -1 : 1, 0, 0) : new Vector3f(0, 0, s.z < 0.5 ? 1 : -1);
+            var on = onPart(mark, part);
+            at = on[0];
+            out = on[1];
         }
         var lies = Ragdolls.of(body);
         // Other creatures may have parts of the same name, but not the same size.
@@ -156,8 +153,18 @@ public final class Blood {
         return new Vector3f[] {middle.add(ahead.scale(wide)).subtract(origin).toVector3f(), ahead.toVector3f()};
     }
 
+    /** Where a mark is on its part, and which way it opens, in the pixels of the part. */
+    static Vector3f[] onPart(Marks.Mark mark, String part) {
+        float[] b = BOXES.get(part);
+        Vec3 s = mark.spot();
+        var at = new Vector3f(b[0] + (float) s.x * b[3], b[1] + (1 - (float) s.y) * b[4], b[2] + (1 - (float) s.z) * b[5]);
+        // The nearest of the four sides, as in native/wounds/src/skin.rs.
+        float side = Math.min((float) s.x, 1 - (float) s.x) * b[3], front = Math.min((float) s.z, 1 - (float) s.z) * b[5];
+        return new Vector3f[] {at, side < front ? new Vector3f(s.x < 0.5 ? -1 : 1, 0, 0) : new Vector3f(0, 0, s.z < 0.5 ? 1 : -1)};
+    }
+
     /** First corner and size of the parts of a person, in pixels. */
-    private static final Map<String, float[]> BOXES = Map.of("head", new float[] {-4, -8, -4, 8, 8, 8}, "body", new float[] {-4, 0, -2, 8, 12, 4},
+    static final Map<String, float[]> BOXES = Map.of("head", new float[] {-4, -8, -4, 8, 8, 8}, "body", new float[] {-4, 0, -2, 8, 12, 4},
             "left_arm", new float[] {-1, -2, -2, 4, 12, 4}, "right_arm", new float[] {-3, -2, -2, 4, 12, 4},
             "left_leg", new float[] {-2, 0, -2, 4, 12, 4}, "right_leg", new float[] {-2, 0, -2, 4, 12, 4});
 

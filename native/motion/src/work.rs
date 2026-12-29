@@ -8,8 +8,8 @@ use rhc_core::math::{v, V3};
 use std::f32::consts::TAU;
 
 /// Numbers for one picture, in the order that Works.java writes and reads them.
-pub const WORK_IN: usize = 28;
-pub const WORK_OUT: usize = 34;
+pub const WORK_IN: usize = 30;
+pub const WORK_OUT: usize = 36;
 
 const ALL: [Kind; 16] = [
     Kind::Pull,
@@ -206,6 +206,23 @@ struct Scene {
     /// Who works, and where what comes off is put down.
     seed: u32,
     lay: V3,
+    /// How far the trunk is already bent to get near, which the shoulders have followed.
+    bent: f32,
+    /// The furthest the trunk may lean.
+    upto: f32,
+}
+
+/// The drawn body's turn and glide towards the site, and the lean that reaching it takes.
+#[derive(Clone, Copy, Default)]
+struct Approach {
+    turn: f32,
+    lean: f32,
+    glide: f32,
+}
+
+/// A point turned about the upright axis of a model. Works.java does the same to the whole drawn body.
+fn yaw(p: V3, a: f32) -> V3 {
+    v(p.x * a.cos() + p.z * a.sin(), p.y, p.z * a.cos() - p.x * a.sin())
 }
 
 /// What a hand wants: where, and how much of it (0 leaves the arm to the animation).
@@ -266,6 +283,8 @@ impl Scene {
             own: i[23] > 0.0,
             seed: i[24].max(0.0) as u32,
             lay: V3::from(&i[25..28]),
+            bent: 0.0,
+            upto: f32::MAX,
         })
     }
 
@@ -290,6 +309,17 @@ impl Scene {
         (self.out + (shoulder - self.site).unit_or(self.out) * 0.6).unit_or(self.out)
     }
 
+    /// Across the limb, towards the side of the hand that is right when `side` is 1: out of another's skin comes
+    /// towards the helper, which would cross the arms.
+    fn across(&self) -> V3 {
+        let a = self.along.cross(self.out);
+        if a.dot(v(1.0, 0.0, 0.2)) > 0.0 {
+            a * -1.0
+        } else {
+            a
+        }
+    }
+
     /// From one place to the site, not in a straight line but lifted a little off the skin on the way.
     fn swing(&self, from: V3, to: V3, t: f32) -> V3 {
         mix(from, to, t) + self.out * (BOW * (t * TAU / 2.0).sin())
@@ -300,12 +330,105 @@ impl Scene {
         v(s.sin(), (s * 1.31).sin(), (s * 0.83).cos()) * size
     }
 
-    fn plan(&self) -> Plan {
+    /// How far the drawn body can still glide with the trunk bent by `lean`, before the face is in who is helped:
+    /// someone who stands fills the room past their near side, someone who `lies` only the room under their top.
+    fn head_room(&self, lean: f32, lies: bool) -> f32 {
+        let neck = rocked((self.shoulders[0] + self.shoulders[1]) * 0.5 - v(0.0, 2.0, 0.0), lean, 0.0);
+        // As far down as Works.java lets the head of someone at work go.
+        let (sin, cos) = if lies { HEAD_PITCH + 0.5 * lean } else { HEAD_LEVEL }.sin_cos();
+        let mut room = f32::MAX;
+        // Crown, face and chin.
+        for (y, z) in [(-8.0, 0.0), (-8.0, -4.0), (-4.0, -4.0), (0.0, -4.0)] {
+            let point = neck + v(0.0, y * cos - z * sin, y * sin + z * cos);
+            // Over the top of who lies there is room again, more the higher.
+            let over = if lies { 4.0 * (self.site.y - HEAD_CLEAR - point.y).max(0.0) - LAIN_EDGE } else { 0.0 };
+            room = room.min(point.z - HEAD_CLEAR - self.site.z + over);
+        }
+        room
+    }
+
+    /// How a helper gets their hands to someone else: the body turned to the site and gliding up to `room` pixels
+    /// nearer, the trunk bent for what is still missing. Also the work as that body sees it.
+    fn approach(&self, room: f32, lies: bool) -> (Scene, Approach) {
+        if self.own || self.kind == Kind::Saw {
+            return (*self, Approach::default());
+        }
+        let [_, _, from, _, to, _] = self.kind.phases();
+        // In quarters of a second, or rounding alone would move the samples from one picture to the next.
+        let long = (self.seconds / self.t.max(1e-3) * 4.0).round().max(2.0) / 4.0;
+        let blend = (APPROACH / long).min(0.2);
+        // A step of `ease` is at most 1.5 times the average: what a short work has no time for stays undone.
+        let in_time = |step: f32| step * blend * long * 60.0 / 1.5;
+        // The helping hand has its shoulder on the other side, so the site is a little to the side of the tool.
+        let turn = (-self.site.x).atan2(-self.site.z) + (-1.5 * self.side / self.site.x.hypot(self.site.z).max(1.6)).asin();
+        // Nobody turns round for what is all but inside them.
+        let turn = turn.clamp(-in_time(TURN_STEP), in_time(TURN_STEP)) * part(self.site.x.hypot(self.site.z), 4.0, 8.0);
+        let facing = |a: f32, glide: f32| Scene { site: yaw(self.site, -a) + v(0.0, 0.0, glide), out: yaw(self.out, -a), along: yaw(self.along, -a), ..*self };
+        let body = facing(turn, 0.0);
+        // Where the hands will be near the site while the work goes on: each with its shoulder.
+        let mut wanted = Vec::new();
+        for n in 0..=24 {
+            let t = mix1(from, to, n as f32 / 24.0);
+            let plan = Scene { t, seconds: t * long, ..body }.work();
+            for (hand, side) in [(plan.tool, self.side), (plan.other, -self.side)] {
+                if hand.much > 0.5 && (hand.at - body.site).len() < AT_SITE {
+                    wanted.push((hand.at, self.shoulders[usize::from(side < 0.0)]));
+                }
+            }
+        }
+        let farthest = |lean: f32, glide: f32| wanted.iter().map(|(at, shoulder)| (*at + v(0.0, 0.0, glide) - rocked(*shoulder, lean, 0.0)).len()).fold(0.0, f32::max);
+        let glides = |lean: f32| {
+            let need = wanted.iter().map(|(at, shoulder)| {
+                let d = *at - rocked(*shoulder, lean, 0.0);
+                -d.z - (ARM_REACH * ARM_REACH - d.x * d.x - d.y * d.y).max(0.0).sqrt()
+            });
+            need.fold(0.0, f32::max).min(GLIDE_MOST.min(room).min(in_time(GLIDE_STEP)).min(body.head_room(lean.max(WORK_LEAN), lies)).max(0.0))
+        };
+        // Gliding comes first; the trunk bends only as far as brings the hands nearer, and never the face into them.
+        let most = if lies { mix1(LEAN_HIGH, LEAN_LOW, part(self.site.y, 8.0, 14.0)) } else { LEAN_STANDS }.min(in_time(LEAN_STEP));
+        let (mut lean, mut glide) = (0.0, glides(0.0));
+        let mut best = farthest(lean, glide).max(ARM_REACH);
+        for n in 1..=32 {
+            let a = most * n as f32 / 32.0;
+            let g = glides(a);
+            let off = farthest(a, g).max(ARM_REACH);
+            if body.head_room(a.max(WORK_LEAN), lies) >= g && off < best - 0.05 {
+                (lean, glide, best) = (a, g, off);
+            }
+        }
+        // There before the hands are wanted, and back only after they are done.
+        let much = ease(self.t, 0.0, from.max(blend)) * (1.0 - ease(self.t, 1.0 - blend, 1.0));
+        let near = Approach { turn: turn * much, lean: lean * much, glide: glide * much };
+        let mut scene = facing(near.turn, near.glide);
+        // What is held relative to the shoulders goes where they go.
+        scene.bent = near.lean;
+        scene.shoulders = self.shoulders.map(|s| rocked(s, near.lean, 0.0));
+        // However the work throws the trunk about, the face stays out of them.
+        let (mut low, mut high) = (0.0, if lies { LEAN_LOW + 0.2 } else { LEAN_STANDS + 0.05 });
+        let as_drawn = facing(near.turn, 0.0);
+        // Who is nearer than the face already, with no glide at all, does not stop the work moving the trunk.
+        let glided = near.glide.min(as_drawn.head_room(WORK_LEAN, lies));
+        for _ in 0..12 {
+            let middle = 0.5 * (low + high);
+            if as_drawn.head_room(middle, lies) >= glided {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        // No lean keeps the face out of what is inside the helper already.
+        if as_drawn.head_room(0.0, lies) >= 0.0 {
+            scene.upto = low;
+        }
+        (scene, near)
+    }
+
+    fn plan(&self, reach: f32) -> Plan {
         if self.kind == Kind::Saw {
             return self.saw();
         }
         let mut plan = self.hands();
-        self.trunk(&mut plan);
+        self.trunk(&mut plan, reach);
         // Nobody holds a hand quite still.
         for (i, hand) in [&mut plan.tool, &mut plan.other].into_iter().enumerate() {
             let phase = |k: u32| TAU * chance(self.seed, 40 + 3 * i as u32 + k);
@@ -334,7 +457,7 @@ impl Scene {
     }
 
     /// Trunk and head lean towards the work, and rock and turn after the hands a moment late.
-    fn trunk(&self, plan: &mut Plan) {
+    fn trunk(&self, plan: &mut Plan, reach: f32) {
         // How far it leans, rocks and turns, and how much the head moves.
         let (lean, rock, turn, head) = match self.kind {
             Kind::Syringe | Kind::Pen => (0.07, 0.025, 0.02, 0.07),
@@ -364,10 +487,11 @@ impl Scene {
         let rest = self.site + self.out * 4.0;
         let by = |x: f32| (x / 4.0).clamp(-1.0, 1.0);
         let at = ease(self.t, 0.0, 0.1) * (1.0 - ease(self.t, 0.9, 1.0));
-        let far = if self.own { 0.0 } else { ((-self.site.z - SAW_NEAR) * SAW_BENDS).clamp(0.0, SAW_BENDS_MOST) };
         // Someone who pulls leans back with it, someone who ties something tight throws the body into it.
         let weight = if matches!(self.kind, Kind::Pull | Kind::Break) { -0.13 } else { 0.08 } * soon.strain;
-        plan.lean = still * at * (lean + far + weight + rock * by(rest.z - soon.tool.at.z + soon.tool.at.y - rest.y));
+        // `reach` comes and goes by itself: eased in a second time it would snap.
+        let moves = at * (weight + rock * by(rest.z - soon.tool.at.z + soon.tool.at.y - rest.y));
+        plan.lean = (still * ((at * lean).max(reach) + moves)).min(self.upto);
         plan.twist = still * at * self.side * turn * by((rest.x - soon.tool.at.x) * self.side);
         plan.nod = at * (0.05 + head * by(later.tool.at.y - rest.y));
         plan.turn += at * head * by(rest.x - later.tool.at.x);
@@ -381,7 +505,7 @@ impl Scene {
     /// Once around the limb for a roll or a strap, `angle` on: where the working hand and the helping one are, and how
     /// far the helping one has it. Each stays on its own side and takes it over there.
     fn round(&self, angle: f32, along: f32) -> (V3, V3, f32) {
-        let across = self.along.cross(self.out);
+        let across = self.across();
         // No hand fits between arm and body, so the far half is flat.
         let (front, side) = (angle.cos(), angle.sin() * self.side);
         let front = if front > 0.0 { front } else { front * 0.25 };
@@ -480,7 +604,7 @@ impl Scene {
     /// Small circles over the spot.
     fn rub(&self) -> V3 {
         let turn = self.seconds * TAU * RUBS;
-        let across = self.along.cross(self.out);
+        let across = self.across();
         self.site + self.out * 1.6 + self.along * (0.8 * turn.cos()) + across * (0.8 * turn.sin())
     }
 
@@ -514,13 +638,16 @@ impl Scene {
         let back = self.kind == Kind::Unwrap;
         let turns = if back { UNWRAPS } else { WRAPS };
         let wound = part(t, begin, end);
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let count = turns.ceil() as u32;
         let (k, share) = beats(wound, count, self.seed);
         let done = (k as f32 + mix1(part(share, 0.0, 0.85), ease(share, 0.0, 0.85), 0.5)) / count as f32;
         let angle = done * turns * TAU * if back { -1.0 } else { 1.0 };
         let along = 2.4 * (done - 0.5) * if back { -1.0 } else { 1.0 };
         let (mine, theirs, passed) = self.round(angle, along);
+        // On your own arm the roll stays past it, not between your eyes and the wound.
+        let past = if self.own && self.helps <= 0.0 { (self.site - v(0.0, -4.0, -2.0)).unit_or(self.out) * ROLL_PAST } else { v(0.0, 0.0, 0.0) };
+        let (mine, theirs) = (mine + past, theirs + past);
         // A tug outwards at the end of each turn.
         let snug = if back { 0.0 } else { pulse(share, 0.75, 1.0) * ease(t, begin, begin + 0.02) * (1.0 - ease(t, end - 0.02, end)) };
         let pull = (across * self.side + self.out) * (0.9 * snug);
@@ -554,7 +681,7 @@ impl Scene {
     fn cinch(&self) -> Plan {
         let t = self.t;
         let [open, _, _, wrapped, turned, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let near = ease(t, open * 0.5, open + 0.05);
         let chest = self.before_chest();
         let wound = ease(t, open + 0.04, wrapped - 0.12);
@@ -593,7 +720,7 @@ impl Scene {
     fn untie(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, turned, pulled, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
         let (k, share) = beats(part(t, begin, turned), 2, self.seed);
@@ -623,7 +750,7 @@ impl Scene {
     fn brace(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, laid, wrapped, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
         let slat = |sign: f32| self.site + across * (sign * (self.wide + 1.0)) + self.out * 0.6;
@@ -674,7 +801,7 @@ impl Scene {
         let t = self.t;
         let [uncapped, aimed, inside, given, _, out] = self.kind.phases();
         let near = ease(t, uncapped, aimed);
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let spot = |k: u32| {
             let (angle, far) = (2.4 * k as f32 + 0.8 * chance(self.seed, k), 0.38 * k as f32 * (0.8 + 0.4 * chance(self.seed, 20 + k)));
             across * (far * angle.cos()) + self.along * (far * angle.sin())
@@ -711,7 +838,7 @@ impl Scene {
     fn stitch(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, end, _, out] = self.kind.phases();
-        let across = self.along.cross(self.out) * self.side;
+        let across = self.across() * self.side;
         let count = STITCHES;
         let (now, share) = beats(part(t, begin, end), count, self.seed);
         let spot = |k: u32| self.site + self.along * (k as f32 - (count - 1) as f32 / 2.0 + 0.35 * (chance(self.seed, 30 + k) - 0.5));
@@ -762,7 +889,7 @@ impl Scene {
     fn mask(&self) -> Plan {
         let t = self.t;
         let [_, over, inside, given, _, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let near = ease(t, 0.0, over) * (1.0 - ease(t, out, 1.0));
         // Set, and once lifted a little and seated again.
         let seats = pulse(t, 0.5, 0.58);
@@ -797,7 +924,7 @@ impl Scene {
     fn surgery(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, end, _, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let near = ease(t, open * 0.5, begin);
         let cut = 0.6 * ease(t, begin, mix1(begin, CUT_ENDS, 0.5)) + 0.4 * ease(t, mix1(begin, CUT_ENDS, 0.62), CUT_ENDS - 0.01);
         let inside = ease(t, CUT_ENDS + SWAP, CUT_ENDS + SWAP + 0.04) * (1.0 - ease(t, CLOSING - SWAP - 0.04, CLOSING - SWAP));
@@ -956,7 +1083,7 @@ impl Scene {
     fn listen(&self) -> Plan {
         let t = self.t;
         let [eared, near, begin, end, _, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
+        let across = self.across();
         let spots = [v(0.0, 0.0, 0.0), across * -2.4 + self.along * 1.2, across * 1.6 + self.along * 3.4];
         let (now, share) = beats(part(t, begin, end), spots.len() as u32, self.seed);
         let now = now as usize;
@@ -966,7 +1093,8 @@ impl Scene {
         let off = 3.0 * (1.0 - ease(t, eared, near)) + (moves * TAU / 2.0).sin() + 3.0 * ease(t, end, out) - 0.35 * pulse(share, 0.0, 0.4);
         let tip = self.site + mix(spots[now], next, moves) + self.out * off;
         let at = mix(self.before_chest(), tip + self.out * LISTEN_GRIP + v(0.0, LIFT, 0.0), ease(t, eared * 0.6, near));
-        let ear = mix(self.shoulders[0], self.shoulders[1], 0.5) + v(4.8 * self.side, -5.0, -0.8);
+        // The head turns with the trunk.
+        let ear = mix(self.shoulders[0], self.shoulders[1], 0.5) + rocked(v(4.8 * self.side, HIPS - 5.0, -0.8), self.bent, 0.0) - v(0.0, HIPS, 0.0);
         Plan {
             tool: Hand { at, much: 1.0 },
             other: Hand { at: ear, much: self.free_for_cap() * ease(t, 0.0, eared * 0.5) * (1.0 - ease(t, eared, near)) },
@@ -1018,14 +1146,16 @@ impl Scene {
 
 /// Both arms and the tool for one picture.
 pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
-    let scene = Scene::read(input.get(..WORK_IN)?)?;
+    let input = input.get(..WORK_IN)?;
+    let upright = Scene::read(input)?;
+    let (scene, near) = upright.approach(input[28], input[29] > 0.5);
     let out = out.get_mut(..WORK_OUT)?;
-    let (plan, presence) = (scene.plan(), scene.presence());
+    let (plan, presence) = (scene.plan(near.lean), scene.presence());
     let hands = if scene.side > 0.0 { [plan.tool, plan.other] } else { [plan.other, plan.tool] };
     let (lean, twist) = (plan.lean * presence, plan.twist * presence);
     for (i, hand) in hands.iter().enumerate() {
         // The arm turns where its shoulder is after the trunk has moved.
-        let shoulder = rocked(scene.shoulders[i], lean, twist);
+        let shoulder = rocked(upright.shoulders[i], lean, twist);
         let angles = work_reach(hand.at - shoulder, if i == 0 { 1.0 } else { -1.0 });
         out[i * 5] = hand.much * presence;
         out[i * 5 + 1..i * 5 + 5].copy_from_slice(&angles);
@@ -1042,7 +1172,8 @@ pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
         plan.shown,
         done(scene.kind, scene.t),
     ]);
-    out[24..].copy_from_slice(&[lean, twist, plan.nod * presence, plan.stroke, plan.across, plan.groove, plan.carried, plan.turned, plan.turn * presence, plan.hurt * presence]);
+    out[24..34].copy_from_slice(&[lean, twist, plan.nod * presence, plan.stroke, plan.across, plan.groove, plan.carried, plan.turned, plan.turn * presence, plan.hurt * presence]);
+    (out[34], out[35]) = (near.turn, near.glide);
     Some(())
 }
 
@@ -1057,7 +1188,7 @@ mod tests {
         (i[10], i[12]) = (-1.0, 1.0);
         i[14..17].copy_from_slice(&[-5.0, 2.0, 0.0]);
         i[17..20].copy_from_slice(&[5.0, 2.0, 0.0]);
-        (i[20], i[21], i[22]) = (3.0, 2.0, 4.0);
+        (i[20], i[21], i[22], i[28]) = (3.0, 2.0, 4.0, 20.0);
         (i[24], i[25], i[26], i[27]) = (7.0, 6.0, 9.0, -6.0);
         let mut out = [0.0; WORK_OUT];
         work(&i, &mut out).unwrap();
@@ -1247,7 +1378,7 @@ mod tests {
         i[12] = 1.0;
         i[14..17].copy_from_slice(&[-5.0, 2.0, 0.0]);
         i[17..20].copy_from_slice(&[5.0, 2.0, 0.0]);
-        (i[20], i[21], i[22], i[23], i[24]) = (3.0, 2.0, 2.0, f32::from(own), seed as f32);
+        (i[20], i[21], i[22], i[23], i[24], i[28]) = (3.0, 2.0, 2.0, f32::from(own), seed as f32, 20.0);
         i[25..28].copy_from_slice(&[6.0, 11.0, -6.0]);
         let mut out = [0.0; WORK_OUT];
         work(&i, &mut out).unwrap();
@@ -1316,6 +1447,174 @@ mod tests {
         for kind in ALL.into_iter().filter(|k| *k != Kind::Saw) {
             assert_eq!(picture(kind, 0, false, 3, 0.45, 2.0), picture(kind, 0, false, 3, 0.45, 2.0), "{kind:?}");
             assert_ne!(picture(kind, 0, false, 3, 0.45, 2.0), picture(kind, 0, false, 4, 0.45, 2.0), "{kind:?}");
+        }
+    }
+
+    /// A site on someone else as the model of the helper has it: where it is, and out of the skin.
+    fn there(region: &str, posture: &str, blocks: f32) -> ([f32; 3], [f32; 3]) {
+        // Pixels from the helper's axis to the near skin of the patient.
+        let ahead = -(blocks * 16.0 / 0.9375 - 2.0);
+        // Heights as the model of the helper has them, for someone who kneels already lowered.
+        let y = match (posture, region) {
+            ("stands", "head") => -3.0,
+            ("stands", "neck") => 0.0,
+            ("stands", "chest") => 4.5,
+            ("stands", "upper_arm") => 2.6,
+            ("stands", "forearm") => 8.0,
+            ("stands", "belly") => 9.3,
+            // Kneeling for legs, which lowers the model by six.
+            ("stands", "thigh") => 5.0,
+            ("stands", "shin") => 8.0,
+            ("table", _) => 9.0,
+            ("ground", _) => 13.0,
+            _ => unreachable!(),
+        };
+        let out = if posture == "stands" { [0.0, 0.0, 1.0] } else { [0.0, -1.0, 0.0] };
+        ([if region.ends_with("arm") { 4.0 } else { 0.5 }, y, ahead], out)
+    }
+
+    fn reaching(kind: Kind, place: ([f32; 3], [f32; 3]), t: f32, seconds: f32) -> [f32; WORK_IN] {
+        let mut i = [0.0; WORK_IN];
+        (i[0], i[1], i[2], i[4]) = (kind as i32 as f32, t, seconds, 1.0);
+        i[5..8].copy_from_slice(&place.0);
+        i[8..11].copy_from_slice(&place.1);
+        // Someone standing has limbs that hang; someone who lies has them across in front.
+        i[if place.1[1] == 0.0 { 12 } else { 11 }] = 1.0;
+        i[29] = f32::from(place.1[1] != 0.0);
+        i[14..17].copy_from_slice(&[-5.0, 2.0, 0.0]);
+        i[17..20].copy_from_slice(&[5.0, 2.0, 0.0]);
+        (i[20], i[21], i[22], i[24], i[28]) = (3.0, 2.0, 2.0, 5.0, 20.0);
+        i
+    }
+
+    /// The most that a hand which is at the site falls short of where the work wants it, in pixels.
+    fn short(kind: Kind, place: ([f32; 3], [f32; 3])) -> f32 {
+        let [_, _, from, _, to, _] = kind.phases();
+        let long = ticks(kind) / 20.0;
+        let mut worst = 0.0_f32;
+        // The last share of a work is for straightening up.
+        let to = to.min(1.0 - (APPROACH / long).min(0.2));
+        for n in 0..=200 {
+            let t = from + 0.02 + (to - from - 0.04) * n as f32 / 200.0;
+            let i = reaching(kind, place, t, t * long);
+            let (scene, near) = Scene::read(&i).unwrap().approach(i[28], i[29] > 0.5);
+            let plan = scene.plan(near.lean);
+            let mut o = [0.0; WORK_OUT];
+            work(&i, &mut o).unwrap();
+            for (arm, hand) in [plan.tool, plan.other].into_iter().enumerate() {
+                if hand.much > 0.99 && (hand.at - scene.site).len() < AT_SITE {
+                    worst = worst.max((hand_of(&o, arm).0 - hand.at).len());
+                }
+            }
+        }
+        worst
+    }
+
+    const REGIONS: [&str; 8] = ["head", "neck", "chest", "upper_arm", "forearm", "belly", "thigh", "shin"];
+
+    /// Splints and tourniquets go on limbs, a mask on the face, and so on.
+    fn done_to(kind: Kind, region: &str) -> bool {
+        match kind {
+            Kind::Cinch | Kind::Untie | Kind::Brace => ["upper_arm", "forearm", "thigh", "shin"].contains(&region),
+            Kind::Mask => region == "head",
+            Kind::Listen => region == "chest",
+            Kind::Surgery => ["chest", "belly"].contains(&region),
+            _ => true,
+        }
+    }
+
+    #[test]
+    fn hands_reach_every_region_of_someone_else() {
+        let mut bad = Vec::new();
+        for posture in ["stands", "table", "ground"] {
+            for blocks in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] {
+                let mut worst = (0.0_f32, "", Kind::Pull);
+                for region in REGIONS {
+                    for kind in ALL.into_iter().filter(|k| *k != Kind::Saw && done_to(*k, region)) {
+                        let off = short(kind, there(region, posture, blocks));
+                        if off > worst.0 {
+                            worst = (off, region, kind);
+                        }
+                    }
+                }
+                println!("{posture} {blocks}: {:.1} {} {:?}", worst.0, worst.1, worst.2);
+                // Further off than this, something that brings the hands nearer is gone. The worst are short works
+                // at the end of a limb: they have no time to glide or bend all the way, and the face stays out.
+                let most = match posture { "stands" => 6.6, "table" => 7.5, _ => 10.0 };
+                if blocks <= 1.2 && worst.0 > most {
+                    bad.push(format!("{posture} {blocks}: {worst:?}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn getting_nearer_never_jumps_and_ends_where_it_began() {
+        let mut bad = Vec::new();
+        for kind in ALL.into_iter().filter(|k| *k != Kind::Saw) {
+            let long = ticks(kind) / 20.0;
+            let frames = (long * 60.0) as u32;
+            let (mut hand, mut trunk, mut turn, mut glide) = (0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32);
+            for (region, posture, blocks) in REGIONS.into_iter().flat_map(|r| ["stands", "table", "ground"].into_iter().flat_map(move |p| [1.0, 1.4, 2.0].map(|b| (r, p, b)))) {
+                if !done_to(kind, region) {
+                    continue;
+                }
+                let at = |n: u32| {
+                    let mut o = [0.0; WORK_OUT];
+                    work(&reaching(kind, there(region, posture, blocks), n as f32 / frames as f32, long * n as f32 / frames as f32), &mut o).unwrap();
+                    o
+                };
+                let mut a = at(0);
+                assert!([24, 34, 35].iter().all(|k| a[*k].abs() < 1e-4), "{kind:?} {region} {posture}");
+                for n in 1..=frames {
+                    let b = at(n);
+                    // Some of the work throws hands and trunk about faster than this by itself, at places near the end
+                    // of the arm: so they are held to it at the usual one.
+                    if region == "chest" && posture != "table" && blocks == 1.4 {
+                        for arm in 0..2 {
+                            hand = hand.max((hand_of(&b, arm).0 - hand_of(&a, arm).0).len());
+                        }
+                        for k in [24, 25, 26, 32] {
+                            trunk = trunk.max((b[k] - a[k]).abs());
+                        }
+                    }
+                    (turn, glide) = (turn.max((b[34] - a[34]).abs()), glide.max((b[35] - a[35]).abs()));
+                    a = b;
+                }
+                assert!([24, 34, 35].iter().all(|k| a[*k].abs() < 1e-4), "{kind:?} {region} {posture}");
+            }
+            if !(hand < 1.5 && trunk < 0.04 && turn < 0.06 && glide < 0.5) {
+                bad.push(format!("{kind:?} hand {hand} trunk {trunk} turn {turn} glide {glide}"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_face_stays_out_of_who_is_helped() {
+        for (region, posture) in REGIONS.into_iter().flat_map(|r| ["stands", "table", "ground"].map(|p| (r, p))) {
+            for blocks in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] {
+                for kind in ALL.into_iter().filter(|k| *k != Kind::Saw && done_to(*k, region)) {
+                    let long = ticks(kind) / 20.0;
+                    for n in 0..=100 {
+                        let i = reaching(kind, there(region, posture, blocks), n as f32 / 100.0, long * n as f32 / 100.0);
+                        let (scene, near) = Scene::read(&i).unwrap().approach(i[28], i[29] > 0.5);
+                        let mut o = [0.0; WORK_OUT];
+                        work(&i, &mut o).unwrap();
+                        let (lean, nod) = (o[24], o[26]);
+                        // The head as Works.java draws it, with the player looking down at the work.
+                        let neck = rocked(v(0.0, 0.0, 0.0), lean, 0.0);
+                        let (sin, cos) = if posture == "stands" { HEAD_LEVEL } else { HEAD_PITCH - 0.1 + nod + 0.5 * lean }.sin_cos();
+                        for (y, z) in [(-8.0, -4.0), (-4.0, -4.0), (0.0, -4.0)] {
+                            let p = neck + v(0.0, y * cos - z * sin, y * sin + z * cos);
+                            let skin = scene.site.z + if posture == "stands" { 0.0 } else { LAIN_EDGE };
+                            let beside = posture != "stands" && p.y <= scene.site.y - 1.5;
+                            assert!(beside || p.z - skin >= 1.5 || near.glide == 0.0 && lean <= WORK_LEAN + 0.01, "{kind:?} {region} {posture} {blocks} at {n}: {} lean {lean} glide {}", p.z - skin, near.glide);
+                        }
+                    }
+                }
+            }
         }
     }
 

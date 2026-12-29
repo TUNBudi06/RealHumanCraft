@@ -27,6 +27,7 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import org.joml.Matrix4f;
@@ -40,10 +41,11 @@ import org.joml.Vector3f;
  */
 public final class Works {
     /** Must match WORK_IN and WORK_OUT in Rust. */
-    private static final int SIZE = 34;
+    private static final int SIZE = 36;
     /** Places in what Rust answers. */
     private static final int TIP = 10, FIXED = 13, FREE = 14, CAP = 17, PLUNGER = 18, SLIDE = 19, STRAIN = 20, LOOK = 21, SHOWN = 22,
-            LEAN_BY = 24, TWIST_BY = 25, NOD = 26, STROKE = 27, ACROSS = 28, GROOVE = 29, CARRIED = 30, TURNED = 31, TURN = 32, HURT = 33;
+            LEAN_BY = 24, TWIST_BY = 25, NOD = 26, STROKE = 27, ACROSS = 28, GROOVE = 29, CARRIED = 30, TURNED = 31, TURN = 32, HURT = 33,
+            BODY_TURN = 34, GLIDE = 35;
     /** Seconds over which hands go back to what they did before, when work breaks off. */
     private static final float LET_GO = 0.45f;
     /** Pixels from the top of a person's model to the hips; HIPS in Rust. */
@@ -52,7 +54,7 @@ public final class Works {
     private static final float SAW_TWIST = 0.09f;
     private static final DustParticleOptions BLOOD = new DustParticleOptions(new Vector3f(0.45f, 0, 0), 0.5f), BONE = new DustParticleOptions(new Vector3f(0.85f, 0.8f, 0.68f), 0.35f);
     /** Size of a tool in the hand compared to its model, its pixels from tip to hand, and how far down a plunger goes. */
-    private static final float TOOL = 0.85f, PRESSED = 4.3f, BAG = 0.65f, ROLL = 0.7f;
+    private static final float TOOL = 0.85f, PRESSED = 4.3f, BAG = 0.65f, ROLL = 0.42f, MASK_SIZE = 1.5f;
     /** Pixels from the middle of a hand up to the tool on its fingers, and to its tip; must match LIFT and TOOL in Rust. */
     private static final float LIFT = 2.4f, REACH = 6;
     /** Minecraft draws people a little smaller than their pixels. */
@@ -67,6 +69,14 @@ public final class Works {
     private static final float ABOVE = 1.2f, SHORT = 0.3f, OWN_ABOVE = 1.05f, OWN_SHORT = 0.12f, BESIDE = 0.25f;
     /** The same for other work on someone who lies, and how far away from where you stand your eyes go at most: past that they are beyond your arms. */
     private static final float ABOVE_LAIN = 0.9f, BEYOND = 0.5f;
+    /** How far down, in radians, a helper's head is drawn looking at who lies and at who stands: as in tuning.rs. */
+    private static final float HEAD_DOWN = 0.6f, HEAD_LEVEL = 0.3f;
+    /** Blocks your eyes go back to see your own arm. */
+    private static final float BACK = 0.08f;
+    /** Blocks the drawn body of a helper glides at most, half the depth of it, and how near it comes to who stands there. */
+    private static final double GLIDES = 0.65, HALF_DEEP = 0.12, APART = 0.35;
+    /** How much less than for a saw a limb is drawn out for other work. */
+    private static final float DRAWN_OUT = 0.7f;
     /** How far you can still look away from the work, in degrees. */
     private static final float AROUND = 70;
 
@@ -84,6 +94,10 @@ public final class Works {
         /** What Rust said for the last picture, and where the work was in it, in pixels of the model. */
         final float[] now = new float[SIZE];
         final Vector3f site = new Vector3f(), out = new Vector3f(), along = new Vector3f();
+        /** How the drawn body is turned and glided towards the site; the places above are as it then sees them. */
+        final Matrix4f moved = new Matrix4f();
+        /** The side of someone who lies that the work is on, chosen once so that it stays on their skin. */
+        Spot face;
         boolean drawn;
         /** Where you looked when you began, so that the mouse still turns your view. */
         float yaw = Float.NaN, pitch;
@@ -236,10 +250,17 @@ public final class Works {
 
     static Pull pulled(LivingEntity patient) {
         for (var w : ALL.values()) {
-            if (w.what.kind() != Actions.Kind.SAW || w.what.target() != patient.getId() || own(w)) continue;
+            if (w.what.target() != patient.getId() || own(w)) continue;
             var helper = patient.level().getEntity(w.what.entity());
             if (helper == null) continue;
             float time = w.time(Motion.now()), fade = fade(w);
+            if (w.what.kind() != Actions.Kind.SAW) {
+                String name = partOf(w.what.region());
+                // For work on the head both arms are laid along the trunk, out of the way of the eyes.
+                if (w.what.kind().work < 0 || name.equals("body")) continue;
+                // Arms that are out of the way of the eyes are all the way out of it.
+                return new Pull(name, (name.equals("head") ? 1 : DRAWN_OUT) * fade * smooth(time / 0.12f) * (1 - smooth((time - 0.86f) / 0.12f)), 0, helper.position());
+            }
             // What is left goes back once the limb is off; the hand has closed on it before it is moved.
             float left = fade * (1 - smooth((time - Actions.SAW_OFF) / 0.12f));
             return new Pull(partOf(w.what.region()), smooth((time - 0.04f) / 0.11f) * left, smooth((time - 0.62f) / 0.08f) * left, helper.position());
@@ -264,15 +285,24 @@ public final class Works {
             if (w.what.target() != w.what.entity()) return low(body.level().getEntity(w.what.target()), body) ? "saw_kneel" : "saw_stand";
             return region.contains("arm") ? "saw_stand" : "saw_self";
         }
-        if (w.what.target() != w.what.entity()) return low(body.level().getEntity(w.what.target()), body) ? "treat_leg" : "treat_other";
+        if (w.what.target() != w.what.entity()) {
+            // Kneel for legs and for whoever is low; stand for the rest.
+            var on = body.level().getEntity(w.what.target());
+            boolean legs = region.contains("thigh") || region.contains("shin");
+            return low(on, body) || legs && !raised(on, body) ? "treat_leg" : "treat_other";
+        }
         if (region.contains("arm")) return "treat_arm";
         return region.contains("thigh") || region.contains("shin") ? "treat_leg" : "treat_body";
     }
 
+    /** On a table, or on a stretcher that is being carried: about waist high. */
+    private static boolean raised(Entity target, LivingEntity helper) {
+        return target instanceof LivingEntity on && (OperatingTable.under(on) || Stretcher.carrying(on) instanceof Stretcher s && s.getY() > helper.getY() + 0.4);
+    }
+
     /** Whoever has to be helped lies there, or is no bigger than a sheep. */
     private static boolean low(Entity target, LivingEntity helper) {
-        // On a table, or on a stretcher that is being carried, they are about waist high: stand there.
-        if (target instanceof LivingEntity on && (OperatingTable.under(on) || Stretcher.carrying(on) instanceof Stretcher s && s.getY() > helper.getY() + 0.4)) return false;
+        if (raised(target, helper)) return false;
         return target instanceof LivingEntity body && (Ragdolls.of(body) != null || Vitals.down(body) || body.getBbHeight() < 0.75f * helper.getBbHeight());
     }
 
@@ -374,6 +404,13 @@ public final class Works {
             Vec3 from = body.getPosition(partial);
             var back = world(body, from, partial).invert();
             var lies = Ragdolls.of(target);
+            // Someone who lies has the work on the side that faces up and the helper, where it can be seen.
+            if (arrow == null && lies != null && w.what.kind() != Actions.Kind.SAW && w.what.kind() != Actions.Kind.MASK && Marks.USUAL.contains(w.what.region())) {
+                if (w.face == null) w.face = facing(w.what.region(), target, spot, lies, from, partial);
+                spot = w.face;
+                size[0] = spot.thick;
+                size[1] = spot.wide;
+            }
             var on = lies == null ? standing(target, spot, from, partial) : lies.on(spot.part, spot.at.y, from, partial);
             // A villager has no arm of its own to find: on one that lies, its trunk is closer than where the arm would stand.
             if (on == null && lies != null) on = lies.on("body", spot.at.y, from, partial);
@@ -395,6 +432,67 @@ public final class Works {
         return true;
     }
 
+    /** The usual spot moved to the side of its part that is seen best; to a real wound if that one can be seen. */
+    private static Spot facing(String region, LivingEntity target, Spot usual, Ragdoll lies, Vec3 from, float partial) {
+        var on = lies.on(usual.part, usual.at.y, from, partial);
+        if (on == null) return usual;
+        float[] box = Blood.BOXES.get(usual.part);
+        float middle = box[0] + box[3] / 2, halfX = box[3] / 2, halfZ = box[5] / 2;
+        // Where it is seen from: above, and from the side of the helper, who is at the origin.
+        var want = on.transformPosition(new Vector3f(middle, usual.at.y, 0)).mul(-1, 0, -1);
+        want.normalize().mul(0.8f).add(0, 1, 0);
+        var mark = Marks.of(target).stream().filter(m -> m.region().equals(region) && m.peak() > 0 && m.kind() > 0).findFirst().orElse(null);
+        if (mark != null) {
+            var wound = Blood.onPart(mark, usual.part);
+            if (on.transformDirection(new Vector3f(wound[1])).normalize().dot(want) > 0.4f) {
+                float thick = wound[1].x != 0 ? halfX : halfZ;
+                return new Spot(usual.part, wound[0], wound[1], usual.along, thick, wound[1].x != 0 ? halfZ : halfX);
+            }
+        }
+        var best = usual;
+        float most = -Float.MAX_VALUE;
+        for (var out : new Vector3f[] {new Vector3f(0, 0, -1), new Vector3f(0, 0, 1), new Vector3f(-1, 0, 0), new Vector3f(1, 0, 0)}) {
+            float seen = on.transformDirection(new Vector3f(out)).normalize().dot(want);
+            if (seen <= most) continue;
+            most = seen;
+            var at = new Vector3f(middle + out.x * halfX, usual.at.y, out.z * halfZ);
+            best = new Spot(usual.part, at, out, usual.along, out.x != 0 ? halfX : halfZ, out.x != 0 ? halfZ : halfX);
+        }
+        return best;
+    }
+
+    /** How far the drawn body of a helper can glide towards the site without being in a block or in who stands there, in its pixels. */
+    private static float room(Work w, LivingEntity body, Vector3f site, float partial) {
+        var target = body.level().getEntity(w.what.target());
+        if (w.what.target() == w.what.entity() || !(target instanceof LivingEntity patient)) return 0;
+        Vec3 at = body.getPosition(partial);
+        var toward = world(body, at, partial).transformDirection(new Vector3f(site.x, 0, site.z));
+        Vec3 way = new Vec3(toward.x, 0, toward.z).normalize();
+        double most = lies(w, body) ? GLIDES
+                : Math.min(GLIDES, patient.getPosition(partial).subtract(at).horizontalDistance() - APART);
+        double free = 0;
+        for (double d = 0.05; d <= most + 1e-6; d += 0.05) {
+            Vec3 p = at.add(way.scale(d));
+            // Knees to chest; the feet may stay under a table's edge.
+            if (!body.level().noCollision(body, new AABB(p.x - HALF_DEEP, p.y + 0.2, p.z - HALF_DEEP, p.x + HALF_DEEP, p.y + 1.2, p.z + HALF_DEEP))) break;
+            free = d;
+        }
+        return (float) (free / (PERSON * body.getScale()));
+    }
+
+    private static boolean lies(Work w, LivingEntity body) {
+        return body.level().getEntity(w.what.target()) instanceof LivingEntity patient && (Ragdolls.of(patient) != null || raised(patient, body));
+    }
+
+    /** The whole drawn body of a helper, turned to the site and nearer to it. Its real place stays. */
+    static void move(LivingEntity body, PoseStack pose) {
+        var w = of(body);
+        if (w == null || !w.drawn || !Engine.Part.MOTION.ready()) return;
+        float fade = fade(w);
+        pose.mulPose(Axis.YP.rotation(w.now[BODY_TURN] * fade));
+        pose.translate(0, 0, -w.now[GLIDE] * fade / 16);
+    }
+
     private static Matrix4f standing(LivingEntity target, Spot spot, Vec3 from, float partial) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(target) instanceof LivingEntityRenderer<?, ?> r) || !(r.getModel() instanceof HumanoidModel<?> model)) return null;
         var rest = part(model, spot.part).getInitialPose();
@@ -414,6 +512,7 @@ public final class Works {
         w.out.set(place[1]);
         w.along.set(place[2]);
         float time = Mth.clamp(w.time(Motion.now()), 0, 1);
+        w.moved.identity();
         if (w.what.kind().work < 0) {
             // The animation has the arms; only your eyes follow them.
             w.now[LOOK] = w.what.kind() == Actions.Kind.WASH ? 0 : Mth.clamp(Math.min(time, 1 - time) * 12, 0, 1);
@@ -436,7 +535,7 @@ public final class Works {
         for (var v : place) in.put(v.x).put(v.y).put(v.z);
         in.put(m.rightArm.x).put(m.rightArm.y).put(m.rightArm.z).put(m.leftArm.x).put(m.leftArm.y).put(m.leftArm.z);
         in.put(w.what.depth() * 16).put(size[0]).put(size[1]).put(w.what.target() == w.what.entity() ? 1 : 0);
-        in.put(Math.floorMod(w.what.entity(), 4093)).put(lay.x).put(lay.y).put(lay.z);
+        in.put(Math.floorMod(w.what.entity(), 4093)).put(lay.x).put(lay.y).put(lay.z).put(room(w, body, place[0], partial)).put(lies(w, body) ? 1 : 0);
         int written = NativeEngine.motionWork(BUFFER);
         if (written != SIZE) {
             Engine.Part.MOTION.failed(written);
@@ -446,10 +545,22 @@ public final class Works {
         w.drawn = true;
         float fade = fade(w);
         float lean = w.now[LEAN_BY] * fade, twist = w.now[TWIST_BY] * fade;
+        w.moved.rotationY(w.now[BODY_TURN] * fade).translate(0, 0, -w.now[GLIDE] * fade);
+        var back = w.moved.invert(new Matrix4f());
+        back.transformPosition(w.site);
+        back.transformDirection(w.out);
+        back.transformDirection(w.along);
+        // The head keeps looking where it did, as far as a neck goes.
+        m.head.yRot = Mth.clamp(m.head.yRot - w.now[BODY_TURN] * fade, -1, 1);
         for (var p : new ModelPart[] {m.body, m.head, m.rightArm, m.leftArm}) rock(p, lean, twist);
         // The neck bends back against the lean, or the face would be on the work.
         m.head.xRot += w.now[NOD] * fade - 0.5f * lean;
         m.head.yRot += w.now[TURN] * fade;
+        // Looking steeply down would put the face into who is helped; Rust leaves room for this much.
+        if (w.what.target() != w.what.entity() && !saw) {
+            float down = m.head.xRot - (lies(w, body) ? HEAD_DOWN + 0.5f * lean : HEAD_LEVEL);
+            if (down > 0) m.head.xRot -= down * fade * smooth(Math.min(time, 1 - time) * 8);
+        }
         // Your own head jerks back when it is you who is hurt.
         if (own(w)) m.head.xRot -= 0.14f * hurts(body) * fade;
         if (saw) {
@@ -511,10 +622,15 @@ public final class Works {
             var forward = Vec3.directionFromRotation(0, Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
             // At the usual height your own leg fills the view; the head goes up and further over, as far as camera effects are on.
             float much = w.now[LOOK] * (leg ? Minecraft.getInstance().options.damageTiltStrength().get().floatValue() : 1);
-            eyes = eyes.add(forward.scale(LEAN * (leg ? 1 + much : much))).add(0, leg ? RAISE * much : 0, 0);
+            // Further over your own chest to your leg, and back a little from your own arm.
+            float ahead = leg ? LEAN * (1 + much) : w.what.region().contains("arm") && w.what.kind() != Actions.Kind.SAW ? -BACK * much : LEAN * much;
+            eyes = eyes.add(forward.scale(ahead)).add(0, leg ? RAISE * much : 0, 0);
         }
+        // The eyes go along with the body that glided nearer.
+        var glid = new Vec3(world(body, eyes, partial).transformDirection(w.moved.transformPosition(new Vector3f())));
+        eyes = eyes.add(glid);
         boolean saw = w.what.kind() == Actions.Kind.SAW;
-        Vec3 way = new Vec3(world(body, eyes, partial).transformPosition(new Vector3f(w.site)));
+        Vec3 way = new Vec3(world(body, eyes, partial).mul(w.moved).transformPosition(new Vector3f(w.site)));
         // Sitting down to reach your own leg lowers the whole model, which the place in it does not know.
         if (body instanceof AbstractClientPlayer player) {
             way = way.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
@@ -525,12 +641,13 @@ public final class Works {
         boolean lies = !own(w) && body.level().getEntity(w.what.target()) instanceof LivingEntity on && (OperatingTable.under(on) || low(on, body));
         if (saw || lies) {
             Vec3 flat = new Vec3(way.x, 0, way.z).normalize();
-            Vec3 to = way.add(0, !saw ? ABOVE_LAIN : own(w) ? OWN_ABOVE : ABOVE, 0).subtract(flat.scale(own(w) ? OWN_SHORT : SHORT));
+            // A mask is looked at from higher up, or the face it goes on is seen from the crown.
+            Vec3 to = way.add(0, !saw ? w.what.kind() == Actions.Kind.MASK ? ABOVE : ABOVE_LAIN : own(w) ? OWN_ABOVE : ABOVE, 0).subtract(flat.scale(own(w) ? OWN_SHORT : SHORT));
             if (own(w)) {
                 // Your other forearm comes over the cut: look in from the side of the tool.
                 to = to.add(new Vec3(flat.z, 0, -flat.x).scale(w.what.left() ? -BESIDE : BESIDE));
             }
-            Vec3 away = eyes.add(to).subtract(body.getPosition(partial)).multiply(1, 0, 1);
+            Vec3 away = eyes.add(to).subtract(body.getPosition(partial)).subtract(glid).multiply(1, 0, 1);
             if (away.length() > BEYOND) to = to.subtract(away.scale(1 - BEYOND / away.length()));
             to = to.scale(w.now[LOOK] * fade(w) * Minecraft.getInstance().options.damageTiltStrength().get());
             eyes = eyes.add(to);
@@ -573,6 +690,8 @@ public final class Works {
         if (w == null || !own(w) || !Engine.Part.MOTION.ready() || w.what.region().contains("arm")) return List.of();
         String region = w.what.region();
         if (region.equals("head") || region.equals("neck")) return List.of();
+        // Looking at your own leg, your chest would be in the way.
+        if (w.what.kind() != Actions.Kind.SAW && (region.contains("thigh") || region.contains("shin"))) return List.of(m.leftLeg, m.leftPants, m.rightLeg, m.rightPants);
         return List.of(m.body, m.jacket, m.leftLeg, m.leftPants, m.rightLeg, m.rightPants);
     }
 
@@ -599,7 +718,8 @@ public final class Works {
         var w = of(player);
         if (w != null && w.drawn && hides(player) && w.what.kind() == Actions.Kind.TRANSPLANT) holdLimb(w, pose, buffers, light, player);
         // A splint takes a second thing into the hand: the cloth that ties it.
-        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !((w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST || w.what.kind().prosthetic()) && w.now[SHOWN] == 2)) return;
+        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !((w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST || w.what.kind().prosthetic()
+                || w.what.kind() == Actions.Kind.TOURNIQUET || w.what.kind() == Actions.Kind.UNTIE) && w.now[SHOWN] == 2)) return;
         new Drawing(w, pose, buffers, light, model, player).draw();
     }
 
@@ -633,6 +753,11 @@ public final class Works {
             // Nor when a prosthetic is taken off.
             if (w.what.kind() == Actions.Kind.UNTIE && Minecraft.getInstance().level.getEntity(w.what.target()) instanceof LivingEntity target && Prosthetics.on(target, w.what.region())) return;
             var hand = hand(w.what.left()).sub(0, LIFT, 0);
+            // Once the strap is round the limb, the hand has its rod.
+            if ((w.what.kind() == Actions.Kind.TOURNIQUET || w.what.kind() == Actions.Kind.UNTIE) && w.now[SHOWN] == 2) {
+                rod(hand(w.what.left()));
+                return;
+            }
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";
                 case UNWRAP, KIT -> "bandage";
@@ -679,7 +804,9 @@ public final class Works {
                 ribbon(new Vector3f(hand).add(0, 13.6f * BAG, 0), new Vector3f(tip).sub(new Vector3f(way).mul(4.4f * TOOL)), new Vector3f(0.35f, 0, 0), 2.5f, name.equals("blood_bag") ? 0xFF6B0B0E : 0xFFD8E8F0);
                 return;
             }
-            part(name + "_body", tip, way, TOOL, 0, 1, 1);
+            // A mask lies on the face, whichever way the hand comes, and clear of a snout.
+            if (w.what.kind() == Actions.Kind.MASK) part(name + "_body", new Vector3f(tip).add(new Vector3f(w.out).mul(w.now[FIXED])), way.lerp(free, w.now[FIXED]).normalize(), MASK_SIZE, 0, 1, 1);
+            else part(name + "_body", tip, way, TOOL, 0, 1, 1);
             // The thread runs from the needle back into the skin.
             if (w.what.kind() == Actions.Kind.SUTURE) ribbon(tip, w.site, new Vector3f(0.12f, 0, 0), 0.8f, 0xFF141416);
             if (w.what.kind() == Actions.Kind.EXAMINE) {
@@ -699,6 +826,17 @@ public final class Works {
             }
             if (w.now[CAP] == 0) part(name + "_cap", tip, way, TOOL, 0, 1, 1);
             else if (w.now[CAP] == 1) part(name + "_cap", hand(!w.what.left()).sub(0, LIFT, 0), way, TOOL, -1.2f, 1, 1);
+        }
+
+        /** In the hand that circles over the strap, lying outwards from it, so it turns with the hand. */
+        private void rod(Vector3f hand) {
+            var way = new Vector3f(hand).sub(w.site);
+            way.sub(new Vector3f(w.out).mul(way.dot(w.out))).normalize();
+            // Over the fist that holds it, or the fist would hide it; both ends stick out.
+            var middle = new Vector3f(hand).add(new Vector3f(w.out).mul(2.4f));
+            var end = new Vector3f(way).mul(3.6f);
+            var side = way.cross(w.out, new Vector3f()).mul(0.35f);
+            for (var half : List.of(side, new Vector3f(w.out).mul(0.35f))) ribbon(new Vector3f(middle).sub(end), new Vector3f(middle).add(end), half, 0, 0xFFAEB3BB);
         }
 
         /** The blade lies along its stroke, whichever way the limb lies; a groove under it, and what came off in the other hand. */
@@ -775,12 +913,15 @@ public final class Works {
             float wide = ROLL * (1 - 0.55f * gone);
             pose.pushPose();
             pose.translate(hand.x / 16, hand.y / 16, hand.z / 16);
-            pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, -1, 0), along));
+            // Its flat ends lie along the limb, and the strip runs from it to the skin.
+            var axle = along.cross(w.out, new Vector3f());
+            if (axle.lengthSquared() < 1e-4f) axle.set(1, 0, 0);
+            pose.mulPose(new Quaternionf().rotationTo(new Vector3f(0, -1, 0), axle.normalize()));
             pose.scale(wide, ROLL, wide);
             pose.translate(-0.5, -0.5, -0.5);
             model("bandage_body");
             pose.popPose();
-            if (gone > 0.02f && gone < 0.98f) ribbon(hand, w.site, new Vector3f(along).mul(1.5f), 0, 0xFFE4DDCD);
+            if (hand.distance(w.site) < 9) ribbon(hand, w.site, new Vector3f(along).mul(0.9f), 0, 0xFFE4DDCD);
         }
 
         /** A band or tube between two points that hangs down by {@code sag} pixels in the middle. */

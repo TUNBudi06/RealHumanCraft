@@ -77,10 +77,8 @@ final class Wear {
             if (out == null) out = buffers.getBuffer(RenderType.entityCutoutNoCull(PICTURE));
             var bone = pose(pose, limb);
             float o = OFF + (sleeve && !region.contains("head") ? SLEEVE : 0);
-            // Turned while it is tightened or loosened; otherwise it rests aslant under its clip.
-            float turn = tying >= 0 && tying < 0.9f ? Math.max(0, tying - 0.54f) / 0.36f * 2.5f * net.minecraft.util.Mth.TWO_PI
-                    : 0.45f - Math.clamp((untying - 0.2f) / 0.35f, 0, 1) * net.minecraft.util.Mth.TWO_PI;
-            if (tied) tourniquet(bone, out, light, limb, o, turn, sleeve ? 0 : Stumps.tone(body, texture(body), limb.found.part().cubes.getFirst()));
+            // While it is tightened or loosened the rod is in the hand that turns it.
+            if (tied) tourniquet(bone, out, light, limb, o, tying >= 0 && tying < 0.9f || untying >= 0, sleeve ? 0 : Stumps.tone(body, texture(body), limb.found.part().cubes.getFirst()));
             if (plastered) cast(bone, out, light, limb, o, tied, cast > 0 ? 1 : Math.clamp((casting - 0.5f) / 0.4f, 0.1f, 1), cast > 0 && cast <= 0.6f);
             // A splint lies over a tourniquet.
             if (splinted) splint(bone, out, light, limb, o + (tied ? 0.1f : 0), splinting);
@@ -131,7 +129,7 @@ final class Wear {
     }
 
     /** A tight strap high on the region, the flesh pushed up beside it, and the rod with its clip in front. */
-    private static void tourniquet(PoseStack pose, VertexConsumer out, int light, Limb l, float o, float turn, int skin) {
+    private static void tourniquet(PoseStack pose, VertexConsumer out, int light, Limb l, float o, boolean held, int skin) {
         float y = l.top + 0.14f * (l.bottom - l.top), tall = 1.7f, middle = (l.x0 + l.x1) / 2, front = l.z0 - o;
         ring(pose, out, light, l, o, y, tall, STRAP);
         if (skin != 0) {
@@ -141,9 +139,12 @@ final class Wear {
         }
         pose.pushPose();
         pose.translate(middle / 16, (y + tall / 2) / 16, (front - 0.45f) / 16);
-        pose.mulPose(Axis.ZP.rotation(turn));
-        box(pose, out, light, -2.6f, -0.3f, -0.3f, 2.6f, 0.3f, 0.3f, ROD, -1);
-        for (int end = -1; end < 2; end += 2) box(pose, out, light, end * 2.6f - 0.4f, -0.45f, -0.4f, end * 2.6f + 0.4f, 0.45f, 0.4f, CLIP, -1);
+        // At rest it lies aslant under its clip.
+        pose.mulPose(Axis.ZP.rotation(0.45f));
+        if (!held) {
+            box(pose, out, light, -2.6f, -0.3f, -0.3f, 2.6f, 0.3f, 0.3f, ROD, -1);
+            for (int end = -1; end < 2; end += 2) box(pose, out, light, end * 2.6f - 0.4f, -0.45f, -0.4f, end * 2.6f + 0.4f, 0.45f, 0.4f, CLIP, -1);
+        }
         pose.popPose();
         box(pose, out, light, middle - 0.7f, y - 0.1f, front - 0.3f, middle + 0.7f, y + tall + 0.1f, front, CLIP, -1);
     }

@@ -123,6 +123,30 @@ pub const TOOL: f32 = 6.0;
 pub const LIFT: f32 = 2.4;
 pub const NEEDLE_IN: f32 = 0.7;
 pub const RUBS: f32 = 1.6;
+/// Getting to someone else: how far a hand may be from its shoulder, how near the site a hand counts as working
+/// there, how far the trunk bends for someone who stands, or lies high up or low down, how far the drawn body glides
+/// at most (about 0.65 block), the seconds that takes, and how far past one's own arm a roll of bandage is held. In
+/// pixels and radians.
+pub(crate) const ARM_REACH: f32 = 8.6;
+pub(crate) const AT_SITE: f32 = 6.0;
+pub(crate) const LEAN_STANDS: f32 = 0.3;
+pub(crate) const LEAN_HIGH: f32 = 0.6;
+pub(crate) const LEAN_LOW: f32 = 1.1;
+pub(crate) const GLIDE_MOST: f32 = 11.0;
+pub(crate) const APPROACH: f32 = 0.8;
+/// The most that the trunk, the turn and the glide of getting nearer move in a sixtieth of a second.
+pub(crate) const LEAN_STEP: f32 = 0.01;
+pub(crate) const TURN_STEP: f32 = 0.045;
+pub(crate) const GLIDE_STEP: f32 = 0.4;
+/// How far down the head of someone at work looks at who lies and who stands (Works.java holds it there), the room
+/// left in front of it, and how far from the site someone who lies reaches towards the helper.
+pub(crate) const HEAD_PITCH: f32 = 0.6;
+pub(crate) const HEAD_LEVEL: f32 = 0.3;
+pub(crate) const HEAD_CLEAR: f32 = 2.0;
+pub(crate) const LAIN_EDGE: f32 = 3.0;
+/// The lean a piece of work has by itself: a glide leaves room for it.
+pub(crate) const WORK_LEAN: f32 = 0.15;
+pub(crate) const ROLL_PAST: f32 = 1.2;
 /// Turns of a bandage, and of taking an old one off.
 pub const WRAPS: f32 = 4.0;
 pub const UNWRAPS: f32 = 2.5;
