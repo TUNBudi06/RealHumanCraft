@@ -12,7 +12,7 @@ import net.minecraft.network.chat.Component;
  */
 enum Cost {
     WEIGHT(Side.SERVER, 200), FALLEN(Side.SERVER, 1000), VITALS(Side.SERVER, 800), ACTIONS(Side.SERVER, 100), WATCHES(Side.SERVER, 100), NETWORK(Side.SERVER, 400),
-    SEEN(Side.CLIENT, 200), RAGDOLLS(Side.CLIENT, 1500), MOTION(Side.CLIENT, 500), BLOOD(Side.CLIENT, 1000), SKIN(Side.CLIENT, 300), HINTS(Side.CLIENT, 100),
+    SEEN(Side.CLIENT, 200), RAGDOLLS(Side.CLIENT, 1500, true), MOTION(Side.CLIENT, 500), BLOOD(Side.CLIENT, 1000), SKIN(Side.CLIENT, 300, true), HINTS(Side.CLIENT, 100),
     // These draw, so they count per picture.
     POSES(Side.CLIENT, 1000), GORE(Side.CLIENT, 500), DRAW_BLOOD(Side.CLIENT, 1000), DRAW_RAGDOLLS(Side.CLIENT, 4000),
     MIND(Side.SERVER, 300);
@@ -94,11 +94,24 @@ enum Cost {
     /** Microseconds it may take of each tick or picture. */
     final int most;
     long spent;
+    /** Never start again, for the performance log; each has one writer, its side's thread. */
+    volatile long total, calls, worst;
+    /** How many things it worked on last, or 0 where that says nothing. */
+    volatile int batch;
+    /** Whether it can run on a graphics card too; all others only run on the processor. */
+    final boolean gpu;
+    /** Its forced card is gone and the processor was not allowed to take over. */
+    volatile boolean stopped;
     /** What it took on average in the last second. */
     volatile double micros;
     volatile int level;
 
     Cost(Side side, int most) {
+        this(side, most, false);
+    }
+
+    Cost(Side side, int most, boolean gpu) {
+        this.gpu = gpu;
         this.side = side;
         this.most = most;
     }
@@ -108,7 +121,11 @@ enum Cost {
 
     /** Counts the time since {@code start}, a System.nanoTime(). */
     void since(long start) {
-        spent += System.nanoTime() - start;
+        long took = System.nanoTime() - start;
+        spent += took;
+        total += took;
+        calls++;
+        if (took > worst) worst = took;
     }
 
     /** The value for the level of detail there is time for now, from the most to the least. */

@@ -90,7 +90,7 @@ final class Marks {
     }
 
     static final AttachmentType<List<Mark>> MARKS = AttachmentType.<List<Mark>>builder(() -> List.of())
-            .serialize(Save.numbered(Mark.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(Mark.PACKED.apply(ByteBufCodecs.list()))).build();
+            .serialize(Save.stored("marks", Mark.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(Mark.PACKED.apply(ByteBufCodecs.list()))).build();
 
     /** Tells clients which piece of a player's skin each region covers. */
     record Layout(List<Area> areas) implements CustomPacketPayload {

@@ -31,6 +31,7 @@ final class Engine {
             rest(REST);
             RealHumanCraft.LOG.error("Rust failed at {} ({}), its fallback takes over for {} seconds. {}", this, result, REST, result == PANICKED ? NativeEngine.lastPanic() : "");
             TROUBLE.add(this);
+            PerfLog.failed(name().toLowerCase(Locale.ROOT), this, "Rust returned " + result + (result == PANICKED ? "\n" + NativeEngine.lastPanic() : ""), null);
         }
 
         void rest(int seconds) {
@@ -207,6 +208,7 @@ final class Engine {
         loaded = useRust = false;
         error = reason;
         RealHumanCraft.LOG.error("Rust engine unavailable, using the Java fallback: {}", reason);
+        PerfLog.warn("Rust engine unavailable, the Java fallback runs on the CPU: " + reason);
     }
 
     private Engine() {}

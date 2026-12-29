@@ -606,6 +606,20 @@ fn sample(i: usize) -> Ragdoll {
 mod tests {
     use super::*;
 
+    /// A generous limit, and the best of several rounds: only a change that makes it far slower fails.
+    #[test]
+    fn a_crowd_of_ragdolls_stays_within_budget() {
+        let mut tick = rehearse(200);
+        let best = (0..10).map(|_| {
+            let start = Instant::now();
+            tick();
+            start.elapsed()
+        });
+        let best = best.min().unwrap_or_default();
+        println!("200 ragdolls on the CPU: {best:?} a tick");
+        assert!(best.as_millis() < 120, "{best:?}");
+    }
+
     fn widest_joint_gap(r: &Ragdoll) -> f32 {
         r.bodies.iter().enumerate().filter(|(_, b)| b.parent >= 0).fold(0.0, |worst, (i, b)| {
             let (p, s) = (&r.states[b.parent as usize], &r.states[i]);

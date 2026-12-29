@@ -181,7 +181,7 @@ final class Care {
     }
 
     static final AttachmentType<List<Flag>> FLAGS = AttachmentType.<List<Flag>>builder(() -> List.of())
-            .serialize(Save.numbered(Flag.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(Flag.PACKED.apply(ByteBufCodecs.list()))).build();
+            .serialize(Save.stored("flags", Flag.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(Flag.PACKED.apply(ByteBufCodecs.list()))).build();
 
     /** @param color of the mark, or -1 to take it off */
     record Pin(int target, String region, int color, String text) implements CustomPacketPayload {

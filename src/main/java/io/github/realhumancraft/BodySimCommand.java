@@ -41,10 +41,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLEnvironment;
 
 /** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | corpses clear | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | revive &lt;player&gt; | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
- * | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
+ * | record | devices | export | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
 final class BodySimCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
@@ -54,6 +55,9 @@ final class BodySimCommand {
                     return 1;
                 }))
                 .then(literal("bench").executes(c -> bench(c.getSource())))
+                .then(literal("record").executes(c -> record(c.getSource())))
+                .then(literal("devices").executes(c -> devices(c.getSource())))
+                .then(literal("export").executes(c -> export(c.getSource())))
                 .then(literal("ragdoll").then(argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE))
                         .suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
                         .executes(c -> ragdoll(c.getSource(), ResourceArgument.getSummonableEntityType(c, "mob").value()))))
@@ -141,6 +145,35 @@ final class BodySimCommand {
         var body = source.getEntity() == null ? null : BodyBatch.SERVER.read(source.getEntity());
         if (body != null) say(source, "panel.body", num(body.mass()), num(body.speed()), num(body.momentum()));
         return BodyBatch.SERVER.count();
+    }
+
+    /** Half a minute of watching, then what took the most. */
+    private static int record(CommandSourceStack source) {
+        var server = source.getServer();
+        boolean started = PerfLog.record(30, lines -> server.execute(() -> lines.forEach(line -> source.sendSuccess(() -> line, false))));
+        say(source, started ? "record.started" : "record.busy");
+        return started ? 1 : 0;
+    }
+
+    /** Where every system runs, and what each device did lately. */
+    private static int devices(CommandSourceStack source) {
+        List<String> only = new ArrayList<>();
+        for (var system : Cost.values()) {
+            // Cards belong to a client; a server without one has nothing to choose.
+            if (!system.gpu) only.add(system.name().toLowerCase(Locale.ROOT));
+            else if (FMLEnvironment.dist.isClient()) say(source, "devices.system", system.title(), ClientConfig.compute(system).getTranslatedName(),
+                    system.stopped ? Component.translatable("realhumancraft.devices.stopped") : Component.empty());
+        }
+        say(source, "devices.cpuOnly", String.join(", ", only));
+        PerfLog.latest().forEach(line -> source.sendSuccess(() -> Component.literal(line), false));
+        return only.size();
+    }
+
+    private static int export(CommandSourceStack source) {
+        var file = PerfLog.export();
+        if (file == null) source.sendFailure(Component.translatable("realhumancraft.export.none"));
+        else say(source, "export.done", file);
+        return file == null ? 0 : 1;
     }
 
     /** What every system on the server costs. */

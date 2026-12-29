@@ -2,7 +2,9 @@ package io.github.realhumancraft;
 
 import com.mojang.logging.LogUtils;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -16,6 +18,8 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.UseAnim;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
+import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -159,6 +163,7 @@ public final class RealHumanCraft {
             }
         });
         Engine.init(FMLPaths.GAMEDIR.get());
+        PerfLog.start(FMLPaths.GAMEDIR.get());
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> BodySimCommand.register(e.getDispatcher(), e.getBuildContext()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             long start = System.nanoTime();
@@ -187,8 +192,13 @@ public final class RealHumanCraft {
             timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
             Cost.Side.SERVER.tick(0, 0, load(e.getServer().getAverageTickTimeNanos() / 1e6, tickMicros, DeviceConfig.TICK_LIMIT.get()), DeviceConfig.TICK_LIMIT.get(), 0);
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
-            tickMicros += ((System.nanoTime() - start) / 1000.0 - tickMicros) * 0.05;
+            long took = System.nanoTime() - start;
+            tickMicros += (took / 1000.0 - tickMicros) * 0.05;
+            Cost.WEIGHT.batch = BodyBatch.SERVER.count();
+            Cost.VITALS.batch = Vitals.count;
+            PerfLog.serverTick(took, e.getServer().getAverageTickTimeNanos() / 1e6);
         });
+        NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> Save.open(e.getServer().getWorldPath(LevelResource.ROOT).normalize()));
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
             Undead.clear();
@@ -214,18 +224,28 @@ public final class RealHumanCraft {
 
     static void timed(Cost cost, Runnable work) {
         long start = System.nanoTime();
-        work.run();
+        try {
+            work.run();
+        } catch (RuntimeException e) {
+            // The game goes down as before, but says which system of this mod it was.
+            PerfLog.failed(cost.name().toLowerCase(Locale.ROOT), null, null, e);
+            throw e;
+        }
         cost.since(start);
     }
 
     private static void applyWorkers(ModConfig config) {
-        if (config.getSpec() == DeviceConfig.SPEC && Engine.isRust()) NativeEngine.workers(DeviceConfig.WORKERS.get());
+        if (config.getSpec() != DeviceConfig.SPEC) return;
+        PerfLog.config("common", "workers " + DeviceConfig.WORKERS.get() + ", adaptive " + DeviceConfig.ADAPTIVE.get() + ", tick limit " + DeviceConfig.TICK_LIMIT.get() + " ms, log " + DeviceConfig.PERF_LOG.get());
+        if (Engine.isRust()) NativeEngine.workers(DeviceConfig.WORKERS.get());
     }
 
     private static void listenForBodies() {
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.hasData(Injuries.STATE)) Vitals.watch(l);
-            if (!e.getLevel().isClientSide && e.loadedFromDisk() && e.getEntity() instanceof Mob m && m.isAlive()) Health.moveIn(m);
+            if (!e.getLevel().isClientSide && e.loadedFromDisk() && e.getEntity() instanceof Mob m && m.isAlive()) Save.migrate(m);
+            // Players are brought up to date when they log in, everyone else who is new has nothing old.
+            else if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && !(l instanceof Player)) Save.stamp(l);
             if (!e.getLevel().isClientSide && e.loadedFromDisk() && e.getEntity() instanceof Mob m && !m.isAlive()) Pieces.back(m);
             if (!e.getLevel().isClientSide && !e.loadedFromDisk() && e.getEntity() instanceof AbstractArrow a) Gait.onShot(a);
             if (!e.getLevel().isClientSide && e.getEntity() instanceof FallingBlockEntity b) Tumbles.onFallingBlock(b);
@@ -242,12 +262,15 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone e) -> {
             if (e.isWasDeath()) Ghost.onRespawn(e.getOriginal());
             if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
+            // A player who respawns is new: nothing of the old format is left to bring along.
+            Save.stamp(e.getEntity());
             Watches.onClone(e.getOriginal(), e.getEntity());
             Bags.onClone(e.getOriginal(), e.getEntity());
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             Vitals.moveIn((ServerPlayer) e.getEntity());
-            Health.moveIn((ServerPlayer) e.getEntity());
+            Save.migrate((ServerPlayer) e.getEntity());
+            if (Save.newer > 0) ((ServerPlayer) e.getEntity()).sendSystemMessage(Component.translatable("realhumancraft.world.newer"));
             // Saved while holding a hand: nobody does now.
             Company.stop((ServerPlayer) e.getEntity());
             Dressing.settle((ServerPlayer) e.getEntity());

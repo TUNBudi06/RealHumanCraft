@@ -44,7 +44,7 @@ final class Bags {
     static final Item CLOTH = new Bag(1), LEATHER = new Bag(2), PARAMEDIC = new Bag(3);
 
     /** What is on the back; empty for nothing. */
-    static final AttachmentType<ItemStack> BACK = AttachmentType.builder(() -> ItemStack.EMPTY).serialize(Save.numbered(ItemStack.CODEC))
+    static final AttachmentType<ItemStack> BACK = AttachmentType.builder(() -> ItemStack.EMPTY).serialize(Save.stored("back", ItemStack.CODEC))
             .sync(Net.Traffic.WATCHES.counted(ItemStack.OPTIONAL_STREAM_CODEC)).build();
 
     static final class Bag extends Item {

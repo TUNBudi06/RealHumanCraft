@@ -63,7 +63,60 @@ Mikrodetik, sesudah pemanasan, dibanding commit 5e48265.
 | 200 hewan sehat | 17 (dulu 11) | 299 (dulu 594) |
 | 30 mob berkelahi | 78 (dulu 45) | 726 (dulu 648) |
 
+## Versi save
+
+Semua yang ditulis mod ke dunia punya satu nomor format (sekarang 2; tanpa nomor berarti 0). Attachment menyimpan nomornya sendiri, tiap makhluk di datanya, dan dunia di `data/realhumancraft_format.txt`. Data lama naik lewat migrasi kecil, satu per langkah; langkah pertama memindahkan HP yang kurang jadi beban tubuh, sekali saja.
+
+- Sebelum migrasi pertama sebuah dunia, dibuat cadangan `realhumancraft-backups/*.zip` di folder dunia (level.dat, playerdata, folder entities, file milik mod). Terrain tidak ikut. Paling banyak 3 disimpan. Cadangan dibuat saat dunia dibuka, sebelum server jalan.
+- Kalau cadangan gagal, data lama tidak dimigrasi dan dicoba lagi saat dibuka berikutnya.
+- Dunia dari versi mod yang lebih baru: ada peringatan, dibuatkan cadangan, nomornya tidak diturunkan.
+- Data yang tidak bisa dibaca (atau dari versi lebih baru) disalin apa adanya ke `realhumancraft:kept` di data makhluknya.
+
+## Salinan data tubuh
+
+Sumbernya satu: attachment `injuries`, yang diubah oleh Rust. Semua penulis mengganti seluruh map, jadi cache bisa mengenali perubahan.
+
+| Salinan | Sifat |
+|---|---|
+| data di klien | dibangun dari sumber lewat `Net` |
+| `Net` (yang sudah dikirim ke tiap penonton) | cache pengiriman |
+| `Gait`, `Limbs`, `Motion`, ragdoll, jasad, gambar kulit | dibangun ulang dari sumber |
+| data yang dikirim ke thread Rust untuk makhluk jauh | hasilnya dibuang kalau sumber sudah berubah |
+| hasil periksa (`exam`, dan `BodyScreen` untuk orang lain) | sengaja foto pada satu saat |
+| tag ember ikan, potongan tubuh berupa barang | tempat simpan selagi tidak jadi makhluk |
+
+Tidak ada salinan yang dihapus, karena tidak ada yang bisa beda diam-diam.
+
+## Perangkat per sistem
+
+`compute` (global) dan `compute_ragdolls`, `compute_skin` (AUTO = ikut global) di config klien, juga di layar config. `noCpuFallback` = kalau kartu grafis yang dipaksa gagal, sistem itu berhenti dengan pesan (ragdoll jadi animasi mati biasa, luka tidak dilukis). Semua berlaku tanpa restart.
+
+| Sistem | Backend |
+|---|---|
+| ragdolls | CPU, GPU (wgpu), CUDA |
+| skin (lukisan luka) | CPU, GPU (wgpu) |
+| weight, fallen, vitals, actions, watches, network, mind, seen, motion, blood, hints, poses, gore, draw_blood, draw_ragdolls | hanya CPU |
+
+Daftarnya satu: enum `Cost`; sistem baru yang bisa pakai GPU ditandai `true` di sana.
+
+## Log dan profiler
+
+- `logs/realhumancraft-perf.log`, file baru tiap sesi, 5 terakhir disimpan, paling besar 5 MB. Level `performanceLog`: OFF, SHORT (bawaan), DETAILED, VERY_DETAILED (tiap 1 detik).
+- Beban GPU, suhu, dan clock hanya dari sysfs dan NVML; yang tidak tersedia ditulis "unknown".
+- `/bodysim record` (30 detik), `/bodysim devices`, `/bodysim export`.
+- Kalau sistem mod gagal: satu baris ringkas di log game, file lengkap `logs/realhumancraft-crash-*.txt`, satu baris untuk pemain.
+- Tidak ada nama, chat, alamat, koordinat, atau path folder rumah.
+
+## Config tanpa restart
+
+Semua config klien, server, dan komputer berlaku langsung, kecuali:
+- `ragdolls`, `exceptMobs`, `onlyMobs`: berlaku untuk kematian berikutnya; ragdoll yang sudah ada tetap sampai waktunya habis.
+- `strongMemory`: dipakai saat komputer diukur berikutnya.
+
+Tidak ada yang butuh restart.
+
 ## Belum
 - `woodenDoorShutByRust` pernah gagal; 18 putaran tidak mengulanginya, sebabnya belum diketahui.
 - Perilaku khusus dan angka pukulan belum dicoba di game dengan layar.
-- Sisa K2: satu jalur data tubuh, versi save, pilihan GPU per sistem, log performa, satu render FPP dan TPP.
+- Sisa K2: satu render FPP dan TPP.
+- Belum dicoba: `noCpuFallback` dengan kartu yang benar-benar gagal; ringkasan crash dari error Java di tick.

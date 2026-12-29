@@ -82,7 +82,7 @@ public final class Skin {
 
     /** The picture for a player, or null for a whole and clean skin. */
     private static Picture picture(LivingEntity player) {
-        if (!ClientConfig.SKIN.get()) return null;
+        if (!ClientConfig.SKIN.get() || Cost.SKIN.stopped) return null;
         var state = Injuries.of(player);
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
@@ -180,6 +180,8 @@ public final class Skin {
         }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
+        PerfLog.doing(Engine.Part.SKIN, "painting wounds", picture.owner);
+        Cost.SKIN.batch = PICTURES.size();
         int result = NativeEngine.skinAdd(picture.number, in, input.size());
         picture.waiting = result == 0;
         if (result < 0) {
@@ -194,7 +196,7 @@ public final class Skin {
     private static void collect() {
         if (PICTURES.isEmpty() || !Engine.Part.SKIN.ready()) return;
         var game = Ragdolls.game();
-        int result = NativeEngine.skinTick(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy(), game.drawing());
+        int result = NativeEngine.skinTick(ClientConfig.compute(Cost.SKIN).ordinal(), ClientConfig.SPLIT.get(), game.busy(), game.drawing());
         for (var picture : PICTURES.values()) {
             if (result < 0) picture.state = null;
             if (!picture.waiting || result < 0) continue;

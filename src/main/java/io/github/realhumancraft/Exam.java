@@ -14,7 +14,7 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 record Exam(long time, Map<String, Float> state) {
     private static final Codec<Exam> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.LONG.fieldOf("time").forGetter(Exam::time), Codec.unboundedMap(Codec.STRING, Codec.FLOAT).fieldOf("state").forGetter(Exam::state)).apply(i, Exam::new));
-    static final AttachmentType<Exam> LAST = AttachmentType.builder(() -> new Exam(0, Map.of())).serialize(Save.numbered(CODEC))
+    static final AttachmentType<Exam> LAST = AttachmentType.builder(() -> new Exam(0, Map.of())).serialize(Save.stored("exam", CODEC))
             .sync((body, to) -> body == to, ByteBufCodecs.fromCodec(CODEC)).build();
 
     /** Writes down how a body is right now. Doctors and their tools will call this too. */

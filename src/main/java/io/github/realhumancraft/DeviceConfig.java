@@ -7,6 +7,7 @@ final class DeviceConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.IntValue WORKERS, TICK_LIMIT;
     static final ModConfigSpec.BooleanValue ADAPTIVE;
+    static final ModConfigSpec.EnumValue<PerfLog.Level> PERF_LOG;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -16,6 +17,8 @@ final class DeviceConfig {
         ADAPTIVE = b.comment("Less detail while the game is slow, and all of it back when there is time").define("adaptive", true);
         b.translation("realhumancraft.configuration.tickLimit");
         TICK_LIMIT = b.comment("Milliseconds of a server tick above which detail goes down; the game gets slow at 50").defineInRange("tickLimit", 40, 5, 50);
+        b.translation("realhumancraft.configuration.performanceLog");
+        PERF_LOG = b.comment("What goes into logs/realhumancraft-perf.log").defineEnum("performanceLog", PerfLog.Level.SHORT);
         SPEC = b.build();
     }
 

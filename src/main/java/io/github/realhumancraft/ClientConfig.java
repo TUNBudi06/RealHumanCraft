@@ -1,7 +1,9 @@
 package io.github.realhumancraft;
 
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
@@ -92,6 +94,9 @@ final class ClientConfig {
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN, LENS, DEPTH;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
+    /** One for each system of {@link Cost} that a graphics card can do; AUTO follows {@link #COMPUTE}. */
+    private static final Map<Cost, ModConfigSpec.EnumValue<Compute>> OWN = new EnumMap<>(Cost.class);
+    static final ModConfigSpec.BooleanValue NO_CPU_FALLBACK;
     static final ModConfigSpec.EnumValue<Cuda> CUDA;
     static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
@@ -129,7 +134,15 @@ final class ClientConfig {
         b.translation("realhumancraft.configuration.ragdollSeconds");
         SECONDS = b.comment("Seconds before a ragdoll disappears").defineInRange("ragdollSeconds", 30, 1, 3600);
         b.translation("realhumancraft.configuration.compute");
-        COMPUTE = b.comment("Where ragdolls are calculated").defineEnum("compute", Compute.AUTO);
+        COMPUTE = b.comment("Where everything is calculated that a graphics card can do").defineEnum("compute", Compute.AUTO);
+        for (var system : Cost.values()) {
+            if (!system.gpu) continue;
+            var name = "compute_" + system.name().toLowerCase(Locale.ROOT);
+            b.translation("realhumancraft.configuration." + name);
+            OWN.put(system, b.comment("Where this one is calculated; AUTO follows compute").defineEnum(name, Compute.AUTO));
+        }
+        b.translation("realhumancraft.configuration.noCpuFallback");
+        NO_CPU_FALLBACK = b.comment("A forced graphics card that fails stops its system with an error instead of using the processor").define("noCpuFallback", false);
         b.translation("realhumancraft.configuration.split");
         SPLIT = b.comment("Percent of the work for the discrete card when compute is SPLIT").defineInRange("split", 70, 0, 100);
         b.translation("realhumancraft.configuration.videoMemory");
@@ -168,6 +181,17 @@ final class ClientConfig {
     static boolean allows(EntityType<?> type) {
         String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
         return RAGDOLLS.get() && !EXCEPT.get().contains(id) && (ONLY.get().isEmpty() || ONLY.get().contains(id));
+    }
+
+    /** Where a system is to be calculated: its own setting, or else the one for everything. */
+    static Compute compute(Cost system) {
+        var own = OWN.containsKey(system) ? OWN.get(system).get() : Compute.AUTO;
+        return own == Compute.AUTO ? COMPUTE.get() : own;
+    }
+
+    /** True where the player asked for a graphics card rather than leaving the choice to us. */
+    static boolean forced(Compute mode) {
+        return mode != Compute.AUTO && mode != Compute.CPU;
     }
 
     private static Preset applied;

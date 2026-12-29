@@ -289,6 +289,7 @@ final class Vitals {
     static void live(Collection<? extends LivingEntity> entities, float seconds, int rest, Nutrition meal) {
         var batch = gather(entities, seconds, rest, meal, 0);
         count = batch.jobs.size();
+        PerfLog.doing(Engine.Part.VITALS, "bodies living through time", null);
         if (count == 0) return;
         Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
         finish(batch);

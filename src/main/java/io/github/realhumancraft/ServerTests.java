@@ -2066,6 +2066,143 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** A creature saved without a format number is brought up to date once, and never again. */
+    @GameTest(template = "empty")
+    public static void oldDataMovesOnce(GameTestHelper test) {
+        floor(test, 0);
+        // As saved before there was a number: half its health, no data of the mod's own on the creature.
+        var saved = EntityType.COW.create(test.getLevel());
+        saved.setHealth(5);
+        var nbt = saved.saveWithoutId(new CompoundTag());
+        var cow = EntityType.COW.create(test.getLevel());
+        cow.load(nbt);
+        Save.migrate(cow);
+        test.assertTrue(Math.abs(Health.condition(cow) - 0.5f) < 0.02f && cow.getHealth() == cow.getMaxHealth(), "an old cow: " + Health.condition(cow));
+        var again = EntityType.COW.create(test.getLevel());
+        again.load(cow.saveWithoutId(new CompoundTag()));
+        again.setHealth(2);
+        Save.migrate(again);
+        test.assertTrue(again.getHealth() == 2 && Math.abs(Health.condition(again) - 0.5f) < 0.02f, "moved twice: " + Health.condition(again));
+        test.succeed();
+    }
+
+    /** What can't be read, or comes from a newer version, survives being loaded and saved. */
+    @GameTest(template = "empty")
+    public static void unreadableDataIsKept(GameTestHelper test) throws Exception {
+        for (String saved : new String[] {"{version:2,data:{\"chest.cut\":0.5f,\"chest.odd\":\"text\"}}", "{version:9,extra:1,data:{\"chest.cut\":0.5f}}"}) {
+            var nbt = EntityType.COW.create(test.getLevel()).saveWithoutId(new CompoundTag());
+            nbt.put("neoforge:attachments", net.minecraft.nbt.TagParser.parseTag("{\"realhumancraft:injuries\":" + saved + "}"));
+            var cow = EntityType.COW.create(test.getLevel());
+            cow.load(nbt);
+            test.assertTrue(Vitals.get(cow, "chest.cut") == 0.5f, "the good key is gone: " + Injuries.of(cow));
+            var written = cow.saveWithoutId(new CompoundTag()).getCompound("NeoForgeData").getCompound("realhumancraft:kept").getCompound("injuries");
+            test.assertTrue(written.equals(net.minecraft.nbt.TagParser.parseTag(saved)), "not kept as it was: " + written);
+        }
+        test.succeed();
+    }
+
+    /** The backup holds what the mod stores and the players, only the last few stay, and without one nothing moves. */
+    @GameTest(template = "empty")
+    public static void worldsAreBackedUp(GameTestHelper test) throws Exception {
+        var world = java.nio.file.Files.createTempDirectory(net.neoforged.fml.loading.FMLPaths.GAMEDIR.get(), "backup-test");
+        try {
+            for (String file : new String[] {"level.dat", "playerdata/a.dat", "DIM-1/entities/r.0.0.mca", "region/r.0.0.mca"}) {
+                java.nio.file.Files.createDirectories(world.resolve(file).getParent());
+                java.nio.file.Files.writeString(world.resolve(file), file);
+            }
+            var marker = world.resolve("data/realhumancraft_format.txt");
+            var backups = world.resolve("realhumancraft-backups");
+            for (int i = 0; i < 4; i++, Thread.sleep(5)) {
+                java.nio.file.Files.deleteIfExists(marker);
+                Save.open(world);
+            }
+            Save.open(world);
+            test.assertTrue(!Save.held && java.nio.file.Files.readString(marker).equals("" + Save.VERSION), "not marked");
+            var made = backups.toFile().listFiles();
+            test.assertTrue(made.length == 3, made.length + " backups");
+            try (var zip = new java.util.zip.ZipFile(made[0])) {
+                var names = zip.stream().map(java.util.zip.ZipEntry::getName).sorted().toList();
+                test.assertTrue(names.equals(List.of("DIM-1/entities/r.0.0.mca", "level.dat", "playerdata/a.dat")), "in the backup: " + names);
+            }
+            java.nio.file.Files.delete(marker);
+            for (var file : made) file.delete();
+            java.nio.file.Files.delete(backups);
+            java.nio.file.Files.writeString(backups, "in the way");
+            Save.open(world);
+            var cow = EntityType.COW.create(test.getLevel());
+            cow.setHealth(5);
+            Save.migrate(cow);
+            Health.fill(cow);
+            test.assertTrue(Save.held && !java.nio.file.Files.exists(marker) && cow.getHealth() == 5, "changed without a backup: " + cow.getHealth());
+        } finally {
+            Save.held = false;
+            try (var all = java.nio.file.Files.walk(world)) {
+                all.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            }
+        }
+        test.succeed();
+    }
+
+    /** Neither the log nor a crash report says who plays or where, and counting costs next to nothing. */
+    @GameTest(template = "empty")
+    public static void performanceLogIsPrivateAndCheap(GameTestHelper test) {
+        var home = System.getProperty("user.home");
+        var told = PerfLog.clean("ServerPlayer['Someone'/5, l='world', x=1.00, y=2.00] read " + home + "/notes");
+        test.assertTrue(!told.contains("Someone") && !told.contains("x=1") && !told.contains(home), told);
+        long start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            Cost.WEIGHT.since(System.nanoTime());
+            PerfLog.serverTick(0, 0);
+        }
+        double micros = (System.nanoTime() - start) / 1e6;
+        RealHumanCraft.LOG.info("Counting for the performance log takes {} us a tick", micros);
+        test.assertTrue(micros < 50, micros + " us a tick");
+        test.succeed();
+    }
+
+    /** The commands for what the mod costs: a recording ends by itself, and the log can be copied. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void costsCanBeRecordedAndExported(GameTestHelper test) {
+        floor(test, 0);
+        var said = new java.util.concurrent.atomic.AtomicReference<List<Component>>();
+        // Another test may be watching already; then this waits its turn.
+        var started = new boolean[1];
+        var commands = test.getLevel().getServer().getCommands();
+        var source = test.getLevel().getServer().createCommandSourceStack().withSuppressedOutput();
+        commands.performPrefixedCommand(source, "bodysim devices");
+        PerfLog.note("a line to copy");
+        var copy = PerfLog.export();
+        test.assertTrue(copy != null && java.nio.file.Files.exists(net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve(copy)), "no copy: " + copy);
+        test.succeedWhen(() -> {
+            if (!started[0]) started[0] = PerfLog.record(1, said::set);
+            test.assertTrue(said.get() != null && said.get().size() > 2, "no summary yet");
+        });
+    }
+
+    /** Generous limits, and the best of several rounds, so that only a change that makes things far slower fails. */
+    @GameTest(template = "empty", batch = "speed")
+    public static void crowdsStayWithinBudget(GameTestHelper test) {
+        floor(test, 0);
+        List<LivingEntity> herd = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            var cow = EntityType.COW.create(test.getLevel());
+            cow.moveTo(test.absoluteVec(new Vec3(1, 1, 1)));
+            herd.add(cow);
+        }
+        double blows = Double.MAX_VALUE, rounds = Double.MAX_VALUE;
+        for (int round = 0; round < 5; round++) {
+            long start = System.nanoTime();
+            for (var cow : herd) Injuries.hit(cow, new Injuries.Blow(Injuries.Kind.CUT, 1, "chest", null, null));
+            blows = Math.min(blows, (System.nanoTime() - start) / 1e6);
+            start = System.nanoTime();
+            Vitals.live(herd, 1, 0, Vitals.NOTHING);
+            rounds = Math.min(rounds, (System.nanoTime() - start) / 1e6);
+        }
+        RealHumanCraft.LOG.info("200 blows take {} ms, a round of 200 wounded bodies {} ms", blows, rounds);
+        test.assertTrue(blows < 100 && rounds < 60, "too slow: 200 blows " + blows + " ms, a round of 200 bodies " + rounds + " ms");
+        test.succeed();
+    }
+
     private ServerTests() {}
 
     /** One player watches a wounded cow for five seconds: the first look costs something, the rest only its changes. */

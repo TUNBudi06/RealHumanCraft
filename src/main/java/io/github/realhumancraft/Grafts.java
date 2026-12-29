@@ -68,7 +68,7 @@ final class Grafts {
     }
 
     static final AttachmentType<List<Graft>> GRAFTS = AttachmentType.<List<Graft>>builder(() -> List.of())
-            .serialize(Save.numbered(Graft.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(ByteBufCodecs.fromCodec(Graft.CODEC.listOf()))).build();
+            .serialize(Save.stored("grafts", Graft.CODEC.listOf())).sync(Net.Traffic.SKIN.counted(ByteBufCodecs.fromCodec(Graft.CODEC.listOf()))).build();
 
     static List<Graft> of(LivingEntity body) {
         return body.getExistingData(GRAFTS).orElse(List.of());

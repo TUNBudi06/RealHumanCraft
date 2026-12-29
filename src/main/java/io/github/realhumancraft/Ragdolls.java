@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -36,6 +38,8 @@ public final class Ragdolls {
     static int used;
     static double micros;
 
+    /** Ticks without a card before forced ragdolls are given up. */
+    private static final int GIVE_UP = 100;
     /** Numbers per card from graphicsLoad. */
     private static final int CARD = 8, LOAD_ROOM = 256;
     private static final ByteBuffer LOAD = Engine.buffer(LOAD_ROOM);
@@ -103,6 +107,48 @@ public final class Ragdolls {
         }
         loads = List.copyOf(now);
         painted = (int) LOAD.getFloat((room - 1) * 4);
+        watch();
+    }
+
+    /** Ticks in which forced ragdolls ran on the processor after all, and the choice that goes with them. */
+    private static int onCpu;
+    private static ClientConfig.Compute chosen;
+
+    /** For the performance log, and stops what may not fall back to the processor. */
+    private static void watch() {
+        var mode = ClientConfig.compute(Cost.RAGDOLLS);
+        if (mode != chosen) onCpu = 0;
+        chosen = mode;
+        boolean none = cards.length == 0 || loads.size() == cards.length && loads.stream().allMatch(l -> l.state() > 2);
+        List<String> where = new ArrayList<>();
+        boolean cuda = false, failed = false;
+        for (int i = 0; i < loads.size(); i++) {
+            var load = loads.get(i);
+            int batch = (int) Math.round(load.share() * ALL.size());
+            failed |= load.state() > 2;
+            cuda |= batch > 0 && load.cuda();
+            var name = cards[i].substring(1);
+            if (batch > 0) where.add(name);
+            PerfLog.card(i, name, cards[i].startsWith("i"), load.state(), load.cuda(), load.millis(), batch, load.megabytes(),
+                    cards[i].startsWith("i") ? 0 : ClientConfig.videoMemory(Hardware.MEMORY), load.heat(), load.others(), worked[i]);
+        }
+        if (!ALL.isEmpty()) {
+            PerfLog.moved("ragdolls", where.isEmpty() ? "CPU" : String.join(" + ", where), mode.name(), cuda, failed, game().busy());
+            // Not while a card is still opening.
+            if (ClientConfig.forced(mode) && where.isEmpty() && onCpu >= GIVE_UP / 2) PerfLog.warn("ragdolls fell back to the CPU although " + mode + " is set");
+        }
+        for (var system : Cost.values()) {
+            if (!system.gpu) continue;
+            var wish = ClientConfig.compute(system);
+            boolean stop = ClientConfig.NO_CPU_FALLBACK.get() && ClientConfig.forced(wish) && (none || system == Cost.RAGDOLLS && onCpu >= GIVE_UP);
+            if (stop && !system.stopped) {
+                RealHumanCraft.LOG.error("The graphics card forced for {} does not work, and the processor may not take over: the system stops", system);
+                PerfLog.warn(system.name().toLowerCase(Locale.ROOT) + " stopped: no graphics card for " + wish + " and no fallback to the CPU allowed");
+                var player = Minecraft.getInstance().player;
+                if (player != null) player.displayClientMessage(Component.translatable("realhumancraft.noCard", system.title()).withColor(0xFF6060), false);
+            }
+            system.stopped = stop;
+        }
     }
 
     static void findCards() {
@@ -128,7 +174,7 @@ public final class Ragdolls {
     private static final int PATIENCE = 30;
 
     static void onDeath(LivingEntity entity, DeathPayload death) {
-        if (!Engine.Part.RAGDOLLS.ready() || !ClientConfig.allows(entity.getType())) return;
+        if (!Engine.Part.RAGDOLLS.ready() || Cost.RAGDOLLS.stopped || !ClientConfig.allows(entity.getType())) return;
         if (of(entity) instanceof Ragdoll lies) {
             // Dies or is knocked about while it lies there.
             lies.how = death;
@@ -175,6 +221,7 @@ public final class Ragdolls {
     }
 
     private static void fall(LivingEntity entity, DeathPayload death, Vec3 topple) {
+        PerfLog.doing(Engine.Part.RAGDOLLS, "making a ragdoll", entity);
         try {
             var r = Ragdoll.create(entity, death, topple, Skeletons.of(entity.getType()), Pieces.is(entity) ? owner(entity) : null);
             if (r == null) return;
@@ -183,7 +230,7 @@ public final class Ragdolls {
             BY_ENTITY.put(entity, r);
         } catch (RuntimeException e) {
             // A strange model from another mod must not end the game; vanilla's death shows instead.
-            RealHumanCraft.LOG.error("No ragdoll for {}", entity.getType(), e);
+            PerfLog.failed("ragdolls", Engine.Part.RAGDOLLS, null, e);
         }
     }
 
@@ -214,7 +261,10 @@ public final class Ragdolls {
         }
         sink();
         for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive() && !Pieces.is(r.entity));
-        if (!Engine.Part.RAGDOLLS.ready()) clear();
+        if (!Engine.Part.RAGDOLLS.ready() || Cost.RAGDOLLS.stopped) clear();
+        // A lower limit counts at once, not with the next death.
+        while (ALL.size() > ClientConfig.ragdolls() && makeRoom()) { }
+        Cost.RAGDOLLS.batch = ALL.size();
         // Someone may still be on the way down.
         if (ALL.isEmpty()) return;
 
@@ -222,7 +272,7 @@ public final class Ragdolls {
         var game = game();
         var input = INPUT;
         input.clear();
-        input.addAll(FloatArrayList.of(ClientConfig.COMPUTE.get().ordinal(), ClientConfig.SPLIT.get(), game.busy ? 1 : 0, game.drawing, Cost.RAGDOLLS.level));
+        input.addAll(FloatArrayList.of(ClientConfig.compute(Cost.RAGDOLLS).ordinal(), ClientConfig.SPLIT.get(), game.busy ? 1 : 0, game.drawing, Cost.RAGDOLLS.level));
         int room = RagdollWorld.HEAD;
         Vec3 common = ALL.getFirst().origin;
         for (var r : ALL) {
@@ -239,6 +289,9 @@ public final class Ragdolls {
         }
         micros += (result[0] - micros) * 0.1;
         used = (int) result[1];
+        // Cards need a moment to open; after that, work on the processor means they don't take it.
+        if (used != 0) onCpu = 0;
+        else if (ClientConfig.forced(ClientConfig.compute(Cost.RAGDOLLS)) && ALL.stream().anyMatch(r -> !r.asleep)) onCpu++;
         int at = RagdollWorld.HEAD;
         // Rust keeps them in the order they were added, as ALL does.
         for (var r : ALL) {

@@ -156,6 +156,7 @@ final class Undead {
             return;
         }
         long start = System.nanoTime();
+        PerfLog.doing(Engine.Part.MIND, "zombies thinking", null);
         for (var level : server.getAllLevels()) think(level, now);
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
     }

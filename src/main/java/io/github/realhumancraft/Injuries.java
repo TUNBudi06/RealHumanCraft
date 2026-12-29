@@ -89,7 +89,7 @@ final class Injuries {
      * and gone when a player respawns.
      */
     static final AttachmentType<Map<String, Float>> STATE = AttachmentType.<Map<String, Float>>builder(() -> Map.of())
-            .serialize(Save.numbered(Codec.unboundedMap(Codec.STRING.xmap(Anatomy::shared, s -> s), Codec.FLOAT).xmap(Injuries::copy, s -> s)))
+            .serialize(Save.stored("injuries", Codec.unboundedMap(Codec.STRING.xmap(Anatomy::shared, s -> s), Codec.FLOAT).xmap(Injuries::copy, s -> s)))
             .build();
 
     private static final TagKey<DamageType> IS_BLUNT = TagKey.create(Registries.DAMAGE_TYPE, id("blunt"));
@@ -262,6 +262,7 @@ final class Injuries {
     static Result hit(LivingEntity victim, Blow blow, boolean armor) {
         var anatomy = Anatomy.of(victim);
         if (anatomy == null) return null;
+        PerfLog.doing(Engine.Part.HITS, blow.kind.id() + " blow", victim);
         long start = System.nanoTime();
         var state = of(victim);
         int size = anatomy.keys().size(), used;

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
@@ -28,6 +29,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
@@ -68,6 +70,8 @@ public final class RealHumanCraftClient {
             e.register(WatchView.LOOK);
             e.register(OnLens.WIPE);
         });
+        modBus.addListener((ModConfigEvent.Loading e) -> noteConfig(e.getConfig()));
+        modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
@@ -210,6 +214,14 @@ public final class RealHumanCraftClient {
         RealHumanCraft.timed(Cost.SKIN, () -> Skin.tick(mc));
         RealHumanCraft.timed(Cost.BLOOD, () -> Blood.tick(mc));
         Cost.Side.CLIENT.tick(ClientConfig.FPS.get(), limiter(mc), mc.getFrameTimeNs() / 1e6, 0, 0);
+    }
+
+    private static void noteConfig(ModConfig config) {
+        if (config.getSpec() != ClientConfig.SPEC) return;
+        var text = new StringBuilder("compute " + ClientConfig.COMPUTE.get() + ", no CPU fallback " + ClientConfig.NO_CPU_FALLBACK.get()
+                + ", CUDA " + ClientConfig.CUDA.get() + ", video memory " + ClientConfig.VIDEO_MEMORY.get() + " MB, preset " + ClientConfig.PRESET.get());
+        for (var system : Cost.values()) if (system.gpu) text.append(", ").append(system.name().toLowerCase(Locale.ROOT)).append(' ').append(ClientConfig.compute(system));
+        PerfLog.config("client", text.toString());
     }
 
     /** Your body, then what everything costs, then nothing. */

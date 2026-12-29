@@ -130,7 +130,7 @@ public final class Health {
 
     /** Gives back what something else took of the number; totems, potions of other mods and revivals do. */
     static void fill(LivingEntity body) {
-        if (body.isAlive() && body.getHealth() < body.getMaxHealth() && hasBody(body)) body.setHealth(body.getMaxHealth());
+        if (body.isAlive() && body.getHealth() < body.getMaxHealth() && hasBody(body) && !Save.waits(body)) body.setHealth(body.getMaxHealth());
     }
 
     /** Someone dead is brought back, then {@link #fill} works again. */
