@@ -127,6 +127,22 @@ final class Engine {
         return kind < 2 ? (float) Math.floor(time) : time;
     }
 
+    /** What a dose of general anaesthetic adds to the blood; see native/physiology/src/surgery.rs. */
+    static float dose(float strength, float kilos, float blood) {
+        int result = Part.VITALS.ready() ? NativeEngine.anaestheticDose(strength, kilos, blood) : -1;
+        if (result >= 0) return result / 1000f;
+        if (Part.VITALS.ready()) Part.VITALS.failed(result);
+        return strength;
+    }
+
+    /** How an operation ends; without Rust the hands alone decide. */
+    static Surgery surgery(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood, float roll) {
+        int result = Part.VITALS.ready() ? NativeEngine.surgery(quality, patient, self, light, table, clean, pain, blood, roll) : -1;
+        if (result >= 0 && result < Surgery.values().length) return Surgery.values()[result];
+        if (Part.VITALS.ready()) Part.VITALS.failed(result);
+        return quality >= Actions.FAIR ? Surgery.FULL : Surgery.FLAW;
+    }
+
     /** Tells players once about every part that failed; client and server both ask. */
     static void report(Consumer<Component> tell) {
         for (Part part; (part = TROUBLE.poll()) != null; ) tell.accept(Component.translatable("realhumancraft.trouble", part.title(), REST));

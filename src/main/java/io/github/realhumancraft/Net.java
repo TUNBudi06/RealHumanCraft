@@ -86,7 +86,8 @@ final class Net {
     private static final List<String> PRIVATE = List.of("vital.protein", "vital.carbs", "vital.vitamins", "vital.water", "vital.pulse",
             "vital.pressure", "vital.hurt", "vital.bites", "vital.trauma", "vital.zombie",
             "vital.numb", "vital.boost", "vital.saline", "vital.transfused",
-            "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis");
+            "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
+            "vital.anaesthesia", "vital.inhaled");
 
     /** What limbs look like that are not whole. */
     private static final List<String> SHAPE = List.of("at", "digits", "hang");

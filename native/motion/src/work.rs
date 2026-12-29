@@ -11,7 +11,7 @@ use std::f32::consts::TAU;
 pub const WORK_IN: usize = 24;
 pub const WORK_OUT: usize = 24;
 
-const ALL: [Kind; 13] = [
+const ALL: [Kind; 15] = [
     Kind::Pull,
     Kind::Break,
     Kind::Syringe,
@@ -25,6 +25,8 @@ const ALL: [Kind; 13] = [
     Kind::Dab,
     Kind::Stitch,
     Kind::Untie,
+    Kind::Mask,
+    Kind::Surgery,
 ];
 
 /// Same order as Actions.Kind in Java.
@@ -48,6 +50,10 @@ pub enum Kind {
     Stitch,
     /// A tourniquet taken off: the rod turned back, then the strap drawn away.
     Untie,
+    /// A mask held over the face, the other hand steadying the head.
+    Mask,
+    /// An operation: a slow cut, careful work inside, a few stitches, all in one place.
+    Surgery,
 }
 
 impl Kind {
@@ -69,6 +75,8 @@ impl Kind {
             Kind::Dab => [0.14, 0.26, 0.30, 0.78, 0.84, 0.90],
             Kind::Stitch => [0.08, 0.16, 0.16, 0.84, 0.90, 0.94],
             Kind::Untie => [0.10, 0.20, 0.20, 0.55, 0.62, 0.90],
+            Kind::Mask => [0.10, 0.22, 0.24, 0.86, 0.90, 0.95],
+            Kind::Surgery => [0.05, 0.12, 0.14, 0.90, 0.93, 0.96],
         }
     }
 }
@@ -119,6 +127,8 @@ struct Scene {
     depth: f32,
     thick: f32,
     wide: f32,
+    /// Working on oneself.
+    own: bool,
 }
 
 /// What a hand wants: where, and how much of it (0 leaves the arm to the animation).
@@ -161,6 +171,7 @@ impl Scene {
             depth: i[20],
             thick: i[21],
             wide: i[22],
+            own: i[23] > 0.0,
         })
     }
 
@@ -198,6 +209,8 @@ impl Scene {
             Kind::Dab => self.dab(),
             Kind::Stitch => self.stitch(),
             Kind::Untie => self.untie(),
+            Kind::Mask => self.mask(),
+            Kind::Surgery => self.surgery(),
         }
     }
 
@@ -472,6 +485,69 @@ impl Scene {
             free: self.out * -1.0,
             plunger: sewn / STITCHES,
             strain: 0.25 * drawn,
+            look: 1.0,
+            shown: if t < out { 1.0 } else { 2.0 },
+            ..Default::default()
+        }
+    }
+
+    /// The mask comes down over nose and mouth and stays there, barely moving with the breaths.
+    fn mask(&self) -> Plan {
+        let t = self.t;
+        let [_, over, inside, given, _, out] = self.kind.phases();
+        let across = self.along.cross(self.out);
+        let near = ease(t, 0.0, over) * (1.0 - ease(t, out, 1.0));
+        let press = ease(t, over, inside) * (1.0 - ease(t, given, out));
+        let breath = (self.seconds * TAU / MASK_BREATH).sin() * 0.15 * press;
+        let tip = self.site + self.out * (MASK_GAP + 2.5 * (1.0 - press) + breath);
+        let chest = self.before_chest();
+        let at = mix(chest, tip + self.lean() * MASK_GRIP + v(0.0, LIFT, 0.0), near);
+        // On another the other hand holds the head from the side; on oneself it helps to hold the mask.
+        let steadies = if self.own {
+            tip - across * (2.2 * self.side) + self.out * 1.4
+        } else {
+            self.site - across * (self.side * (self.wide + 0.8)) - self.out * (0.4 * self.thick)
+        };
+        Plan {
+            tool: Hand { at, much: 1.0 },
+            other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), steadies, near), much: self.helps.max(0.0) },
+            tip,
+            fixed: near,
+            free: self.out * -1.0,
+            strain: 0.0,
+            // Looking down at one's own mask would take the face away from it.
+            look: if self.own { 0.0 } else { 1.0 },
+            shown: 1.0,
+            ..Default::default()
+        }
+    }
+
+    /// Both hands stay at one place: one slow cut, small careful turns inside while the other holds the wound open,
+    /// and short ties to close it.
+    fn surgery(&self) -> Plan {
+        let t = self.t;
+        let [open, _, begin, end, _, out] = self.kind.phases();
+        let across = self.along.cross(self.out);
+        let near = ease(t, open * 0.5, begin);
+        let cut = ease(t, begin, CUT_ENDS);
+        let inside = ease(t, CUT_ENDS, CUT_ENDS + 0.04) * (1.0 - ease(t, CLOSING - 0.04, CLOSING));
+        let close = part(t, CLOSING, end);
+        let turn = self.seconds * TAU * PROBES;
+        let cutting = self.along * (3.6 * cut - 1.8);
+        let probing = (self.along * turn.cos() + across * (turn * 0.6).sin()) * 0.7 - self.out * (0.3 + 0.25 * (turn * 1.7).sin());
+        let tying = self.along * (1.8 - 3.6 * close) + across * (0.7 * (close * SURGERY_TIES * TAU).sin()) + self.out * (0.8 * (close * SURGERY_TIES * TAU / 2.0).sin().abs());
+        let spot = mix(mix(cutting, probing, inside), tying, ease(t, CLOSING - 0.04, CLOSING));
+        let tip = self.site + spot + self.out * (0.3 + 2.0 * (1.0 - near) + 2.0 * ease(t, end, out));
+        let chest = self.before_chest();
+        let at = mix(chest, tip + self.lean() * STITCH_GRIP + v(0.0, LIFT, 0.0), near);
+        let holds = self.site - across * (self.side * (1.2 + 0.8 * inside)) + self.along * 0.6 + self.out * 0.7;
+        Plan {
+            tool: Hand { at, much: 1.0 },
+            other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), holds, near), much: self.helps.max(0.0) },
+            tip,
+            fixed: near * (1.0 - ease(t, end, out)),
+            free: self.out * -1.0,
+            strain: 0.3 * inside,
             look: 1.0,
             shown: if t < out { 1.0 } else { 2.0 },
             ..Default::default()

@@ -39,7 +39,7 @@ import net.minecraft.world.phys.Vec3;
  */
 record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] roles, float[] inner, float[] loads, Bodies.Kind body, int blood, List<String> keys) {
     static final int USUAL = -1, NONE = -2;
-    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck", "bandage", "at", "digits", "hang", "splint", "tourniquet", "tight", "slack", "seam", "dislocated", "loose", "cast", "salve");
+    static final List<String> CHANNELS = List.of("bruise", "cut", "hole", "burn", "muscle", "bone", "bleed", "crooked", "lost", "bite", "infection", "rot", "wither", "stuck", "bandage", "at", "digits", "hang", "splint", "tourniquet", "tight", "slack", "seam", "dislocated", "loose", "cast", "salve", "numb");
     /** Floats per region in {@link #shape}; must match REGION in native/src/anatomy.rs. */
     private static final int REGION = 13;
     private static final int ORGAN = 10;
@@ -158,6 +158,12 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
 
     int organs() {
         return roles.length / 2;
+    }
+
+    /** The names of the organs and arteries in a region. */
+    List<String> organsIn(String region) {
+        int at = regions.indexOf(region), first = regions.size() * CHANNELS.size();
+        return java.util.stream.IntStream.range(0, organs()).filter(i -> (int) roles[2 * i + 1] == at).mapToObj(i -> keys.get(first + i)).toList();
     }
 
     static Anatomy parse(JsonObject json, Function<ResourceLocation, JsonElement> files) {

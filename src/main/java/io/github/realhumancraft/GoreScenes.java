@@ -85,6 +85,9 @@ final class GoreScenes {
             new Scene("treat_salve", 45, CLEAN, "bodysim heal", "bodysim hit left_forearm burn 5", TREAT + "burn_salve"),
             new Scene("treat_cast", 90, "bodysim heal", "bodysim hit left_forearm blunt 14", TREAT + "cast"),
             new Scene("treat_kit", 110, "bodysim heal", "bodysim hit left_forearm cut 5", TREAT + "first_aid_kit"),
+            new Scene("treat_local", 45, CLEAN, "bodysim heal", "bodysim hit left_forearm cut 5", TREAT + "local_anaesthetic"),
+            new Scene("treat_mask", 60, CLEAN, "bodysim heal", TREAT + "anaesthetic_mask"),
+            new Scene("treat_surgery", 140, CLEAN, "bodysim heal", "bodysim bleed liver", TREAT + "surgical_kit"),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 

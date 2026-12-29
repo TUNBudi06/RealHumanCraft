@@ -72,6 +72,11 @@ final class JavaEngine {
             s[v + 3] = Math.clamp(s[v + 3] - in.getFloat((at + 7) * 4) + in.getFloat((at + 8) * 4) - 0.003f * seconds, 0, 0.97f);
             for (int n = 0; n < 4; n++) s[v + 4 + n] = Math.clamp(s[v + 4 + n] + seconds / 3000 - in.getFloat((at + 10 + n) * 4), 0, 1);
             s[v + 9] = Math.max(s[v + 9] - seconds, s[v] >= 0.38f ? 3 : 0);
+            // Anaesthetics: all in at once, asleep from half a dose, and gone in the same time as in Rust.
+            s[v + 34] = Math.max(0, s[v + 34] + s[v + 35] - seconds / 420);
+            s[v + 35] = 0;
+            if (s[v + 34] >= 0.5f) s[v + 9] = Math.max(s[v + 9], 3);
+            for (int r = 0; r < regions; r++) s[r * CHANNELS + 27] = Math.max(0, s[r * CHANNELS + 27] - seconds / 300);
             s[v + 11] = 70 * (1 + s[v]);
             s[v + 12] = 93 * (1 - s[v]);
             // Venom and bad food wear off.

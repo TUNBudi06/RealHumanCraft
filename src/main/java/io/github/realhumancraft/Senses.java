@@ -100,7 +100,7 @@ public final class Senses {
         float hard = Mth.lerp(partial, shakeBefore, shake) * SHAKES_BY;
         double t = Motion.now();
         if (hard > 0.02f) angles.add(hard * Mth.sin((float) (t * 71)), hard * Mth.sin((float) (t * 83 + 1)), hard * 0.7f * Mth.sin((float) (t * 59 + 2)));
-        float dizzy = Mth.clamp(Math.max(Vitals.get(player, "vital.fever") - 0.35f, Math.max(Vitals.sick(player) * 0.8f, Vitals.get(player, "vital.numb") - 1)), 0, 1) * ClientConfig.EFFECTS.get() / 100f * SWAYS_BY;
+        float dizzy = Mth.clamp(Math.max(Vitals.get(player, "vital.fever") - 0.35f, Math.max(Vitals.sick(player) * 0.8f, Math.max(Vitals.get(player, "vital.numb") - 1, 2 * Vitals.get(player, "vital.anaesthesia")))), 0, 1) * ClientConfig.EFFECTS.get() / 100f * SWAYS_BY;
         if (dizzy > 0) angles.add(dizzy * 0.6f * Mth.sin((float) (t * 0.7)), dizzy * 0.5f * Mth.sin((float) (t * 0.53 + 1)), dizzy * Mth.sin((float) (t * 0.41)));
     }
 
@@ -110,6 +110,7 @@ public final class Senses {
         float blood = Vitals.get(player, "vital.blood"), air = Vitals.get(player, "vital.oxygen"), much = player.isAlive() ? ClientConfig.EFFECTS.get() / 100f : 0;
         float blur = Math.max(Math.max((blood - 0.18f) * 20, (air - 0.32f) * 12), (Vitals.get(player, "brain") - 0.1f) * 6) * much;
         blur = Math.max(blur, 3f * shock / SHOCK * much);
+        blur = Math.max(blur, 8 * Vitals.get(player, "vital.anaesthesia") * much);
         blur(mc, g, Math.min(4, blur), waking);
         float grey = Mth.clamp(Math.max((blood - 0.1f) * 2.8f, (air - 0.3f) * 1.5f) * much, 0, 0.85f);
         fade(mc, g, Math.max(grey, GhostView.pale()));
@@ -157,7 +158,9 @@ public final class Senses {
         float blood = (Vitals.get(player, "vital.blood") - 0.12f) * 3, air = (Vitals.get(player, "vital.oxygen") - 0.25f) * 2;
         // Heavy eyelids come and go.
         float tired = (Vitals.get(player, "vital.sleep") - 0.7f) * (1.2f + (float) Math.sin(player.tickCount * 0.08f));
-        return Mth.clamp(Math.max(blood, Math.max(air, tired)), 0, 0.85f);
+        // Going under, the light goes slowly; coming round, it comes back.
+        float gas = Vitals.get(player, "vital.anaesthesia") * (Vitals.get(player, "vital.inhaled") > 0 ? 1.9f : 0.6f);
+        return Mth.clamp(Math.max(Math.max(blood, gas), Math.max(air, tired)), 0, 0.85f);
     }
 
     /** Darkness from outside in, and a dark side for a blind eye. */

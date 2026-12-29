@@ -31,26 +31,13 @@ final class Feelings {
     /** Parts in pain in the last picture, for the self-test; -1 while the figure is hidden. */
     static int sore = -1;
 
-    /** How much one part hurts, 0 to 1. Nothing gets past a cut spine. */
-    static float pain(LivingEntity body, String region) {
-        boolean leg = region.endsWith("thigh") || region.endsWith("shin"), arm = region.endsWith("arm");
-        if (Vitals.out(body) || (leg || arm || region.equals("chest") || region.equals("belly")) && Vitals.get(body, "spine_neck") >= 0.7f
-                || leg && Math.max(Vitals.get(body, "spine_chest"), Vitals.get(body, "spine_waist")) >= 0.7f) return 0;
-        var state = Injuries.of(body);
-        float skin = 0.35f * of(state, region, "bruise");
-        for (String open : new String[] {"cut", "hole", "bite", "burn"}) skin = Math.max(skin, 0.75f * of(state, region, open));
-        float bone = of(state, region, "bone"), deep = Math.max(0.5f * of(state, region, "muscle"), bone >= 0.5f ? 0.4f + 0.6f * bone : 0);
-        float sick = Math.max(0.8f * of(state, region, "infection"), 0.6f * Math.max(of(state, region, "wither"), of(state, region, "rot")));
-        return Math.clamp(Math.max(Math.max(skin, deep), Math.max(sick, 0.6f * of(state, region, "stuck"))), 0, 1);
-    }
-
     private static float of(Map<String, Float> state, String region, String channel) {
         return state.getOrDefault(region + "." + channel, 0f);
     }
 
     static void tick(Minecraft mc) {
         for (String part : PARTS) {
-            float pain = pain(mc.player, part);
+            float pain = Vitals.pain(mc.player, part);
             if (pain > BEFORE.getOrDefault(part, 0f) + 0.04f) WORSE.put(part, mc.player.tickCount);
             BEFORE.put(part, pain);
         }
@@ -70,7 +57,7 @@ final class Feelings {
         for (int i = 0; i < PARTS.size(); i++) {
             String part = PARTS.get(i);
             if (of(state, part, "lost") > 0) continue;
-            float pain = pain(mc.player, part);
+            float pain = Vitals.pain(mc.player, part);
             if (pain > WORDS[0]) sore++;
             int color = out ? 0x4A5058 : color(pain);
             float flash = 1 - (now - WORSE.getOrDefault(part, -FLASH)) / FLASH;
@@ -115,7 +102,7 @@ final class Feelings {
         for (String part : PARTS) {
             if (of(state, part, "lost") > 0) continue;
             var words = new ArrayList<Component>();
-            float pain = pain(body, part);
+            float pain = Vitals.pain(body, part);
             for (int i = 2; i >= 0 && words.isEmpty(); i--) if (pain > WORDS[i]) words.add(Component.translatable("realhumancraft.feel." + PAIN[i]));
             if (of(state, part, "bleed") > 0.05f) words.add(Component.translatable("realhumancraft.layer.bleed"));
             if (of(state, part, "stuck") > 0) words.add(Component.translatable("realhumancraft.layer.stuck"));

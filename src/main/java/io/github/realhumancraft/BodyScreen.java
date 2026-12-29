@@ -216,16 +216,27 @@ public final class BodyScreen extends Screen {
                 all.add(new Choice(s.region(), i, s.depth() + Vitals.get(subject, s.region() + ".bleed")));
             }
         } else for (String region : Anatomy.of(subject).regions()) {
-            if (Actions.fits(kind, subject, region) && !behind(region)) all.add(new Choice(region, -1, Actions.urgency(kind, subject, region)));
+            if (offered(kind, region) && !behind(region)) all.add(new Choice(region, -1, Actions.urgency(kind, subject, region)));
         }
         all.sort(Comparator.comparingDouble(c -> -c.urgency));
         return all;
     }
 
+    /** What the screen lets one choose: an organ is only known to be hurt after an examination. */
+    private boolean offered(Actions.Kind kind, String region) {
+        if (kind != Actions.Kind.SURGERY) return Actions.fits(kind, subject, region);
+        return Actions.flesh(subject) && Vitals.get(subject, region + ".lost") == 0
+                && (Actions.organHurt(found(), Anatomy.of(subject), region) > 0 || Vitals.get(subject, region + ".crooked") > 0);
+    }
+
+    private Map<String, Float> found() {
+        return subject == minecraft.player ? minecraft.player.getExistingData(Exam.LAST).map(Exam::state).orElse(Map.of()) : EXAMINED.getOrDefault(subject.getUUID(), Map.of());
+    }
+
     /** Nobody bandages their own back: neither while looking at it nor when that is where the wounds are. */
     boolean behind(String region) {
         var kind = Actions.kindOf(held);
-        return subject == minecraft.player && (kind == Actions.Kind.BANDAGE || kind == Actions.Kind.KIT) && (region.equals("chest") || region.equals("belly"))
+        return subject == minecraft.player && (kind == Actions.Kind.BANDAGE || kind == Actions.Kind.KIT || kind == Actions.Kind.SURGERY) && (region.equals("chest") || region.equals("belly"))
                 && (Math.cos(turn) > 0.3 || Actions.onBack(subject, region));
     }
 
@@ -251,8 +262,10 @@ public final class BodyScreen extends Screen {
         else if (of.apply("cut") > 0.05f) words.add("cut");
         for (String wound : List.of("dislocated", "loose", "hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "cast", "salve", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
         if (of.apply("bruise") >= 0.3f || of.apply("bone") >= 0.5f) words.add("swollen");
-        if (of.apply("lost") == 0 && (of.apply("bone") >= 0.5f || Feelings.pain(subject, region) >= 0.4f)) words.add("hurts");
-        var found = subject == minecraft.player ? minecraft.player.getExistingData(Exam.LAST).map(Exam::state).orElse(Map.of()) : EXAMINED.getOrDefault(subject.getUUID(), Map.of());
+        if (of.apply("lost") == 0 && (of.apply("bone") >= 0.5f || Vitals.pain(subject, region) >= 0.4f)) words.add("hurts");
+        var found = found();
+        if (of.apply("numb") > 0.05f) words.add("numb");
+        if (Actions.organHurt(found, Anatomy.of(subject), region) > 0) words.add("organ");
         if (found.getOrDefault(region + ".bone", 0f) >= 0.5f) words.add("broken");
         if (found.getOrDefault(region + ".infection", 0f) > 0.05f) words.add("infected");
         if (words.isEmpty()) words.add("fine");

@@ -41,7 +41,8 @@ final class Vitals {
             "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites",
             "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused",
             "vital.rush", "vital.spent", "vital.fitness", "vital.strength",
-            "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis");
+            "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
+            "vital.anaesthesia", "vital.inhaled");
     /** Rounds between two things that slip from a maimed hand at work, and until a hanging limb tears off on the run. */
     private static final int SLIPS = 60, TEARS = 12;
     /** Set while someone lies on the floor to rest. */
@@ -140,7 +141,7 @@ final class Vitals {
     /** Anything worse than a bruise. */
     static boolean injured(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
-                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && e.getValue() > 0.1f);
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && e.getValue() > 0.1f);
     }
 
     /** How badly someone wants to vomit and sways, 0 to 1. */
@@ -387,7 +388,8 @@ final class Vitals {
         }
         if (!person) Bodies.live(body, after, slow);
         if (person || Gait.likePerson(body)) Gait.apply(body);
-        if (!person && !after.containsKey(TUMBLE) && !after.containsKey("vital.oxygen") && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")) {
+        if (!person && !after.containsKey(TUMBLE) && !after.containsKey("vital.oxygen") && after.keySet().stream().allMatch(k -> k.startsWith("vital.")) && !after.containsKey("vital.blood")
+                && !after.containsKey("vital.anaesthesia") && !after.containsKey("vital.inhaled") && !after.containsKey("vital.out")) {
             body.removeData(Injuries.STATE);
             WOUNDED.remove(body);
         }
@@ -400,7 +402,7 @@ final class Vitals {
                 Actions.sound(player, SoundEvents.PLAYER_BURP);
             }
             if (sick(player) > 0.4f) player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 160, 0, true, false, false));
-            if (!wasOut && out(player)) Journal.note(player, "note.fainted");
+            if (!wasOut && out(player)) Journal.note(player, get(player, "vital.anaesthesia") >= 0.5f ? "note.asleep" : "note.fainted");
             limit(player, after);
         }
     }
@@ -567,4 +569,22 @@ final class Vitals {
     }
 
     private Vitals() {}
+
+    /** How much one part hurts, 0 to 1. Nothing gets past a cut spine. */
+    /* Here and not with the pictures: the server asks too. */
+    static float pain(LivingEntity body, String region) {
+        boolean leg = region.endsWith("thigh") || region.endsWith("shin"), arm = region.endsWith("arm");
+        if (out(body) || (leg || arm || region.equals("chest") || region.equals("belly")) && get(body, "spine_neck") >= 0.7f
+                || leg && Math.max(get(body, "spine_chest"), get(body, "spine_waist")) >= 0.7f) return 0;
+        var state = Injuries.of(body);
+        float skin = 0.35f * of(state, region, "bruise");
+        for (String open : new String[] {"cut", "hole", "bite", "burn"}) skin = Math.max(skin, 0.75f * of(state, region, open));
+        float bone = of(state, region, "bone"), deep = Math.max(0.5f * of(state, region, "muscle"), bone >= 0.5f ? 0.4f + 0.6f * bone : 0);
+        float sick = Math.max(0.8f * of(state, region, "infection"), 0.6f * Math.max(of(state, region, "wither"), of(state, region, "rot")));
+        return Math.clamp(Math.max(Math.max(skin, deep), Math.max(sick, 0.6f * of(state, region, "stuck"))), 0, 1) * (1 - 0.9f * of(state, region, "numb"));
+    }
+
+    private static float of(Map<String, Float> state, String region, String channel) {
+        return state.getOrDefault(region + "." + channel, 0f);
+    }
 }

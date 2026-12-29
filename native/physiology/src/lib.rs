@@ -11,10 +11,12 @@ mod needs;
 mod organ;
 mod oxygen;
 mod poison;
+mod surgery;
 mod tuning;
 mod vitals;
 mod wounds;
 
+pub use surgery::{dose, surgery, Operation, Outcome, AWAKE, NUMBED, SLEEPING};
 pub use tuning::{FINGER, SLIPS_FROM, SLIPS_MOST, SLIPS_PER};
 
 use body::{Body, Now};
@@ -233,6 +235,87 @@ mod tests {
     const HEART: usize = DAMAGE + 1;
     const LIVER: usize = DAMAGE + 5;
     const EYE: usize = DAMAGE + 4;
+
+    #[test]
+    fn a_numb_place_hurts_less_until_it_wears_off() {
+        let cut = [(CUT_SKIN, 0.6), (MUSCLE, 0.5), (BONE, 1.0)];
+        let mut bare = Person::with(&cut);
+        bare.live(20.0);
+        let mut numbed = Person::with(&[cut[0], cut[1], cut[2], (NUMBNESS, 1.0)]);
+        numbed.live(20.0);
+        assert!(numbed.state[V + PAIN] < 0.3 * bare.state[V + PAIN], "{} {}", numbed.state[V + PAIN], bare.state[V + PAIN]);
+        numbed.live(130.0);
+        assert!((0.3..0.55).contains(&numbed.state[NUMBNESS]));
+        numbed.live(200.0);
+        assert!(numbed.state[NUMBNESS] == 0.0);
+    }
+
+    #[test]
+    fn a_dose_follows_weight_and_blood() {
+        assert!((dose(1.0, 70.0, 0.0) - 1.0).abs() < 0.01);
+        assert!(dose(1.0, 12.0, 0.0) > 1.5 && dose(1.0, 120.0, 0.0) < 0.9);
+        assert!(dose(1.0, 70.0, 0.3) > 1.3);
+    }
+
+    #[test]
+    fn a_dose_puts_to_sleep_for_a_few_minutes_and_one_wakes_unsteady() {
+        let mut p = Person::with(&[(V + INHALED, dose(1.0, 70.0, 0.0)), (CUT_SKIN, 0.6)]);
+        p.live(1.0);
+        assert!(p.state[V + OUT] == 0.0, "at once");
+        let falls = 1 + p.until(|p| p.state[V + OUT] > 0.0);
+        let mut awake = 0;
+        for _ in 0..300 {
+            p.live(1.0);
+            if p.state[V + OUT] == 0.0 {
+                break;
+            }
+            assert!(p.state[V + OXYGEN] < 0.05 && p.state[V + PAIN] < 0.3);
+            awake += 1;
+        }
+        println!("anaesthesia: asleep after {falls} s for {awake} s");
+        assert!((2..10).contains(&falls) && (180..260).contains(&awake) && p.state[V + PAIN] < 0.2);
+        p.live(20.0);
+        assert!(p.state[V + WEAK] > 0.3, "{}", p.state[V + WEAK]);
+        p.live(90.0);
+        assert!(p.state[V + WEAK] < 0.05 && p.state[V + ANAESTHESIA] == 0.0 && p.death == 0);
+    }
+
+    #[test]
+    fn too_much_stops_the_breath() {
+        let mut deep = Person::with(&[(V + INHALED, dose(1.67, 70.0, 0.0))]);
+        deep.live(40.0);
+        assert!((0.15..0.6).contains(&deep.state[V + OXYGEN]) && deep.death == 0, "{}", deep.state[V + OXYGEN]);
+        let mut small = Person::with(&[(V + INHALED, dose(1.67, 12.0, 0.0))]);
+        small.live(400.0);
+        assert!(small.death > 0);
+    }
+
+    #[test]
+    fn an_operation_can_end_four_ways() {
+        let good = Operation { quality: 1.0, patient: SLEEPING, on_self: false, light: 1.0, on_table: false, clean: 1.0, pain: 0.0, blood: 0.0 };
+        assert_eq!(surgery(&good, 0.5), Outcome::Full);
+        assert_eq!(surgery(&good, 0.0), Outcome::Flaw);
+        let dirty = Operation { clean: 0.0, ..good };
+        assert_eq!(surgery(&dirty, 0.05), Outcome::Infected);
+        let bad = Operation { quality: 0.0, patient: AWAKE, on_self: true, light: 0.0, on_table: false, clean: 0.0, pain: 1.0, blood: 0.4 };
+        assert_eq!(surgery(&bad, 0.1), Outcome::Failed);
+        assert_eq!(surgery(&bad, 0.999), Outcome::Full);
+        // Every help counts.
+        let full = |o: &Operation| (0..1000).filter(|i| surgery(o, *i as f32 / 1000.0) == Outcome::Full).count();
+        let base = Operation { quality: 0.6, patient: AWAKE, on_self: false, light: 1.0, on_table: false, clean: 0.0, pain: 0.3, blood: 0.0 };
+        for better in [
+            Operation { patient: NUMBED, ..base },
+            Operation { patient: SLEEPING, ..base },
+            Operation { on_table: true, ..base },
+            Operation { clean: 1.0, ..base },
+            Operation { pain: 0.0, ..base },
+        ] {
+            assert!(full(&better) > full(&base));
+        }
+        for worse in [Operation { on_self: true, ..base }, Operation { light: 0.0, ..base }, Operation { blood: 0.3, ..base }] {
+            assert!(full(&worse) < full(&base));
+        }
+    }
 
     #[test]
     fn one_sting_is_harmless_and_a_swarm_is_not() {

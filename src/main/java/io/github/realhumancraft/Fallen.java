@@ -233,6 +233,8 @@ final class Fallen {
 
     static void tick(MinecraftServer server) {
         for (var p : server.getPlayerList().getPlayers()) if (p.isAlive() && Vitals.limp(p) && !ALL.containsKey(p) && !p.isSpectator()) start(p, Dying.faint(p));
+        // Other creatures only lose consciousness from an anaesthetic.
+        for (var mob : List.copyOf(Vitals.wounded())) if (mob.isAlive() && Vitals.limp(mob) && Vitals.get(mob, "vital.anaesthesia") > 0 && !ALL.containsKey(mob) && suits(mob)) start(mob, Dying.faint(mob));
         for (var f : List.copyOf(ALL.values())) if (f.over()) {
             if (!f.body.isRemoved() && !f.body.isAlive()) Rot.bones(f.body);
             f.leave();

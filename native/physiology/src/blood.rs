@@ -1,10 +1,10 @@
 //! Organs that bleed inside, the blood that is left, and the pulse that drives it.
 
-use rhc_core::wound::{let_through, BANDAGE, CHANNELS, LOST, WITHER};
+use rhc_core::wound::{let_through, BANDAGE, CHANNELS, LOST, NUMBNESS, WITHER};
 
 use crate::body::{Body, Care, Toll};
 use crate::organ::Organ;
-use crate::tuning::{ALLERGY_PRESSURE, DRIPS, SALINE_LEAVES, STEP};
+use crate::tuning::{ALLERGY_PRESSURE, DRIPS, NUMBED_SOOTHES, SALINE_LEAVES, STEP};
 use crate::vitals::*;
 
 impl Body<'_> {
@@ -29,7 +29,7 @@ impl Body<'_> {
                 _ => 1.0,
             };
             toll.loss += *damage * organ.loss() * past;
-            toll.ache += *damage * if organ == Organ::Artery { 0.1 } else { 0.4 };
+            toll.ache += *damage * if organ == Organ::Artery { 0.1 } else { 0.4 } * (1.0 - NUMBED_SOOTHES * own[NUMBNESS]);
             self.lasting[i] = self.lasting[i].max(organ.lasting(*damage));
             // A torn artery needs help; a scratched one closes.
             let rate = match organ {

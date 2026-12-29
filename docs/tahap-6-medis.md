@@ -4,7 +4,7 @@ Status: **bagian pertama item, layar tubuh, dan langkah interaktif (L4-134, L4-1
 
 ## Yang sudah jadi
 
-Enam item, semuanya bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan mob lain (klik kanan mereka). Efeknya baru terjadi kalau dikerjakan sampai selesai.
+Semua item di bawah bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan mob lain (klik kanan mereka). Efeknya baru terjadi kalau dikerjakan sampai selesai.
 
 | Item | Guna | Resep (bebas bentuk) |
 |---|---|---|
@@ -15,6 +15,9 @@ Enam item, semuanya bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan
 | Kotak P3K | Sekaligus di satu bagian yang terbuka atau berdarah: antiseptik, perban baru (perban lama diganti), dan sepertiga dosis pereda nyeri. Sekitar 11 detik; kalau diputus tidak terpakai. Empat kali pakai. Tidak menghentikan arteri dan tidak menolong tulang. Di layar tubuh cukup oles antiseptiknya | Antiseptik, 2 perban, kulit |
 | Antiseptik | Menghilangkan infeksi ringan, mengurangi yang sudah berat | Botol kaca, gula, arang |
 | Kit jahit | Menutup sayatan dalam | Butir besi, benang, kertas |
+| Bius lokal | Satu bagian tubuh mati rasa sekitar 5 menit: sakitnya turun 90%, tindakan di situ hampir tidak terasa dan pasien tidak meronta. Tidak bisa disuntik lagi selama masih lebih dari separuh. Ketuk memilih bagian yang paling sakit | Butir besi, botol kaca, tebu |
+| Masker bius | Ditahan di wajah 6 detik: tertidur dalam beberapa detik, bangun sesudah 3-4 menit, lalu pusing dan goyah sekitar 30 detik. Sekali pakai | Kulit, botol kaca, batang besi, mata laba-laba fermentasi |
+| Medkit bedah | Memperbaiki organ dan arteri yang rusak di satu bagian dan meluruskan tulang bengkok. 3 kali pakai, sekitar 20 detik | 2 batang besi, gunting, benang, kulit |
 
 Untuk antibiotik, pakai serum luka yang sudah ada.
 
@@ -50,6 +53,17 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Nilai baru per bagian tubuh (`tight`, `slack`, `seam`) ikut tersimpan dan tersinkron; save lama terbaca (nol). Angkanya di `native/physiology/src/tuning.rs`. Tanpa Rust, ketiganya tidak berpengaruh.
 - Kodenya: `Steps.java` (langkah dan gambarnya), `BodyScreen.java`, `Actions.java`.
 
+## Bius dan operasi
+
+- **Dosis masker** dihitung di Rust dari lamanya ditahan (tanda di batang = satu dosis, ketuk juga), berat tubuh (kira-kira, dari ukurannya) dan darah yang hilang. Kurang: tidur sebentar atau cuma pusing. Lebih: napas melambat (di atas 1,1) dan berhenti (2,0). Hewan kecil mati kalau diberi dosis penuh. Server membatasi mutu dengan lamanya kerja yang benar-benar berjalan.
+- Saat tidur tidak merasa sakit. Bangun juga di tengah operasi. Pemain lain yang sadar bisa lolos: menjauh, memukul, atau terluka membatalkan.
+- Mob dari daging juga tertidur dan terkulai seperti orang pingsan; mayat hidup dan yang bukan daging tidak bisa dibius.
+- **Operasi** hanya bisa dipilih di layar tubuh kalau organ rusak (diketahui sesudah stetoskop) atau tulang bengkok. Sekitar 4 detik sesudah mulai, tubuh dibelah: berdarah, dan kalau sadar serta tidak dibius sakit sekali dan bisa pingsan. Bergerak, terpukul, atau Esc: sayatan tetap terbuka, organ tidak diperbaiki, satu pemakaian hilang.
+- **Langkahnya tiga:** tarik pisau menyusuri garis, cari titik rusak lalu tahan diam, jahit 5 titik.
+- **Hasil** (`native/physiology/src/surgery.rs`): berhasil; cacat (separuh diperbaiki, bekas lebih besar); infeksi; gagal (berdarah lagi, tidak diperbaiki). Dipengaruhi mutu tangan, tidur/mati rasa/sadar, ke diri sendiri, terang tempatnya, antiseptik, nyeri, dan darah. Meja operasi belum ada, jadi nilainya selalu "tidak".
+- Otak, mata, telinga, dan tulang belakang hanya pulih paling banyak separuh dari yang menetap.
+- Tanpa Rust: hasil hanya dari mutu tangan, dan dosis tidak memperhitungkan berat maupun darah.
+
 ## Bentuk dan gerak torniket, bidai, gips, antiseptik, salep, kit jahit
 
 - Di badan (dunia, ragdoll, mayat, gambar inventori, layar tubuh): torniket berupa pita ketat dengan tongkat pemutar dan penjepit; bidai berupa dua bilah kayu dengan tiga ikatan; jahitan berupa benang gelap melintang di sayatan; antiseptik berupa noda iodin yang pudar sekitar 90 detik; gips berupa selubung putih (garis gelap kalau retak, torniket tetap terlihat); salep berupa kilap pucat di luka bakar, hanya dilukis di kulit pemain (makhluk lain belum). Kodenya `Wear.java`, lewat `Wounds3d` seperti perban.
@@ -83,8 +97,9 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
-- Medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
-- Transplantasi, bius, kursi roda, tas medis, tandu.
+- Prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
+- Transplantasi, kursi roda, tas medis, tandu.
+- Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 
 ## Cara mencoba

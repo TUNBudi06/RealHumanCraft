@@ -135,6 +135,9 @@ final class Things {
     static final Item TOURNIQUET = new Treatment(Actions.Kind.TOURNIQUET), SPLINT = new Treatment(Actions.Kind.SPLINT), ANTISEPTIC = new Treatment(Actions.Kind.ANTISEPTIC),
             SUTURE_KIT = new Treatment(Actions.Kind.SUTURE),
             CAST = new Treatment(Actions.Kind.CAST), BURN_SALVE = new Treatment(Actions.Kind.SALVE);
+    /** Anaesthetics, and what an operation is done with: three of them before it is blunt. */
+    static final Item LOCAL_ANAESTHETIC = new Treatment(Actions.Kind.LOCAL), ANAESTHETIC_MASK = new Treatment(Actions.Kind.MASK),
+            SURGICAL_KIT = new Treatment(Actions.Kind.SURGERY, new Item.Properties().durability(3));
     /** Four treatments in one box. */
     static final Item FIRST_AID_KIT = new Treatment(Actions.Kind.KIT, new Item.Properties().durability(4));
 
@@ -186,6 +189,9 @@ final class Things {
         use.accept("cast", CAST);
         use.accept("burn_salve", BURN_SALVE);
         use.accept("first_aid_kit", FIRST_AID_KIT);
+        use.accept("local_anaesthetic", LOCAL_ANAESTHETIC);
+        use.accept("anaesthetic_mask", ANAESTHETIC_MASK);
+        use.accept("surgical_kit", SURGICAL_KIT);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);

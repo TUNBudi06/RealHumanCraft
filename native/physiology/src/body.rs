@@ -153,6 +153,7 @@ impl<'a> Body<'a> {
         let pressure = self.pressure();
         self.breathe(pressure);
         let pain_before = self.v[PAIN];
+        self.sedate(person);
         self.feel(toll.ache);
         self.sicken(&care, toll.fever);
         if person {

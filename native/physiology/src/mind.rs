@@ -7,7 +7,31 @@ use crate::vitals::*;
 impl Body<'_> {
     pub(crate) fn feel(&mut self, ache: f32) {
         let dull = (1.0 - NUMBS * self.v[NUMB].min(1.0)) * (1.0 - RUSH_HIDES * self.v[RUSH]);
+        // Nothing is felt under anaesthetic.
+        let dull = if self.v[ANAESTHESIA] >= ASLEEP { 0.0 } else { dull };
         toward(&mut self.v[PAIN], (1.0 - (-ache).exp()) * dull, 0.5, if dull < 0.9 { 0.15 } else { 0.05 });
+    }
+
+    /// General anaesthetic goes from the lungs into the blood, puts to sleep and wears off again.
+    pub(crate) fn sedate(&mut self, person: bool) {
+        let v = &mut *self.v;
+        let flows = v[INHALED].min(UPTAKE * STEP);
+        v[INHALED] -= flows;
+        v[ANAESTHESIA] += flows;
+        if v[ANAESTHESIA] == 0.0 {
+            return;
+        }
+        // Only people faint by themselves, so the sleep of others is counted down here.
+        if !person {
+            v[OUT] = (v[OUT] - STEP).max(0.0);
+        }
+        if v[ANAESTHESIA] >= ASLEEP {
+            v[OUT] = v[OUT].max(SLEEPS_ON);
+        } else if person && v[ANAESTHESIA] >= GROGGY && v[OUT] == 0.0 {
+            v[WEAK] = v[WEAK].max(GROGGY_WEAK);
+        }
+        let faster = if v[ANAESTHESIA] < GROGGY { CLEARS_FASTER } else { 1.0 };
+        v[ANAESTHESIA] = (v[ANAESTHESIA] - STEP / ANAESTHETIC_LASTS * faster).max(0.0);
     }
 
     pub(crate) fn faint(&mut self, pain_before: f32, brain: f32) {

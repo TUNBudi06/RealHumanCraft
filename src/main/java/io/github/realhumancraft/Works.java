@@ -189,7 +189,7 @@ public final class Works {
                 : new Spot(limb + "leg", new Vector3f(0, 3.5f, -2), new Vector3f(0, 0, -1), down, 2, 2);
         if (region.contains("shin")) return new Spot(limb + "leg", new Vector3f(0, 8.4f, -2), new Vector3f(0, 0, -1), down, 2, 2);
         return switch (region) {
-            case "head" -> new Spot("head", new Vector3f(0, -5.5f, -4), new Vector3f(0, 0, -1), down, 4, 4);
+            case "head" -> new Spot("head", new Vector3f(0, kind == Actions.Kind.MASK ? -2.5f : -5.5f, -4), new Vector3f(0, 0, -1), down, 4, 4);
             case "neck" -> new Spot("head", new Vector3f(0, -0.4f, -3), new Vector3f(0, 0, -1), down, 3, 3);
             case "chest" -> new Spot("body", new Vector3f(hand * 0.5f, 4.5f, -2), new Vector3f(0, 0, -1), down, 2, 4);
             default -> new Spot("body", new Vector3f(needle ? hand * 2.2f : hand * 0.5f, 9.3f, -2), new Vector3f(0, 0, -1), down, 2, 4);
@@ -291,7 +291,7 @@ public final class Works {
         in.put(new float[] {w.what.kind().work, time, time * w.what.ticks() / 20f, w.what.left() ? 1 : 0, !other ? -1 : onIt ? 0 : 1});
         for (var v : place) in.put(v.x).put(v.y).put(v.z);
         in.put(m.rightArm.x).put(m.rightArm.y).put(m.rightArm.z).put(m.leftArm.x).put(m.leftArm.y).put(m.leftArm.z);
-        in.put(w.what.depth() * 16).put(size[0]).put(size[1]).put(0);
+        in.put(w.what.depth() * 16).put(size[0]).put(size[1]).put(w.what.target() == w.what.entity() ? 1 : 0);
         int written = NativeEngine.motionWork(BUFFER);
         if (written != SIZE) {
             Engine.Part.MOTION.failed(written);
@@ -387,6 +387,10 @@ public final class Works {
                 case SPLINT -> w.now[SHOWN] == 2 ? "bandage" : "splint";
                 case SALVE -> "salve";
                 case SUTURE -> "suture_kit";
+                // The same syringe goes into the arm.
+                case LOCAL -> "painkiller";
+                case MASK -> "anaesthetic_mask";
+                case SURGERY -> "surgical_kit";
                 case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
             };

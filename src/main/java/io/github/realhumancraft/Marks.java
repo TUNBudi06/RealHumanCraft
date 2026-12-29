@@ -191,12 +191,22 @@ final class Marks {
             found = true;
         }
         // A cut without a mark, from a command or after many other wounds, gets one in front.
-        for (var area : found ? List.<Layout.Area>of() : Layout.of(Anatomy.of(body)).areas) {
-            if (!area.region.equals(region)) continue;
-            var m = mark(area, cut, new Vec3(0.5, 0.5, 1), 0.5f, state.getOrDefault(region + ".cut", 0f), body.getRandom());
+        if (!found) for (var m : front(body, region, state.getOrDefault(region + ".cut", 0f))) {
             marks.add(new Mark(region, m.part, cut, m.spot, Math.min(1, m.size * scar), m.peak, m.seed | SEWN));
         }
         if (!marks.equals(of(body))) body.setData(MARKS, List.copyOf(marks));
+    }
+
+    /** An open cut down the front of a region, as a surgeon makes it. */
+    static void cut(LivingEntity body, String region, float peak) {
+        List<Mark> marks = new ArrayList<>(of(body));
+        front(body, region, peak).forEach(m -> grow(marks, m));
+        body.setData(MARKS, List.copyOf(marks));
+    }
+
+    private static List<Mark> front(LivingEntity body, String region, float peak) {
+        return Layout.of(Anatomy.of(body)).areas.stream().filter(a -> a.region.equals(region))
+                .map(a -> mark(a, KINDS.indexOf("cut"), new Vec3(0.5, 0.5, 1), 0.5f, peak, body.getRandom())).toList();
     }
 
     static Mark mark(Layout.Area area, int kind, Vec3 spot, float size, float peak, RandomSource random) {

@@ -2091,6 +2091,118 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** Lets time pass until something holds, a second at a time, and says whether it did. */
+    private static boolean within(LivingEntity body, int seconds, java.util.function.BooleanSupplier holds) {
+        for (int i = 0; i < seconds && !holds.getAsBoolean(); i++) Vitals.live(List.of(body), 1, 0, Vitals.NOTHING);
+        return holds.getAsBoolean();
+    }
+
+    /** A numbed place hurts less, is not struggled over, and takes no second dose while the first still works. */
+    @GameTest(template = "empty")
+    public static void aLocalAnaestheticNumbsOnePlace(GameTestHelper test) {
+        String arm = "left_forearm";
+        var wounds = Map.of(arm + ".cut", 0.6f, arm + ".muscle", 0.5f);
+        var player = hurt(test, wounds);
+        var bare = hurt(test, wounds);
+        byHand(test, player, Things.LOCAL_ANAESTHETIC, arm, 1, 0.5f);
+        test.assertTrue(Vitals.get(player, arm + ".numb") > 0.9f, "not numb: " + Injuries.of(player));
+        Vitals.live(List.of(player, bare), 20, 0, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(player, "vital.pain") < 0.5f * Vitals.get(bare, "vital.pain"), "hurts as much: " + Vitals.get(player, "vital.pain"));
+        test.assertTrue(!begin(player, Things.LOCAL_ANAESTHETIC, arm), "a second dose at once");
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of(arm + ".cut", 0.6f, "vital.pain", 2f)));
+        test.assertTrue(Care.chance(villager, arm) > 0, "a hurt villager lies still");
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of(arm + ".cut", 0.6f, arm + ".numb", 1f, "vital.pain", 2f)));
+        test.assertTrue(Care.chance(villager, arm) == 0, "struggles over a numb arm");
+        Actions.clear();
+        test.succeed();
+    }
+
+    /** The mask puts people and animals to sleep for a while; too much for a small one kills it. */
+    @GameTest(template = "empty")
+    public static void theMaskPutsToSleep(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        int now = test.getLevel().getServer().getTickCount();
+        Actions.clear();
+        healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.ANAESTHETIC_MASK));
+        test.assertTrue(Actions.ask(healer, new Actions.Ask(false, villager.getId(), "head", -1, false)), "a villager cannot be masked");
+        Actions.tick(now + 2000);
+        test.assertTrue(healer.getMainHandItem().isEmpty() && !Vitals.out(villager), "not used, or asleep at once: " + Injuries.of(villager));
+        test.assertTrue(within(villager, 10, () -> Vitals.out(villager)), "the villager stays awake: " + Injuries.of(villager));
+        test.assertTrue(within(villager, 300, () -> !Vitals.out(villager)) && villager.isAlive(), "the villager never wakes: " + Injuries.of(villager));
+
+        // A claim of a long hold after a short one counts as the short one.
+        var player = hurt(test, Map.of());
+        byHand(test, player, Things.ANAESTHETIC_MASK, "head", 1, 0.5f);
+        test.assertTrue(Vitals.get(player, "vital.inhaled") < 0.75f, "believed: " + Vitals.get(player, "vital.inhaled"));
+
+        var sleeper = hurt(test, Map.of());
+        test.assertTrue(begin(sleeper, Things.ANAESTHETIC_MASK, "head") && Actions.step(sleeper, new Actions.Step(sleeper.getId(), "head", 0.6f, 0.5f, false), now + 80), "no step");
+        Actions.tick(now + 2000);
+        test.assertTrue(within(sleeper, 10, () -> Vitals.out(sleeper)), "the player stays awake: " + Injuries.of(sleeper));
+        test.assertTrue(within(sleeper, 300, () -> !Vitals.out(sleeper)), "the player never wakes");
+
+        // Whoever is awake can fight it off.
+        var other = hurt(test, Map.of());
+        Actions.clear();
+        healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.ANAESTHETIC_MASK));
+        test.getLevel().addFreshEntity(other);
+        test.assertTrue(Actions.ask(healer, new Actions.Ask(false, other.getId(), "head", -1, false)), "could not begin on a player");
+        other.swinging = true;
+        Actions.tick(now + 20);
+        test.assertTrue(!Actions.busy(healer) && !healer.getMainHandItem().isEmpty(), "held on to a player who fights");
+        other.discard();
+
+        var chicken = test.spawnWithNoFreeWill(EntityType.CHICKEN, 2, 1, 2);
+        Actions.clear();
+        test.assertTrue(Actions.ask(healer, new Actions.Ask(false, chicken.getId(), "head", -1, true))
+                && Actions.step(healer, new Actions.Step(chicken.getId(), "head", 1, 0.5f, false), now + 100), "a chicken cannot be masked");
+        Actions.tick(now + 2000);
+        test.assertTrue(within(chicken, 600, () -> !chicken.isAlive()), "an overdose did nothing: " + Injuries.of(chicken));
+        Actions.clear();
+        test.succeed();
+    }
+
+    /** An operation repairs what is hurt inside; broken off it leaves the body open and nothing repaired. */
+    @GameTest(template = "empty")
+    public static void surgeryRepairsAnOrgan(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        String organ = Anatomy.of(villager).organsIn("chest").get(0);
+        int now = test.getLevel().getServer().getTickCount();
+        var kit = new ItemStack(Things.SURGICAL_KIT);
+        var ask = new Actions.Ask(false, villager.getId(), "chest", -1, true);
+        var step = new Actions.Step(villager.getId(), "chest", 1, 0.5f, false);
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("chest.iodine", 1f, "vital.out", 100f)));
+        healer.setItemInHand(InteractionHand.MAIN_HAND, kit);
+        Actions.clear();
+        test.assertTrue(!Actions.ask(healer, ask), "operates on a whole chest");
+
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of(organ, 0.8f, "chest.iodine", 1f, "vital.out", 1000f)));
+        test.assertTrue(Actions.ask(healer, ask), "could not begin");
+        Actions.tick(now + Actions.OPENS + 5);
+        test.assertTrue(Vitals.get(villager, "chest.cut") >= 0.5f, "not cut open: " + Injuries.of(villager));
+        healer.moveTo(healer.position().add(0.5, 0, 0));
+        Actions.tick(now + Actions.OPENS + 10);
+        test.assertTrue(!Actions.busy(healer) && kit.getDamageValue() == 1, "not broken off, or the use not spent: " + kit.getDamageValue());
+        test.assertTrue(Vitals.get(villager, "chest.cut") >= 0.5f && Vitals.get(villager, organ) == 0.8f, "closed or repaired: " + Injuries.of(villager));
+
+        // Luck has a say, so a failure is tried again.
+        for (int i = 0; i < 20 && Vitals.get(villager, organ) >= 0.8f; i++) {
+            var fresh = new ItemStack(Things.SURGICAL_KIT);
+            healer.setItemInHand(InteractionHand.MAIN_HAND, fresh);
+            Actions.clear();
+            test.assertTrue(Actions.ask(healer, ask) && Actions.step(healer, step, now + 100), "could not operate");
+            Actions.tick(now + 1000);
+            test.assertTrue(!Actions.busy(healer) && fresh.getDamageValue() == 1, "did not finish");
+        }
+        test.assertTrue(Vitals.get(villager, organ) < 0.5f, "not repaired: " + Injuries.of(villager));
+        test.assertTrue(Vitals.get(villager, "chest.cut") <= 0.3f && Marks.of(villager).stream().anyMatch(m -> (m.seed() & Marks.SEWN) != 0), "not sewn up");
+        Actions.clear();
+        test.succeed();
+    }
+
     /** A joint out of place is pulled back with bare hands: the right way it rests, the wrong way it grinds. */
     @GameTest(template = "empty")
     public static void aJointIsPutBack(GameTestHelper test) {

@@ -12,6 +12,8 @@ impl Body<'_> {
         let breath = if self.now.no_air { 0.0 } else { (1.0 - 0.95 * lungs) * if neck >= 0.7 { 0.5 } else { 1.0 } };
         // Too much painkiller makes the body forget to breathe.
         let breath = breath * (1.0 - 0.7 * (self.v[NUMB] - 1.0).clamp(0.0, 1.0));
+        let deep = (self.v[ANAESTHESIA] - BREATH_SLOWS) / (BREATH_STOPS - BREATH_SLOWS);
+        let breath = breath * (1.0 - deep.clamp(0.0, 1.0));
         let venom = VENOM_CHOKES.1 * (self.v[VENOM] - VENOM_CHOKES.0).max(0.0);
         let breath = breath * (1.0 - venom).max(0.0) * (1.0 - ALLERGY_BREATH * self.v[ANAPHYLAXIS]);
         let supply = breath * ((pressure - 0.1) * 2.0).clamp(0.0, 1.0);

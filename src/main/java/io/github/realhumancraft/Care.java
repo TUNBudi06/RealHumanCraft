@@ -45,6 +45,11 @@ final class Care {
         return Math.clamp((distress - BEARS) * 2, 0, 1);
     }
 
+    /** Nobody struggles over work on a place that feels nothing. */
+    static float chance(LivingEntity body, String region) {
+        return Vitals.get(body, region + ".numb") >= 0.5f ? 0 : chance(body);
+    }
+
     static void calm(LivingEntity body) {
         CALM.put(body, body.level().getGameTime() + CALM_FOR);
     }

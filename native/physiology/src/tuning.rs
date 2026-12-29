@@ -119,3 +119,23 @@ pub(crate) const ALLERGY_PASSES: f32 = 600.0;
 pub(crate) const ALLERGY_BREATH: f32 = 0.98;
 pub(crate) const ALLERGY_PRESSURE: f32 = 0.5;
 pub(crate) const ALLERGY_CHOKES: f32 = 0.45;
+
+/// Seconds a local anaesthetic lasts, and the share of a place's pain it takes while fresh.
+pub(crate) const NUMBED_LASTS: f32 = 300.0;
+pub(crate) const NUMBED_SOOTHES: f32 = 0.9;
+/// General anaesthetic in the blood: asleep from here, breathing slows from the second and stops at the third.
+pub(crate) const ASLEEP: f32 = 0.5;
+pub(crate) const BREATH_SLOWS: f32 = 1.1;
+pub(crate) const BREATH_STOPS: f32 = 2.0;
+/// What flows from the lungs into the blood each second, and the seconds in which 1 of it leaves again. Below
+/// `GROGGY` it leaves this many times as fast, and until then who wakes is unsteady.
+pub(crate) const UPTAKE: f32 = 0.12;
+pub(crate) const ANAESTHETIC_LASTS: f32 = 420.0;
+pub(crate) const GROGGY: f32 = 0.44;
+pub(crate) const GROGGY_WEAK: f32 = 0.6;
+pub(crate) const CLEARS_FASTER: f32 = 4.0;
+/// Seconds of unconsciousness kept ahead of a sleeper; more than adrenaline takes off in one step.
+pub(crate) const SLEEPS_ON: f32 = 6.0;
+/// Weight a dose is meant for, and how much more a lighter body makes of it.
+pub(crate) const ADULT_KG: f32 = 70.0;
+pub(crate) const BY_WEIGHT: f32 = 0.35;

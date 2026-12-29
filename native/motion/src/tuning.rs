@@ -171,3 +171,14 @@ pub const STITCHES: f32 = 5.0;
 /// Pixels from the tip of a bottle or needle to the hand that holds it.
 pub const DAB_GRIP: f32 = 4.0;
 pub const STITCH_GRIP: f32 = 3.0;
+
+/// Pixels from the face to the mouth of an anaesthetic mask and from there to the hand, and seconds of a breath.
+pub(crate) const MASK_GAP: f32 = 0.3;
+pub(crate) const MASK_GRIP: f32 = 2.6;
+pub(crate) const MASK_BREATH: f32 = 2.4;
+/// Shares of an operation at which the cut is done and the closing starts, turns of the probing hand per second,
+/// and ties that close it.
+pub(crate) const CUT_ENDS: f32 = 0.34;
+pub(crate) const CLOSING: f32 = 0.74;
+pub(crate) const PROBES: f32 = 0.5;
+pub(crate) const SURGERY_TIES: f32 = 4.0;

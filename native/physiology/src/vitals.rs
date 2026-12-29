@@ -34,4 +34,6 @@ pub(crate) const STINGER: usize = 30; // venom still to come out of stingers
 pub(crate) const THROAT: usize = 31; // swelling from stings at the head or neck
 pub(crate) const ALLERGY: usize = 32; // how far an allergic reaction will go
 pub(crate) const ANAPHYLAXIS: usize = 33; // how far it has gone
-pub(crate) const VITALS: usize = 34;
+pub(crate) const ANAESTHESIA: usize = 34; // general anaesthetic in the blood
+pub(crate) const INHALED: usize = 35; // and what is still on its way there from the lungs
+pub(crate) const VITALS: usize = 36;

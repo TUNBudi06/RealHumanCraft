@@ -259,7 +259,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Obat penawar zombie | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | belum |
 | Imunosupresan: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
 | Kantong darah / infus: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Item medis |
-| Medkit bedah: perbaiki organ | FPP + TPP | Tahan klik kanan | 15.0 | ya | 6 | belum |
+| Medkit bedah: perbaiki organ | FPP + TPP | Tahan klik kanan | 20.0 | ya | 6 | jadi, lihat tabel Medis (tahap 6) |
 | Prostetik: pasang dan lepas | FPP + TPP | Tahan klik kanan | 5.0 | ya | 6 | belum |
 | Kruk: ambil dan simpan | FPP + TPP | Ganti ke/dari kruk | 0.8 | ya | 6 | belum |
 
@@ -280,7 +280,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Obat penawar zombie (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.5 | ya | 6 | belum |
 | Imunosupresan: minum (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 1.6 | ya | 6 | belum |
 | Kantong darah / infus: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Item medis |
-| Medkit bedah: perbaiki organ (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 15.0 | ya | 6 | belum |
+| Medkit bedah: perbaiki organ (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 20.0 | ya | 6 | jadi, lihat tabel Medis (tahap 6) |
 | Prostetik: pasang dan lepas (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 5.0 | ya | 6 | belum |
 
 ## Operasi dan transplantasi
@@ -293,7 +293,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Simpan / ambil di pendingin | FPP + TPP | Klik kanan pendingin | 1.0 | ya | 6 | belum |
 | Baringkan pasien di meja operasi | FPP + TPP | Klik kanan meja | 2.0 | ya | 6 | belum |
 | Baringkan pasien di lantai atau kasur | FPP + TPP | Tanpa meja | 2.0 | ya | 6 | belum |
-| Operasi: bius | FPP + TPP | Langkah operasi | 3.0 | ya | 6 | belum |
+| Operasi: bius | FPP + TPP | Langkah operasi | 3.0 | ya | 6 | jadi, lihat tabel Medis (tahap 6) |
 | Operasi: buka sayatan | FPP + TPP | Langkah operasi | 5.0 | ya | 6 | belum |
 | Operasi: potong jaringan rusak | FPP + TPP | Langkah operasi | 6.0 | ya | 6 | belum |
 | Operasi: sambung tulang | FPP + TPP | Langkah operasi | 8.0 | ya | 6 | belum |
@@ -301,7 +301,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Operasi: perbaiki organ | FPP + TPP | Langkah operasi | 10.0 | ya | 6 | belum |
 | Operasi: jahit penutup | FPP + TPP | Langkah operasi | 6.0 | ya | 6 | belum |
 | Operasi diri sendiri | FPP + TPP | Tanpa dokter, tiap langkah | 1.5x lebih lama | ya | 6 | belum |
-| Reaksi pasien tanpa bius | FPP + TPP | Langkah tanpa bius | loop | tidak | 6 | belum |
+| Reaksi pasien tanpa bius | FPP + TPP | Langkah tanpa bius | loop | tidak | 6 | sebagian: nyeri, lemas, dan meronta yang sudah ada |
 | Pingsan di tengah operasi | FPP + TPP | Shock saat operasi | 1.5 | tidak | 6 | belum |
 | Bangun setelah operasi | FPP + TPP | Operasi selesai | 4.0 | tidak | 6 | belum |
 
@@ -409,6 +409,10 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Oles salep luka bakar | FPP + TPP | Klik kanan dengan salep | 3.0 | ya | 6 | jadi, meminjam gerak antiseptik; belum difoto |
 | Oles antiseptik: miringkan botol, tepuk-tepuk | FPP + TPP | Klik kanan dengan antiseptik | 3.0 | ya | 6 | jadi (`work.rs` Dab); difoto ke dada pasien, FPP saja |
 | Jahit luka: tusukan kecil dengan benang | FPP + TPP | Klik kanan dengan kit jahit | 7.5 | ya | 6 | jadi (`work.rs` Stitch); difoto ke dada pasien, FPP saja |
+| Suntik bius lokal | FPP + TPP | Klik kanan dengan bius lokal | 4.75 | ya | 6 | jadi, meminjam gerak dan model suntik pereda nyeri; difoto pada lengan sendiri |
+| Pasang masker bius: satu tangan menahan masker, satunya memegang kepala (ke diri sendiri: dua tangan) | FPP + TPP | Klik kanan dengan masker | 6.0 | ya | 6 | jadi (`work.rs` Mask); difoto ke wajah sendiri |
+| Operasi: sayat pelan, kerja kecil dua tangan di satu tempat, jahit | FPP + TPP | Klik kanan dengan medkit bedah | 20.0 | ya | 6 | jadi (`work.rs` Surgery); difoto pada perut sendiri |
+| Pasien tertidur: gelap pelan, bangun buram dan goyah | FPP + TPP | Dosis masker masuk darah | 3.0-5.0 | - | 6 | jadi, memakai pingsan yang sudah ada; belum difoto |
 | Pasien meronta: gambar tubuhnya tersentak dan menoleh, penduduk desa geleng | dunia + layar tubuh | Server: pasien sadar kesakitan atau takut saat langkah | 1.0 | - | 6 | jadi (`Struggling`); difoto |
 | Kembalikan sendi | FPP + TPP | Langkah tangan kosong di layar tubuh | 3.0 | ya | 6 | jadi, meminjam gerak buka perban, tanpa model alat |
 | Gulingkan tubuh terkulai | dunia | T di layar tubuh | seketika | - | 6 | jadi (ragdoll diputar 180 derajat, tanpa gerak penolong); tidak difoto |

@@ -1,4 +1,4 @@
-"""Draws the two pictures and the eight models of the tourniquet, splint, antiseptic and suture kit.
+"""Draws the two pictures and the models of the first aid and surgery items.
 
 python3 art-source/firstaid.py, from the app folder. textures/item/firstaid.png is for the items, textures/entity/wear.png
 for what is put on a body (io.github.realhumancraft.Wear); both have the same tiles of 8 pixels, four to a row.
@@ -42,8 +42,12 @@ def white(x, y): return (255, 255, 255, 255)
 def cross(x, y): return rgb('c22a24') if (x in (3, 4) and 1 <= y <= 6) or (y in (3, 4) and 1 <= x <= 6) else grain('e8e6de', 0.02)
 
 
-TILES = [strap, rod, clip, wood, cloth, iodine, amber, label, steel, thread, cap, white, cross]
-STRAP, ROD, CLIP, WOOD, CLOTH, IODINE, AMBER, LABEL, STEEL, THREAD, CAP, WHITE, CROSS = range(13)
+def rubber(x, y): return grain('2f5d5a' if 0 < x < 7 and 0 < y < 7 else '1d3f3d', 0.04)
+def ether(x, y): return grain('cfe8f4' if x in (1, 2) else '7fa9c4' if x in (0, 7) else 'a9d0e6', 0.03)
+
+
+TILES = [strap, rod, clip, wood, cloth, iodine, amber, label, steel, thread, cap, white, cross, rubber, ether]
+STRAP, ROD, CLIP, WOOD, CLOTH, IODINE, AMBER, LABEL, STEEL, THREAD, CAP, WHITE, CROSS, RUBBER, ETHER = range(15)
 
 
 def png(path):
@@ -110,6 +114,13 @@ model('burn_salve', [box(4, 0, 4, 12, 5, 12, AMBER), box(3.9, 1, 3.9, 12.1, 4, 1
 model('first_aid_kit', [box(2, 0, 5, 14, 9, 11, CAP), box(5, 2, 11, 11, 7.5, 11.2, LABEL), box(5, 9, 5.5, 11, 9.2, 10.5, LABEL),
                         box(5.5, 9, 7.5, 6.5, 11, 8.5, STEEL), box(9.5, 9, 7.5, 10.5, 11, 8.5, STEEL), box(5.5, 11, 7.5, 10.5, 12, 8.5, STEEL)],
       view([25, -30, 0], 0.95))
+# Local anaesthetic: a small clear vial with a label, and a syringe lying by it.
+model('local_anaesthetic', [box(3, 0, 6, 8, 7, 11, ETHER), box(2.9, 1.5, 5.9, 8.1, 5, 11.1, LABEL), box(4, 7, 7, 7, 8, 10, STEEL), box(4.3, 8, 7.3, 6.7, 9, 9.7, CLIP),
+                            box(10, 2, 7.5, 12.4, 11, 9.9, ETHER), box(10.9, 0, 8.4, 11.5, 2, 9, STEEL), box(9.2, 11, 7.9, 13.2, 12, 9.5, CAP),
+                            box(10.7, 12, 8.2, 11.7, 14, 9.2, STEEL), box(9.8, 14, 7.9, 12.6, 15, 9.5, CAP)], view([20, -30, 0], 0.95))
+# Anaesthetic mask: a green rubber cushion, the clear dome over it, and the bag that hangs from the side.
+model('anaesthetic_mask', [box(3, 0, 3, 13, 2, 13, RUBBER), box(4, 2, 4, 12, 5, 12, ETHER), box(5.5, 5, 5.5, 10.5, 7, 10.5, ETHER),
+                           box(6.5, 7, 6.5, 9.5, 9, 9.5, CAP), box(9.5, 7.3, 7.3, 13, 8.7, 8.7, STRAP), box(12, 2.5, 6, 15.5, 8, 10, RUBBER)], view([30, -35, 0], 0.95))
 
 
 def needle(x, y, z):
@@ -128,6 +139,13 @@ model('suture_kit', [
     box(9, 4.8, 6, 13, 5.6, 7, WOOD), box(9, 4.8, 10, 13, 5.6, 11, WOOD), box(9.6, 4.8, 7, 12.4, 6.8, 10, THREAD),
     box(4.5, 4.8, 11.2, 10, 5.1, 11.5, THREAD)] + needle(2.8, 4.8, 6), view([40, -20, 0], 0.95, turn=(30, 0, 0)))
 
+# Surgical kit: a rolled-out green cloth with a scalpel, two clamps and a needle holder in its loops.
+model('surgical_kit', [box(1, 0, 3, 15, 0.8, 13, RUBBER), box(1, 0.8, 7.2, 15, 1.2, 8.8, STRAP),
+                       box(2.5, 1.2, 4, 3.7, 2, 9, STEEL), box(2.7, 1.2, 9, 3.5, 2, 12, STEEL), box(2.7, 1.2, 12, 3.1, 2, 13, CAP),
+                       box(6, 1.2, 4, 6.8, 2, 12, STEEL), box(8, 1.2, 4, 8.8, 2, 12, STEEL), box(5.6, 1.2, 12, 9.2, 2, 13, ROD),
+                       box(11, 1.2, 4, 11.8, 2, 11, STEEL), box(12.6, 1.2, 4, 13.4, 2, 11, STEEL), box(10.6, 1.2, 11, 13.8, 2, 12.6, ROD)],
+      view([50, -20, 0], 0.95, turn=(30, 0, 0)))
+
 # In the hand while it is used: from the end that touches the body at 0 upwards, around the middle.
 model('work/tourniquet_body', [box(6.2, 0, 6.8, 9.8, 1.2, 9.2, STRAP), box(6.2, 3, 6.8, 9.8, 4.2, 9.2, STRAP),
                                box(6.2, 1.2, 6.8, 7.4, 3, 9.2, STRAP), box(8.6, 1.2, 6.8, 9.8, 3, 9.2, STRAP), box(5, 3.6, 9.2, 11, 4.4, 10, ROD)])
@@ -138,6 +156,10 @@ model('work/cast_body', [box(6, 0, 6, 10, 5, 10, CAP), box(6.6, -0.4, 6.6, 9.4, 
 model('work/salve_body', [box(7.4, 0, 7.4, 8.6, 2, 8.6, WHITE), box(6, 2, 6, 10, 5, 10, AMBER), box(5.9, 2.8, 5.9, 10.1, 4.2, 10.1, LABEL)])
 model('work/suture_kit_body', [box(7.3, 0, 7.3, 8.7, 2, 8.7, STEEL), box(7.3, 1.6, 7.3, 10.6, 3, 8.7, STEEL), box(9.4, 2.8, 7.3, 10.8, 4.8, 8.7, STEEL),
                                box(6.8, 4, 7, 9, 9, 9, ROD), box(9.2, 4.4, 7, 11.4, 8, 9, ROD)])
+
+model('work/anaesthetic_mask_body', [box(6.2, 0, 6.2, 9.8, 0.8, 9.8, RUBBER), box(6.7, 0.8, 6.7, 9.3, 2, 9.3, ETHER), box(7.3, 2, 7.3, 8.7, 2.8, 8.7, CAP),
+                                     box(8.7, 2.1, 7.6, 10.4, 2.7, 8.4, STRAP), box(9.8, 0.6, 7.2, 11.2, 2.6, 8.8, RUBBER)])
+model('work/surgical_kit_body', [box(7.8, 0, 7.7, 8.2, 2, 8.3, STEEL), box(7.6, 2, 7.6, 8.4, 3, 8.4, STEEL), box(7.3, 3, 7.3, 8.7, 8, 8.7, ROD)])
 
 png('textures/item/firstaid.png')
 png('textures/entity/wear.png')

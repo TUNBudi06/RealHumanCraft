@@ -6,8 +6,8 @@
 /// how long a tourniquet has been on it, how much too tight its bandage is, the share that gets past a tourniquet
 /// that was not turned far enough, how weak its stitches are, whether a joint is out of place (1 the big one of
 /// the region, a half one finger), how loose a joint still is that was put back, a plaster cast (1 whole, half
-/// cracked) and how much burn salve is on it.
-pub const CHANNELS: usize = 27;
+/// cracked), how much burn salve is on it and how numb a local anaesthetic has made it.
+pub const CHANNELS: usize = 28;
 pub const MUSCLE: usize = 4;
 pub const BONE: usize = 5;
 pub const BLEED: usize = 6;
@@ -33,6 +33,7 @@ pub const DISLOCATED: usize = 23;
 pub const LOOSE: usize = 24;
 pub const CAST: usize = 25;
 pub const SALVE: usize = 26;
+pub const NUMBNESS: usize = 27;
 /// Channels that open the skin.
 pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
 

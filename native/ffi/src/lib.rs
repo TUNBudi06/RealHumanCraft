@@ -433,6 +433,41 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_workDone(_: JN
     guarded(Part::Motion, || Some((rhc_motion::done(rhc_motion::Kind::of(kind as f32)?, time) * 1000.0) as jint))
 }
 
+/// What a dose of general anaesthetic adds to the blood, in thousandths: rhc_physiology::dose.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_anaestheticDose(_: JNIEnv, _: JClass, strength: jfloat, kilos: jfloat, blood: jfloat) -> jint {
+    guarded(Part::Vitals, || Some((rhc_physiology::dose(strength, kilos, blood) * 1000.0) as jint))
+}
+
+/// How an operation ends: rhc_physiology::surgery. Returns the number of its outcome.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_surgery(
+    _: JNIEnv,
+    _: JClass,
+    quality: jfloat,
+    patient: jint,
+    on_self: jboolean,
+    light: jfloat,
+    on_table: jboolean,
+    clean: jfloat,
+    pain: jfloat,
+    blood: jfloat,
+    roll: jfloat,
+) -> jint {
+    let operation = rhc_physiology::Operation {
+        quality,
+        patient: patient as u32,
+        on_self: on_self != 0,
+        light,
+        on_table: on_table != 0,
+        clean,
+        pain,
+        blood,
+    };
+    guarded(Part::Vitals, || Some(rhc_physiology::surgery(&operation, roll) as jint))
+}
+
 /// Notes the wounds of one player for painting; see rhc_wounds::skin::plan.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinAdd(

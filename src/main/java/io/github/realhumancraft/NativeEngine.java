@@ -161,6 +161,11 @@ final class NativeEngine {
     /** Share of a treatment that has arrived after a share of its time, in thousandths. */
     static native int workDone(int kind, float time);
 
+    /** In thousandths. */
+    static native int anaestheticDose(float strength, float kilos, float blood);
+
+    static native int surgery(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood, float roll);
+
     /** Bytes: 0 held by Rust now, 1 the most ever, 2 compiled data on disk. */
     static native long memory(int what);
 
