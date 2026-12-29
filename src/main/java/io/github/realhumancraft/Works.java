@@ -40,10 +40,10 @@ import org.joml.Vector3f;
  */
 public final class Works {
     /** Must match WORK_IN and WORK_OUT in Rust. */
-    private static final int SIZE = 32;
+    private static final int SIZE = 34;
     /** Places in what Rust answers. */
     private static final int TIP = 10, FIXED = 13, FREE = 14, CAP = 17, PLUNGER = 18, SLIDE = 19, STRAIN = 20, LOOK = 21, SHOWN = 22,
-            LEAN_BY = 24, TWIST_BY = 25, NOD = 26, STROKE = 27, ACROSS = 28, GROOVE = 29, CARRIED = 30, TURNED = 31;
+            LEAN_BY = 24, TWIST_BY = 25, NOD = 26, STROKE = 27, ACROSS = 28, GROOVE = 29, CARRIED = 30, TURNED = 31, TURN = 32, HURT = 33;
     /** Seconds over which hands go back to what they did before, when work breaks off. */
     private static final float LET_GO = 0.45f;
     /** Pixels from the top of a person's model to the hips; HIPS in Rust. */
@@ -65,6 +65,8 @@ public final class Works {
     private static final float RAISE = 0.25f;
     /** Blocks your eyes are above a cut, and short of it on someone else or on yourself, while you look down at the work. */
     private static final float ABOVE = 1.2f, SHORT = 0.3f, OWN_ABOVE = 1.05f, OWN_SHORT = 0.12f, BESIDE = 0.25f;
+    /** The same for other work on someone who lies, and how far away from where you stand your eyes go at most: past that they are beyond your arms. */
+    private static final float ABOVE_LAIN = 0.9f, BEYOND = 0.5f;
     /** How far you can still look away from the work, in degrees. */
     private static final float AROUND = 70;
 
@@ -157,7 +159,13 @@ public final class Works {
 
     /** How far a patient under a saw is pushed about, in blocks: with each stroke, and pulling away if they feel it. */
     static Vec3 shake(LivingEntity body) {
+        float hurt = hurts(body);
         for (var w : ALL.values()) {
+            // Away from whoever hurts them, and a tremble.
+            if (hurt > 0 && w.what.kind() != Actions.Kind.SAW && w.what.target() == body.getId() && w.what.entity() != body.getId() && body.level().getEntity(w.what.entity()) instanceof Entity helper) {
+                Vec3 away = body.position().subtract(helper.position()).multiply(1, 0, 1).normalize().scale(0.035 * hurt);
+                return away.add(Mth.sin((float) Motion.now() * 46) * 0.006 * hurt, 0, 0);
+            }
             if (w.what.kind() != Actions.Kind.SAW || w.what.target() != body.getId() || w.what.entity() == body.getId() || !w.drawn || w.across == null || w.broke > 0) continue;
             float stroke = w.now[STROKE], x = w.now[ACROSS];
             if (x == 0) return null;
@@ -174,6 +182,27 @@ public final class Works {
 
     static void clear() {
         ALL.clear();
+    }
+
+    /** How much the work on this body hurts it right now, 0 to 1: nothing for the dead, someone out or a numbed place. */
+    private static float hurts(LivingEntity body) {
+        float most = 0;
+        for (var w : ALL.values()) {
+            if (w.what.target() != body.getId() || !w.drawn || w.broke > 0 || w.what.kind() == Actions.Kind.SALVE || w.what.kind() == Actions.Kind.SAW) continue;
+            if (body.isAlive() && !Vitals.out(body) && Vitals.get(body, w.what.region() + ".numb") < 0.5f) most = Math.max(most, w.now[HURT]);
+        }
+        return most;
+    }
+
+    /** Someone else who feels it draws the part that is worked on back a little. */
+    static void flinch(LivingEntity body, HumanoidModel<?> m) {
+        float hurt = hurts(body);
+        if (hurt == 0) return;
+        for (var w : ALL.values()) {
+            if (w.what.target() != body.getId() || w.what.entity() == body.getId()) continue;
+            var part = part(m, partOf(w.what.region()));
+            part.xRot += hurt * (part == m.rightArm || part == m.leftArm ? 0.14f : part == m.head ? -0.1f : part == m.body ? -0.05f : 0.07f);
+        }
     }
 
     private static Work of(Entity body) {
@@ -258,7 +287,7 @@ public final class Works {
     /** How hard someone strains right now, holding their breath: 0 to 1. */
     static float strain(LivingEntity body) {
         var w = of(body);
-        return w == null || !w.drawn ? 0 : w.now[STRAIN];
+        return Math.max(w == null || !w.drawn ? 0 : w.now[STRAIN], 0.6f * hurts(body));
     }
 
     /** The tool is drawn here, not where Minecraft holds items. */
@@ -394,12 +423,12 @@ public final class Works {
         boolean other = !Vitals.armLost(body, w.what.left() ? HumanoidArm.RIGHT : HumanoidArm.LEFT);
         boolean onIt = w.what.target() == w.what.entity() && w.what.region().startsWith(w.what.left() ? "right_" : "left_") && w.what.region().contains("arm");
         boolean saw = w.what.kind() == Actions.Kind.SAW;
-        var lay = new Vector3f();
-        if (saw) {
-            if (w.what.target() != w.what.entity()) lowered(body, place[0], partial);
-            lay = layPlace(w, body, partial);
+        // Someone else is not lowered with you when you kneel.
+        if (w.what.target() != w.what.entity()) {
+            lowered(body, place[0], partial);
             w.site.set(place[0]);
         }
+        var lay = saw ? layPlace(w, body, partial) : new Vector3f();
         var in = BUFFER.asFloatBuffer();
         // A saw's strokes go by the clock, also while its work waits.
         float seconds = saw ? (float) ((w.broke > 0 ? w.broke : Motion.now()) - w.born) : time * w.what.ticks() / 20f;
@@ -416,11 +445,14 @@ public final class Works {
         BUFFER.asFloatBuffer().get(w.now);
         w.drawn = true;
         float fade = fade(w);
+        float lean = w.now[LEAN_BY] * fade, twist = w.now[TWIST_BY] * fade;
+        for (var p : new ModelPart[] {m.body, m.head, m.rightArm, m.leftArm}) rock(p, lean, twist);
+        // The neck bends back against the lean, or the face would be on the work.
+        m.head.xRot += w.now[NOD] * fade - 0.5f * lean;
+        m.head.yRot += w.now[TURN] * fade;
+        // Your own head jerks back when it is you who is hurt.
+        if (own(w)) m.head.xRot -= 0.14f * hurts(body) * fade;
         if (saw) {
-            float lean = w.now[LEAN_BY] * fade, twist = w.now[TWIST_BY] * fade;
-            for (var p : new ModelPart[] {m.body, m.head, m.rightArm, m.leftArm}) rock(p, lean, twist);
-            // The neck bends back against the lean, or the face would be on the work.
-            m.head.xRot += w.now[NOD] * fade - 0.5f * lean;
             var there = world(body, Vec3.ZERO, partial);
             w.at = new Vec3(there.transformPosition(new Vector3f(place[0])));
             if (body instanceof AbstractClientPlayer player) w.at = w.at.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
@@ -484,15 +516,22 @@ public final class Works {
         boolean saw = w.what.kind() == Actions.Kind.SAW;
         Vec3 way = new Vec3(world(body, eyes, partial).transformPosition(new Vector3f(w.site)));
         // Sitting down to reach your own leg lowers the whole model, which the place in it does not know.
-        if ((own(w) || saw) && body instanceof AbstractClientPlayer player) way = way.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
-        // A saw is watched from above the cut, as far as camera effects are on.
-        if (saw) {
+        if (body instanceof AbstractClientPlayer player) {
+            way = way.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
+            // Your own body is also bent as a whole by the posture, and the place with it.
+            if (own(w) && !saw) way = bent(player, way.add(eyes).subtract(body.getPosition(partial)), partial).add(body.getPosition(partial)).subtract(eyes);
+        }
+        // A saw is watched from above the cut, and so is whatever is done to someone who lies, as far as camera effects are on.
+        boolean lies = !own(w) && body.level().getEntity(w.what.target()) instanceof LivingEntity on && (OperatingTable.under(on) || low(on, body));
+        if (saw || lies) {
             Vec3 flat = new Vec3(way.x, 0, way.z).normalize();
-            Vec3 to = way.add(0, own(w) ? OWN_ABOVE : ABOVE, 0).subtract(flat.scale(own(w) ? OWN_SHORT : SHORT));
+            Vec3 to = way.add(0, !saw ? ABOVE_LAIN : own(w) ? OWN_ABOVE : ABOVE, 0).subtract(flat.scale(own(w) ? OWN_SHORT : SHORT));
             if (own(w)) {
                 // Your other forearm comes over the cut: look in from the side of the tool.
                 to = to.add(new Vec3(flat.z, 0, -flat.x).scale(w.what.left() ? -BESIDE : BESIDE));
             }
+            Vec3 away = eyes.add(to).subtract(body.getPosition(partial)).multiply(1, 0, 1);
+            if (away.length() > BEYOND) to = to.subtract(away.scale(1 - BEYOND / away.length()));
             to = to.scale(w.now[LOOK] * fade(w) * Minecraft.getInstance().options.damageTiltStrength().get());
             eyes = eyes.add(to);
             way = way.subtract(to);
@@ -501,15 +540,27 @@ public final class Works {
         // Nobody turns around to look at their own belly.
         Vec3 ahead = own(w) ? way.add(-Math.sin(facing) * 2 * LEAN, 0, Math.cos(facing) * 2 * LEAN) : way;
         float yaw = (float) Math.toDegrees(Math.atan2(-ahead.x, ahead.z)), pitch = (float) Math.toDegrees(-Math.atan2(way.y, way.horizontalDistance()));
+        // Only the mouse turns the view away: what an animation does to your head would pull it off the work. Your own
+        // arm and a saw are watched with that nod, which brings them to the middle.
+        boolean nods = saw || own(w) && w.what.region().contains("arm");
+        float lookYaw = nods ? angles.x : body.getViewYRot(partial), lookPitch = nods ? angles.y : body.getViewXRot(partial);
         if (Float.isNaN(w.yaw)) {
-            w.yaw = angles.x;
-            w.pitch = angles.y;
+            w.yaw = lookYaw;
+            w.pitch = lookPitch;
         }
-        float turned = Mth.clamp(Mth.wrapDegrees(angles.x - w.yaw), -AROUND, AROUND), tipped = Mth.clamp(angles.y - w.pitch, -AROUND, AROUND);
+        float turned = Mth.clamp(Mth.wrapDegrees(lookYaw - w.yaw), -AROUND, AROUND), tipped = Mth.clamp(lookPitch - w.pitch, -AROUND, AROUND);
         angles.x += (Mth.wrapDegrees(yaw - angles.x) + turned) * much;
         angles.y += (Math.min(pitch, STEEP) + tipped - angles.y) * much;
         angles.y = Mth.clamp(angles.y, -STEEP, STEEP);
         return eyes;
+    }
+
+    /** A place above your feet after the keyframes have turned your whole body, as the animation library does when it draws. */
+    private static Vec3 bent(AbstractClientPlayer player, Vec3 at, float partial) {
+        var turn = Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.ROTATION, partial);
+        float facing = (float) Math.toRadians(180 - Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
+        var p = at.toVector3f().rotateY(-facing).sub(0, 0.7f, 0);
+        return new Vec3(p.rotateX(turn.getX()).rotateY(turn.getY()).rotateZ(turn.getZ()).add(0, 0.7f, 0).rotateY(facing));
     }
 
     private static boolean own(Work w) {
@@ -611,7 +662,8 @@ public final class Works {
                 return;
             }
             if (name.equals("bandage")) {
-                bandage(hand, free, pressed);
+                // The roll goes over to the other hand on the far side.
+                bandage(new Vector3f(hand).lerp(hand(!w.what.left()).sub(0, LIFT, 0), w.now[FIXED]), free, pressed);
                 return;
             }
             boolean bag = w.what.kind().work == 4;

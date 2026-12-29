@@ -246,8 +246,13 @@ final class DevChecks {
                 if (outside) mc.player.setYRot(scene.name.equals("saw_corpse") ? 0 : 65);
                 mc.player.setXRot(outside ? (scene.name.equals("saw_film") ? -40 : -28) : 35);
             }
+            // A film of a treatment: from the front on oneself, from the side on someone else.
+            if (scene.name.startsWith("work_")) {
+                if (outside) mc.player.setYRot(scene.name.endsWith("_own") ? 50 : 65);
+                mc.player.setXRot(outside ? -38 : 35);
+            }
             // The hot bar would cover what is done low down.
-            mc.options.hideGui = scene.name.startsWith("saw_") || outside && scene.name.startsWith("film_");
+            mc.options.hideGui = scene.name.startsWith("saw_") || scene.name.startsWith("work_") || outside && scene.name.startsWith("film_");
             if (outside && List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name)) mc.player.setXRot(-55);
             // Whoever gets help would stand in the way of the camera.
             if (outside && List.of("treat_other", "treat_low", "wash").contains(scene.name)) mc.player.setYRot(50);
@@ -270,7 +275,7 @@ final class DevChecks {
                 mc.player.yBodyRot = mc.player.yBodyRotO = 0;
                 mc.player.setXRot(8);
             }
-            mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("transplant_") ? 25 : 70);
+            mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("work_") ? 62 : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
             if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
@@ -280,7 +285,9 @@ final class DevChecks {
                 mc.player.setXRot(50);
             }
             // Waking takes long enough for two pictures.
-            boolean early = FILM > 0 ? n < PAUSE + scene.ticks && n % FILM == 0 : scene.name.equals("wake") && n == PAUSE + 10;
+            // Twelve pictures of a treatment from its first tick to its last.
+            int from = scene.name.startsWith("work_") ? PAUSE + settle(scene) : 0, every = from > 0 ? Math.max(1, (PAUSE + scene.ticks - from) / 12) : FILM;
+            boolean early = every > 0 ? n >= from && n < PAUSE + scene.ticks && (n - from) % every == 0 : scene.name.equals("wake") && n == PAUSE + 10;
             if (n == PAUSE + scene.ticks || early) {
                 Files.createDirectories(POSES);
                 if (scene.name.startsWith("crowd")) {
@@ -288,7 +295,7 @@ final class DevChecks {
                             Ragdolls.ALL.size(), Ragdolls.micros / 1000, (int) Motion.micros, (int) RealHumanCraft.tickMicros,
                             (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, NativeEngine.memory(0) >> 10);
                 }
-                var file = POSES.resolve(scene.name + (FILM > 0 ? "_%03d".formatted(n) : early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png"));
+                var file = POSES.resolve(scene.name + (every > 0 ? "_%03d".formatted(n) : early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png"));
                 var image = Screenshot.takeScreenshot(mc.getMainRenderTarget());
                 // Writing on this thread would make the next ticks of a film run without a picture drawn between them.
                 Util.ioPool().execute(() -> {
@@ -1087,7 +1094,7 @@ final class DevChecks {
 
     /** Ticks a patient has to lie still on the table before the saw is taken to them; the scene's own ticks include them. */
     private static int settle(Scene scene) {
-        return scene.name.startsWith("saw_") && Arrays.asList(scene.commands).contains("near") ? 70 : 0;
+        return (scene.name.startsWith("saw_") || scene.name.startsWith("work_")) && Arrays.asList(scene.commands).contains("near") ? 70 : 0;
     }
 
     private static int length(Scene scene) {

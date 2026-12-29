@@ -118,6 +118,13 @@ final class GoreScenes {
             film("film_fall", 32, DevChecks.REACT + "hard_fall"),
             new Scene("film_fall_then", 56, DevChecks.REACT + "get_up"),
             new Scene("saw_film", 414, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient piglin", "near", TREAT + "bone_saw other"),
+            // Films of the treatments: the work's own ticks and a few more.
+            new Scene("work_bandage_own", 122, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim hit left_forearm cut 5", TREAT + "bandage"),
+            new Scene("work_tourniquet_own", 42, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim hit left_thigh cut 14", TREAT + "tourniquet"),
+            new Scene("work_syringe_other", 97, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "summon villager ~ ~ ~1.1 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", TREAT + "painkiller other"),
+            new Scene("work_splint_other", 112, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "summon piglin ~ ~ ~1.1 {NoAI:1b,Silent:1b,IsImmuneToZombification:1b,Tags:[\"d\"],Rotation:[180f,0f]}", "bodysim hit left_forearm blunt 14 @e[tag=d,limit=1]", TREAT + "splint other"),
+            new Scene("work_stitch_lain", 222, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient piglin", "near", "bodysim hit left_forearm cut 6 @e[tag=d,limit=1]", TREAT + "suture_kit other"),
+            new Scene("work_surgery_lain", 472, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient piglin", "near", "bodysim bleed liver @e[tag=d,limit=1]", TREAT + "surgical_kit other"),
             new Scene("treat_tweezers", 34, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "tip", TREAT + "tweezers other"),
             new Scene("stretcher", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "stretcher ground", "down"),
             new Scene("stretcher_carried", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "stretcher carried", "down"),

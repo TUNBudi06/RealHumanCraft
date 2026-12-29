@@ -182,8 +182,8 @@ pub const CINCH_WRAP: f32 = 1.25;
 pub const CINCH_TURNS: f32 = 2.5;
 pub const CINCH_REACH: f32 = 1.5;
 /// Dabs of antiseptic and stitches in one treatment.
-pub const DABS: f32 = 3.0;
-pub const STITCHES: f32 = 5.0;
+pub(crate) const DABS: u32 = 5;
+pub(crate) const STITCHES: u32 = 5;
 /// Pixels from the tip of a bottle or needle to the hand that holds it.
 pub const DAB_GRIP: f32 = 4.0;
 pub const STITCH_GRIP: f32 = 3.0;
@@ -224,4 +224,11 @@ pub(crate) const MASK_BREATH: f32 = 2.4;
 pub(crate) const CUT_ENDS: f32 = 0.34;
 pub(crate) const CLOSING: f32 = 0.74;
 pub(crate) const PROBES: f32 = 0.5;
-pub(crate) const SURGERY_TIES: f32 = 4.0;
+pub(crate) const SURGERY_TIES: u32 = 4;
+/// Share of an operation for putting a tool aside, and again for taking the next.
+pub(crate) const SWAP: f32 = 0.075;
+/// Seconds to bring a tool up and to put it away, seconds by which the trunk follows the hands (the head twice that),
+/// and how far in pixels a hand never quite holds still.
+pub(crate) const TAKE_UP: f32 = 0.5;
+pub(crate) const LAG: f32 = 0.12;
+pub(crate) const DRIFT: f32 = 0.12;

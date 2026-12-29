@@ -9,7 +9,7 @@ use std::f32::consts::TAU;
 
 /// Numbers for one picture, in the order that Works.java writes and reads them.
 pub const WORK_IN: usize = 28;
-pub const WORK_OUT: usize = 32;
+pub const WORK_OUT: usize = 34;
 
 const ALL: [Kind; 16] = [
     Kind::Pull,
@@ -163,7 +163,28 @@ fn rocked(p: V3, lean: f32, twist: f32) -> V3 {
     v(r.x * twist.cos() + z * twist.sin(), y + HIPS, z * twist.cos() - r.x * twist.sin())
 }
 
+/// Which of `count` moves the share `x` of the way is in, and how far that one is. No two take as long as each other.
+fn beats(x: f32, count: u32, seed: u32) -> (u32, f32) {
+    let long = |k: u32| 0.7 + 0.6 * chance(seed, 101 + k);
+    let at = x.clamp(0.0, 1.0) * (0..count).map(long).sum::<f32>();
+    let mut from = 0.0;
+    for k in 0..count {
+        if at < from + long(k) || k + 1 == count {
+            return (k, part(at, from, from + long(k)));
+        }
+        from += long(k);
+    }
+    (0, 0.0)
+}
+
+/// From one mark to the next, each at its share of a move, with a soft start and end between two of them.
+fn path(share: f32, marks: &[(f32, V3)]) -> V3 {
+    let next = marks.iter().position(|m| m.0 >= share).unwrap_or(marks.len() - 1).max(1);
+    mix(marks[next - 1].1, marks[next].1, ease(share, marks[next - 1].0, marks[next].0))
+}
+
 /// Where the work happens, in the pixels of a model: y down, front -z.
+#[derive(Clone, Copy)]
 struct Scene {
     kind: Kind,
     t: f32,
@@ -210,6 +231,10 @@ struct Plan {
     look: f32,
     /// 1 while the tool is in the hand, 2 once it is put away.
     shown: f32,
+    /// 1 at a moment that hurts whoever is worked on.
+    hurt: f32,
+    /// How far the head turns after the hands, in radians.
+    turn: f32,
     /// How far the upper body leans, turns and the head nods, in radians.
     lean: f32,
     twist: f32,
@@ -276,6 +301,100 @@ impl Scene {
     }
 
     fn plan(&self) -> Plan {
+        if self.kind == Kind::Saw {
+            return self.saw();
+        }
+        let mut plan = self.hands();
+        self.trunk(&mut plan);
+        // Nobody holds a hand quite still.
+        for (i, hand) in [&mut plan.tool, &mut plan.other].into_iter().enumerate() {
+            let phase = |k: u32| TAU * chance(self.seed, 40 + 3 * i as u32 + k);
+            hand.at = hand.at + v((self.seconds * 2.3 + phase(0)).sin(), (self.seconds * 1.7 + phase(1)).sin(), (self.seconds * 2.9 + phase(2)).sin()) * DRIFT;
+        }
+        plan
+    }
+
+    /// The hands of the work, coming up from the side at the start and going back down there at the end.
+    fn hands(&self) -> Plan {
+        let mut plan = self.work();
+        let long = self.seconds / self.t.max(1e-3);
+        let take = (TAKE_UP / long.max(0.5)).min(0.14);
+        let (comes, goes) = (ease(self.t, 0.0, take), ease(self.t, 1.0 - take, 1.0));
+        for (hand, side) in [(&mut plan.tool, self.side), (&mut plan.other, -self.side)] {
+            let shoulder = self.shoulders[usize::from(side < 0.0)];
+            let hangs = shoulder + v(-0.6 * side, 9.0, -1.5);
+            // The hand that puts a stethoscope in the ears goes straight up: round by the front its arm would flip over.
+            if self.kind == Kind::Listen && side != self.side {
+                continue;
+            }
+            hand.at = arc(hangs, shoulder + v(-3.5 * side, 4.0, -7.0), hand.at, comes);
+            hand.at = arc(hand.at, shoulder + v(-3.0 * side, 5.0, -5.0), hangs, goes);
+        }
+        plan
+    }
+
+    /// Trunk and head lean towards the work, and rock and turn after the hands a moment late.
+    fn trunk(&self, plan: &mut Plan) {
+        // How far it leans, rocks and turns, and how much the head moves.
+        let (lean, rock, turn, head) = match self.kind {
+            Kind::Syringe | Kind::Pen => (0.07, 0.025, 0.02, 0.07),
+            Kind::Drip => (0.05, 0.03, 0.03, 0.14),
+            Kind::Wrap | Kind::Unwrap => (0.11, 0.07, 0.09, 0.10),
+            Kind::Cinch => (0.14, 0.10, 0.09, 0.10),
+            Kind::Untie => (0.11, 0.06, 0.07, 0.08),
+            Kind::Brace => (0.16, 0.09, 0.09, 0.10),
+            Kind::Dab => (0.10, 0.04, 0.05, 0.10),
+            Kind::Stitch => (0.13, 0.05, 0.06, 0.09),
+            Kind::Listen => (0.09, 0.05, 0.08, 0.08),
+            Kind::Mask => (0.11, 0.03, 0.02, 0.06),
+            Kind::Surgery => (0.17, 0.05, 0.06, 0.10),
+            Kind::Pull | Kind::Break => (0.12, 0.05, 0.05, 0.08),
+            Kind::Saw => return,
+        };
+        // On its own arm the trunk holds still; on its own trunk it hardly moves, or the place would move away.
+        let still = match (self.own, self.helps <= 0.0) {
+            (true, true) => 0.0,
+            (true, false) if self.site.y < HIPS => 0.25,
+            _ => 1.0,
+        };
+        let long = (self.seconds / self.t.max(1e-3)).max(0.5);
+        let earlier = |late: f32| Scene { t: (self.t - late / long).max(0.0), seconds: (self.seconds - late).max(0.0), ..*self }.hands();
+        let (soon, later) = (earlier(LAG), earlier(2.0 * LAG));
+        // Where a working hand usually is; what it does beyond that moves the body.
+        let rest = self.site + self.out * 4.0;
+        let by = |x: f32| (x / 4.0).clamp(-1.0, 1.0);
+        let at = ease(self.t, 0.0, 0.1) * (1.0 - ease(self.t, 0.9, 1.0));
+        let far = if self.own { 0.0 } else { ((-self.site.z - SAW_NEAR) * SAW_BENDS).clamp(0.0, SAW_BENDS_MOST) };
+        // Someone who pulls leans back with it, someone who ties something tight throws the body into it.
+        let weight = if matches!(self.kind, Kind::Pull | Kind::Break) { -0.13 } else { 0.08 } * soon.strain;
+        plan.lean = still * at * (lean + far + weight + rock * by(rest.z - soon.tool.at.z + soon.tool.at.y - rest.y));
+        plan.twist = still * at * self.side * turn * by((rest.x - soon.tool.at.x) * self.side);
+        plan.nod = at * (0.05 + head * by(later.tool.at.y - rest.y));
+        plan.turn += at * head * by(rest.x - later.tool.at.x);
+    }
+
+    /// A hand gives a little as it touches.
+    fn settles(&self, at: f32) -> V3 {
+        self.out * (-0.45 * pulse(self.t, at - 0.012, at + 0.03))
+    }
+
+    /// Once around the limb for a roll or a strap, `angle` on: where the working hand and the helping one are, and how
+    /// far the helping one has it. Each stays on its own side and takes it over there.
+    fn round(&self, angle: f32, along: f32) -> (V3, V3, f32) {
+        let across = self.along.cross(self.out);
+        // No hand fits between arm and body, so the far half is flat.
+        let (front, side) = (angle.cos(), angle.sin() * self.side);
+        let front = if front > 0.0 { front } else { front * 0.25 };
+        let at = |lateral: f32| {
+            self.site - self.out * self.thick
+                + self.out * ((self.thick + 1.7) * front)
+                + across * ((self.wide + 1.7) * lateral * self.side)
+                + self.along * along
+        };
+        (at(side.max(0.3)), at(-(-side).max(0.3)), ease(-side, -0.5, 0.5))
+    }
+
+    fn work(&self) -> Plan {
         match self.kind {
             Kind::Pull | Kind::Break => self.pull(),
             Kind::Syringe | Kind::Pen => self.inject(),
@@ -293,34 +412,46 @@ impl Scene {
         }
     }
 
-    /// Cap off in front of the chest, to the site, in, press, hold, out, and a rub over the spot.
+    /// Cap off in front of the chest, held up and flicked to get the air out, to the site, in, press, hold, out, and a
+    /// rub over the spot.
     fn inject(&self) -> Plan {
         let t = self.t;
         let [uncapped, aimed, inside, given, held, out] = self.kind.phases();
-        let (lean, near) = (self.lean(), ease(t, uncapped, aimed));
+        let ready = mix1(uncapped, aimed, 0.4);
+        let (lean, near) = (self.lean(), ease(t, ready, aimed));
         // It stops short of the skin, and then goes in at once; a pen needs a swing.
         let swing = if self.kind == Kind::Pen { 3.5 } else { 1.6 };
-        let gap = swing * (1.0 - part(t, aimed, inside).powi(2)) + 3.0 * ease(t, held, out)
+        let gap = swing * (1.0 - part(t, aimed, inside).powi(2)) + 3.0 * ease(t, held, out) + 0.6 * pulse(t, mix1(aimed, inside, 0.1), mix1(aimed, inside, 0.8))
             - NEEDLE_IN * ease(t, aimed, inside) * (1.0 - ease(t, held, out));
         let steady = self.tremble(0.12 * near);
         let tip = self.site + lean * gap + steady;
         // The tool lies on top of the hand, where it can be seen.
         let at_site = tip + lean * TOOL + v(0.0, LIFT, 0.0);
         let chest = self.before_chest();
+        // Upright in front of the eyes, needle up.
+        let up = ease(t, uncapped * 0.8, uncapped + 0.02) * (1.0 - near);
+        let flick = pulse(t, uncapped + 0.015, mix1(uncapped, ready, 0.55)) + pulse(t, mix1(uncapped, ready, 0.6), ready);
+        let raised = chest + v(0.0, -3.0 * up, 0.0) + v(0.0, -0.25, 0.0) * flick;
         let gone = ease(t, out, out + 0.06);
-        let tool = mix(self.swing(chest, at_site, near), self.rub(), gone);
-        // The other hand pulls the cap off sideways and drops it, then steadies the skin.
+        let tool = mix(self.swing(raised, at_site, near), self.rub(), gone);
+        // The other hand pulls the cap off sideways, drops it, taps the barrel, then steadies the skin.
         let pulled = ease(t, uncapped * 0.45, uncapped);
-        let to_cap = chest + v(2.0 * self.side, 0.4, -1.4) + v(3.0 * self.side, 1.2, 0.4) * pulled;
-        let steadies = self.site + self.along * 2.6 + self.out * 0.8;
-        let holds = self.helps * near * (1.0 - gone);
-        let caps = self.free_for_cap() * (1.0 - near);
+        let drops = pulse(t, uncapped * 0.95, uncapped + 0.05);
+        let to_cap = chest + v(2.0 * self.side, 0.4, -1.4) + v(3.0 * self.side, 1.2, 0.4) * pulled + v(0.0, 2.0, 1.0) * drops;
+        let taps = ease(t, uncapped - 0.03, uncapped + 0.05);
+        let barrel = raised + v(self.side * (2.4 - 1.0 * flick), -1.2, -0.8);
+        let steadies = self.site + self.along * 2.6 + self.out * (0.8 + 0.6 * pulse(t, held, out));
+        // And it goes to the skin a little after the needle does.
+        let across_to = ease(t, ready, aimed + 0.04);
+        // Pushed in two goes, with a look between them.
+        let half = mix1(inside, given, 0.42);
+        let pressed = 0.45 * ease(t, inside, half) + 0.55 * ease(t, half + 0.02, given);
         Plan {
             tool: Hand { at: tool, much: 1.0 },
-            other: Hand { at: mix(to_cap, steadies, near), much: caps.max(holds) },
+            other: Hand { at: mix(mix(to_cap, barrel, taps), steadies, across_to), much: mix1(self.free_for_cap(), self.helps.max(0.0) * (1.0 - gone), across_to) },
             tip,
             fixed: near * (1.0 - gone),
-            free: v(self.side, -0.1, -0.35).unit_or(self.out),
+            free: mix(v(self.side, -0.1, -0.35), v(0.1 * self.side, -1.0, -0.15), up).unit_or(self.out),
             cap: if t < uncapped * 0.45 {
                 0.0
             } else if t < uncapped + 0.05 {
@@ -328,10 +459,11 @@ impl Scene {
             } else {
                 2.0
             },
-            plunger: ease(t, inside, given),
+            plunger: pressed,
             strain: ease(t, aimed - 0.04, inside) * (1.0 - ease(t, inside + 0.08, given)) * 0.7,
             look: 1.0,
             shown: if t < out + 0.02 { 1.0 } else { 2.0 },
+            hurt: pulse(t, aimed, inside + 0.09) + 0.4 * pulse(t, held, out),
             ..Default::default()
         }
     }
@@ -352,16 +484,21 @@ impl Scene {
         self.site + self.out * 1.6 + self.along * (0.8 * turn.cos()) + across * (0.8 * turn.sin())
     }
 
-    /// The needle goes in and stays; then the hand lifts the bag until it has run through.
+    /// The needle goes in and stays; then the hand lifts the bag until it has run through, while the other smooths the
+    /// tape over the needle.
     fn drip(&self) -> Plan {
         let t = self.t;
         let [uncapped, aimed, inside, given, _, out] = self.kind.phases();
         let mut plan = self.inject();
         let up = ease(t, inside, inside + 0.13) * (1.0 - ease(t, given, given + 0.09));
         let sway = v((self.seconds * 1.1).sin(), 0.0, (self.seconds * 0.8).cos()) * 0.35;
-        let high = self.shoulders[usize::from(self.side < 0.0)] + v(1.0 * self.side, -4.0, -7.2) + sway;
-        plan.tool.at = mix(plan.tool.at, high, up);
-        plan.fixed = f32::from(t >= uncapped && t < out) * ease(t, uncapped, aimed);
+        let shoulder = self.shoulders[usize::from(self.side < 0.0)];
+        let high = shoulder + v(1.0 * self.side, -4.0, -7.2) + sway;
+        plan.tool.at = arc(plan.tool.at, shoulder + v(-4.0 * self.side, 2.0, -7.0), high, up);
+        let tape = ease(t, inside + 0.02, inside + 0.08) * (1.0 - ease(t, inside + 0.3, inside + 0.36));
+        let strokes = pulse(t, inside + 0.08, inside + 0.18) - pulse(t, inside + 0.18, inside + 0.27);
+        plan.other.at = plan.other.at + (self.along * (1.6 * strokes - 2.0) - self.out * (0.3 * strokes.abs())) * tape;
+        plan.fixed = f32::from(t >= uncapped && t < out) * ease(t, mix1(uncapped, aimed, 0.4), aimed);
         // How empty the bag is.
         plan.plunger = part(t, inside + 0.13, given);
         plan.strain *= 0.6;
@@ -369,7 +506,8 @@ impl Scene {
         plan
     }
 
-    /// Several turns around the limb, then a knot; or the same backwards.
+    /// Several turns around the limb, the roll going from hand to hand and pulled snug each time, then a knot; or the
+    /// same backwards.
     fn wrap(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, end, _, out] = self.kind.phases();
@@ -377,86 +515,95 @@ impl Scene {
         let turns = if back { UNWRAPS } else { WRAPS };
         let wound = part(t, begin, end);
         let across = self.along.cross(self.out);
-        let ring = |angle: f32, along: f32| self.ring(angle, along);
-        let angle = wound * turns * TAU * if back { -1.0 } else { 1.0 };
-        let along = 2.4 * (wound - 0.5) * if back { -1.0 } else { 1.0 };
+        let count = turns.ceil() as u32;
+        let (k, share) = beats(wound, count, self.seed);
+        let done = (k as f32 + mix1(part(share, 0.0, 0.85), ease(share, 0.0, 0.85), 0.5)) / count as f32;
+        let angle = done * turns * TAU * if back { -1.0 } else { 1.0 };
+        let along = 2.4 * (done - 0.5) * if back { -1.0 } else { 1.0 };
+        let (mine, theirs, passed) = self.round(angle, along);
+        // A tug outwards at the end of each turn.
+        let snug = if back { 0.0 } else { pulse(share, 0.75, 1.0) * ease(t, begin, begin + 0.02) * (1.0 - ease(t, end - 0.02, end)) };
+        let pull = (across * self.side + self.out) * (0.9 * snug);
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
-        // Knot: together over the site, then two short tugs apart.
+        // Knot: together over the site, then two short tugs apart, and a pat over it.
         let knot = ease(t, end, end + 0.05) * (1.0 - ease(t, out, 1.0));
         let tug = [0.05, 0.10].iter().map(|at| (part(t, end + at, end + at + 0.035) * TAU / 2.0).sin()).sum::<f32>();
-        let apart = across * (1.2 + 1.8 * tug);
-        let tie = self.site + self.out * 1.8;
-        let tool = mix(mix(chest, ring(angle, along), near), tie + apart, knot);
-        let other = mix(chest + v(2.5 * self.side, 0.0, 0.0), ring(angle + TAU / 2.0, along), near);
+        let apart = across * (self.side * (1.2 + 1.8 * tug));
+        let tie = self.site + self.out * (1.8 - 0.8 * pulse(t, out - 0.025, out + 0.015));
+        let tool = mix(mix(chest, mine + pull * (1.0 - passed), near), tie + apart, knot);
+        let other = mix(chest + v(2.5 * self.side, 0.0, 0.0), theirs + (self.out - across * self.side) * (0.9 * snug * passed), near);
         Plan {
             tool: Hand { at: tool, much: 1.0 },
             other: Hand { at: mix(other, tie - apart, knot), much: self.helps.max(0.0) },
             free: self.along,
+            // How far the other hand has the roll.
+            fixed: if self.helps > 0.0 { passed * near * (1.0 - knot) } else { 0.0 },
             // The roll gets thinner, or thicker again.
             plunger: if back { 1.0 - wound } else { wound },
-            strain: 0.35 * tug,
+            strain: 0.35 * tug.max(snug),
             look: 1.0,
             shown: if t < end || back { 1.0 } else { 2.0 },
+            hurt: 0.5 * snug + 0.4 * tug,
             ..Default::default()
         }
     }
 
-    /// A place on a turn around the limb.
-    fn ring(&self, angle: f32, along: f32) -> V3 {
-        let across = self.along.cross(self.out);
-        // No hand fits between arm and body, so the far half is flat: there the hands pass it on.
-        let (front, side) = (angle.cos(), angle.sin());
-        let front = if front > 0.0 { front } else { front * 0.25 };
-        self.site - self.out * self.thick
-            + self.out * ((self.thick + 1.7) * front)
-            + across * ((self.wide + 1.7) * side)
-            + self.along * along
-    }
-
-    /// Once around with the strap, then the rod above the wound is turned until it is tight.
+    /// The strap taken once around behind the limb and pulled through, then the rod turned in a few pushes, each harder
+    /// than the last, and locked.
     fn cinch(&self) -> Plan {
         let t = self.t;
-        let [open, _, begin, wrapped, turned, out] = self.kind.phases();
+        let [open, _, _, wrapped, turned, out] = self.kind.phases();
         let across = self.along.cross(self.out);
-        let near = ease(t, open * 0.5, begin);
+        let near = ease(t, open * 0.5, open + 0.05);
         let chest = self.before_chest();
-        let wound = part(t, begin, wrapped);
-        let turning = ease(t, wrapped, wrapped + 0.06) * (1.0 - ease(t, turned, out));
-        let twist = part(t, wrapped + 0.04, turned) * CINCH_TURNS * TAU;
+        let wound = ease(t, open + 0.04, wrapped - 0.12);
+        let (mine, theirs, _) = self.round(wound * CINCH_WRAP * TAU, 0.0);
+        // Both ends pulled apart at once.
+        let tight = ease(t, wrapped - 0.11, wrapped - 0.05) * (1.0 - ease(t, wrapped - 0.01, wrapped + 0.05));
+        let apart = across * (self.side * 3.4) + self.out * 1.4;
+        let pulled = self.site + apart;
+        let turning = ease(t, wrapped, wrapped + 0.07) * (1.0 - ease(t, turned, out));
+        let (k, share) = beats(part(t, wrapped + 0.05, turned), 3, self.seed);
+        let twist = (k as f32 + ease(share, 0.0, 0.8)) / 3.0 * CINCH_TURNS * TAU;
         let rod = self.site + self.out * 1.6;
         let circle = rod + across * (CINCH_REACH * twist.cos()) + self.along * (CINCH_REACH * twist.sin());
-        let tool = mix(mix(chest, self.ring(wound * CINCH_WRAP * TAU, 0.0), near), circle, turning);
+        let lock = self.settles(turned);
+        let tool = mix(mix(mix(chest, mine, near), pulled, tight), circle + lock, turning);
         // The other hand takes the end of the strap, then holds the band down while the rod turns.
-        let other = mix(chest + v(2.5 * self.side, 0.0, 0.0), self.ring(wound * CINCH_WRAP * TAU + TAU / 2.0, 0.0), near);
+        let other = mix(mix(chest + v(2.5 * self.side, 0.0, 0.0), theirs, near), self.site - across * (self.side * 3.4) + self.out * 1.4, tight);
         let holds = self.site + self.out * 0.8 - across * (2.4 * self.side);
-        let effort = turning * part(t, wrapped, turned);
+        let effort = turning * (k as f32 + pulse(share, 0.0, 0.8)) / 3.0;
         Plan {
-            tool: Hand { at: tool + self.tremble(0.2 * effort), much: 1.0 },
+            tool: Hand { at: tool + self.tremble(0.3 * effort), much: 1.0 },
             other: Hand { at: mix(other, holds, turning), much: self.helps.max(0.0) },
             free: self.along,
             plunger: wound,
-            strain: 0.6 * effort,
+            strain: (0.75 * effort).max(0.5 * tight),
             look: 1.0,
             // The strap is on the limb after the wrap; the hand then holds only the rod.
             shown: if t < wrapped { 1.0 } else { 2.0 },
+            hurt: (tight * 0.8).max(effort),
             ..Default::default()
         }
     }
 
-    /// The rod is turned back while the other hand holds the band, then the strap is pulled away from the limb.
+    /// The rod is turned back in two goes while the other hand holds the band, then the strap is drawn away from the
+    /// limb and shaken free.
     fn untie(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, turned, pulled, out] = self.kind.phases();
         let across = self.along.cross(self.out);
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
-        let twist = -part(t, begin, turned) * TAU;
+        let (k, share) = beats(part(t, begin, turned), 2, self.seed);
+        let twist = -(k as f32 + ease(share, 0.0, 0.75)) / 2.0 * TAU;
         let rod = self.site + self.out * 1.6;
         let circle = rod + across * (CINCH_REACH * twist.cos()) + self.along * (CINCH_REACH * twist.sin());
         let away = ease(t, pulled, out);
-        let drawn = rod + self.out * (6.0 * away) + across * (5.0 * self.side * away);
-        let tool = mix(mix(chest, circle, near), drawn, ease(t, turned, pulled));
+        let shake = pulse(t, out - 0.12, out - 0.04) - pulse(t, out - 0.04, out + 0.04);
+        let drawn = arc(rod, rod + self.out * 6.0, rod + self.out * 4.0 + across * (6.0 * self.side), away) + self.along * (0.8 * shake);
+        let tool = mix(mix(chest, circle, near) + self.settles(begin), drawn, ease(t, turned, pulled));
         let holds = self.site + self.out * 0.8 - across * (2.4 * self.side);
         Plan {
             tool: Hand { at: tool, much: 1.0 },
@@ -466,11 +613,13 @@ impl Scene {
             look: 1.0,
             // The hand holds only the rod until the strap comes away with it.
             shown: if t < pulled { 2.0 } else { 1.0 },
+            hurt: 0.5 * pulse(t, turned - 0.08, pulled),
             ..Default::default()
         }
     }
 
-    /// A slat on each side, held by the other hand, then three turns of cloth down the limb.
+    /// A slat laid on one side and pressed, the second fetched and laid on the other, cloth wound down the limb and
+    /// knotted.
     fn brace(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, laid, wrapped, out] = self.kind.phases();
@@ -478,22 +627,34 @@ impl Scene {
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
         let slat = |sign: f32| self.site + across * (sign * (self.wide + 1.0)) + self.out * 0.6;
-        // Down one side, over to the other.
-        let second = ease(t, (begin + laid) / 2.0 - 0.03, (begin + laid) / 2.0 + 0.05);
-        let lay = mix(slat(self.side), slat(-self.side), second) + self.out * (2.0 * (second * TAU / 2.0).sin());
+        let shoulder = self.shoulders[usize::from(self.side < 0.0)];
+        // The second one lies ready at the hip.
+        let hip = shoulder + v(-2.5 * self.side, 8.0, -3.0);
+        let span = laid - begin;
+        let fetch = part(t, begin + 0.3 * span, begin + 0.72 * span);
+        let second = path(fetch, &[(0.0, slat(self.side)), (0.12, slat(self.side) + self.out * 1.5), (0.5, hip), (0.62, hip), (1.0, slat(-self.side))]);
+        let lay = second + self.settles(begin) + self.settles(begin + 0.72 * span) + self.out * (-0.5 * pulse(t, begin + 0.1 * span, begin + 0.28 * span));
         let wound = part(t, laid, wrapped);
-        let wrapping = ease(t, laid, laid + 0.06) * (1.0 - ease(t, wrapped, out));
-        let angle = wound * 3.0 * TAU;
-        let along = 3.0 * (wound - 0.5) * 2.0;
-        let tool = mix(mix(chest, lay, near), self.ring(angle, along), wrapping);
-        let holds = mix(chest + v(2.5 * self.side, 0.0, 0.0), self.site + self.out * 1.2 - across * (self.side * self.wide), near);
-        let other = mix(holds, self.ring(angle + TAU / 2.0, along), wrapping);
+        let wrapping = ease(t, laid, laid + 0.06) * (1.0 - ease(t, wrapped - 0.04, wrapped));
+        let (k, share) = beats(wound, 3, self.seed);
+        let done = (k as f32 + mix1(share, ease(share, 0.0, 0.9), 0.4)) / 3.0;
+        let (mine, theirs, passed) = self.round(done * 3.0 * TAU, 6.0 * (done - 0.5));
+        let snug = pulse(share, 0.75, 1.0) * wrapping;
+        let tool = mix(mix(chest, lay, near), mine + self.out * (0.9 * snug), wrapping);
+        let holds = mix(chest + v(2.5 * self.side, 0.0, 0.0), self.site + self.out * (1.2 - 0.4 * pulse(t, begin, laid)) - across * (self.side * self.wide), near);
+        let other = mix(holds, theirs + self.out * (0.9 * snug), wrapping);
+        // Knotted with two tugs, and a last press along the slats.
+        let knot = ease(t, wrapped - 0.04, wrapped) * (1.0 - ease(t, out, 1.0));
+        let tug = pulse(t, wrapped + 0.005, wrapped + 0.02) + pulse(t, wrapped + 0.025, wrapped + 0.045);
+        let tie = self.site + self.out * 1.8;
+        let apart = across * (self.side * (1.2 + 2.0 * tug));
         Plan {
-            tool: Hand { at: tool, much: 1.0 },
-            other: Hand { at: other, much: self.helps.max(0.0) },
+            tool: Hand { at: mix(tool, tie + apart, knot), much: 1.0 },
+            other: Hand { at: mix(other, tie - apart, knot), much: self.helps.max(0.0) },
             free: self.along,
+            fixed: if self.helps > 0.0 { passed * wrapping } else { 0.0 },
             plunger: wound,
-            strain: 0.0,
+            strain: 0.45 * snug.max(tug),
             look: 1.0,
             // 1: a slat in the hand; 2: the roll that ties them.
             shown: if t < laid {
@@ -503,69 +664,96 @@ impl Scene {
             } else {
                 3.0
             },
+            hurt: pulse(t, begin, begin + 0.3 * span) + pulse(t, begin + 0.66 * span, laid) + 0.7 * snug.max(tug),
             ..Default::default()
         }
     }
 
-    /// The bottle tipped over the wound, then three quick dabs with its mouth.
+    /// The bottle tipped over the wound, then dabbed on from the middle outwards.
     fn dab(&self) -> Plan {
         let t = self.t;
         let [uncapped, aimed, inside, given, _, out] = self.kind.phases();
         let near = ease(t, uncapped, aimed);
         let across = self.along.cross(self.out);
-        let dabs = part(t, inside, given) * DABS;
-        let lift = 0.3 + 1.6 * (dabs * TAU / 2.0).sin().abs() * f32::from(t > inside && t < given);
-        let tip = self.site
-            + self.out * (lift + 2.5 * (1.0 - ease(t, aimed, inside)) + 2.5 * ease(t, given, out))
-            + across * (0.6 * (dabs * 2.4).sin())
-            + self.along * (0.5 * (dabs * 1.7).cos());
+        let spot = |k: u32| {
+            let (angle, far) = (2.4 * k as f32 + 0.8 * chance(self.seed, k), 0.38 * k as f32 * (0.8 + 0.4 * chance(self.seed, 20 + k)));
+            across * (far * angle.cos()) + self.along * (far * angle.sin())
+        };
+        let (k, share) = beats(part(t, inside, given), DABS, self.seed);
+        let touch = ease(share, 0.2, 0.55) * (1.0 - ease(share, 0.7, 1.0));
+        let place = mix(spot(k.saturating_sub(1)), spot(k), ease(share, 0.0, 0.45));
+        let lift = 1.9 - 1.6 * touch;
+        let tip = self.site + place + self.out * (lift + 2.5 * (1.0 - ease(t, aimed, inside)) + 2.5 * ease(t, given, out));
         let chest = self.before_chest();
         let at = self.swing(chest, tip + self.lean() * DAB_GRIP + v(0.0, LIFT, 0.0), near);
-        // The other hand unscrews the cap, then holds the skin beside the wound.
-        let cap = chest + v(2.0 * self.side, 0.4, -1.4);
+        // The other hand unscrews the cap with two twists, then holds the skin beside the wound.
+        let twists = pulse(t, 0.3 * uncapped, 0.65 * uncapped) + pulse(t, 0.7 * uncapped, uncapped);
+        let cap = chest + v(self.side * (2.0 + 1.2 * ease(t, uncapped, uncapped + 0.05)), 0.4 - 0.6 * twists, -1.4);
         let holds = self.site + self.along * 3.0 + self.out * 0.8;
         Plan {
             tool: Hand { at, much: 1.0 },
             other: Hand { at: mix(cap, holds, near), much: self.helps.max(0.0) },
             tip,
             fixed: near * (1.0 - ease(t, given, out)),
-            free: v(self.side, -0.6, -0.4).unit_or(self.out),
+            // Upright while it is opened, then tipped.
+            free: mix(v(0.0, -1.0, -0.2), v(self.side, 0.3, -0.4), ease(t, uncapped, uncapped + 0.08)).unit_or(self.out),
             plunger: part(t, inside, given),
             look: 1.0,
             shown: if t < out { 1.0 } else { 2.0 },
+            hurt: touch * f32::from(t > inside && t < given),
+            strain: 0.2 * touch * f32::from(t > inside && t < given),
             ..Default::default()
         }
     }
 
-    /// Down on one side of the cut, up on the other, pulled snug, and a step along.
+    /// Each stitch: the needle set, pushed in and turned through to the other side, the thread drawn out in an arc and
+    /// pulled snug, and over to the next. None like another.
     fn stitch(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, end, _, out] = self.kind.phases();
-        let across = self.along.cross(self.out);
-        let sewn = part(t, begin, end) * STITCHES;
-        let (now, share) = (sewn.floor().min(STITCHES - 1.0), if sewn >= STITCHES { 1.0 } else { sewn.fract() });
-        let spot = self.site + self.along * (1.0 * (now - (STITCHES - 1.0) / 2.0));
-        // In, through and out: across the cut in the first half, then the hand draws the thread away.
-        let through = ease(share, 0.0, 0.5);
-        let drawn = ease(share, 0.5, 0.75) * (1.0 - ease(share, 0.85, 1.0));
-        let tip = spot
-            + across * (self.side * (1.1 - 2.2 * through))
-            + self.out * (0.2 + 1.4 * (through * TAU / 2.0).sin() * (1.0 - share) + 2.2 * drawn)
-            - across * (self.side * 1.5 * drawn);
+        let across = self.along.cross(self.out) * self.side;
+        let count = STITCHES;
+        let (now, share) = beats(part(t, begin, end), count, self.seed);
+        let spot = |k: u32| self.site + self.along * (k as f32 - (count - 1) as f32 / 2.0 + 0.35 * (chance(self.seed, 30 + k) - 0.5));
+        let (here, next) = (spot(now), spot((now + 1).min(count - 1)));
+        let entry = |p: V3| p + across * 1.1 + self.out * 1.3;
+        let drawn = 2.2 + 1.3 * chance(self.seed, 50 + now);
+        let tip = path(
+            share,
+            &[
+                (0.0, entry(here)),
+                (0.14, here + across * 1.1 + self.out * 0.1),
+                (0.3, here - self.out * 0.7),
+                (0.44, here - across * 1.1 + self.out * 0.3),
+                (0.64, here - across * 2.4 + self.out * drawn + self.along * 0.6),
+                (0.72, here - across * 2.6 + self.out * (drawn - 0.4) + self.along * 0.5),
+                // The snug pull.
+                (0.79, here - across * 3.1 + self.out * (drawn - 0.3) + self.along * 0.4),
+                (0.86, here - across * 2.4 + self.out * (drawn - 0.6)),
+                (1.0, entry(next)),
+            ],
+        );
+        // The wrist rolls the curved needle through.
+        let roll = ease(share, 0.1, 0.45) * (1.0 - ease(share, 0.6, 1.0));
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
-        let at = self.swing(chest, tip + self.lean() * STITCH_GRIP + v(0.0, LIFT, 0.0), near);
-        let holds = self.site + self.along * 3.2 + self.out * 0.7;
+        let grip = (self.lean() + across * (0.7 - 1.4 * roll)).unit_or(self.out);
+        let tip = tip + self.out * (1.6 * ease(t, end, out));
+        let at = self.swing(chest, tip + grip * STITCH_GRIP + v(0.0, LIFT, 0.0), near);
+        let tight = pulse(share, 0.7, 0.86);
+        let holds = self.site + self.along * 3.2 + self.out * (0.7 - 0.3 * pulse(share, 0.08, 0.45));
+        let works = f32::from(t > begin && t < end);
         Plan {
             tool: Hand { at, much: 1.0 },
             other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), holds, near), much: self.helps.max(0.0) },
             tip,
             fixed: near * (1.0 - ease(t, end, out)),
             free: self.out * -1.0,
-            plunger: sewn / STITCHES,
-            strain: 0.25 * drawn,
+            plunger: (now as f32 + share) / count as f32,
+            strain: 0.25 * tight * works,
             look: 1.0,
             shown: if t < out { 1.0 } else { 2.0 },
+            hurt: works * (pulse(share, 0.08, 0.34) + 0.5 * tight),
             ..Default::default()
         }
     }
@@ -576,16 +764,19 @@ impl Scene {
         let [_, over, inside, given, _, out] = self.kind.phases();
         let across = self.along.cross(self.out);
         let near = ease(t, 0.0, over) * (1.0 - ease(t, out, 1.0));
-        let press = ease(t, over, inside) * (1.0 - ease(t, given, out));
+        // Set, and once lifted a little and seated again.
+        let seats = pulse(t, 0.5, 0.58);
+        let press = ease(t, over, inside) * (1.0 - ease(t, given, out)) - 0.25 * seats + 0.12 * pulse(t, inside, inside + 0.07);
         let breath = (self.seconds * TAU / MASK_BREATH).sin() * 0.15 * press;
         let tip = self.site + self.out * (MASK_GAP + 2.5 * (1.0 - press) + breath);
         let chest = self.before_chest();
-        let at = mix(chest, tip + self.lean() * MASK_GRIP + v(0.0, LIFT, 0.0), near);
+        let at = self.swing(chest, tip + self.lean() * MASK_GRIP + v(0.0, LIFT, 0.0), near);
         // On another the other hand holds the head from the side; on oneself it helps to hold the mask.
         let steadies = if self.own {
             tip - across * (2.2 * self.side) + self.out * 1.4
         } else {
-            self.site - across * (self.side * (self.wide + 0.8)) - self.out * (0.4 * self.thick)
+            // It strokes the hair back once while the other holds the mask.
+            self.site - across * (self.side * (self.wide + 0.8)) - self.out * (0.4 * self.thick) + self.along * (-1.6 * pulse(t, 0.62, 0.76))
         };
         Plan {
             tool: Hand { at, much: 1.0 },
@@ -601,34 +792,57 @@ impl Scene {
         }
     }
 
-    /// Both hands stay at one place: one slow cut, small careful turns inside while the other holds the wound open,
-    /// and short ties to close it.
+    /// Both hands stay at one place: a cut in two strokes, the tool changed at the side, careful work inside with the
+    /// other hand holding it open and dabbing, the tool changed again, and the ties that close it.
     fn surgery(&self) -> Plan {
         let t = self.t;
         let [open, _, begin, end, _, out] = self.kind.phases();
         let across = self.along.cross(self.out);
         let near = ease(t, open * 0.5, begin);
-        let cut = ease(t, begin, CUT_ENDS);
-        let inside = ease(t, CUT_ENDS, CUT_ENDS + 0.04) * (1.0 - ease(t, CLOSING - 0.04, CLOSING));
-        let close = part(t, CLOSING, end);
-        let turn = self.seconds * TAU * PROBES;
+        let cut = 0.6 * ease(t, begin, mix1(begin, CUT_ENDS, 0.5)) + 0.4 * ease(t, mix1(begin, CUT_ENDS, 0.62), CUT_ENDS - 0.01);
+        let inside = ease(t, CUT_ENDS + SWAP, CUT_ENDS + SWAP + 0.04) * (1.0 - ease(t, CLOSING - SWAP - 0.04, CLOSING - SWAP));
+        let closing = ease(t, CLOSING - 0.04, CLOSING);
+        // Down to the side for the next tool.
+        let swaps = |at: f32| ease(t, at - SWAP, at) * (1.0 - ease(t, at, at + SWAP));
+        let swap = swaps(CUT_ENDS + 0.01) + swaps(CLOSING - 0.02);
         let cutting = self.along * (3.6 * cut - 1.8);
-        let probing = (self.along * turn.cos() + across * (turn * 0.6).sin()) * 0.7 - self.out * (0.3 + 0.25 * (turn * 1.7).sin());
-        let tying = self.along * (1.8 - 3.6 * close) + across * (0.7 * (close * SURGERY_TIES * TAU).sin()) + self.out * (0.8 * (close * SURGERY_TIES * TAU / 2.0).sin().abs());
-        let spot = mix(mix(cutting, probing, inside), tying, ease(t, CLOSING - 0.04, CLOSING));
+        // Small turns, and now and then it stops to look.
+        let (look, share) = beats(part(t, CUT_ENDS, CLOSING), 6, self.seed);
+        let moving = ease(share, 0.0, 0.15) * (1.0 - ease(share, 0.7, 0.85));
+        let turn = self.seconds * TAU * PROBES + 2.0 * look as f32;
+        let probing = (self.along * turn.cos() + across * (turn * 0.6).sin()) * (0.3 + 0.5 * moving) - self.out * (0.3 + 0.3 * (turn * 1.7).sin() * moving);
+        let (tie, done) = beats(part(t, CLOSING, end), SURGERY_TIES, self.seed);
+        let next = |k: u32| self.along * (1.8 - 3.6 * k as f32 / (SURGERY_TIES - 1) as f32);
+        let tying = path(
+            done,
+            &[
+                (0.0, next(tie)),
+                (0.2, next(tie) - self.out * 0.5),
+                (0.45, next(tie) - across * (self.side * 1.1) + self.out * (1.1 + 0.6 * chance(self.seed, 60 + tie))),
+                (0.6, next(tie) - across * (self.side * 1.5) + self.out * 1.1),
+                (1.0, next((tie + 1).min(SURGERY_TIES - 1)) + self.out * 0.4),
+            ],
+        );
+        let spot = mix(mix(cutting, probing, ease(t, CUT_ENDS - 0.02, CUT_ENDS + 0.04)), tying, closing);
         let tip = self.site + spot + self.out * (0.3 + 2.0 * (1.0 - near) + 2.0 * ease(t, end, out));
         let chest = self.before_chest();
-        let at = mix(chest, tip + self.lean() * STITCH_GRIP + v(0.0, LIFT, 0.0), near);
-        let holds = self.site - across * (self.side * (1.2 + 0.8 * inside)) + self.along * 0.6 + self.out * 0.7;
+        let shoulder = self.shoulders[usize::from(self.side < 0.0)];
+        let tray = shoulder + v(-2.5 * self.side, 4.5, -3.0);
+        let at = arc(mix(chest, tip + self.lean() * STITCH_GRIP + v(0.0, LIFT, 0.0), near), shoulder + v(-2.5 * self.side, 3.0, -5.0), tray, swap);
+        // The other hand dabs the blood away twice.
+        let dabs = pulse(t, 0.50, 0.53) + pulse(t, 0.535, 0.565);
+        let holds = self.site - across * (self.side * (1.2 + 0.8 * inside - 0.9 * dabs)) + self.along * (0.6 + 0.5 * dabs) + self.out * (0.7 + 0.5 * pulse(t, 0.485, 0.515));
+        let works = f32::from(t > begin && t < end);
         Plan {
             tool: Hand { at, much: 1.0 },
             other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), holds, near), much: self.helps.max(0.0) },
             tip,
-            fixed: near * (1.0 - ease(t, end, out)),
-            free: self.out * -1.0,
-            strain: 0.3 * inside,
+            fixed: near * (1.0 - ease(t, end, out)) * (1.0 - swap),
+            free: mix(self.out * -1.0, v(self.side * 0.5, 0.7, -0.6), swap).unit_or(self.out),
+            strain: 0.3 * inside * moving + 0.25 * pulse(done, 0.45, 0.7) * closing,
             look: 1.0,
             shown: if t < out { 1.0 } else { 2.0 },
+            hurt: works * (0.8 * pulse(t, begin, CUT_ENDS) + 0.5 * inside * moving + closing * pulse(done, 0.1, 0.4)),
             ..Default::default()
         }
     }
@@ -744,11 +958,12 @@ impl Scene {
         let [eared, near, begin, end, _, out] = self.kind.phases();
         let across = self.along.cross(self.out);
         let spots = [v(0.0, 0.0, 0.0), across * -2.4 + self.along * 1.2, across * 1.6 + self.along * 3.4];
-        let heard = part(t, begin, end) * spots.len() as f32;
-        let (now, share) = ((heard as usize).min(spots.len() - 1), heard.fract());
+        let (now, share) = beats(part(t, begin, end), spots.len() as u32, self.seed);
+        let now = now as usize;
         let next = spots[(now + 1).min(spots.len() - 1)];
         let moves = ease(share, 1.0 - LISTEN_MOVES, 1.0);
-        let off = 3.0 * (1.0 - ease(t, eared, near)) + (moves * TAU / 2.0).sin() + 3.0 * ease(t, end, out);
+        // Pressed on a little more once it lies there.
+        let off = 3.0 * (1.0 - ease(t, eared, near)) + (moves * TAU / 2.0).sin() + 3.0 * ease(t, end, out) - 0.35 * pulse(share, 0.0, 0.4);
         let tip = self.site + mix(spots[now], next, moves) + self.out * off;
         let at = mix(self.before_chest(), tip + self.out * LISTEN_GRIP + v(0.0, LIFT, 0.0), ease(t, eared * 0.6, near));
         let ear = mix(self.shoulders[0], self.shoulders[1], 0.5) + v(4.8 * self.side, -5.0, -0.8);
@@ -760,6 +975,8 @@ impl Scene {
             free: self.out * -1.0,
             look: 1.0,
             shown: 1.0,
+            // An ear turned to what it hears.
+            turn: 0.09 * self.side * ease(t, begin, begin + 0.06) * (1.0 - ease(t, end - 0.06, end)) * (1.0 - (moves * TAU / 2.0).sin()),
             ..Default::default()
         }
     }
@@ -772,16 +989,17 @@ impl Scene {
         let (tugs, last) = ((self.depth * TUGS_PER_PIXEL).clamp(2.0, 6.0).round(), 0.92);
         let pulled = part(t, grip, free) * tugs;
         let (whole, now) = (pulled.floor(), pulled.fract());
-        // Each tug starts slowly, slips a bit back, and rests.
-        let one = ease(now, 0.0, 0.5) - 0.12 * ease(now, 0.55, 0.8);
+        // Each tug starts slowly, slips a bit back, and rests; none is as quick as another.
+        let quick = 0.42 + 0.2 * chance(self.seed, whole as u32);
+        let one = ease(now, 0.0, quick) - 0.12 * ease(now, quick + 0.08, 0.85);
         let inside = ((whole + one * f32::from(t < free)) / tugs).min(1.0) * last;
         let away = if breaks { ease(t, BREAKS_AT, BREAKS_AT + 0.08) } else { ease(t, free, out) };
         let slide = self.depth * inside * f32::from(!breaks) + SHAFT * away;
-        let strain = if away > 0.0 { 0.0 } else { ease(t, near, grip) * (0.45 + 0.55 * (now * TAU / 2.0).sin().max(0.0)) };
+        let strain = ease(t, near, grip) * (0.45 + 0.55 * (now * TAU / 2.0).sin().max(0.0)) * (1.0 - away);
         let hold = self.site + self.out * (GRIP + slide) + self.tremble(0.22 * strain);
         let pressed = ease(t, free, 1.0 - 0.06);
         // The other hand presses beside the wound, and on it once it is open.
-        let beside = self.site + self.along * (2.4 * (1.0 - pressed)) + self.out * 0.7;
+        let beside = self.site + self.along * (2.4 * (1.0 - pressed)) + self.out * (0.7 - 0.4 * strain) + self.out * (-0.4 * pulse(t, free + 0.05, 1.0 - 0.04));
         Plan {
             tool: Hand { at: hold, much: ease(t, 0.0, near) },
             other: Hand { at: beside, much: self.helps.max(0.0) * ease(t, 0.0, grip) },
@@ -792,6 +1010,7 @@ impl Scene {
             strain,
             look: 0.9,
             shown: if t < BREAKS_AT || !breaks { 1.0 } else { 2.0 },
+            hurt: (strain - 0.45).max(0.0) * 2.0 * ease(t, grip, grip + 0.02),
             ..Default::default()
         }
     }
@@ -806,7 +1025,7 @@ pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
     let (lean, twist) = (plan.lean * presence, plan.twist * presence);
     for (i, hand) in hands.iter().enumerate() {
         // The arm turns where its shoulder is after the trunk has moved.
-        let shoulder = if scene.kind == Kind::Saw { rocked(scene.shoulders[i], lean, twist) } else { scene.shoulders[i] };
+        let shoulder = rocked(scene.shoulders[i], lean, twist);
         let angles = work_reach(hand.at - shoulder, if i == 0 { 1.0 } else { -1.0 });
         out[i * 5] = hand.much * presence;
         out[i * 5 + 1..i * 5 + 5].copy_from_slice(&angles);
@@ -823,7 +1042,7 @@ pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
         plan.shown,
         done(scene.kind, scene.t),
     ]);
-    out[24..].copy_from_slice(&[lean, twist, plan.nod * presence, plan.stroke, plan.across, plan.groove, plan.carried, plan.turned]);
+    out[24..].copy_from_slice(&[lean, twist, plan.nod * presence, plan.stroke, plan.across, plan.groove, plan.carried, plan.turned, plan.turn * presence, plan.hurt * presence]);
     Some(())
 }
 
@@ -987,5 +1206,124 @@ mod tests {
         assert!(slides[60] == 0.0 && slides[390] > 5.0);
         assert!(slides.windows(20).all(|w| w[19] >= w[0] - 0.4), "slips back only a little");
         assert!((100..300).any(|i| (slides[i] - slides[i + 5]).abs() < 0.02), "rests between two tugs");
+    }
+
+    /// Places a person has work done: on another before the helper, lying low, and on one's own arm, leg and belly.
+    const SITES: [([f32; 3], [f32; 3], f32, bool); 5] = [
+        ([-1.5, 9.5, -6.0], [0.0, 0.0, -1.0], 1.0, false),
+        ([0.0, 14.0, -7.0], [0.0, -1.0, 0.0], 1.0, false),
+        ([3.0, 8.0, -4.0], [0.0, 0.0, -1.0], 0.0, true),
+        ([-2.0, 15.5, -3.0], [0.0, 0.0, -1.0], 1.0, true),
+        ([-0.5, 9.5, -2.0], [0.0, 0.0, -1.0], 1.0, true),
+    ];
+
+    /// Ticks in Actions.java, the shortest of those that share a kind.
+    fn ticks(kind: Kind) -> f32 {
+        match kind {
+            Kind::Pull => 60.0,
+            Kind::Break => 50.0,
+            Kind::Syringe | Kind::Pen => 65.0,
+            Kind::Drip => 190.0,
+            Kind::Wrap => 120.0,
+            Kind::Unwrap => 60.0,
+            Kind::Listen => 110.0,
+            Kind::Cinch | Kind::Untie => 40.0,
+            Kind::Brace => 100.0,
+            Kind::Dab => 60.0,
+            Kind::Stitch => 150.0,
+            Kind::Mask => 120.0,
+            Kind::Surgery => 400.0,
+            Kind::Saw => 300.0,
+        }
+    }
+
+    fn picture(kind: Kind, site: usize, left: bool, seed: u32, t: f32, seconds: f32) -> [f32; WORK_OUT] {
+        let (at, out_way, helps, own) = SITES[site];
+        let mirror = if left { -1.0 } else { 1.0 };
+        let mut i = [0.0; WORK_IN];
+        (i[0], i[1], i[2], i[3], i[4]) = (kind as i32 as f32, t, seconds, f32::from(left), helps);
+        i[5..8].copy_from_slice(&[at[0] * mirror, at[1], at[2]]);
+        i[8..11].copy_from_slice(&out_way);
+        i[12] = 1.0;
+        i[14..17].copy_from_slice(&[-5.0, 2.0, 0.0]);
+        i[17..20].copy_from_slice(&[5.0, 2.0, 0.0]);
+        (i[20], i[21], i[22], i[23], i[24]) = (3.0, 2.0, 2.0, f32::from(own), seed as f32);
+        i[25..28].copy_from_slice(&[6.0, 11.0, -6.0]);
+        let mut out = [0.0; WORK_OUT];
+        work(&i, &mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn every_work_moves_smoothly_and_ends_at_rest() {
+        let mut bad = Vec::new();
+        for kind in ALL.into_iter().filter(|k| *k != Kind::Saw) {
+            let long = ticks(kind) / 20.0;
+            let frames = (long * 60.0) as u32;
+            let (mut fastest, mut trunk, mut tip) = (0.0_f32, 0.0_f32, 0.0_f32);
+            for site in 0..SITES.len() {
+                for left in [false, true] {
+                    let at = |n: u32| picture(kind, site, left, 5, n as f32 / frames as f32, long * n as f32 / frames as f32);
+                    let mut a = at(0);
+                    for n in 1..=frames {
+                        let b = at(n);
+                        assert!(b.iter().all(|x| x.is_finite()), "{kind:?} {site} {n}");
+                        for arm in 0..2 {
+                            fastest = fastest.max((hand_of(&b, arm).0 - hand_of(&a, arm).0).len());
+                        }
+                        for k in [24, 25, 26, 32] {
+                            trunk = trunk.max((b[k] - a[k]).abs());
+                        }
+                        // The tip of an arrow or a slat moves with the hand, or is not drawn.
+                        if b[13] > 0.5 && a[13] > 0.5 && !matches!(kind, Kind::Wrap | Kind::Unwrap | Kind::Brace | Kind::Pull | Kind::Break) {
+                            tip = tip.max((V3::from(&b[10..13]) - V3::from(&a[10..13])).len());
+                        }
+                        a = b;
+                    }
+                    for n in [0, frames] {
+                        let o = at(n);
+                        assert!([0, 5, 24, 25, 26, 32, 33].iter().all(|k| o[*k].abs() < 1e-4), "{kind:?} {site} not at rest at {n}");
+                    }
+                }
+            }
+            if !(fastest < 1.5 && trunk < 0.04 && tip < 1.6) {
+                bad.push(format!("{kind:?} hand {fastest} trunk {trunk} tip {tip}"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn a_tool_is_on_its_target_while_it_works() {
+        for kind in [Kind::Syringe, Kind::Pen, Kind::Drip, Kind::Dab, Kind::Stitch, Kind::Listen, Kind::Mask, Kind::Surgery] {
+            let [_, _, inside, given, ..] = kind.phases();
+            for site in 0..SITES.len() {
+                for n in 0..200 {
+                    let t = inside + 0.03 + (given - inside - 0.06) * n as f32 / 200.0;
+                    if kind == Kind::Surgery && [CUT_ENDS, CLOSING].iter().any(|at| (t - at).abs() < SWAP + 0.02) {
+                        continue;
+                    }
+                    let o = picture(kind, site, false, 5, t, t * ticks(kind) / 20.0);
+                    let away = (V3::from(&o[10..13]) - V3::from(&SITES[site].0)).len();
+                    assert!(o[13] > 0.99 && away < 6.0, "{kind:?} {site} at {t}: {} {away}", o[13]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_same_work_for_the_same_time_and_worker_and_another_for_another() {
+        for kind in ALL.into_iter().filter(|k| *k != Kind::Saw) {
+            assert_eq!(picture(kind, 0, false, 3, 0.45, 2.0), picture(kind, 0, false, 3, 0.45, 2.0), "{kind:?}");
+            assert_ne!(picture(kind, 0, false, 3, 0.45, 2.0), picture(kind, 0, false, 4, 0.45, 2.0), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_needle_and_a_stitch_hurt_and_the_trunk_keeps_still_over_its_own_arm() {
+        assert!(picture(Kind::Syringe, 0, false, 5, 0.37, 1.2)[33] > 0.5 && picture(Kind::Syringe, 0, false, 5, 0.6, 2.0)[33] < 1e-4);
+        let stings = (0..300).filter(|n| picture(Kind::Stitch, 0, false, 5, 0.16 + 0.68 * *n as f32 / 300.0, 2.0)[33] > 0.8).count();
+        assert!(stings > 10, "{stings}");
+        assert!(picture(Kind::Wrap, 2, false, 5, 0.5, 3.0)[24] == 0.0 && picture(Kind::Wrap, 0, false, 5, 0.5, 3.0)[24] > 0.03);
     }
 }

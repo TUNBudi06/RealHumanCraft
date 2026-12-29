@@ -449,7 +449,26 @@ Badan, bahu, dan kepala digerakkan Rust bersama tangan (condong sedikit tertunda
 
 **Anggota ditarik keluar dan pandangan orang pertama:** saat menggergaji pasien yang rebah, lengan ditarik menjauh dari badan (kaki direnggangkan) selama tahap ambil, sedikit melorot di potongan menjelang tembus, lalu sisanya kembali. Ini hanya gambar di klien; kotak badan di server tidak ikut berubah. Kamera naik ke atas dan sedikit ke belakang potongan (mengikuti pengaturan efek kamera; mouse masih bisa melihat sekitar). Pada paha sendiri tangan penahan memegang di atas potongan, supaya tidak menutupi mata gergaji. Berat badan penggergaji pindah kaki mengikuti gesekan.
 
-**Masih kurang:** villager lengannya satu bagian, jadi tidak bisa ditarik (kakinya bisa); kepala pasien bisa menutupi potongan selama badannya belum diam; dari luar, kepala penggergaji sering menutupi mata gergaji; tangan tidak sampai kalau pasien lebih dari kira-kira satu blok; gesekan yang terlihat tidak mengikuti mouse di layar tubuh; pandangan dari atas belum dipakai untuk jahit, perban, dan pinset.
+**Masih kurang:** villager lengannya satu bagian, jadi tidak bisa ditarik (kakinya bisa); kepala pasien bisa menutupi potongan selama badannya belum diam; dari luar, kepala penggergaji sering menutupi mata gergaji; tangan tidak sampai kalau pasien lebih dari kira-kira satu blok; gesekan yang terlihat tidak mengikuti mouse di layar tubuh; pandangan dari atas kini dipakai untuk semua pekerjaan pada pasien yang rebah.
+
+## Gerak semua pekerjaan (dibuat ulang)
+
+Semua pekerjaan di `work.rs` kini setingkat gergaji. Waktu dan saat server tidak berubah.
+
+- **Sama untuk semua:** alat naik dari samping dan turun lagi (0,5 detik); badan condong ke pekerjaan, sedikit berayun dan berputar mengikuti tangan dengan jeda pendek; kepala mengikuti tangan; tangan tidak pernah diam sempurna; irama tidak rata (dari waktu dan nomor entitas saja). Pada lengan sendiri badan diam.
+- **Suntikan dan pena:** alat ditegakkan dan disentil dua kali untuk mengeluarkan udara, ditusuk, ditekan dua kali. **Infus:** kantong diangkat melengkung, tangan lain meratakan plester.
+- **Perban:** gulungan pindah tangan di balik anggota badan (tidak pada lengan sendiri) dan ditarik kencang tiap putaran. **Torniket:** tali dilingkarkan, ditarik dua arah, tongkat diputar tiga dorongan makin berat. **Lepas torniket:** diputar balik dua kali, tali ditarik dan dikibaskan.
+- **Bidai, gips, prostetik:** bilah pertama ditekan, bilah kedua diambil dari pinggul, dililit, diikat.
+- **Antiseptik dan salep:** botol dimiringkan, ditepuk lima kali dari tengah ke luar.
+- **Jahit:** jarum masuk, diputar tembus, benang ditarik melengkung lalu dikencangkan; tiap jahitan berbeda.
+- **Operasi dan cangkok:** sayatan dua tarikan, ganti alat di samping, kerja kecil dengan jeda, darah diusap, ganti alat, simpul.
+- **Dengar:** berhenti di tiap tempat, kepala miring. **Masker:** diturunkan, diangkat sedikit lalu ditekan lagi, rambut pasien diusap. **Cabut:** tarikan tidak sama, badan condong ke belakang.
+- **Pasien:** yang sadar dan tidak mati rasa tersentak sedikit pada saat sakit (badan bergeser menjauh, anggota badan ditarik, napas tertahan). Salep tidak perih.
+- **Orang pertama:** pasien yang rebah atau di meja dilihat dari atas, paling jauh setengah blok dari tempat berdiri (kalau lebih, kamera melewati lengan). Pada orang yang berdiri, mata tetap di tempatnya. Pada badan sendiri, posisi tubuh dari keyframe ikut dihitung.
+
+Lembar foto: adegan `work_*` (`GoreScenes.java`), 12 gambar tiap adegan.
+
+**Masih kurang:** jarum jahit sering tertutup anggota badan pasien yang rebah; tangan tidak sampai pada luka yang jauh; tongkat torniket tidak digambar saat diputar; gulungan perban terlalu besar di depan mata pada lengan sendiri; bentakan pasien belum dilihat dua orang.
 
 ## Reaksi kena pukul dan jatuh (dibuat ulang)
 

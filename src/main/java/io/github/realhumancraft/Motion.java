@@ -313,6 +313,7 @@ public final class Motion {
         float low = o.at(CRAWL, partial);
         if (low > 0.005f) crawl(body, m, o, pose, low, partial);
         Works.arms(body, m, partial);
+        Works.flinch(body, m);
         pose.translate(0, o.at(19, partial) / 16, 0);
         // Shoulders right under the eyes would hide what the hands do.
         float hands = Works.hides(body) ? 1 : o.at(20, partial);
