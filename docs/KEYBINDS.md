@@ -33,6 +33,9 @@ Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya t
 | | ambil potongan tubuh; cuci darah di kawah air; jahit baju dengan benang | tangan kosong / benang |
 | | pakai jam (jongkok: tangan satunya) | memegang jam |
 | | tidak bisa apa-apa | rebah, lengan hilang, membawa tubuh |
+| | duduk di kursi roda; dari belakang dengan tangan kosong: pegang dan lepas pegangannya | melihat kursi roda |
+| Jongkok (kursi roda) | turun; jongkok + klik kanan: turunkan yang pingsan; jongkok + pukul: bongkar | duduk di / melihat kursi roda |
+| W S A D | maju, mundur, berbelok | duduk di kursi roda |
 | Jongkok | tekan berulang: lepaskan diri | dicengkeram zombie |
 | Jalan / lompat | bangun; lompat ditahan kalau kaki tidak kuat | berbaring / kaki rusak |
 | Lari | ditahan | terluka, kehabisan napas, membawa tubuh |

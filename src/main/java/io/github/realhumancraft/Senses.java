@@ -228,7 +228,7 @@ public final class Senses {
         if (tries && Vitals.get(player, "vital.weak") > 0.1f && !Vitals.down(player)) input.leftImpulse += Mth.clamp(Motion.stagger(player), -0.8f, 0.8f);
         var gait = Gait.of(player);
         if (gait.way().low() && player.onGround()) input.jumping = false;
-        if (gait.way() == Gait.Way.STILL || Vitals.down(player) || ROOTED.contains(Reactions.playing(player))) {
+        if (gait.way() == Gait.Way.STILL || Vitals.down(player) || Vitals.out(player) || ROOTED.contains(Reactions.playing(player))) {
             input.forwardImpulse = input.leftImpulse = 0;
             input.jumping = input.shiftKeyDown = false;
             player.setSprinting(false);
@@ -265,6 +265,7 @@ public final class Senses {
         var arm = main ? player.getMainArm() : player.getMainArm().getOpposite();
         boolean right = arm == HumanoidArm.RIGHT;
         if (!Vitals.armLost(player, arm)) {
+            if (WheelchairView.hand(e, player, right)) return;
             Reactions.moveHand(player, e.getPoseStack(), right, e.getPartialTick());
             return;
         }

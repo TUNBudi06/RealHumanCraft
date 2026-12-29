@@ -2622,4 +2622,208 @@ public final class ServerTests {
         test.assertTrue(sterile.getAsBoolean(), "never sterile");
         test.succeed();
     }
+
+    // --- Prosthetics and wheelchairs -----------------------------------------
+
+    private static Map<String, Float> stumps(String... regions) {
+        var state = new HashMap<String, Float>();
+        for (String region : regions) state.put(region + ".lost", Vitals.GROWN_OVER);
+        return state;
+    }
+
+    private static double speed(ServerPlayer player) {
+        Gait.apply(player);
+        return player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+    }
+
+    /** Puts it on or, with an empty hand, takes it off. */
+    private static boolean strap(GameTestHelper test, ServerPlayer player, net.minecraft.world.item.Item item, String region) {
+        if (!begin(player, item, region)) return false;
+        Actions.tick(test.getLevel().getServer().getTickCount() + 2000);
+        return !Actions.busy(player);
+    }
+
+    private static void adapted(ServerPlayer player) {
+        var state = Injuries.copy(Injuries.of(player));
+        state.put(Prosthetics.ADAPT, 1f);
+        player.setData(Injuries.STATE, state);
+    }
+
+    @GameTest(template = "empty", batch = "prosthetic")
+    public static void aPegLegGivesBackTheWalk(GameTestHelper test) {
+        var open = hurt(test, Map.of("left_thigh.lost", 1f, "left_shin.lost", 1f));
+        test.assertTrue(!strap(test, open, Prosthetics.WOODEN_LEG, "left_thigh") && !Prosthetics.on(open, "left_thigh"), "put on an open stump");
+        double whole = speed(person(test));
+        var speeds = new double[3];
+        var items = new net.minecraft.world.item.Item[] {Prosthetics.WOODEN_LEG, Prosthetics.IRON_LEG};
+        for (int grade = 1; grade <= 2; grade++) {
+            var player = hurt(test, stumps("left_thigh", "left_shin"));
+            speeds[0] = speed(player);
+            test.assertTrue(Gait.of(player).way() == Gait.Way.HOP, "does not hop: " + Gait.of(player));
+            test.assertTrue(strap(test, player, items[grade - 1], "left_thigh") && Prosthetics.on(player, "left_thigh") && player.getMainHandItem().isEmpty(), "not put on: " + Injuries.of(player));
+            adapted(player);
+            speeds[grade] = speed(player);
+            test.assertTrue(Gait.of(player).way() == Gait.Way.WALK, "no walking: " + Gait.of(player));
+            var saved = new net.minecraft.nbt.CompoundTag();
+            player.saveWithoutId(saved);
+            var loaded = person(test);
+            loaded.load(saved);
+            test.assertTrue(Vitals.get(loaded, "left_thigh" + Prosthetics.KEY) == grade, "lost in the save: " + Injuries.of(loaded));
+            // Cuts do nothing to wood and iron.
+            Injuries.hit(player, new Injuries.Blow(Injuries.Kind.CUT, 3, "left_shin", null, null));
+            test.assertTrue(Vitals.get(player, "left_shin.cut") == 0 && Vitals.get(player, "left_shin.bleed") == 0, "it bleeds: " + Injuries.of(player));
+            test.assertTrue(strap(test, player, Items.AIR, "left_thigh") && !Prosthetics.on(player, "left_thigh"), "not taken off");
+            test.assertTrue(player.getInventory().countItem(items[grade - 1]) == 1, "it did not come back as its item");
+        }
+        test.assertTrue(speeds[0] < speeds[1] && speeds[1] < speeds[2] && speeds[2] < whole, "speeds " + speeds[0] + " " + speeds[1] + " " + speeds[2] + " " + whole);
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "prosthetic")
+    public static void aProstheticHandHoldsAndComesOffWithTheRest(GameTestHelper test) {
+        var player = hurt(test, stumps("left_forearm"));
+        test.assertTrue(Vitals.armLost(player, net.minecraft.world.entity.HumanoidArm.LEFT), "has a hand");
+        test.assertTrue(strap(test, player, Prosthetics.IRON_ARM, "left_forearm"), "not put on");
+        test.assertTrue(!Vitals.armLost(player, net.minecraft.world.entity.HumanoidArm.LEFT) && !Vitals.useless(player, InteractionHand.OFF_HAND), "cannot hold: " + Injuries.of(player));
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_upper_arm", null, null));
+        test.assertTrue(!Prosthetics.any(Injuries.of(player)), "still on: " + Injuries.of(player));
+        var dropped = test.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(3), e -> e.getItem().is(Prosthetics.IRON_ARM));
+        test.assertTrue(dropped.size() == 1, "dropped " + dropped.size());
+        dropped.forEach(ItemEntity::discard);
+        test.succeed();
+    }
+
+    /** Stone under x 0 to 4, z 0 to 8, at this height, and air above. */
+    private static void floor(GameTestHelper test, int y) {
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 8; z++) {
+                test.setBlock(x, y, z, Blocks.STONE);
+                for (int up = 1; up <= 3; up++) test.setBlock(x, y + up, z, Blocks.AIR);
+            }
+        }
+    }
+
+    private static Wheelchair chair(GameTestHelper test, boolean iron, double x, double y, double z) {
+        var chair = Wheelchair.TYPE.create(test.getLevel());
+        var at = test.absoluteVec(new Vec3(x, y, z));
+        chair.moveTo(at.x, at.y, at.z, 0, 0);
+        var saved = chair.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        saved.putBoolean("Iron", iron);
+        chair.load(saved);
+        test.getLevel().addFreshEntity(chair);
+        return chair;
+    }
+
+    /** A made-up player cannot sit, so these are whole ones, to be taken off the server again. */
+    private static ServerPlayer whole(GameTestHelper test, List<ServerPlayer> all, Vec3 at) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(at.x, at.y, at.z, 0, 0);
+        all.add(player);
+        return player;
+    }
+
+    private static void leave(GameTestHelper test, List<ServerPlayer> all) {
+        all.forEach(p -> {
+            p.stopRiding();
+            test.getLevel().getServer().getPlayerList().remove(p);
+        });
+    }
+
+    private static ServerPlayer rider(GameTestHelper test, List<ServerPlayer> all, Wheelchair chair, Map<String, Float> state) {
+        var player = whole(test, all, chair.position());
+        player.setData(Injuries.STATE, new HashMap<>(state));
+        player.setPos(chair.position());
+        test.assertTrue(player.startRiding(chair), "could not sit");
+        player.zza = 1;
+        return player;
+    }
+
+    @GameTest(template = "empty", batch = "chair", timeoutTicks = 200)
+    public static void aWheelchairIsDrivenByArms(GameTestHelper test) {
+        floor(test, 0);
+        var chairs = new Wheelchair[] {chair(test, true, 0.5, 1, 1.5), chair(test, true, 2, 1, 1.5), chair(test, true, 3.5, 1, 1.5)};
+        var all = new java.util.ArrayList<ServerPlayer>();
+        var sitter = whole(test, all, test.absoluteVec(new Vec3(0.5, 1, 2.6)));
+        chairs[0].interact(sitter, InteractionHand.MAIN_HAND);
+        test.assertTrue(sitter.getVehicle() == chairs[0], "did not sit down");
+        sitter.stopRiding();
+        test.assertTrue(sitter.getVehicle() == null, "cannot get off");
+        rider(test, all, chairs[0], stumps("left_thigh", "left_shin", "right_thigh", "right_shin"));
+        rider(test, all, chairs[1], stumps("left_forearm"));
+        rider(test, all, chairs[2], stumps("left_forearm", "right_forearm"));
+        var from = chairs[0].getZ();
+        test.succeedWhen(() -> {
+            double both = chairs[0].getZ() - from, one = chairs[1].getZ() - from, none = chairs[2].getZ() - from;
+            test.assertTrue(both > 3, "only " + both + " far");
+            test.assertTrue(one > 0.5 && one < both * 0.8, "one arm went " + one + " of " + both);
+            test.assertTrue(Math.abs(none) < 0.05, "moved without arms: " + none);
+            leave(test, all);
+            for (var chair : chairs) chair.discard();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "chair2", timeoutTicks = 200)
+    public static void aWheelchairClimbsASlabButNoBlock(GameTestHelper test) {
+        floor(test, 0);
+        for (int z = 3; z <= 8; z++) test.setBlock(1, 1, z, Blocks.STONE_SLAB);
+        test.setBlock(3, 1, 3, Blocks.STONE);
+        var slab = chair(test, true, 1.5, 1, 1.5);
+        var block = chair(test, true, 3.5, 1, 1.5);
+        var all = new java.util.ArrayList<ServerPlayer>();
+        rider(test, all, slab, Map.of());
+        rider(test, all, block, Map.of());
+        var start = slab.position();
+        test.succeedWhen(() -> {
+            test.assertTrue(slab.getZ() > start.z + 2.5 && slab.getY() > start.y + 0.4, "not up the slab: " + slab.position().subtract(start));
+            test.assertTrue(block.getY() < start.y + 0.2 && block.getZ() < start.z + 1.5, "over a full block: " + block.position().subtract(start));
+            leave(test, all);
+            slab.discard();
+            block.discard();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "chair3", timeoutTicks = 200)
+    public static void aBigFallTipsTheWheelchair(GameTestHelper test) {
+        floor(test, 0);
+        for (int z = 0; z <= 2; z++) {
+            for (int x = 1; x <= 3; x++) test.setBlock(x, 2, z, Blocks.STONE);
+        }
+        var chair = chair(test, true, 2.5, 3, 1.5);
+        var all = new java.util.ArrayList<ServerPlayer>();
+        var player = rider(test, all, chair, Map.of());
+        test.succeedWhen(() -> {
+            test.assertTrue(player.getVehicle() == null && chair.tipped(), "still sitting at " + chair.position());
+            leave(test, all);
+            chair.discard();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "chair4", timeoutTicks = 200)
+    public static void aWheelchairIsPushedFilledAndBroken(GameTestHelper test) {
+        floor(test, 0);
+        var chair = chair(test, false, 2.5, 1, 2.5);
+        var healer = test.makeMockServerPlayerInLevel();
+        var behind = test.absoluteVec(new Vec3(2.5, 1, 1.5));
+        healer.moveTo(behind.x, behind.y, behind.z, 0, 0);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 6);
+        Carry.set(healer, villager, Carry.Mode.DRAG);
+        test.assertTrue(chair.put(healer) && villager.getVehicle() == chair && Carry.by(healer) == null, "not put in");
+        chair.interact(healer, InteractionHand.MAIN_HAND);
+        test.assertTrue(chair.pushedBy(healer), "no hold on the handles");
+        var from = chair.getZ();
+        healer.setPos(behind.add(0, 0, 1.5));
+        test.succeedWhen(() -> {
+            test.assertTrue(chair.getZ() > from + 1.2, "pushed only " + (chair.getZ() - from));
+            chair.interact(healer, InteractionHand.MAIN_HAND);
+            test.assertTrue(!chair.pushedBy(healer), "cannot let go");
+            var breaker = person(test);
+            breaker.setShiftKeyDown(true);
+            chair.hurt(test.getLevel().damageSources().playerAttack(breaker), 1);
+            var items = test.getLevel().getEntitiesOfClass(ItemEntity.class, chair.getBoundingBox().inflate(2), e -> e.getItem().is(Wheelchair.WOODEN_ITEM));
+            test.assertTrue(chair.isRemoved() && items.size() == 1 && villager.isAlive(), "broke into " + items.size());
+            items.forEach(ItemEntity::discard);
+            villager.discard();
+            test.getLevel().getServer().getPlayerList().remove(healer);
+        });
+    }
 }

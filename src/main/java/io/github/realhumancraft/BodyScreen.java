@@ -210,6 +210,9 @@ public final class BodyScreen extends Screen {
                 if (Actions.fits(Actions.Kind.RESET, subject, region)) all.add(new Choice(region, -1, Actions.urgency(Actions.Kind.RESET, subject, region)));
             }
             for (String region : Anatomy.of(subject).regions()) {
+                if (Prosthetics.on(subject, region)) all.add(new Choice(region, -1, 0));
+            }
+            for (String region : Anatomy.of(subject).regions()) {
                 if (Care.pulsePoint(region) && Vitals.get(subject, region + ".lost") == 0 && all.stream().noneMatch(c -> c.region.equals(region))) all.add(new Choice(region, PULSE, 0));
             }
         } else if (kind == Actions.Kind.PULL) {
@@ -263,6 +266,7 @@ public final class BodyScreen extends Screen {
         else if (of.apply("bleed") > 0.05f) words.add("bleed");
         if (of.apply("muscle") >= 0.5f || of.apply("cut") >= 0.6f) words.add("torn");
         else if (of.apply("cut") > 0.05f) words.add("cut");
+        if (of.apply("prosthetic") > 0) words.add("prosthetic");
         for (String wound : List.of("dislocated", "loose", "hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "cast", "salve", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
         if (of.apply("bruise") >= 0.3f || of.apply("bone") >= 0.5f) words.add("swollen");
         if (of.apply("lost") == 0 && (of.apply("bone") >= 0.5f || Vitals.pain(subject, region) >= 0.4f)) words.add("hurts");
@@ -455,6 +459,8 @@ public final class BodyScreen extends Screen {
         if (Vitals.armLost(player, net.minecraft.world.entity.HumanoidArm.LEFT) || Vitals.armLost(player, net.minecraft.world.entity.HumanoidArm.RIGHT)) {
             shake += 5 * (1 - Vitals.get(player, Gait.SKILL));
         }
+        // A hook or an iron hand is no good at fine work.
+        if (Prosthetics.grade(Injuries.of(player), Gait.usual(player) == net.minecraft.world.entity.HumanoidArm.LEFT ? "left" : "right", false) > 0) shake += 10 * (1 - Gait.of(player).sure());
         return Math.min(14, shake * (subject == player ? 1.3f : 1));
     }
 
@@ -879,7 +885,7 @@ public final class BodyScreen extends Screen {
             PacketDistributor.sendToServer(new Care.Feel(subject.getId(), c.region));
             return;
         }
-        var kind = held.isEmpty() ? Actions.Kind.RESET : use;
+        var kind = held.isEmpty() ? Prosthetics.on(subject, c.region) ? Actions.Kind.UNTIE : Actions.Kind.RESET : use;
         // Read now: the server moves the chosen arrow to the end of the list.
         out = way();
         boolean steps = Actions.stepped(kind, subject, c.region);

@@ -424,3 +424,8 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Autoclave: tutup, lampu, uap | dunia | Isi air, panas di bawah, anggota di dalam | 20.0 | - | 6 | jadi (model blok dan partikel); difoto |
 | Pendingin medis: tutup, es, embun beku | dunia | Klik kanan untuk mengisi dan mengambil | seketika | - | 6 | jadi (model blok); difoto |
 | Transplantasi: bersihkan, sambung tulang, sambung pembuluh, jahit; anggota donor dipegang di tempatnya | FPP + TPP | Layar tubuh pada puntung, anggota donor di satu tangan | 30.0 | ya | 6 | jadi, memakai gerak operasi ditambah anggota donor di tempat sambungan; layar langkah difoto |
+| Prostetik: mengikat di puntung | FPP + TPP | Prostetik di tangan, klik kanan | 5.0 | - | 6 | jadi, memakai gerak bidai |
+| Prostetik ikut mengayun bersama anggota, di puntung, mayat, ragdoll, layar tubuh | FPP + TPP | Selama dipakai | seketika | ya | 6 | jadi (kotak digambar kode); difoto |
+| Kaki sendiri terlihat saat melihat ke bawah | FPP | Kaki prostetik, pandangan ke bawah | seketika | ya | 6 | jadi; difoto |
+| Duduk di kursi roda, tangan mengayuh, roda berputar | FPP + TPP | Menjalankan kursi roda | 1.0 | ya | 6 | jadi; difoto |
+| Mendorong kursi roda: tangan di pegangan | FPP + TPP | Klik kanan dari belakang | seketika | ya | 6 | jadi; difoto |

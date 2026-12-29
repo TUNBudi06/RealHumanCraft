@@ -173,6 +173,7 @@ public final class Limbs {
     }
 
     public static void shorten(HumanoidModel<?> model, LivingEntity body) {
+        WheelchairView.pose(model, body);
         var left = of(body);
         set(left.get("head"), false, model.head);
         set(hat(left.get("head")), true, model.hat);

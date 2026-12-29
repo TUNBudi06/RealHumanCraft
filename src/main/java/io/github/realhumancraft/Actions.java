@@ -19,6 +19,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
@@ -36,7 +37,7 @@ final class Actions {
         /** Numbs one place; it goes in as a painkiller does. */
         LOCAL(2, 95), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Done all at once at the end: broken off, nothing came of it. */
-        TOURNIQUET(8, 40), UNTIE(12, 40), SPLINT(9, 110), CAST(9, 110), ANTISEPTIC(10, 60), SALVE(10, 60), SUTURE(11, 150),
+        TOURNIQUET(8, 40), UNTIE(12, 40), SPLINT(9, 110), CAST(9, 110), PROSTHETIC_ARM(9, 100), PROSTHETIC_LEG(9, 100), ANTISEPTIC(10, 60), SALVE(10, 60), SUTURE(11, 150),
         /** A first aid kit: cleans, bandages and numbs one place; it moves as a bandage does. */
         KIT(5, 220),
         /** A mask with general anaesthetic over the face, and an operation that repairs what is inside. */
@@ -62,6 +63,10 @@ final class Actions {
         /** Something from a hand is used up. */
         boolean isItem() {
             return this != RESET && this != UNTIE && (work > 1 && work < 6 || work >= 8);
+        }
+
+        boolean prosthetic() {
+            return this == PROSTHETIC_ARM || this == PROSTHETIC_LEG;
         }
 
         boolean atEnd() {
@@ -176,6 +181,8 @@ final class Actions {
         final Component item;
         /** What was in the hand; an operation wears it out even when it is broken off. */
         final ItemStack tool;
+        /** What it was; a stack that has been used up forgets. */
+        final Item kindOfTool;
         /** What the other hand held, for what takes both. */
         ItemStack other;
         /** Where the patient lay or stood when it began. */
@@ -190,6 +197,7 @@ final class Actions {
             this.hand = hand;
             var held = player.getItemInHand(hand);
             tool = held;
+            kindOfTool = held.getItem();
             patientPlace = target.position();
             item = held.isEmpty() ? Component.translatable("realhumancraft.hands") : held.getHoverName().copy();
             start = player.server.getTickCount();
@@ -341,10 +349,12 @@ final class Actions {
             // Goes anywhere, also on a stump; on a whole place it does nothing.
             case BANDAGE, UNWRAP -> true;
             // One tied on what is left of a sawn limb can still come off.
-            case TOURNIQUET, UNTIE -> limb && (!lost || Vitals.get(body, region + ".tourniquet") > 0);
+            case TOURNIQUET -> limb && (!lost || Vitals.get(body, region + ".tourniquet") > 0);
+            case UNTIE -> limb && (!lost || Vitals.get(body, region + ".tourniquet") > 0 || Prosthetics.on(body, region));
+            case PROSTHETIC_ARM, PROSTHETIC_LEG -> Prosthetics.takes(body, region, kind == Kind.PROSTHETIC_LEG) || wears(kind, body, region);
             case SAW -> limb && !lost && severable(body);
             // Which limb fits depends on what is in the hand: see Grafts.
-            case TRANSPLANT -> flesh(body) && Grafts.stump(body, region);
+            case TRANSPLANT -> flesh(body) && Grafts.stump(body, region) && !Prosthetics.on(body, region);
             case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".cast") == 0;
             case CAST -> !lost && limb && Vitals.get(body, region + ".cast") == 0;
             case ANTISEPTIC, SALVE, SUTURE, RESET, KIT -> need(kind, body, region) > 0;
@@ -353,6 +363,11 @@ final class Actions {
             // A body without the usual place takes it anywhere.
             default -> !lost && (site(kind, region) || anatomy.regions().stream().noneMatch(r -> site(kind, r)));
         };
+    }
+
+    /** A prosthetic of this kind sits there; the item takes it off again. */
+    private static boolean wears(Kind kind, LivingEntity body, String region) {
+        return kind.prosthetic() && Prosthetics.on(body, region) && Prosthetics.leg(region) == (kind == Kind.PROSTHETIC_LEG);
     }
 
     /** Flesh one can saw through: nothing of bone, metal or slime; the living dead only once they are down for good. */
@@ -401,7 +416,12 @@ final class Actions {
         var kind = kindOf(player, hand);
         var target = reached(player, ask.target);
         // An empty hand has one thing to do by itself, and only by hand.
-        if (kind == null && player.getItemInHand(hand).isEmpty() && ask.steps && !ask.region.isEmpty()) kind = Kind.RESET;
+        if (kind == null && player.getItemInHand(hand).isEmpty() && !ask.region.isEmpty() && target != null)
+            kind = Prosthetics.on(target, ask.region) ? Kind.UNTIE : ask.steps ? Kind.RESET : null;
+        if (kind == Kind.TRANSPLANT && target != null && Prosthetics.on(target, ask.region)) {
+            player.displayClientMessage(Component.translatable("realhumancraft.prostheticFirst"), true);
+            return false;
+        }
         if (kind == null || target == null || !target.isAlive() && kind != Kind.SAW || Vitals.useless(player, hand)) return false;
         String region = ask.region.isEmpty() ? null : ask.region;
         if (region != null && !fits(kind, target, region)) return false;
@@ -471,6 +491,10 @@ final class Actions {
             player.displayClientMessage(Component.translatable("realhumancraft.sawOwnArm"), true);
             return false;
         }
+        if (kind.prosthetic() && !wears(kind, target, region) && !Prosthetics.healed(target, region)) {
+            player.displayClientMessage(Component.translatable("realhumancraft.stumpOpen"), true);
+            return false;
+        }
         boolean own = target == player && region.contains("arm");
         if (own && region.startsWith(left ? "left_" : "right_")) {
             // No hand reaches its own arm.
@@ -484,7 +508,7 @@ final class Actions {
         // By hand, the old one comes off and the new one goes on in one step.
         steps &= stepped(kind, target, region);
         if (kind == Kind.BANDAGE && !steps && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
-        if (kind == Kind.TOURNIQUET && Vitals.get(target, region + ".tourniquet") > 0) kind = Kind.UNTIE;
+        if (kind == Kind.TOURNIQUET && Vitals.get(target, region + ".tourniquet") > 0 || wears(kind, target, region)) kind = Kind.UNTIE;
         float ticks = arrow != null ? (SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f)) * (tool.is(Things.TWEEZERS) ? 1.5f : 1)
                 : kind == Kind.SAW && !target.isAlive() ? CORPSE_SAWS : kind.ticks, pace = Vitals.pace(player) * Gait.pace(player);
         var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth(), steps);
@@ -524,14 +548,14 @@ final class Actions {
         float most = 0;
         for (int i = 0; i < anatomy.regions().size(); i++) {
             String region = anatomy.regions().get(i);
-            if (kind == Kind.TOURNIQUET && Vitals.get(body, region + ".tourniquet") > 0) tied = region;
+            if (kind == Kind.TOURNIQUET && Vitals.get(body, region + ".tourniquet") > 0 || wears(kind, body, region)) tied = region;
             boolean lost = Vitals.get(body, region + ".lost") > 0;
             float need = need(kind, body, region);
             if (need <= most) continue;
             most = need;
             // What is gone cannot be tied; the next one towards the torso can.
             int inner = (int) anatomy.inner()[i];
-            worst = lost && inner >= 0 && kind != Kind.KIT ? anatomy.regions().get(inner) : region;
+            worst = lost && inner >= 0 && kind != Kind.KIT && !kind.prosthetic() ? anatomy.regions().get(inner) : region;
         }
         return worst != null ? worst : tied;
     }
@@ -546,6 +570,8 @@ final class Actions {
                 float bleeds = Math.max(Vitals.get(body, region + ".bleed"), torn);
                 yield limb && bleeds > 0.1f && Vitals.get(body, region + ".tourniquet") == 0 ? bleeds : 0;
             }
+            // A stump that is still open is found too, so that it can say why not.
+            case PROSTHETIC_ARM, PROSTHETIC_LEG -> Prosthetics.takes(body, region, kind == Kind.PROSTHETIC_LEG) ? Prosthetics.healed(body, region) ? 1 : 0.1f : 0;
             // A broken bone, or a joint that was just put back.
             case SPLINT, CAST -> limb && !lost && (kind == Kind.CAST || Vitals.get(body, region + ".splint") == 0) && Vitals.get(body, region + ".cast") == 0
                     ? Math.max(Vitals.get(body, region + ".bone") >= 0.5f ? Vitals.get(body, region + ".bone") : 0, Vitals.get(body, region + ".loose")) : 0;
@@ -730,9 +756,16 @@ final class Actions {
                 else state.remove(region + ".slack");
             }
             case UNTIE -> {
+                if (state.remove(region + Prosthetics.KEY) instanceof Float grade) {
+                    if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(new ItemStack(Prosthetics.item(Prosthetics.leg(region), Math.round(grade))));
+                    break;
+                }
                 state.remove(region + ".tourniquet");
                 state.remove(region + ".slack");
                 if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(new ItemStack(Things.TOURNIQUET));
+            }
+            case PROSTHETIC_ARM, PROSTHETIC_LEG -> {
+                if (r.kindOfTool instanceof Prosthetics.Prosthetic p) state.put(region + Prosthetics.KEY, (float) p.grade);
             }
             case SPLINT, CAST -> {
                 // A cast takes the place of a splint, which goes back to whoever treats.
@@ -783,8 +816,13 @@ final class Actions {
             case SURGERY -> operate(player, r, state);
             default -> {}
         }
+        var before = Injuries.of(body);
         body.setData(Injuries.STATE, state);
         Vitals.watch(body);
+        // A hand that is taken off drops what it held.
+        if (r.what.kind == Kind.UNTIE && body instanceof net.minecraft.world.entity.player.Player p) Gait.letGo(p, before);
+        // The new speed is there at once, not only with the next round.
+        if (Gait.likePerson(body) && (r.what.kind == Kind.UNTIE || r.what.kind.prosthetic())) Gait.apply(body);
         if (r.what.kind == Kind.KIT) {
             wrap(body, region, 1, FAIR, 0.5f);
             // A third of an injection, and it counts towards too much in the same way.

@@ -97,6 +97,11 @@ final class Hints {
             var held = Carry.by(player);
             if (held != null) add(all, taken, new Row(keys.keyAttack, false, held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go", false));
             if (held != null && OperatingTable.looked(player) != null) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
+            if (player.getVehicle() instanceof Wheelchair) add(all, taken, new Row(keys.keyShift, false, "get_off", false));
+            else if (mc.crosshairPickEntity instanceof Wheelchair chair && held == null) {
+                String label = chair.pushedBy(player) ? "stop_pushing" : chair.behind(player) && player.getMainHandItem().isEmpty() ? "push" : chair.getPassengers().isEmpty() ? "sit" : null;
+                if (label != null) add(all, taken, new Row(keys.keyUse, false, label, false));
+            }
             Set<Object> claimed = new HashSet<>();
             // The least urgent, so it goes after what the hands hold.
             Row watch = null;

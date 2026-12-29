@@ -4,7 +4,7 @@
 use crate::tuning::*;
 
 /// Floats of a question and of its answer; must match Gait.java.
-pub const GAIT_IN: usize = 23;
+pub const GAIT_IN: usize = 28;
 pub const GAIT_OUT: usize = 8;
 
 /// The numbers are those of Gait.Way in Java.
@@ -31,12 +31,13 @@ impl Way {
     }
 }
 
-/// One leg: whether thigh and shin are gone, then bone, muscle and the worst of what only hurts.
-struct Leg<'a>(&'a [f32]);
+/// One leg: whether thigh and shin are gone, then bone, muscle and the worst of what only hurts; and the grade of the
+/// prosthetic on it, 0 none, 1 wood, 2 iron.
+struct Leg<'a>(&'a [f32], usize);
 
 impl Leg<'_> {
     fn gone(&self) -> bool {
-        self.0[0] > 0.0 || self.0[1] > 0.0
+        self.1 == 0 && (self.0[0] > 0.0 || self.0[1] > 0.0)
     }
     /// 0 for a sound leg, 1 for one that carries nobody.
     fn bad(&self, feels: f32) -> f32 {
@@ -49,25 +50,44 @@ impl Leg<'_> {
     }
 }
 
-/// One arm: upper arm gone, forearm gone, and how badly the rest is hurt.
-struct Arm<'a>(&'a [f32]);
+/// One arm: upper arm gone, forearm gone, how badly the rest is hurt; the grade of the prosthetic on it, and how far
+/// its wearer has got used to it.
+struct Arm<'a>(&'a [f32], usize, f32);
 
 impl Arm<'_> {
+    fn lost(&self) -> bool {
+        self.0[0] > 0.0 || self.0[1] > 0.0
+    }
     fn works(&self) -> bool {
-        self.0[0] == 0.0 && self.0[1] == 0.0
+        self.1 > 0 || !self.lost()
     }
     fn strength(&self) -> f32 {
-        if self.works() {
-            1.0 - 0.6 * self.0[2].clamp(0.0, 1.0)
+        if !self.works() {
+            return 0.0;
+        }
+        let sound = 1.0 - 0.6 * self.0[2].clamp(0.0, 1.0);
+        if self.lost() {
+            sound * PEG_ARM[self.1.min(2) - 1] * used_to(self.2)
         } else {
-            0.0
+            sound
         }
     }
 }
 
+/// A new wearer is clumsy with a prosthetic; `adapted` grows from 0 to 1 over a day or two of use.
+fn used_to(adapted: f32) -> f32 {
+    PEG_NEW + (1.0 - PEG_NEW) * adapted.clamp(0.0, 1.0)
+}
+
+/// Share of the walking speed with one prosthetic leg of this grade: between hopping and the trained share.
+pub fn peg_speed(grade: usize, adapted: f32) -> f32 {
+    HOPS + (PEG_SPEED[grade.clamp(1, 2) - 1] - HOPS) * used_to(adapted)
+}
+
 /// Right leg (5), left leg (5), right arm (3), left arm (3), then: spine cut below the arms, spine cut at the neck, the
 /// hand with a crutch (0 none, 1 right, 2 left), how much pain gets through, whether pain means nothing to it, the hand
-/// that is used to work (0 right, 1 left) and how far the other one has learnt it. The answer is written in front:
+/// that is used to work (0 right, 1 left), how far the other one has learnt it, the grade of the prosthetic on the right
+/// leg, left leg, right arm and left arm, and how far their wearer is used to them. The answer is written in front:
 /// way, right leg, left leg, speed, jump and how strong and how sure the working hand is.
 pub fn gait(b: &mut [f32]) -> Option<usize> {
     let input: [f32; GAIT_IN] = b.get(..GAIT_IN)?.try_into().ok()?;
@@ -77,7 +97,9 @@ pub fn gait(b: &mut [f32]) -> Option<usize> {
 }
 
 fn answer(b: &[f32; GAIT_IN]) -> [f32; GAIT_OUT] {
-    let (legs, arms) = ([Leg(&b[..5]), Leg(&b[5..10])], [Arm(&b[10..13]), Arm(&b[13..16])]);
+    let adapted = b[27];
+    let legs = [Leg(&b[..5], b[23] as usize), Leg(&b[5..10], b[24] as usize)];
+    let arms = [Arm(&b[10..13], b[25] as usize, adapted), Arm(&b[13..16], b[26] as usize, adapted)];
     let (dead, neck, undead) = (b[16] > 0.0, b[17] > 0.0, b[20] > 0.0);
     let feels = if undead { 0.0 } else { b[19].clamp(0.0, 1.0) };
     let bad: [f32; 2] = std::array::from_fn(|i| if dead || neck { 1.0 } else { legs[i].bad(feels) });
@@ -86,8 +108,15 @@ fn answer(b: &[f32; GAIT_IN]) -> [f32; GAIT_OUT] {
     let way = way(&legs, bad, arms.iter().any(Arm::works), dead, neck, undead, supported);
     let (worst, other) = (bad[0].max(bad[1]), bad[0].min(bad[1]));
     let limps = 1.0 - LIMPS * worst - LIMPS_TOO * other;
+    // What stands on a prosthetic is slower than any flesh limp that is left, and both at once more so.
+    let pegged: Vec<usize> = legs.iter().filter(|l| l.1 > 0).map(|l| l.1.min(2)).collect();
+    let mut stands = pegged.iter().map(|&g| peg_speed(g, adapted)).fold(1.0, f32::min);
+    if pegged.len() > 1 {
+        stands *= PEG_BOTH;
+    }
+    let springs = pegged.iter().map(|&g| PEG_JUMP[g - 1]).fold(1.0, f32::min);
     let (speed, jump) = match way {
-        Way::Walk => (limps, 1.0 - LIMP_JUMPS * worst),
+        Way::Walk => (limps.min(stands), (1.0 - LIMP_JUMPS * worst).min(springs)),
         Way::Hop => (HOPS, HOP_JUMPS),
         Way::Crutch => (CRUTCHES.max(limps), HOP_JUMPS),
         Way::Crawl if arms.iter().all(Arm::works) => (CRAWLS, 0.0),
@@ -96,7 +125,9 @@ fn answer(b: &[f32; GAIT_IN]) -> [f32; GAIT_OUT] {
         Way::Still => (0.0, 0.0),
     };
     let (strength, sure) = hands(&arms, b[21] as usize, b[22].clamp(0.0, 1.0));
-    [way as u32 as f32, bad[0], bad[1], speed, jump, strength, sure, f32::from(way >= Way::Crawl)]
+    // The walk shows a limp on a prosthetic, less of one once used to it.
+    let shows: [f32; 2] = std::array::from_fn(|i| if legs[i].1 > 0 { bad[i].max(PEG_LIMP[legs[i].1.min(2) - 1] * (2.0 - used_to(adapted))) } else { bad[i] });
+    [way as u32 as f32, shows[0], shows[1], speed, jump, strength, sure, f32::from(way >= Way::Crawl)]
 }
 
 fn way(legs: &[Leg; 2], bad: [f32; 2], arm: bool, dead: bool, neck: bool, undead: bool, supported: bool) -> Way {
@@ -107,7 +138,7 @@ fn way(legs: &[Leg; 2], bad: [f32; 2], arm: bool, dead: bool, neck: bool, undead
     if dead || useless[0] && useless[1] {
         return if arm {
             Way::Crawl
-        } else if legs.iter().all(|l| l.0[0] > 0.0) {
+        } else if legs.iter().all(|l| l.0[0] > 0.0 && l.1 == 0) {
             Way::Still
         } else {
             Way::Push
@@ -171,6 +202,27 @@ mod tests {
         assert_eq!(ask(&[(0, 1.0), (5, 1.0), (10, 1.0), (13, 1.0)]).0, Way::Still);
         assert_eq!(ask(&[(17, 1.0)]).0, Way::Still);
         assert!(ask(&[(1, 1.0), (18, 2.0)]).1[3] > ask(&[(1, 1.0)]).1[3]);
+    }
+
+    #[test]
+    fn a_prosthetic_gives_back_part_of_what_was_lost() {
+        let lost = [(1, 1.0)];
+        let speed = |grade: f32, adapted: f32| ask(&[(1, 1.0), (23, grade), (27, adapted)]);
+        let (hop, wood, iron, whole) = (ask(&lost).1[3], speed(1.0, 1.0), speed(2.0, 1.0), ask(&[]).1[3]);
+        assert!(wood.0 == Way::Walk && iron.0 == Way::Walk);
+        assert!((wood.1[3] - 0.65).abs() < 0.01 && (iron.1[3] - 0.85).abs() < 0.01);
+        assert!(hop < speed(1.0, 0.0).1[3] && wood.1[3] < iron.1[3] && iron.1[3] < whole);
+        assert!(speed(1.0, 0.0).1[3] < wood.1[3] && speed(2.0, 0.0).1[3] < iron.1[3], "it takes getting used to");
+        assert!(wood.1[4] < iron.1[4] && iron.1[4] < 1.0);
+        // Limping: enough on wood to stop a sprint, not on iron.
+        assert!(wood.1[1] > 0.35 && iron.1[1] < 0.35 && iron.1[2] == 0.0);
+        let both = ask(&[(1, 1.0), (6, 1.0), (23, 1.0), (24, 1.0), (27, 1.0)]);
+        assert!(both.0 == Way::Walk && both.1[3] < wood.1[3] && both.1[3] > CRAWLS);
+        assert_eq!(ask(&[(1, 1.0), (6, 1.0), (23, 1.0)]).0, Way::Hop, "the other leg is still gone");
+        let hand = |grade: f32, adapted: f32| ask(&[(11, 1.0), (25, grade), (27, adapted)]).1;
+        assert!(hand(1.0, 0.0)[5] < hand(1.0, 1.0)[5] && hand(1.0, 1.0)[5] < hand(2.0, 1.0)[5] && hand(2.0, 1.0)[5] < 1.0);
+        assert!(hand(1.0, 1.0)[6] < hand(2.0, 1.0)[6] && hand(2.0, 1.0)[6] < 1.0, "fine work shakes");
+        assert_eq!(ask(&[(2, 0.0), (11, 1.0), (14, 1.0), (25, 2.0), (6, 1.0), (1, 1.0)]).0, Way::Crawl, "an iron hand crawls");
     }
 
     #[test]

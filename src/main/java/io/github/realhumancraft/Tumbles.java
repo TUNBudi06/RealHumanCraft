@@ -69,6 +69,10 @@ final class Tumbles {
     /** A blow has landed on someone who will survive it. */
     static void afterHit(LivingEntity victim, DamageSource source, Injuries.Blow blow, Injuries.Result result) {
         float damage = blow.damage() * 20 / victim.getMaxHealth();
+        if (victim.getVehicle() instanceof Wheelchair chair) {
+            if (damage >= Wheelchair.HARD && blow.kind() != Injuries.Kind.BURN) chair.tip(victim.position().subtract(source.getSourcePosition() == null ? victim.position() : source.getSourcePosition()).multiply(1, 0, 1).normalize().scale(0.2));
+            return;
+        }
         if (!ServerConfig.TUMBLES.get() || blow.kind() == Injuries.Kind.BURN || blow.kind() == Injuries.Kind.FALL || !person(victim)) return;
         var random = victim.getRandom();
         boolean leg = result.region().contains("thigh") || result.region().contains("shin");

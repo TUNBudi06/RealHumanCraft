@@ -20,8 +20,8 @@ import net.minecraft.world.entity.player.Player;
  */
 final class Wear {
     /** Made by art-source/firstaid.py, in tiles of 8 pixels, four to a row. */
-    private static final ResourceLocation PICTURE = Injuries.id("textures/entity/wear.png");
-    private static final int STRAP = 0, ROD = 1, CLIP = 2, WOOD = 3, CLOTH = 4, IODINE = 5, WHITE = 11;
+    static final ResourceLocation PICTURE = Injuries.id("textures/entity/wear.png");
+    static final int STRAP = 0, ROD = 1, CLIP = 2, WOOD = 3, CLOTH = 4, IODINE = 5, WHITE = 11;
     /** How far things stand off the skin, and more over a second layer of the skin. */
     private static final float OFF = 0.3f, SLEEVE = 0.25f;
 
@@ -188,7 +188,7 @@ final class Wear {
     }
 
     /** Six sides, each with the whole tile on it. */
-    private static void box(PoseStack pose, VertexConsumer out, int light, float x0, float y0, float z0, float x1, float y1, float z1, int tile, int color) {
+    static void box(PoseStack pose, VertexConsumer out, int light, float x0, float y0, float z0, float x1, float y1, float z1, int tile, int color) {
         float[][] p = {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
         int[][] sides = {{0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}, {3, 2, 1, 0}, {4, 5, 6, 7}};
         int[][] ways = {{0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {-1, 0, 0}, {0, -1, 0}, {0, 1, 0}};

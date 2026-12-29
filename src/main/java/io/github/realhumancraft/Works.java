@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -364,7 +365,7 @@ public final class Works {
         var w = of(player);
         if (w != null && w.drawn && hides(player) && w.what.kind() == Actions.Kind.TRANSPLANT) holdLimb(w, pose, buffers, light, player);
         // A splint takes a second thing into the hand: the cloth that ties it.
-        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !((w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST) && w.now[SHOWN] == 2)) return;
+        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !((w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST || w.what.kind().prosthetic()) && w.now[SHOWN] == 2)) return;
         new Drawing(w, pose, buffers, light, model, player).draw();
     }
 
@@ -395,12 +396,16 @@ public final class Works {
         void draw() {
             // Bare hands: there is no tool to draw.
             if (w.what.kind() == Actions.Kind.RESET) return;
+            // Nor when a prosthetic is taken off.
+            if (w.what.kind() == Actions.Kind.UNTIE && Minecraft.getInstance().level.getEntity(w.what.target()) instanceof LivingEntity target && Prosthetics.on(target, w.what.region())) return;
             var hand = hand(w.what.left()).sub(0, LIFT, 0);
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";
                 case UNWRAP, KIT -> "bandage";
                 case UNTIE -> "tourniquet";
                 case SPLINT -> w.now[SHOWN] == 2 ? "bandage" : "splint";
+                // First the prosthetic itself, then the strap that holds it.
+                case PROSTHETIC_ARM, PROSTHETIC_LEG -> w.now[SHOWN] == 2 ? "bandage" : "";
                 case SALVE -> "salve";
                 case SUTURE -> "suture_kit";
                 // The same syringe goes into the arm.
@@ -413,6 +418,15 @@ public final class Works {
             };
             float pressed = w.now[PLUNGER];
             var free = read(FREE);
+            if (name.isEmpty()) {
+                pose.pushPose();
+                pose.translate(hand.x / 16, hand.y / 16, hand.z / 16);
+                pose.mulPose(Axis.ZP.rotationDegrees(180));
+                Minecraft.getInstance().getItemRenderer().renderStatic(player.getItemInHand(player.getMainHandItem().getItem() instanceof Prosthetics.Prosthetic ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND),
+                        net.minecraft.world.item.ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers, player.level(), 0);
+                pose.popPose();
+                return;
+            }
             if (name.equals("bandage")) {
                 bandage(hand, free, pressed);
                 return;

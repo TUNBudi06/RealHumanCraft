@@ -109,6 +109,14 @@ final class GoreScenes {
             new Scene("transplant_player_leg", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "graft realhumancraft:remains left_shin", "item replace entity @s weapon.mainhand with minecraft:air", "feet"),
             new Scene("autoclave", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "autoclaves", "down"),
             new Scene("medical_cooler", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "coolers", "down"),
+            new Scene("prosthetic_leg_wood", 90, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim amputate left_shin", "bodysim stabilize", CLEAN, "peg left_shin 1", "walk", "feet"),
+            new Scene("prosthetic_leg_iron", 90, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim amputate right_thigh", "bodysim stabilize", CLEAN, "peg right_thigh 2", "walk", "feet"),
+            new Scene("prosthetic_arm_wood", 20, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim amputate right_forearm", "bodysim stabilize", CLEAN, "peg right_forearm 1"),
+            new Scene("prosthetic_arm_iron", 20, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim amputate right_upper_arm", "bodysim stabilize", CLEAN, "peg right_upper_arm 2"),
+            new Scene("wheelchair_wood", 24, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "bodysim amputate left_shin", "bodysim stabilize", "chair sit wood", "forward"),
+            new Scene("wheelchair_iron", 24, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "chair sit iron", "forward"),
+            new Scene("wheelchair_iron_then", 10, "down"),
+            new Scene("wheelchair_push", 24, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "chair push iron", "forward", "down"),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 

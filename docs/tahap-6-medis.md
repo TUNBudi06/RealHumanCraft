@@ -107,6 +107,23 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - **Sesudahnya:** anggota baru lemah kira-kira dua hari (lebih cepat kalau istirahat dan kenyang). Anggota orang lain ditolak pelan-pelan (nyeri, demam, lalu jaringannya mati) kecuali minum obat imunosupresan (satu dosis sehari, infeksi jadi lebih mudah). Anggota sendiri tidak pernah ditolak. Anggota zombie yang tidak steril bisa membawa infeksinya.
 - **Tampilan:** kulit donor dengan jahitan di sambungan. Bertahan setelah respawn seperti cacat lain; kalau dipotong lagi, potongannya masih tampak milik donor.
 
+## Prostetik
+
+- Empat barang: kaki pasak kayu, kaki besi bersendi, lengan pengait, tangan besi. Dipasang (sekitar 5 detik) di puntung yang sudah sembuh: tidak terbuka, tidak berdarah, tanpa torniket. Dilepas dengan tangan kosong di layar tubuh, atau dengan barang yang sama. Anggota yang masih ada tidak bisa dipasangi; transplantasi harus melepasnya dulu.
+- **Kaki:** berjalan pincang, bukan melompat satu kaki atau merangkak. Kecepatan sesudah terbiasa: kayu 65%, besi 85% (dua-duanya prostetik sedikit lebih lambat). Lompat lebih rendah. Kayu tidak bisa lari.
+- **Lengan:** bisa memegang, memasang, dan kerja dua tangan lagi, lebih lemah dan lambat (kayu 50%, besi 75%), dan lebih goyang saat menjahit.
+- Pemakai baru mulai dari 60% dan terbiasa setelah dipakai bergerak sekitar satu hari Minecraft.
+- Tidak bisa luka atau sakit; pukulan hanya berbunyi. Pukulan sangat keras bisa mematahkan yang kayu atau melepas yang besi. Kalau sisa anggotanya terpotong, prostetiknya jatuh sebagai barang. Ikut dibawa setelah respawn seperti cacat lain.
+
+## Kursi roda
+
+- Kayu (60% kecepatan jalan) dan besi (90%). Klik kanan barang di lantai untuk meletakkan, klik kanan kursi untuk duduk, Shift untuk turun. Beberapa pukulan, atau Shift sambil memukul, membongkarnya jadi barang.
+- W/S maju dan mundur, **A/D berbelok**. Perlu paling sedikit satu lengan; dua lebih cepat; lengan prostetik dihitung sebagian. Yang pingsan tidak bisa menjalankan.
+- Naik slab dan tangga, tidak pernah satu blok penuh. Menggelinding sendiri di turunan kecil. Jatuh lebih dari sekitar satu blok, atau pukulan keras, membuatnya terbalik dan penumpang terlempar (klik kanan untuk menegakkan).
+- Orang lain bisa mendorong: klik kanan dari belakang dengan tangan kosong, klik lagi untuk melepas. Pendorong berjalan lebih pelan, hanya satu orang.
+- Tubuh yang sedang dibawa bisa didudukkan (tombol bawa atau klik kanan sambil melihat kursinya). Shift-klik kanan menurunkan penumpang yang pingsan.
+- Villager bisa naik sendiri seperti ke perahu kalau kursinya kosong; bentuk duduk villager mengikuti bawaan Minecraft.
+
 ## Belum ada
 
 - Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
@@ -116,7 +133,8 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
-- Prostetik, kursi roda, tas medis, tandu.
+- Tas medis, tandu.
+- Prostetik dan kursi roda belum dicoba dua pemain atau dengan tombol sungguhan (mendorong, berbelok, turunan, anak tangga). Gerak mengikat, ragdoll, mayat, dan layar tubuh dengan prostetik belum difoto. Lengan terlipat villager tidak digambari prostetik.
 - Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Pilihan bonus/kutukan untuk anggota zombie tidak dibuat. Lengan penduduk desa dan kerangka tidak bisa jadi donor. Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
 - Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.

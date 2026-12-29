@@ -244,3 +244,25 @@ model('medical_cooler', hollow(CAP, 10) + cross_front + shut, view([30, 225, 0],
 
 png('textures/item/firstaid.png')
 png('textures/entity/wear.png')
+
+# Prosthetics: the peg leg and the jointed one, the hook and the iron hand, standing as they are worn.
+model('wooden_prosthetic_leg', [box(5, 12, 5, 11, 16, 11, WOOD), box(4.8, 13, 4.8, 11.2, 14.5, 11.2, STRAP), box(6, 7, 6, 10, 12, 10, WOOD), box(6.8, 1.5, 6.8, 9.2, 7, 9.2, WOOD),
+                                box(6.4, 0, 6.4, 9.6, 1.5, 9.6, THREAD)], view([10, -30, -25], 0.95, 0.65))
+model('iron_prosthetic_leg', [box(5, 12, 5, 11, 16, 11, STEEL), box(4.8, 13, 4.8, 11.2, 14.5, 11.2, STRAP), box(5.4, 8, 7.2, 6.8, 12, 8.8, STEEL), box(9.2, 8, 7.2, 10.6, 12, 8.8, STEEL),
+                              box(4.8, 6.4, 6.6, 11.2, 8.2, 9.4, ROD), box(7, 1.5, 7, 9, 6.4, 9, ROD), box(5.6, 0, 3.5, 10.4, 1.5, 10, STEEL)], view([10, -30, -25], 0.95, 0.65))
+model('wooden_prosthetic_arm', [box(5.2, 12, 5.2, 10.8, 16, 10.8, WOOD), box(5, 13, 5, 11, 14.5, 11, STRAP), box(6.6, 6, 6.6, 9.4, 12, 9.4, WOOD), box(6.2, 5, 6.2, 9.8, 6, 9.8, CLIP),
+                                box(7.4, 1, 7.4, 8.6, 5, 8.6, STEEL), box(7.4, 0, 4, 8.6, 1.2, 8.6, STEEL), box(7.4, 1.2, 4, 8.6, 3.5, 5.2, STEEL)], view([10, 60, -25], 0.95, 0.65))
+model('iron_prosthetic_arm', [box(5.2, 12, 5.2, 10.8, 16, 10.8, STEEL), box(5, 13, 5, 11, 14.5, 11, STRAP), box(6, 6, 7.3, 7.2, 12, 8.7, STEEL), box(8.8, 6, 7.3, 10, 12, 8.7, STEEL),
+                              box(5.8, 5, 6.4, 10.2, 6, 9.6, ROD), box(5.4, 2.5, 6.8, 10.6, 5, 9.2, STEEL), box(5.6, 0, 6.8, 6.8, 2.5, 8, ROD), box(7.4, 0, 6.8, 8.6, 2.5, 8, ROD),
+                              box(9.2, 0, 6.8, 10.4, 2.5, 8, ROD), box(10.8, 2, 7, 12, 4.5, 8.4, ROD)], view([10, -30, -25], 0.95, 0.65))
+
+# Wheelchairs: two big wheels, two small ones ahead, seat, back and handles.
+def chair(frame, seat):
+    big = lambda x: [box(x, 1, 7, x + 1, 9, 13, frame), box(x, 2, 6, x + 1, 8, 14, frame), box(x - 0.2, 4.2, 9.2, x + 1.2, 5.8, 10.8, THREAD)]
+    return big(2) + big(13) + [box(3.5, 6, 4, 12.5, 7, 12, seat), box(3.5, 7, 11, 12.5, 15, 12, seat), box(3.5, 13, 12, 4.5, 14, 14.5, THREAD), box(11.5, 13, 12, 12.5, 14, 14.5, THREAD),
+                               box(3.5, 8.5, 4, 4.5, 9.5, 11, frame), box(11.5, 8.5, 4, 12.5, 9.5, 11, frame), box(4, 0, 2, 5, 2.5, 4.5, THREAD), box(11, 0, 2, 12, 2.5, 4.5, THREAD),
+                               box(4.2, 2.5, 2.8, 4.8, 6, 3.6, frame), box(11.2, 2.5, 2.8, 11.8, 6, 3.6, frame), box(4, 1.5, 1, 12, 2, 3, frame)]
+
+
+model('wooden_wheelchair', chair(WOOD, CLOTH), view([25, 45, 0], 0.9, 0.5))
+model('iron_wheelchair', chair(STEEL, STRAP), view([25, 45, 0], 0.9, 0.5))

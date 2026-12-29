@@ -73,7 +73,7 @@ final class Keys {
         var held = Carry.by(player);
         if (held == null) return null;
         if (player.isShiftKeyDown()) return held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go";
-        if (OperatingTable.looked(player) != null) return "lay_body";
+        if (OperatingTable.looked(player) != null || Wheelchair.looked(player) != null) return "lay_body";
         return held.mode() == Carry.Mode.DRAG && held.mass() <= Carry.HEAVY && !player.isInWater() ? "shoulder" : "put_down";
     }
 

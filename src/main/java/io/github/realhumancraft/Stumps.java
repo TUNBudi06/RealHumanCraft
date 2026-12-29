@@ -118,6 +118,8 @@ final class Stumps<T extends LivingEntity, M extends EntityModel<T>> extends Ren
         var left = Limbs.leftOf(part.part());
         var box = Limbs.box(part.part());
         if (left == null || box == null) return;
+        // Before the next: taking another picture's buffer ends the one that is being filled.
+        ProstheticView.draw(part, left, box, pose, buffers, light, body);
         boolean far = body.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > FAR * FAR;
         var show = new Show(part, box, sleeve, tone(body, skin, box), body, far, pose, buffers.getBuffer(RenderType.entityCutoutNoCull(PICTURE)), light);
         if (left.head()) {

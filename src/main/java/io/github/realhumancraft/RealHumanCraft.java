@@ -138,6 +138,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.isCanceled()) Undead.rise(e.getEntity());
             if (!e.getEntity().level().isClientSide) {
+                Prosthetics.died(e.getEntity());
                 Pieces.died(e.getEntity(), e.getEntity().level());
                 Fallen.start(e.getEntity(), Dying.of(e.getEntity(), e.getSource()));
                 Journal.onDeath(e.getEntity(), e.getSource());
@@ -293,6 +294,13 @@ public final class RealHumanCraft {
             }
             if (e.getItemStack().isEmpty() && e.getTarget() instanceof LivingEntity piece && Pieces.is(piece) && !piece.isAlive() && !Vitals.useless(e.getEntity(), e.getHand())) {
                 if (e.getEntity() instanceof ServerPlayer p) Pieces.take(p, piece);
+                e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
+                e.setCanceled(true);
+                return;
+            }
+            // Hands that carry a body are full, but this is where it can be put.
+            if (e.getTarget() instanceof Wheelchair chair && Carry.by(e.getEntity()) != null) {
+                if (e.getEntity() instanceof ServerPlayer p) chair.put(p);
                 e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
                 e.setCanceled(true);
                 return;

@@ -150,6 +150,7 @@ public final class Reactions {
 
     /** The most pressing thing a body shows, or "". */
     static String condition(AbstractClientPlayer player) {
+        if (player.getVehicle() instanceof Wheelchair) return "";
         // A ragdoll already shows how someone lies there, and Rust how they sink to their knees.
         if (Vitals.falling(player) || !player.isAlive() || player.isSpectator() || Ragdolls.of(player) != null && Vitals.out(player)) return "";
         if (Vitals.out(player)) return "faint";

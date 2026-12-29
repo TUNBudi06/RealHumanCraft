@@ -96,7 +96,8 @@ final class Vitals {
 
     /** Nothing holds this body up: unconscious, knocked over or carried. It lies there as a ragdoll. */
     static boolean limp(LivingEntity entity) {
-        return out(entity) || get(entity, TUMBLE) > 0;
+        // A wheelchair holds up whoever sits in it.
+        return (out(entity) || get(entity, TUMBLE) > 0) && !(entity.getVehicle() instanceof Wheelchair);
     }
 
     /** Limp, or resting on the floor. */
@@ -111,6 +112,7 @@ final class Vitals {
     /** Gone, hanging by its skin, or without enough fingers to hold anything. */
     static boolean armLost(Map<String, Float> state, HumanoidArm arm) {
         String side = arm == HumanoidArm.LEFT ? "left" : "right";
+        if (Prosthetics.grade(state, side, false) > 0 && !state.containsKey(side + "_upper_arm.hang")) return false;
         return state.containsKey(side + "_forearm.lost") || state.containsKey(side + "_forearm.hang") || state.containsKey(side + "_upper_arm.hang") || fingers(state, side) < 2;
     }
 
@@ -122,7 +124,7 @@ final class Vitals {
     /** What a hand can't do at all: its owner lies down, or it is gone. */
     static boolean useless(Player player, InteractionHand hand) {
         var arm = hand == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
-        return down(player) || armLost(player, arm) || Carry.by(player) != null;
+        return down(player) || out(player) || armLost(player, arm) || Carry.by(player) != null;
     }
 
     /** Legs that carry nobody. */
@@ -141,7 +143,7 @@ final class Vitals {
     /** Anything worse than a bruise. */
     static boolean injured(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
-                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && !e.getKey().endsWith(".graft") && !e.getKey().endsWith(".foreign") && e.getValue() > 0.1f);
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && !e.getKey().endsWith(".graft") && !e.getKey().endsWith(".foreign") && !e.getKey().endsWith(Prosthetics.KEY) && e.getValue() > 0.1f);
     }
 
     /** How badly someone wants to vomit and sways, 0 to 1. */
@@ -397,7 +399,7 @@ final class Vitals {
         }
         if (body instanceof ServerPlayer player) {
             // Three to six seconds, by how bad it was.
-            if (wasOut && !out(player)) {
+            if (wasOut && !out(player) && !(player.getVehicle() instanceof Wheelchair)) {
                 if (get(player, REST) >= OperatingTable.ON) OperatingTable.settle(player);
                 else react(player, "wake", WAKING / (3 + 3 * Math.min(1, get(player, "vital.weak"))) * Mth.lerp(0.5f, 1, pace(player)));
             }
@@ -490,6 +492,7 @@ final class Vitals {
             if (key.endsWith(".lost")) kept.put(key, GROWN_OVER);
             if (key.endsWith(".at") || key.endsWith(".digits")) kept.put(key, value);
             if (key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
+            if (key.endsWith(Prosthetics.KEY) || key.equals(Prosthetics.ADAPT)) kept.put(key, value);
             // A new limb stays what it is, and so does its trouble.
             if (key.endsWith(".graft") || key.endsWith(".flaw") || key.endsWith(".foreign") || key.endsWith(".reject")) kept.put(key, value);
             // A damaged brain or heart would kill again at once.
@@ -525,7 +528,7 @@ final class Vitals {
     /** Runs on both sides, since the state may arrive at any moment. */
     static void checkSize(Player player) {
         // Minecraft's own crawling, for its box and its eyes.
-        boolean crawls = crawls(player) && !down(player);
+        boolean crawls = crawls(player) && !down(player) && !(player.getVehicle() instanceof Wheelchair);
         if (crawls != (player.getForcedPose() == Pose.SWIMMING)) player.setForcedPose(crawls ? Pose.SWIMMING : null);
         // Turning the head must not turn someone who lies on the floor.
         if (down(player)) {

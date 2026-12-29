@@ -90,7 +90,7 @@ final class Net {
             "vital.anaesthesia", "vital.inhaled", "vital.immune");
 
     /** What limbs look like that are not whole. */
-    private static final List<String> SHAPE = List.of("at", "digits", "hang");
+    private static final List<String> SHAPE = List.of("at", "digits", "hang", "prosthetic");
 
     /** How each key travels. Exact ones decide about rules that both sides must agree on. */
     private record Key(int number, boolean mine, boolean visible, boolean exact) {}

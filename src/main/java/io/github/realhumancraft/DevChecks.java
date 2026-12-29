@@ -791,6 +791,49 @@ final class DevChecks {
                 server.execute(() -> Vitals.react(server.getPlayerList().getPlayers().getFirst(), command.substring(REACT.length())));
                 continue;
             }
+            // "peg left_shin 1" straps a prosthetic of that grade on.
+            if (command.startsWith("peg ")) {
+                String[] words = command.split(" ");
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var state = Injuries.copy(Injuries.of(p));
+                    // Healed over, as it has to be.
+                    state.replaceAll((key, value) -> key.endsWith(".lost") ? Vitals.GROWN_OVER : value);
+                    state.keySet().removeIf(key -> key.endsWith(".bleed"));
+                    state.put(words[1] + Prosthetics.KEY, Float.parseFloat(words[2]));
+                    state.put(Prosthetics.ADAPT, 1f);
+                    p.setData(Injuries.STATE, state);
+                    Vitals.watch(p);
+                });
+                continue;
+            }
+            // "chair sit iron" seats the player, "chair push wood" hands them the handles with a husk in it.
+            if (command.startsWith("chair ")) {
+                String[] words = command.split(" ");
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var chair = Wheelchair.TYPE.create(p.serverLevel());
+                    boolean push = words[1].equals("push");
+                    var at = p.position().add(Vec3.directionFromRotation(0, p.getYRot()).scale(push ? 0.95 : 0));
+                    chair.moveTo(at.x, at.y, at.z, p.getYRot(), 0);
+                    var tag = chair.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                    tag.putBoolean("Iron", words[2].equals("iron"));
+                    chair.load(tag);
+                    p.serverLevel().addFreshEntity(chair);
+                    p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                    if (!push) p.startRiding(chair);
+                    else {
+                        var patient = EntityType.HUSK.create(p.serverLevel());
+                        patient.moveTo(chair.position());
+                        patient.setNoAi(true);
+                        patient.setSilent(true);
+                        p.serverLevel().addFreshEntity(patient);
+                        patient.startRiding(chair);
+                        chair.grab(p);
+                    }
+                });
+                continue;
+            }
             if (command.startsWith("gore ")) {
                 ClientConfig.GORE.set(ClientConfig.Gore.valueOf(command.substring(5)));
                 continue;
@@ -1756,7 +1799,8 @@ final class DevChecks {
                     state.putAll(Map.of("left_upper_arm.tourniquet", 0.01f, "right_thigh.tourniquet", 0.01f, "right_forearm.splint", 1f, "left_shin.splint", 1f, "left_forearm.bandage", 1f, "left_forearm.tight", 1f, "chest.iodine", 1f, "right_forearm.bone", 0.6f, "left_shin.bone", 0.6f));
                     state.putAll(Map.of("right_shin.cast", 1f, "right_shin.bone", 0.6f, "right_upper_arm.cast", 0.5f, "right_upper_arm.bone", 0.6f));
                     for (String region : List.of("chest", "left_forearm", "left_thigh", "right_shin")) {
-                        state.put(region + ".cut", 0.5f);
+                        // As small as stitching leaves it: a wider one tears them open at once.
+                        state.put(region + ".cut", 0.25f);
                         Marks.stitch(body, region, state);
                     }
                     body.setData(Injuries.STATE, state);
@@ -1912,6 +1956,8 @@ final class DevChecks {
                     if (!late && !player.getInventory().getItem(5).isEmpty()) return;
                     RealHumanCraftClient.panelOpen = false;
                     there.accept(p -> {
+                        // Nobody who still lies there from the check before can treat anyone.
+                        p.setData(Injuries.STATE, new HashMap<>());
                         // Bodies left over from before would be in the picture.
                         server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4), "bodysim corpses clear");
                         var villager = EntityType.VILLAGER.create(p.serverLevel());

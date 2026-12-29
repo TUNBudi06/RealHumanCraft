@@ -136,6 +136,15 @@ pub const USELESS: f32 = 0.85;
 pub const LIMPS: f32 = 0.65;
 pub const LIMPS_TOO: f32 = 0.2;
 pub const HOPS: f32 = 0.42;
+/// Prosthetics, wood then iron: share of the walking speed once used to them, how high they jump, how much the walk
+/// shows a limp and what a hand of each can do. `PEG_NEW` of that is there on the first day.
+pub const PEG_SPEED: [f32; 2] = [0.65, 0.85];
+pub const PEG_JUMP: [f32; 2] = [0.88, 0.94];
+pub const PEG_LIMP: [f32; 2] = [0.42, 0.18];
+pub const PEG_ARM: [f32; 2] = [0.5, 0.75];
+pub const PEG_NEW: f32 = 0.6;
+/// What is left of that speed when both legs are prosthetics.
+pub const PEG_BOTH: f32 = 0.92;
 pub const CRUTCHES: f32 = 0.62;
 /// Minecraft itself crawls at a third of its usual speed, on top of these.
 pub const CRAWLS: f32 = 0.55;

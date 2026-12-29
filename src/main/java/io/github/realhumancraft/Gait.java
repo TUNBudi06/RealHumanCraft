@@ -45,7 +45,7 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
     }
 
     /** Must match GAIT_IN in gait.rs. */
-    private static final int INPUT = 23;
+    private static final int INPUT = 28;
     /** How much of a broken limb a joint is that was just put back. */
     private static final float LOOSE_JOINT = 0.4f;
     static final Gait SOUND = new Gait(Way.WALK, 0, 0, 1, 1, 1, 1);
@@ -122,7 +122,7 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         }
         for (var arm : ARMS) {
             for (String part : arm) in[at++] = gone(state, part, arm[0]);
-            in[at++] = Math.max(Math.max(worst(state, arm, List.of(".bone", ".muscle", ".dislocated")), LOOSE_JOINT * worst(state, arm, List.of(".loose"))), FINGERS * (1 - Vitals.fingers(state, arm[1].startsWith("left") ? "left" : "right") / 5f));
+            in[at++] = Math.max(Math.max(worst(state, arm, List.of(".bone", ".muscle", ".dislocated")), LOOSE_JOINT * worst(state, arm, List.of(".loose"))), Prosthetics.grade(state, arm[1].startsWith("left") ? "left" : "right", false) > 0 ? 0 : FINGERS * (1 - Vitals.fingers(state, arm[1].startsWith("left") ? "left" : "right") / 5f));
             // A whole cast keeps the arm stiff; for legs Rust counts it into the limp.
             if (worst(state, arm, List.of(".cast")) > 0.6f) in[at - 1] = Math.max(in[at - 1], CAST_STIFF);
         }
@@ -133,6 +133,12 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         in[20] = Bodies.of(body) == Bodies.Kind.FLESH ? 0 : 1;
         in[21] = usual(body) == HumanoidArm.RIGHT ? 0 : 1;
         in[22] = state.getOrDefault(SKILL, 0f);
+        int rightLeg = Prosthetics.grade(state, "right", true), leftLeg = Prosthetics.grade(state, "left", true);
+        in[23] = rightLeg;
+        in[24] = leftLeg;
+        in[25] = Prosthetics.grade(state, "right", false);
+        in[26] = Prosthetics.grade(state, "left", false);
+        in[27] = state.getOrDefault(Prosthetics.ADAPT, 0f);
         numbers.asFloatBuffer().put(in);
         if (Engine.Part.BODIES.ready()) {
             int written = NativeEngine.bodyGait(numbers);
@@ -141,9 +147,10 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
             Engine.Part.BODIES.failed(written);
         }
         // Without Rust: just enough to get about.
-        boolean right = in[0] + in[1] > 0, left = in[5] + in[6] > 0, arms = in[10] + in[11] == 0 || in[13] + in[14] == 0;
+        boolean right = in[0] + in[1] > 0 && rightLeg == 0, left = in[5] + in[6] > 0 && leftLeg == 0, arms = in[10] + in[11] == 0 || in[13] + in[14] == 0 || in[25] + in[26] > 0;
         if (in[16] + in[17] > 0 || right && left) return new Gait(Way.CRAWL, 1, 1, 0.4f, 0, arms ? 1 : 0, 1);
-        return right || left ? new Gait(Way.HOP, right ? 1 : 0, left ? 1 : 0, 0.42f, 0.92f, arms ? 1 : 0, 1) : new Gait(Way.WALK, 0, 0, 1, 1, arms ? 1 : 0, 1);
+        return right || left ? new Gait(Way.HOP, right ? 1 : 0, left ? 1 : 0, 0.42f, 0.92f, arms ? 1 : 0, 1)
+                : new Gait(Way.WALK, 0, 0, Math.min(rightLeg, leftLeg) == 1 || rightLeg + leftLeg == 1 ? 0.65f : rightLeg + leftLeg > 0 ? 0.85f : 1, 1, arms ? 1 : 0, 1);
     }
 
     /** The hand someone was born to use; the client only needs its own, and that comes from Minecraft's setting. */
@@ -208,8 +215,10 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         shot.setDeltaMovement(way.add(p.getRandom().nextGaussian() * off, p.getRandom().nextGaussian() * off, p.getRandom().nextGaussian() * off));
     }
 
-    /** The other hand learns by doing. Returns what it knows after {@code seconds}. */
+    /** The other hand learns by doing, and a prosthetic is got used to on the move. */
     static void learn(ServerPlayer player, Map<String, Float> after, float seconds) {
+        if (Prosthetics.any(after) && (player.swinging || player.isUsingItem() || !Vitals.still(player)))
+            after.merge(Prosthetics.ADAPT, seconds / LEARNING, (a, b) -> Math.min(1, a + b));
         if (!Vitals.armLost(player, usual(player)) || armless(player) || !player.swinging && !player.isUsingItem()) return;
         after.merge(SKILL, seconds / LEARNING, (a, b) -> Math.min(1, a + b));
     }

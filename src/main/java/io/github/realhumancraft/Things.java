@@ -79,7 +79,7 @@ final class Things {
     }
 
     /** Something that is given to a body step by step; see {@link Actions}. */
-    static final class Treatment extends Thing {
+    static class Treatment extends Thing {
         final Actions.Kind kind;
 
         Treatment(Actions.Kind kind) {
@@ -259,6 +259,10 @@ final class Things {
         use.accept("antiseptic", ANTISEPTIC);
         use.accept("suture_kit", SUTURE_KIT);
         use.accept("cast", CAST);
+        use.accept("wooden_prosthetic_leg", Prosthetics.WOODEN_LEG);
+        use.accept("iron_prosthetic_leg", Prosthetics.IRON_LEG);
+        use.accept("wooden_prosthetic_arm", Prosthetics.WOODEN_ARM);
+        use.accept("iron_prosthetic_arm", Prosthetics.IRON_ARM);
         use.accept("burn_salve", BURN_SALVE);
         use.accept("first_aid_kit", FIRST_AID_KIT);
         use.accept("local_anaesthetic", LOCAL_ANAESTHETIC);
@@ -271,6 +275,8 @@ final class Things {
         use.accept("autoclave", AUTOCLAVE);
         use.accept("medical_cooler", COOLER);
         use.accept("immunosuppressant", IMMUNOSUPPRESSANT);
+        use.accept("wooden_wheelchair", Wheelchair.WOODEN_ITEM);
+        use.accept("iron_wheelchair", Wheelchair.IRON_ITEM);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);
@@ -286,6 +292,7 @@ final class Things {
         each((name, item) -> e.register(Registries.ITEM, Injuries.id(name), () -> item));
         e.register(Registries.ITEM, Injuries.id("severed_part"), () -> SEVERED);
         e.register(Registries.ENTITY_TYPE, Injuries.id("remains"), () -> REMAINS);
+        e.register(Registries.ENTITY_TYPE, Injuries.id("wheelchair"), () -> Wheelchair.TYPE);
         e.register(Registries.CREATIVE_MODE_TAB, Injuries.id("items"), () -> CreativeModeTab.builder().title(Component.literal("RealHumanCraft"))
                 .icon(() -> new ItemStack(FORCEPS)).displayItems((p, out) -> each((name, item) -> out.accept(item))).build());
     }

@@ -72,6 +72,7 @@ public final class RealHumanCraftClient {
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Things.REMAINS, PieceView.Renderer::new));
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Wheelchair.TYPE, WheelchairView.Renderer::new));
         modBus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new PieceView.Item(), Things.SEVERED));
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
@@ -98,6 +99,7 @@ public final class RealHumanCraftClient {
             }
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+                ProstheticView.ownLegs(e);
                 RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
                 GhostView.drawWorld(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 HitboxView.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);

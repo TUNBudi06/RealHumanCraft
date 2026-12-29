@@ -137,8 +137,14 @@ final class Injuries {
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());
         if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
         boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, e.getSource());
+        var pegs = Prosthetics.worn(of(victim));
         var result = hit(victim, blow, ours);
         if (result != null && blow.arrow != null) Stuck.takeTrident(e.getSource());
+        // Wood and iron neither bleed nor hurt.
+        if (result != null && pegs.contains(result.region) && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.PROJECTILE || kind == Kind.BLUNT || kind == Kind.BITE)) {
+            e.setNewDamage(0);
+            return;
+        }
         // Armour that stops the teeth stops the infection.
         if (result != null && kind == Kind.BITE && e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.monster.Zombie && result.letIn > 0.3f) Undead.bitten(victim, result.region);
         if (result != null) Scrapes.after(victim, e.getSource(), e.getNewDamage());
@@ -220,7 +226,8 @@ final class Injuries {
 
         // Everyone's body counts as 20 health points, so a hit that nearly kills a hen also tears it apart.
         in.asFloatBuffer().put(input.elements(), 0, input.size());
-        for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, state.getOrDefault(anatomy.keys().get(i), 0f));
+        var pegs = Prosthetics.worn(state);
+        for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, Prosthetics.hides(pegs, anatomy.keys().get(i)) ? 0 : state.getOrDefault(anatomy.keys().get(i), 0f));
 
         Engine.hit(in, used, out, RESULT + size);
 
@@ -250,6 +257,7 @@ final class Injuries {
                 else after.remove(r + ".cast");
             }
         }
+        if (!pegs.isEmpty()) Prosthetics.afterHit(victim, anatomy, state, after, result.region, blow.damage * 20 / victim.getMaxHealth());
         victim.setData(STATE, after);
         Vitals.watch(victim);
         LAST_HIT.put(victim, result.region);
@@ -301,6 +309,10 @@ final class Injuries {
                 return;
             }
             String layer = key.substring(dot + 1);
+            if (layer.equals("prosthetic")) {
+                lines.add(name(key.substring(0, dot)).append(": ").append(Component.translatable("realhumancraft.layer.prosthetic" + Math.round(value))));
+                return;
+            }
             if (layer.equals("lost")) {
                 regions.put(key.substring(0, dot), name(key.substring(0, dot)).append(": ").append(Component.translatable("realhumancraft.layer.lost")));
                 return;
