@@ -106,6 +106,10 @@ model('antiseptic', [box(5, 0, 5, 11, 9, 11, AMBER), box(4.9, 2, 4.9, 11.1, 7, 1
 model('cast', [box(4, 3, 4, 12, 13, 12, CAP), box(5, 2, 5, 11, 14, 11, CLOTH), box(11, 3, 4, 14.5, 13, 5, CAP)], view([25, -35, 0], 0.95))
 # Burn salve: a low jar of amber glass with a white lid and a label with a cross.
 model('burn_salve', [box(4, 0, 4, 12, 5, 12, AMBER), box(3.9, 1, 3.9, 12.1, 4, 12.1, LABEL), box(3.6, 5, 3.6, 12.4, 7.5, 12.4, CAP)], view([35, -30, 0], 0.95))
+# First aid kit: a white case with a handle and a green cross on its front and lid.
+model('first_aid_kit', [box(2, 0, 5, 14, 9, 11, CAP), box(5, 2, 11, 11, 7.5, 11.2, LABEL), box(5, 9, 5.5, 11, 9.2, 10.5, LABEL),
+                        box(5.5, 9, 7.5, 6.5, 11, 8.5, STEEL), box(9.5, 9, 7.5, 10.5, 11, 8.5, STEEL), box(5.5, 11, 7.5, 10.5, 12, 8.5, STEEL)],
+      view([25, -30, 0], 0.95))
 
 
 def needle(x, y, z):

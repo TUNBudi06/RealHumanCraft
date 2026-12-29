@@ -418,6 +418,8 @@
   "item.realhumancraft.cast.help": "For a broken arm or leg: holds better than a splint until a hard blow cracks it",
   "item.realhumancraft.burn_salve": "Burn salve",
   "item.realhumancraft.burn_salve.help": "For a burn: it heals sooner and hurts less",
+  "item.realhumancraft.first_aid_kit": "First aid kit",
+  "item.realhumancraft.first_aid_kit.help": "Cleans, bandages and numbs one wound; four uses",
   "item.realhumancraft.suture_kit": "Suture kit",
   "item.realhumancraft.suture_kit.help": "Closes a deep cut. Take out what sticks in it first",
   "realhumancraft.hint.throw": "Throw it off",

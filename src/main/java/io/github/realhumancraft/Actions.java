@@ -35,6 +35,8 @@ final class Actions {
         PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Done all at once at the end: broken off, nothing came of it. */
         TOURNIQUET(8, 40), UNTIE(12, 40), SPLINT(9, 110), CAST(9, 110), ANTISEPTIC(10, 60), SALVE(10, 60), SUTURE(11, 150),
+        /** A first aid kit: cleans, bandages and numbs one place; it moves as a bandage does. */
+        KIT(5, 220),
         /** Nothing in the hand: a joint is pulled back into its place. */
         RESET(6, 60),
         /** Quick, and an animation of its own. */
@@ -211,7 +213,7 @@ final class Actions {
     static boolean stepped(Kind kind, LivingEntity body, String region) {
         return switch (kind) {
             case TOURNIQUET -> Vitals.get(body, region + ".tourniquet") == 0;
-            case BANDAGE, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
+            case BANDAGE, KIT, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
             default -> false;
         };
     }
@@ -306,7 +308,7 @@ final class Actions {
             case TOURNIQUET, UNTIE -> !lost && limb;
             case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".cast") == 0;
             case CAST -> !lost && limb && Vitals.get(body, region + ".cast") == 0;
-            case ANTISEPTIC, SALVE, SUTURE, RESET -> need(kind, body, region) > 0;
+            case ANTISEPTIC, SALVE, SUTURE, RESET, KIT -> need(kind, body, region) > 0;
             case PULL, BREAK, SNAP -> Stuck.of(body).stream().anyMatch(s -> s.region().equals(region) && (kind == Kind.PULL || !s.sting()));
             // A body without the usual place takes it anywhere.
             default -> !lost && (site(kind, region) || anatomy.regions().stream().noneMatch(r -> site(kind, r)));
@@ -397,7 +399,7 @@ final class Actions {
             left = !left;
             if (Vitals.armLost(player, left ? HumanoidArm.LEFT : HumanoidArm.RIGHT)) return false;
         }
-        if (kind == Kind.BANDAGE && target == player && onBack(target, region)) {
+        if ((kind == Kind.BANDAGE || kind == Kind.KIT) && target == player && onBack(target, region)) {
             player.displayClientMessage(Component.translatable("realhumancraft.screen.noback"), true);
             return false;
         }
@@ -449,7 +451,7 @@ final class Actions {
             most = need;
             // What is gone cannot be tied; the next one towards the torso can.
             int inner = (int) anatomy.inner()[i];
-            worst = lost && inner >= 0 ? anatomy.regions().get(inner) : region;
+            worst = lost && inner >= 0 && kind != Kind.KIT ? anatomy.regions().get(inner) : region;
         }
         return worst != null ? worst : tied;
     }
@@ -477,6 +479,12 @@ final class Actions {
                 yield lost ? 0 : germs > 0 ? 1 + germs : open > 0.1f ? open : 0;
             }
             case SUTURE -> !lost && Vitals.get(body, region + ".stuck") == 0 && Vitals.get(body, region + ".cut") >= 0.2f ? Vitals.get(body, region + ".cut") : 0;
+            // Where a bandage has something to do: it bleeds or lies open, also on a stump.
+            case KIT -> {
+                float open = Vitals.get(body, region + ".bleed");
+                for (String wound : List.of(".cut", ".hole", ".burn", ".bite")) open = Math.max(open, Vitals.get(body, region + wound));
+                yield open > 0.1f ? open : 0;
+            }
             default -> 0;
         };
     }
@@ -506,12 +514,12 @@ final class Actions {
                 // Splinted as it lay, a broken bone sets that way.
                 else if (state.getOrDefault(region + ".bone", 0f) >= 0.5f) state.merge(region + ".crooked", 0.5f * (1 - r.quality / FAIR), Math::max);
             }
-            case ANTISEPTIC -> {
-                float germs = state.getOrDefault(region + ".infection", 0f), covered = Math.min(1, r.quality / FAIR);
-                if (germs < 0.3f * covered * covered) state.remove(region + ".infection");
-                else if (germs > 0) state.put(region + ".infection", Math.max(0.01f, germs - 0.2f * covered));
-                // A brown stain that wears off.
-                if (covered > 0) state.put(region + ".iodine", covered);
+            case ANTISEPTIC -> disinfect(state, region, r.quality);
+            case KIT -> {
+                disinfect(state, region, r.quality);
+                // The new bandage goes where the old one was.
+                state.remove(region + ".bandage");
+                state.remove(region + ".tight");
             }
             case SALVE -> {
                 float covered = Math.min(1, r.quality / FAIR);
@@ -540,6 +548,27 @@ final class Actions {
         }
         body.setData(Injuries.STATE, state);
         Vitals.watch(body);
+        if (r.what.kind == Kind.KIT) {
+            wrap(body, region, 1, FAIR, 0.5f);
+            // A third of an injection, and it counts towards too much in the same way.
+            add(body, "vital.numb", NUMBS / 3, 2);
+        }
+    }
+
+    private static void disinfect(Map<String, Float> state, String region, float quality) {
+        float germs = state.getOrDefault(region + ".infection", 0f), covered = Math.min(1, quality / FAIR);
+        if (germs < 0.3f * covered * covered) state.remove(region + ".infection");
+        else if (germs > 0) state.put(region + ".infection", Math.max(0.01f, germs - 0.2f * covered));
+        // A brown stain that wears off.
+        if (covered > 0) state.put(region + ".iodine", covered);
+    }
+
+    /** {@code share} of a whole bandage goes on. */
+    private static void wrap(LivingEntity body, String region, float share, float quality, float tight) {
+        float layers = Math.max(0.1f, Math.min(1, quality / FAIR)) * (tight < LOOSE ? 0.5f : 1);
+        add(body, region + ".bandage", share * layers, 1);
+        boolean limb = region.contains("arm") || region.contains("thigh") || region.contains("shin");
+        if (limb && tight > TIGHT) add(body, region + ".tight", share * (tight - TIGHT) / (1 - TIGHT), 1);
     }
 
     static void tick(int now) {
@@ -618,7 +647,10 @@ final class Actions {
 
     private static void use(ServerPlayer player, Running r) {
         if (r.what.kind.isItem()) {
-            player.getItemInHand(r.hand).consume(1, player);
+            var stack = player.getItemInHand(r.hand);
+            // What has several uses wears down instead; neither happens in creative.
+            if (stack.isDamageableItem()) stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(r.hand));
+            else stack.consume(1, player);
             // A needle that was not quite on the spot.
             if (needle(r.what.kind) && r.quality < FAIR) add(r.target, r.what.region + ".bruise", (FAIR - r.quality) / 2, 1);
         }
@@ -661,12 +693,7 @@ final class Actions {
             case BOOSTER -> add(body, "vital.boost", share, 1);
             case SALINE -> add(body, "vital.saline", SALINE * share, 0.5f);
             case BLOOD -> add(body, "vital.transfused", BLOOD_BAG * share, 0.6f);
-            case BANDAGE -> {
-                float layers = Math.max(0.1f, Math.min(1, r.quality / FAIR)) * (r.tight < LOOSE ? 0.5f : 1);
-                add(body, bandage, share * layers, 1);
-                boolean limb = r.what.region.contains("arm") || r.what.region.contains("thigh") || r.what.region.contains("shin");
-                if (limb && r.tight > TIGHT) add(body, r.what.region + ".tight", share * (r.tight - TIGHT) / (1 - TIGHT), 1);
-            }
+            case BANDAGE -> wrap(body, r.what.region, share, r.quality, r.tight);
             case UNWRAP -> {
                 add(body, bandage, -Vitals.get(body, bandage) * share / (1 - r.done), 1);
                 remove(body, r.what.region + ".tight");

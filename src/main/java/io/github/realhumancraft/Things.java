@@ -83,7 +83,11 @@ final class Things {
         final Actions.Kind kind;
 
         Treatment(Actions.Kind kind) {
-            super(new Properties().stacksTo(16));
+            this(kind, new Properties().stacksTo(16));
+        }
+
+        Treatment(Actions.Kind kind, Properties properties) {
+            super(properties);
             this.kind = kind;
         }
 
@@ -131,6 +135,8 @@ final class Things {
     static final Item TOURNIQUET = new Treatment(Actions.Kind.TOURNIQUET), SPLINT = new Treatment(Actions.Kind.SPLINT), ANTISEPTIC = new Treatment(Actions.Kind.ANTISEPTIC),
             SUTURE_KIT = new Treatment(Actions.Kind.SUTURE),
             CAST = new Treatment(Actions.Kind.CAST), BURN_SALVE = new Treatment(Actions.Kind.SALVE);
+    /** Four treatments in one box. */
+    static final Item FIRST_AID_KIT = new Treatment(Actions.Kind.KIT, new Item.Properties().durability(4));
 
     static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
         @Override
@@ -179,6 +185,7 @@ final class Things {
         use.accept("suture_kit", SUTURE_KIT);
         use.accept("cast", CAST);
         use.accept("burn_salve", BURN_SALVE);
+        use.accept("first_aid_kit", FIRST_AID_KIT);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);

@@ -70,7 +70,7 @@ final class Steps {
             case TOURNIQUET -> "tourniquet";
             case SUTURE -> "suture";
             case SPLINT, CAST -> "splint";
-            case ANTISEPTIC -> "antiseptic";
+            case ANTISEPTIC, KIT -> "antiseptic";
             case SALVE -> "salve";
             case PULL, BREAK -> "pull";
             case RESET -> "reset";
@@ -102,7 +102,7 @@ final class Steps {
         if (done || !placed || simple || !held) return;
         switch (kind) {
             case BANDAGE -> wind();
-            case ANTISEPTIC, SALVE -> rub();
+            case ANTISEPTIC, SALVE, KIT -> rub();
             case SPLINT, CAST -> {
                 if (grabbed) lift = Math.clamp(grabX + px - cx, -30, 30);
             }
@@ -117,14 +117,14 @@ final class Steps {
         move(x, y);
         if (done || !placed) return;
         if (button != 0) {
-            if (button == 1 && (kind == Actions.Kind.ANTISEPTIC || kind == Actions.Kind.SALVE)) enter();
+            if (button == 1 && (kind == Actions.Kind.ANTISEPTIC || kind == Actions.Kind.KIT || kind == Actions.Kind.SALVE)) enter();
             return;
         }
         held = true;
         if (simple) return;
         switch (kind) {
             case BANDAGE -> angle = (float) Math.atan2(py - cy, px - cx);
-            case ANTISEPTIC, SALVE -> rub();
+            case ANTISEPTIC, SALVE, KIT -> rub();
             case TOURNIQUET -> enter();
             case SUTURE -> stitch();
             case SPLINT, CAST -> {
@@ -210,7 +210,7 @@ final class Steps {
             case BANDAGE -> {
                 if (turned >= Math.PI * 2) wound();
             }
-            case ANTISEPTIC, SALVE -> {
+            case ANTISEPTIC, SALVE, KIT -> {
                 if (covered() == 0) return;
                 quality = covered();
                 done = true;
@@ -385,7 +385,7 @@ final class Steps {
             case SUTURE -> suture(g, font);
             case SPLINT, CAST -> splint(g, font);
             case RESET -> joint(g, font);
-            case ANTISEPTIC, SALVE -> antiseptic(g, font);
+            case ANTISEPTIC, SALVE, KIT -> antiseptic(g, font);
             case PULL, BREAK -> arrow(g, font);
             default -> syringe(g, font);
         }

@@ -971,6 +971,38 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** A first aid kit cleans, bandages and numbs in one go, four times, and broken off it costs nothing. */
+    @GameTest(template = "empty")
+    public static void aFirstAidKitDoesThreeThings(GameTestHelper test) {
+        String arm = "left_forearm";
+        var player = hurt(test, Map.of(arm + ".cut", 0.5f, arm + ".infection", 0.2f, arm + ".bandage", 0.3f));
+        test.assertTrue(!Actions.fits(Actions.Kind.KIT, player, "chest"), "a kit on a whole place");
+        var kit = new ItemStack(Things.FIRST_AID_KIT);
+        player.setItemInHand(InteractionHand.MAIN_HAND, kit);
+        int now = test.getLevel().getServer().getTickCount();
+        for (int use = 1; use <= 4; use++) {
+            var state = Injuries.copy(Injuries.of(player));
+            state.put(arm + ".cut", 0.5f);
+            state.remove("vital.numb");
+            player.setData(Injuries.STATE, state);
+            test.assertTrue(Actions.ask(player, new Actions.Ask(false, player.getId(), arm, -1, true)), "no kit, use " + use);
+            test.assertTrue(Actions.step(player, new Actions.Step(player.getId(), arm, 1, 0.5f, false), now + 40), "the step was not taken");
+            if (use == 1) {
+                player.getInventory().selected = 1;
+                Actions.tick(now + 50);
+                player.getInventory().selected = 0;
+                test.assertTrue(!Actions.busy(player) && kit.getDamageValue() == 0 && Vitals.get(player, arm + ".infection") == 0.2f && Vitals.get(player, "vital.numb") == 0, "broken off: " + Injuries.of(player));
+                test.assertTrue(Actions.ask(player, new Actions.Ask(false, player.getId(), arm, -1, true)) && Actions.step(player, new Actions.Step(player.getId(), arm, 1, 0.5f, false), now + 40), "not again");
+            }
+            Actions.tick(now + 2000);
+            test.assertTrue(!Actions.busy(player) && Vitals.get(player, arm + ".infection") == 0 && Vitals.get(player, arm + ".bandage") == 1
+                    && Math.abs(Vitals.get(player, "vital.numb") - 0.7f / 3) < 0.001f, "use " + use + ": " + Injuries.of(player));
+            test.assertTrue(use < 4 ? kit.getDamageValue() == use : player.getMainHandItem().isEmpty(), "uses left after " + use);
+        }
+        Actions.clear();
+        test.succeed();
+    }
+
     /** What the step by hand in the body screen is worth: well done as a tap, badly done worse. */
     @GameTest(template = "empty")
     public static void aStepDecidesTheResult(GameTestHelper test) {

@@ -382,7 +382,7 @@ public final class Works {
             var hand = hand(w.what.left()).sub(0, LIFT, 0);
             String name = switch (w.what.kind()) {
                 case BLOOD -> "blood_bag";
-                case UNWRAP -> "bandage";
+                case UNWRAP, KIT -> "bandage";
                 case UNTIE -> "tourniquet";
                 case SPLINT -> w.now[SHOWN] == 2 ? "bandage" : "splint";
                 case SALVE -> "salve";

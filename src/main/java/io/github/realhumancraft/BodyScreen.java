@@ -224,7 +224,8 @@ public final class BodyScreen extends Screen {
 
     /** Nobody bandages their own back: neither while looking at it nor when that is where the wounds are. */
     boolean behind(String region) {
-        return subject == minecraft.player && Actions.kindOf(held) == Actions.Kind.BANDAGE && (region.equals("chest") || region.equals("belly"))
+        var kind = Actions.kindOf(held);
+        return subject == minecraft.player && (kind == Actions.Kind.BANDAGE || kind == Actions.Kind.KIT) && (region.equals("chest") || region.equals("belly"))
                 && (Math.cos(turn) > 0.3 || Actions.onBack(subject, region));
     }
 

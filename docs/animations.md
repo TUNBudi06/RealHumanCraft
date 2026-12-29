@@ -249,7 +249,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Perban / kasa: buka lalu balut | FPP + TPP | Tahan klik kanan | 3.0 | ya | 6 | jadi, lihat Item medis |
 | Torniket: pasang lalu kencangkan | FPP + TPP | Tahan klik kanan | 3.5 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Bidai: pasang | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
-| Kotak P3K: buka, bersihkan, balut | FPP + TPP | Tahan klik kanan | 7.0 | ya | 6 | belum |
+| Kotak P3K: buka, bersihkan, balut | FPP + TPP | Tahan klik kanan | 11.0 | ya | 6 | jadi, memakai gerak perban |
 | Antiseptik: oles | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Tang / alat cabut | FPP + TPP | Tahan klik kanan | 4.0 | ya | 6 | jadi, lihat Item medis |
 | Kit jahit: jahit luka | FPP + TPP | Tahan klik kanan | 6.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
@@ -270,7 +270,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Perban / kasa: buka lalu balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.0 | ya | 6 | jadi, lihat Item medis |
 | Torniket: pasang lalu kencangkan (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 3.5 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Bidai: pasang (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
-| Kotak P3K: buka, bersihkan, balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 7.0 | ya | 6 | belum |
+| Kotak P3K: buka, bersihkan, balut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 11.0 | ya | 6 | jadi, memakai gerak perban |
 | Antiseptik: oles (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 2.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Tang / alat cabut (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 4.0 | ya | 6 | jadi, lihat Item medis |
 | Kit jahit: jahit luka (ke pemain lain) | FPP + TPP | Tahan klik kanan pada pasien | 6.0 | ya | 6 | jadi, lihat Medis (tahap 6) |

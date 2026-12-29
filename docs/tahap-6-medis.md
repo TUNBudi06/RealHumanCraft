@@ -12,6 +12,7 @@ Enam item, semuanya bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan
 | Bidai | Tulang patah menyambung lurus dan lebih cepat, pincang berkurang | 2 tongkat, benang |
 | Gips | Seperti bidai tetapi lebih baik: tulang menyambung 3 kali lebih cepat (bidai 2 kali) dan sakitnya separuh; anggota itu agak kaku. Boleh dipasang menimpa bidai (bidainya kembali). Pukulan atau jatuh keras (4 dari 20 darah ke atas) meretakkannya, lalu dia sama dengan bidai; sekali lagi, lepas. Lepas sendiri saat tulang sembuh | 2 tepung tulang, kertas, benang |
 | Salep luka bakar | Hanya untuk luka bakar: sembuh sekitar 2 kali lebih cepat dan tidak sesakit itu. Habis sekitar 10 menit; tidak bisa dioles lagi selama masih lebih dari separuh | Sarang lebah, buah beri manis, botol kaca (jadi 2) |
+| Kotak P3K | Sekaligus di satu bagian yang terbuka atau berdarah: antiseptik, perban baru (perban lama diganti), dan sepertiga dosis pereda nyeri. Sekitar 11 detik; kalau diputus tidak terpakai. Empat kali pakai. Tidak menghentikan arteri dan tidak menolong tulang. Di layar tubuh cukup oles antiseptiknya | Antiseptik, 2 perban, kulit |
 | Antiseptik | Menghilangkan infeksi ringan, mengurangi yang sudah berat | Botol kaca, gula, arang |
 | Kit jahit | Menutup sayatan dalam | Butir besi, benang, kertas |
 
@@ -54,7 +55,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Di badan (dunia, ragdoll, mayat, gambar inventori, layar tubuh): torniket berupa pita ketat dengan tongkat pemutar dan penjepit; bidai berupa dua bilah kayu dengan tiga ikatan; jahitan berupa benang gelap melintang di sayatan; antiseptik berupa noda iodin yang pudar sekitar 90 detik; gips berupa selubung putih (garis gelap kalau retak, torniket tetap terlihat); salep berupa kilap pucat di luka bakar, hanya dilukis di kulit pemain (makhluk lain belum). Kodenya `Wear.java`, lewat `Wounds3d` seperti perban.
 - Dengan "deepWounds" mati, semuanya hanya dilukis di kulit pemain (makhluk lain tidak, sama seperti perban).
 - Jahitan disimpan sebagai tanda pada luka (bit `SEWN` di `Marks`), ikut tersimpan dan tersinkron, dan hilang saat sayatan tertutup. Save lama tetap terbaca.
-- Semua item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`). Geraknya di `native/motion/src/work.rs`; gips memakai gerak bidai, salep gerak antiseptik, dan melepas torniket punya gerak sendiri.
+- Semua item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`). Geraknya di `native/motion/src/work.rs`; gips memakai gerak bidai, salep gerak antiseptik, kotak P3K gerak perban, dan melepas torniket punya gerak sendiri.
 - Villager sekarang juga menampilkan luka dan perban.
 
 ## Pasien meronta, sendi lepas, nadi, riwayat, tanda, sorotan (L4-133, L4-137, L4-142 sampai L4-144, L4-146)
@@ -82,7 +83,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
-- Kotak P3K, medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
+- Medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
 - Transplantasi, bius, kursi roda, tas medis, tandu.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 

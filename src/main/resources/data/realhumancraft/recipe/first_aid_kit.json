@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "realhumancraft:antiseptic"
+    },
+    {
+      "item": "realhumancraft:bandage"
+    },
+    {
+      "item": "realhumancraft:bandage"
+    },
+    {
+      "item": "minecraft:leather"
+    }
+  ],
+  "result": {
+    "id": "realhumancraft:first_aid_kit",
+    "count": 1
+  }
+}
