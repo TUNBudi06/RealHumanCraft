@@ -43,7 +43,7 @@ final class Actions {
         /** A mask with general anaesthetic over the face, and an operation that repairs what is inside. */
         MASK(13, 120), SURGERY(14, 400),
         /** A bone saw takes an arm or a leg off. */
-        SAW(15, 240),
+        SAW(15, 300),
         /** A limb of someone else, or one's own, onto a stump; it moves as an operation does. */
         TRANSPLANT(14, 600),
         /** Nothing in the hand: a joint is pulled back into its place. */
@@ -110,6 +110,18 @@ final class Actions {
         }
     }
 
+    /** What came off and is in the other hand of the one who sawed, or nothing once it is put down. */
+    record Held(int entity, ItemStack piece) implements CustomPacketPayload {
+        static final Type<Held> TYPE = new Type<>(Injuries.id("held"));
+        static final StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, Held> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Held::entity, ItemStack.OPTIONAL_STREAM_CODEC, Held::piece, Held::new);
+
+        @Override
+        public Type<Held> type() {
+            return TYPE;
+        }
+    }
+
     /** What the key for arrows asks for: pull one out, or only snap off its shaft. */
     record Grab(boolean snap) implements CustomPacketPayload {
         static final Type<Grab> TYPE = new Type<>(Injuries.id("grab"));
@@ -164,7 +176,8 @@ final class Actions {
     private static final class Running {
         final LivingEntity target;
         Working what;
-        final int start, slot;
+        int start;
+        final int slot;
         /** How well it is done; a tap does it fairly. */
         float quality = FAIR, tight = 0.5f;
         /** A step by hand has not been reported yet. */
@@ -190,6 +203,9 @@ final class Actions {
         /** An operation has cut the body open, and how it then ended. */
         boolean opened;
         String how;
+        /** A saw has come through, and what came off is in the other hand until it is put down. */
+        boolean off;
+        LivingEntity limb;
 
         Running(ServerPlayer player, LivingEntity target, Working what, InteractionHand hand) {
             this.target = target;
@@ -229,9 +245,16 @@ final class Actions {
     /** Ticks into an operation at which the body is cut open. */
     static final int OPENS = 80;
     /** Ticks into sawing from which the flesh and bone are hurt, and ticks a corpse takes. */
-    static final int SAWS = 60, CORPSE_SAWS = 100;
+    static final int SAWS = 60, CORPSE_SAWS = 160;
+    /** Shares of a saw's work: where a step by hand waits, the limb comes free and it is put down; as in work.rs. */
+    static final float SAW_HELD = 0.34f, SAW_OFF = 0.7f, SAW_LAID = 0.82f;
 
     private static final Map<ServerPlayer, Running> RUNNING = new HashMap<>();
+
+    /** How long this player's work takes; for tests. */
+    static int ticks(ServerPlayer player) {
+        return RUNNING.get(player).what.ticks;
+    }
 
     static boolean busy(ServerPlayer player) {
         return RUNNING.containsKey(player);
@@ -292,7 +315,13 @@ final class Actions {
         if (r.quality >= FAIR) Care.calm(r.target);
         // Never done sooner than by a tap, and the hands still have to finish.
         var w = r.what;
-        r.what = new Working(w.entity, w.target, w.kind, w.region, spent < w.ticks / 2 ? w.ticks : spent + w.ticks / 2, w.left, w.depth);
+        int ticks = spent < w.ticks / 2 ? w.ticks : spent + w.ticks / 2;
+        // A saw goes on from the stroke it is at, so that nothing of it is left out.
+        if (w.kind == Kind.SAW) {
+            ticks = w.ticks;
+            r.start = now - Math.min(spent, Math.round(SAW_HELD * ticks));
+        }
+        r.what = new Working(w.entity, w.target, w.kind, w.region, ticks, w.left, w.depth);
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, r.what);
         return true;
     }
@@ -672,6 +701,31 @@ final class Actions {
         Vitals.watch(body);
     }
 
+    /** Where the hand puts down what it sawed off: beside the patient, on the side of that hand. */
+    static Vec3 laySpot(LivingEntity helper, LivingEntity patient, boolean left) {
+        Vec3 ahead = patient.position().subtract(helper.position()).multiply(1, 0, 1);
+        ahead = ahead.lengthSqr() < 0.01 ? Vec3.directionFromRotation(0, helper.getYRot()) : ahead.normalize();
+        boolean high = patient != helper && (OperatingTable.under(patient) || Stretcher.carrying(patient) != null);
+        Vec3 at = helper.position().add(ahead.scale(patient == helper ? 0.2 : 0.4)).add(layWay(ahead, left).scale(patient == helper ? 0.6 : 0.4));
+        return new Vec3(at.x, high ? patient.getY() + 0.15 : helper.getY() + 0.2, at.z);
+    }
+
+    /** To the side of the hand that does not hold the tool. */
+    private static Vec3 layWay(Vec3 ahead, boolean left) {
+        return new Vec3(ahead.z, 0, -ahead.x).scale(left ? -1 : 1);
+    }
+
+    /** What was held is put down; off a corpse it goes into the pack, and nowhere else if that has room. */
+    private static void lay(ServerPlayer player, Running r) {
+        var piece = r.limb;
+        r.limb = null;
+        if (!player.isRemoved()) PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Held(player.getId(), ItemStack.EMPTY));
+        Vec3 ahead = r.target.position().subtract(player.position()).multiply(1, 0, 1);
+        ahead = ahead.lengthSqr() < 0.01 ? Vec3.directionFromRotation(0, player.getYRot()) : ahead.normalize();
+        if (!r.target.isAlive() && !player.isRemoved() && Pieces.take(player, piece)) return;
+        Pieces.lay(piece, laySpot(player, r.target, r.what.left), layWay(ahead, r.what.left));
+    }
+
     /** The limb comes off as by any blade: stump, falling part and all that follows from them. */
     private static void amputate(ServerPlayer player, Running r) {
         var body = r.target;
@@ -680,14 +734,21 @@ final class Actions {
         float bad = Math.max(0, FAIR - r.quality) / FAIR, pain = dulled(body, region, 0.6f);
         // Where `/bodysim amputate` takes off the middle of an upper or a lower part.
         float at = region.contains("upper_arm") || region.contains("thigh") ? 0.6f : 0.42f;
-        var before = body.level().getEntitiesOfClass(LivingEntity.class, body.getBoundingBox().inflate(4), Pieces::is);
-        Injuries.hit(body, new Injuries.Blow(Injuries.Kind.SEVER, at * body.getMaxHealth() / 20, region, null, null, null, false, 0.67f * bad), false);
-        if (!body.isAlive()) {
-            for (var piece : body.level().getEntitiesOfClass(LivingEntity.class, body.getBoundingBox().inflate(4), Pieces::is)) {
-                if (!before.contains(piece) && Pieces.take(player, piece)) break;
-            }
-            return;
+        var came = new ArrayList<LivingEntity>();
+        Pieces.held = came;
+        try {
+            Injuries.hit(body, new Injuries.Blow(Injuries.Kind.SEVER, at * body.getMaxHealth() / 20, region, null, null, null, false, 0.67f * bad), false);
+        } finally {
+            Pieces.held = null;
         }
+        // The other hand keeps hold of it, unless there is none or it is the arm being sawn.
+        boolean free = !Vitals.armLost(player, r.what.left ? HumanoidArm.RIGHT : HumanoidArm.LEFT) && !(body == player && region.contains("arm"));
+        for (var piece : came) {
+            if (free && r.limb == null) r.limb = piece;
+            else if (body.isAlive() || !Pieces.take(player, piece)) Pieces.drop(piece);
+        }
+        if (r.limb != null) PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Held(player.getId(), Pieces.stack(r.limb, Carry.mass(r.limb))));
+        if (!body.isAlive()) return;
         Map<String, Float> state = Injuries.copy(Injuries.of(body));
         shock(player, body, state, pain);
         if (bad > 0 && !state.containsKey(region + ".tourniquet")) state.merge("vital.blood", 0.06f * bad, Float::sum);
@@ -740,10 +801,8 @@ final class Actions {
     private static void finish(ServerPlayer player, Running r) {
         var body = r.target;
         String region = r.what.region;
-        if (r.what.kind == Kind.SAW) {
-            amputate(player, r);
-            return;
-        }
+        // Its limb came off on the way.
+        if (r.what.kind == Kind.SAW) return;
         if (r.what.kind == Kind.TRANSPLANT) {
             r.how = Grafts.join(player, r.hand, body, region, r.quality);
             return;
@@ -879,6 +938,11 @@ final class Actions {
                 if (now - r.start > (r.what.kind == Kind.TRANSPLANT ? 4 * MOST : r.what.kind == Kind.SURGERY ? 2 * MOST : MOST)) stop(player, r);
                 continue;
             }
+            if (r.what.kind == Kind.SAW && !r.off && r.time >= SAW_OFF) {
+                r.off = r.opened = r.used = true;
+                amputate(player, r);
+            }
+            if (r.limb != null && r.time >= SAW_LAID) lay(player, r);
             float done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
             if (done > r.done && !r.what.kind.atEnd()) {
                 if (!r.used) use(player, r);
@@ -904,10 +968,10 @@ final class Actions {
         if (player.isRemoved() || !player.isAlive() || !hasHand(player) || r.target.isRemoved() || !r.target.isAlive() && !r.what.kind.forDead() || r.target.distanceTo(player) > 3.5) return true;
         if (r.what.kind == Kind.SNAP) return false;
         // A mask on someone else: a blow wakes them up to it, and whoever is awake can get away or fight it off.
-        if ((r.what.kind == Kind.MASK || r.what.kind == Kind.SAW) && r.target != player && r.target.isAlive() && (r.target.hurtTime >= 9
+        if ((r.what.kind == Kind.MASK || r.what.kind == Kind.SAW && !r.off) && r.target != player && r.target.isAlive() && (r.target.hurtTime >= 9
                 || r.target instanceof ServerPlayer && !Vitals.out(r.target) && (r.target.swinging || r.target.position().distanceTo(r.patientPlace) > 1))) return true;
-        // Nobody walks about while operating.
-        if ((r.what.kind == Kind.SURGERY || r.what.kind == Kind.SAW || r.what.kind == Kind.TRANSPLANT) && (player.position().distanceTo(r.place) > 0.25 || player.getItemInHand(r.hand) != r.tool)) return true;
+        // Nobody walks about while operating. Once a saw is through, the limb that is put down may nudge the feet.
+        if ((r.what.kind == Kind.SURGERY || r.what.kind == Kind.SAW && !r.off || r.what.kind == Kind.TRANSPLANT) && (player.position().distanceTo(r.place) > 0.25 || player.getItemInHand(r.hand) != r.tool)) return true;
         if (r.what.kind == Kind.TRANSPLANT && player.getItemInHand(r.hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND) != r.other) return true;
         // Just hit, and not before it began: Minecraft counts down from ten.
         return player.hurtTime >= 9 && player.server.getTickCount() > r.start + 2 || player.position().distanceTo(r.place) > 0.6 || player.getInventory().selected != r.slot
@@ -916,6 +980,8 @@ final class Actions {
 
     private static void stop(ServerPlayer player, Running r) {
         RUNNING.remove(player);
+        // Once it is off, it is off: the hand puts it down at once.
+        if (r.limb != null) lay(player, r);
         // A limb that was not sewn on is still in the hand.
         if (r.opened && r.what.kind != Kind.TRANSPLANT) use(player, r);
         // Half a pull still tears, but not at a stinger, which sits in the skin.

@@ -8,8 +8,8 @@ use rhc_core::math::{v, V3};
 use std::f32::consts::TAU;
 
 /// Numbers for one picture, in the order that Works.java writes and reads them.
-pub const WORK_IN: usize = 24;
-pub const WORK_OUT: usize = 24;
+pub const WORK_IN: usize = 28;
+pub const WORK_OUT: usize = 32;
 
 const ALL: [Kind; 16] = [
     Kind::Pull,
@@ -80,7 +80,8 @@ impl Kind {
             Kind::Untie => [0.10, 0.20, 0.20, 0.55, 0.62, 0.90],
             Kind::Mask => [0.10, 0.22, 0.24, 0.86, 0.90, 0.95],
             Kind::Surgery => [0.05, 0.12, 0.14, 0.90, 0.93, 0.96],
-            Kind::Saw => [0.05, 0.12, 0.14, 0.92, 0.94, 0.97],
+            // Taken up, set on the line, sawn through, the limb free, laid down, and at the end wiped and put away.
+            Kind::Saw => [SAW_TAKEN, SAW_SET, SAW_SET, SAW_FREE, SAW_FREE, SAW_LAID],
         }
     }
 }
@@ -110,8 +111,56 @@ fn ease(t: f32, from: f32, to: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
+fn mix1(a: f32, b: f32, t: f32) -> f32 {
+    a * (1.0 - t) + b * t
+}
+
 fn mix(a: V3, b: V3, t: f32) -> V3 {
     a * (1.0 - t) + b * t
+}
+
+/// From one place to another on a curve that bows towards `via`; both ends are met exactly.
+fn arc(a: V3, via: V3, b: V3, t: f32) -> V3 {
+    mix(mix(a, via, t), mix(via, b, t), t)
+}
+
+/// Up and down again between two moments, 0 at both.
+fn pulse(t: f32, from: f32, to: f32) -> f32 {
+    (part(t, from, to) * TAU / 2.0).sin()
+}
+
+/// The same number for the same two, between 0 and 1.
+fn chance(seed: u32, k: u32) -> f32 {
+    let mut h = seed.wrapping_mul(0x9E37_79B1) ^ k.wrapping_add(1).wrapping_mul(0x85EB_CA6B);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 12;
+    (h >> 8) as f32 / (1 << 24) as f32
+}
+
+/// Where a saw is in its strokes after `seconds`, -1.3 to 1.3, and which half stroke that is. No two are alike in
+/// length, time or rest, and they get slower as the arm tires.
+fn stroke(seconds: f32, seed: u32, half: f32) -> (f32, u32) {
+    let (mut at, mut from, mut k) = (0.0_f32, 0.0_f32, 0_u32);
+    loop {
+        let tired = 1.0 + SAW_TIRES * (at / 14.0).min(1.0);
+        // Pushed away slower than drawn back.
+        let long = half * tired * (0.8 + 0.45 * chance(seed, 3 * k)) * if k % 2 == 0 { 1.1 } else { 0.9 };
+        let rest = if chance(seed, 3 * k + 1) < 0.16 { 0.12 + 0.2 * chance(seed, 7 * k) } else { 0.02 };
+        let to = (0.75 + 0.35 * chance(seed, 3 * k + 2)) * if k % 2 == 0 { 1.0 } else { -1.0 };
+        if seconds < at + long + rest || k >= 400 {
+            let u = part(seconds, at, at + long);
+            return (from + (to - from) * (0.5 - 0.5 * (u * TAU / 2.0).cos()), k);
+        }
+        (at, from, k) = (at + long + rest, to, k + 1);
+    }
+}
+
+/// A point of the upper body after it leans forward and turns, about the hips. Works.java does the same to the parts.
+fn rocked(p: V3, lean: f32, twist: f32) -> V3 {
+    let r = p - v(0.0, HIPS, 0.0);
+    let (y, z) = (r.y * lean.cos() - r.z * lean.sin(), r.y * lean.sin() + r.z * lean.cos());
+    v(r.x * twist.cos() + z * twist.sin(), y + HIPS, z * twist.cos() - r.x * twist.sin())
 }
 
 /// Where the work happens, in the pixels of a model: y down, front -z.
@@ -133,6 +182,9 @@ struct Scene {
     wide: f32,
     /// Working on oneself.
     own: bool,
+    /// Who works, and where what comes off is put down.
+    seed: u32,
+    lay: V3,
 }
 
 /// What a hand wants: where, and how much of it (0 leaves the arm to the animation).
@@ -158,6 +210,17 @@ struct Plan {
     look: f32,
     /// 1 while the tool is in the hand, 2 once it is put away.
     shown: f32,
+    /// How far the upper body leans, turns and the head nods, in radians.
+    lean: f32,
+    twist: f32,
+    nod: f32,
+    /// The half stroke of a saw that cuts, counted from 1, negative in bone; where the blade is across; how deep the
+    /// groove is; 1 while the other hand has what came off, and how far it is turned to lie.
+    stroke: f32,
+    across: f32,
+    groove: f32,
+    carried: f32,
+    turned: f32,
 }
 
 impl Scene {
@@ -176,11 +239,17 @@ impl Scene {
             thick: i[21],
             wide: i[22],
             own: i[23] > 0.0,
+            seed: i[24].max(0.0) as u32,
+            lay: V3::from(&i[25..28]),
         })
     }
 
     /// 0 at both ends of the work, 1 in between.
     fn presence(&self) -> f32 {
+        // A step by hand takes as long as it takes, so the length of a saw's work says nothing about its blend.
+        if self.kind == Kind::Saw {
+            return ease(self.t, 0.0, SAW_BLEND) * (1.0 - ease(self.t, 1.0 - SAW_BLEND, 1.0));
+        }
         let blend = (WORK_BLEND / (self.seconds / self.t.max(1e-3)).max(0.5)).min(0.2);
         ease(self.t, 0.0, blend) * (1.0 - ease(self.t, 1.0 - blend, 1.0))
     }
@@ -194,6 +263,11 @@ impl Scene {
     fn lean(&self) -> V3 {
         let shoulder = self.shoulders[usize::from(self.side < 0.0)];
         (self.out + (shoulder - self.site).unit_or(self.out) * 0.6).unit_or(self.out)
+    }
+
+    /// From one place to the site, not in a straight line but lifted a little off the skin on the way.
+    fn swing(&self, from: V3, to: V3, t: f32) -> V3 {
+        mix(from, to, t) + self.out * (BOW * (t * TAU / 2.0).sin())
     }
 
     fn tremble(&self, size: f32) -> V3 {
@@ -234,7 +308,7 @@ impl Scene {
         let at_site = tip + lean * TOOL + v(0.0, LIFT, 0.0);
         let chest = self.before_chest();
         let gone = ease(t, out, out + 0.06);
-        let tool = mix(mix(chest, at_site, near), self.rub(), gone);
+        let tool = mix(self.swing(chest, at_site, near), self.rub(), gone);
         // The other hand pulls the cap off sideways and drops it, then steadies the skin.
         let pulled = ease(t, uncapped * 0.45, uncapped);
         let to_cap = chest + v(2.0 * self.side, 0.4, -1.4) + v(3.0 * self.side, 1.2, 0.4) * pulled;
@@ -446,7 +520,7 @@ impl Scene {
             + across * (0.6 * (dabs * 2.4).sin())
             + self.along * (0.5 * (dabs * 1.7).cos());
         let chest = self.before_chest();
-        let at = mix(chest, tip + self.lean() * DAB_GRIP + v(0.0, LIFT, 0.0), near);
+        let at = self.swing(chest, tip + self.lean() * DAB_GRIP + v(0.0, LIFT, 0.0), near);
         // The other hand unscrews the cap, then holds the skin beside the wound.
         let cap = chest + v(2.0 * self.side, 0.4, -1.4);
         let holds = self.site + self.along * 3.0 + self.out * 0.8;
@@ -480,7 +554,7 @@ impl Scene {
             - across * (self.side * 1.5 * drawn);
         let near = ease(t, open * 0.5, begin);
         let chest = self.before_chest();
-        let at = mix(chest, tip + self.lean() * STITCH_GRIP + v(0.0, LIFT, 0.0), near);
+        let at = self.swing(chest, tip + self.lean() * STITCH_GRIP + v(0.0, LIFT, 0.0), near);
         let holds = self.site + self.along * 3.2 + self.out * 0.7;
         Plan {
             tool: Hand { at, much: 1.0 },
@@ -559,28 +633,106 @@ impl Scene {
         }
     }
 
-    /// Long strokes across the limb that sink in as they go, while the other hand holds it.
+    /// The saw comes up from the side and the other hand takes hold beyond the cut; two short pulls start the groove;
+    /// long uneven strokes from the trunk sink in, catch in the bone and end short; the hand lays what came off beside
+    /// the patient and presses on the stump while the blade is wiped and put away.
     fn saw(&self) -> Plan {
         let t = self.t;
-        let [_, _, begin, end, _, out] = self.kind.phases();
+        let [taken, set, _, free, _, laid] = self.kind.phases();
         let across = self.along.cross(self.out);
-        let near = ease(t, 0.0, begin);
-        let run = ease(t, begin, begin + 0.05) * (1.0 - ease(t, end - 0.05, end));
-        let stroke = (self.seconds * TAU * SAW_STROKES).sin() * run;
-        let sunk = SAW_SINKS * part(t, begin, end) * (1.0 - ease(t, end, out));
-        let tip = self.site + across * (SAW_REACH * stroke) + self.out * (0.4 - sunk + 2.5 * (1.0 - near) + 2.5 * ease(t, end, out));
-        let chest = self.before_chest();
-        let at = mix(chest, tip + self.lean() * SAW_GRIP + v(0.0, LIFT, 0.0), near);
-        let holds = self.site + self.along * 3.6 + self.out * 0.7;
+        let right = if self.side > 0.0 { 0 } else { 1 };
+        // On its own arm the trunk holds still, or the place would move away from the blade.
+        let own_arm = self.own && self.helps <= 0.0;
+        let half = if self.own { SAW_HALF_OWN } else { SAW_HALF };
+        // Own sawing stops twice for breath.
+        let breath = if self.own { pulse(t, 0.31, 0.37) + pulse(t, 0.52, 0.59) } else { 0.0 };
+        // Where the blade is across the limb, -1 to 1, after `seconds`.
+        let at_time = |seconds: f32| {
+            let (long, k) = stroke(seconds, self.seed, half);
+            // Laid on at the far side, drawn, lifted back and drawn again.
+            let starts = 0.6 - 1.2 * ease(t, 0.135, 0.162) + 1.2 * ease(t, 0.165, 0.177) - 1.2 * ease(t, 0.179, set + 0.004);
+            // The last strokes are slow, and one small one brings it through.
+            let ends = 0.8 * (part(t, 0.62, 0.678) * TAU * 1.25).sin() * (1.0 - ease(t, 0.665, 0.678)) + 0.4 * pulse(t, 0.682, free);
+            (mix1(mix1(starts, long, ease(t, set - 0.005, set + 0.035)), ends, ease(t, 0.595, 0.64)), k)
+        };
+        let catches = pulse(t, 0.40, 0.422) + pulse(t, 0.47, 0.49);
+        // Short while the groove starts, long in the flesh, shorter in the bone, long again in the marrow.
+        let bone = ease(t, 0.34, 0.39) * (1.0 - ease(t, 0.50, 0.55));
+        let reach = SAW_REACH * (0.55 + 0.45 * ease(t, set, set + 0.06)) * (1.0 - 0.34 * bone) * (1.0 - 0.8 * catches) * (1.0 - 0.45 * ease(t, 0.62, free)) * (1.0 - breath);
+        let (now, k) = at_time(self.seconds);
+        let cutting = ease(t, 0.135, 0.15) * (1.0 - ease(t, free - 0.004, free + 0.004));
+        let x = reach * now;
+        let sunk = self.thick / 2.0 * (0.5 * part(t, 0.135, set) + 1.3 * part(t, set, 0.36) + 0.9 * part(t, 0.36, 0.52) + 1.3 * part(t, 0.52, free));
+        let lifted = 2.5 * (1.0 - ease(t, taken - 0.03, taken + 0.01)) + 3.0 * ease(t, free, free + 0.05) + 0.5 * pulse(t, 0.162, 0.179) + 0.9 * catches + 1.2 * breath;
+        let tip = self.site + across * x + self.out * (0.4 - sunk + lifted);
+
+        // The trunk follows the arm a moment late, the head later still.
+        let working = ease(t, taken - 0.03, set + 0.03) * (1.0 - ease(t, free + 0.01, free + 0.07));
+        let base = if own_arm { 0.0 } else if self.own { 0.08 } else { SAW_LEAN };
+        let still = f32::from(!own_arm);
+        let late = at_time((self.seconds - SAW_LAG).max(0.0)).0 * reach / SAW_REACH;
+        let jolt = still * pulse(t, 0.412, 0.44) + still * pulse(t, 0.482, 0.51);
+        // Down to lay it, and upright again.
+        let lays = still * ease(t, free + 0.02, laid - 0.02) * (1.0 - ease(t, laid, laid + 0.08));
+        // And further when the limb is more than an arm away.
+        let far = if self.own { 0.0 } else { ((-self.site.z - SAW_NEAR) * SAW_BENDS).clamp(0.0, SAW_BENDS_MOST) };
+        let lean = (base + far) * ease(t, 0.02, set) * (1.0 - ease(t, 0.93, 1.0)) + still * (SAW_ROCK * late * working - 0.05 * jolt - 0.06 * breath) + 0.12 * lays;
+        let twist = still * self.side * SAW_TWIST * late * working;
+        let nod = 0.1 * working + 0.07 * at_time((self.seconds - 2.0 * SAW_LAG).max(0.0)).0 * working + 0.12 * lays - 0.08 * jolt - 0.15 * breath;
+        let shoulders = [rocked(self.shoulders[0], lean, twist), rocked(self.shoulders[1], lean, twist)];
+        let (mine, theirs) = (shoulders[right], shoulders[1 - right]);
+        let hangs = |shoulder: V3, side: f32| shoulder + v(-0.6 * side, 9.0, -1.5);
+
+        // The hand with the saw.
+        let grip = tip + (self.out + (mine - self.site).unit_or(self.out) * 0.6).unit_or(self.out) * SAW_GRIP + v(0.0, LIFT, 0.0);
+        let comes = ease(t, 0.0, taken - 0.01);
+        let settles = self.out * (-0.5 * pulse(t, taken - 0.025, taken + 0.015));
+        let mut tool = arc(hangs(self.shoulders[right], self.side), mine + v(-3.5 * self.side, 4.0, -7.0), grip, comes) + settles;
+        if self.own {
+            tool = tool + self.tremble(0.22 * cutting);
+        }
+        // Wiped on the cloth over its own hip, twice, and down to the side.
+        let wipes = ease(t, laid + 0.01, laid + 0.05);
+        let cloth = mine + v(1.8 * self.side + 1.4 * self.side * (pulse(t, 0.875, 0.9) - pulse(t, 0.9, 0.925)), 8.5, -4.5);
+        tool = mix(tool, cloth, wipes) + v(0.0, -1.5, -1.5) * (wipes * (1.0 - wipes) * 4.0);
+        tool = mix(tool, hangs(mine, self.side), ease(t, 0.93, 0.99));
+
+        // The other hand: onto the limb, giving with every stroke, off with what came off, then onto the stump.
+        let closes = ease(t, 0.01, taken - 0.012);
+        let sags = 0.9 * ease(t, 0.655, free);
+        let holds = self.site + self.along * 3.6 + across * (0.14 * x * working) + self.out * (0.7 - 0.5 * pulse(t, taken - 0.02, taken + 0.03) + 0.18 * now.abs() * working - sags);
+        let mut other = arc(hangs(self.shoulders[1 - right], -self.side), theirs + v(3.0 * self.side, 3.0, -7.0), holds, closes);
+        let carried = if t >= free && t < laid { 1.0 } else { 0.0 };
+        let goes = ease(t, free + 0.004, laid - 0.012);
+        let down = self.lay + v(0.0, -1.2, 0.0);
+        if t > free {
+            let via = mix(holds, down, 0.4) + self.out * 3.0 + v(0.0, -3.0, 0.0);
+            other = arc(holds, via, down, goes) + v(0.0, 1.2, 0.0) * ease(t, laid - 0.012, laid);
+        }
+        let stump = self.site - self.along * 1.4 + self.out * (1.0 - 0.6 * ease(t, laid + 0.07, laid + 0.1));
+        let back = ease(t, laid + 0.008, laid + 0.08);
+        other = arc(other, mix(other, stump, 0.5) + self.out * 2.5, stump, back);
+        other = mix(other, hangs(theirs, -self.side), ease(t, 0.95, 0.995));
+
+        let fixed = ease(t, taken - 0.05, taken) * (1.0 - ease(t, free, free + 0.05));
+        let half_stroke = if t > set && t < free - 0.01 && breath < 0.1 { (k + 1) as f32 * if bone > 0.5 { -1.0 } else { 1.0 } } else { 0.0 };
         Plan {
-            tool: Hand { at, much: 1.0 },
-            other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), holds, near), much: self.helps.max(0.0) },
+            tool: Hand { at: tool, much: 1.0 },
+            other: Hand { at: other, much: self.helps.max(0.0) },
             tip,
-            fixed: near * (1.0 - ease(t, end, out)),
-            free: self.out * -1.0,
-            strain: 0.35 * run,
+            fixed,
+            free: mix(self.out * -1.0, v(self.side * 0.5, 0.7, -0.6), ease(t, free, laid)).unit_or(self.out),
+            strain: if self.own { 0.75 } else { 0.35 } * working * (1.0 - breath),
             look: 1.0,
-            shown: if t < out { 1.0 } else { 2.0 },
+            shown: 1.0,
+            lean,
+            twist,
+            nod,
+            stroke: half_stroke,
+            across: x * cutting,
+            groove: part(t, 0.135, free) * f32::from(t < free),
+            carried: carried * self.helps.max(0.0),
+            turned: goes,
             ..Default::default()
         }
     }
@@ -650,15 +802,18 @@ pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
     let out = out.get_mut(..WORK_OUT)?;
     let (plan, presence) = (scene.plan(), scene.presence());
     let hands = if scene.side > 0.0 { [plan.tool, plan.other] } else { [plan.other, plan.tool] };
+    let (lean, twist) = (plan.lean * presence, plan.twist * presence);
     for (i, hand) in hands.iter().enumerate() {
-        let angles = work_reach(hand.at - scene.shoulders[i], if i == 0 { 1.0 } else { -1.0 });
+        // The arm turns where its shoulder is after the trunk has moved.
+        let shoulder = if scene.kind == Kind::Saw { rocked(scene.shoulders[i], lean, twist) } else { scene.shoulders[i] };
+        let angles = work_reach(hand.at - shoulder, if i == 0 { 1.0 } else { -1.0 });
         out[i * 5] = hand.much * presence;
         out[i * 5 + 1..i * 5 + 5].copy_from_slice(&angles);
     }
     out[10..13].copy_from_slice(&plan.tip.array());
     out[13] = plan.fixed;
     out[14..17].copy_from_slice(&plan.free.array());
-    out[17..].copy_from_slice(&[
+    out[17..24].copy_from_slice(&[
         plan.cap,
         plan.plunger,
         plan.slide,
@@ -667,6 +822,7 @@ pub fn work(input: &[f32], out: &mut [f32]) -> Option<()> {
         plan.shown,
         done(scene.kind, scene.t),
     ]);
+    out[24..].copy_from_slice(&[lean, twist, plan.nod * presence, plan.stroke, plan.across, plan.groove, plan.carried, plan.turned]);
     Some(())
 }
 
@@ -682,6 +838,7 @@ mod tests {
         i[14..17].copy_from_slice(&[-5.0, 2.0, 0.0]);
         i[17..20].copy_from_slice(&[5.0, 2.0, 0.0]);
         (i[20], i[21], i[22]) = (3.0, 2.0, 4.0);
+        (i[24], i[25], i[26], i[27]) = (7.0, 6.0, 9.0, -6.0);
         let mut out = [0.0; WORK_OUT];
         work(&i, &mut out).unwrap();
         out
@@ -710,14 +867,101 @@ mod tests {
         assert!(belly(Kind::Syringe, 0.4)[18] < 0.05 && belly(Kind::Syringe, 0.7)[18] == 1.0, "pressed while in");
     }
 
+    /// A saw at work on one of the places a limb can be, seen by the server or by anyone at this moment.
+    fn sawing(region: usize, own: bool, seed: u32, t: f32, seconds: f32) -> [f32; WORK_OUT] {
+        // Forearm and upper arm of another, a thigh on the ground, one's own thigh, one's own other arm.
+        let (site, out_way, helps) = [
+            ([-1.0, 7.0, -5.0], [-0.4, 0.0, -1.0], 1.0),
+            ([1.5, 8.0, -7.0], [0.0, -1.0, -0.3], 1.0),
+            ([0.0, 14.0, -6.0], [0.0, -1.0, 0.0], 1.0),
+            ([-2.0, 15.5, -2.0], [0.0, 0.0, -1.0], 1.0),
+            ([3.0, 8.0, -4.0], [0.0, 0.0, -1.0], 0.0),
+        ][region];
+        let mut i = [0.0; WORK_IN];
+        (i[0], i[1], i[2], i[4]) = (Kind::Saw as i32 as f32, t, seconds, helps);
+        i[5..8].copy_from_slice(&site);
+        i[8..11].copy_from_slice(&out_way);
+        i[12] = 1.0;
+        i[14..17].copy_from_slice(&[-5.0, 2.0, 0.0]);
+        i[17..20].copy_from_slice(&[5.0, 2.0, 0.0]);
+        (i[20], i[21], i[22], i[23], i[24]) = (0.0, 2.0, 2.0, f32::from(own), seed as f32);
+        i[25..28].copy_from_slice(&[6.0, 11.0, -6.0]);
+        let mut out = [0.0; WORK_OUT];
+        work(&i, &mut out).unwrap();
+        out
+    }
+
+    /// The hand of an arm in the answer, from the shoulder as the trunk has it.
+    fn hand_of(o: &[f32; WORK_OUT], arm: usize) -> (V3, f32) {
+        let [x, y, z, elbow] = [o[arm * 5 + 1], o[arm * 5 + 2], o[arm * 5 + 3], o[arm * 5 + 4]];
+        let p = v(0.0, crate::tuning::UPPER_ARM + crate::tuning::FOREARM * elbow.cos(), -crate::tuning::FOREARM * elbow.sin());
+        let p = v(p.x, p.y * x.cos() - p.z * x.sin(), p.y * x.sin() + p.z * x.cos());
+        let p = v(p.x * y.cos() + p.z * y.sin(), p.y, p.z * y.cos() - p.x * y.sin());
+        let p = v(p.x * z.cos() - p.y * z.sin(), p.x * z.sin() + p.y * z.cos(), p.z);
+        let shoulder = rocked(v(if arm == 0 { -5.0 } else { 5.0 }, 2.0, 0.0), o[24], o[25]);
+        (mix(shoulder + v(0.0, 9.0, 0.0), shoulder + p, o[arm * 5]), o[arm * 5])
+    }
+
+    const PLACES: [(usize, bool); 5] = [(0, false), (1, false), (2, false), (3, true), (4, true)];
+
     #[test]
-    fn a_saw_goes_to_and_fro_across_the_limb() {
-        // Where the blade is across the limb, over the middle of the work.
-        let across: Vec<f32> = (120..360).map(|i| belly(Kind::Saw, i as f32 / 400.0)[10]).collect();
-        let turns = across.windows(3).filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0).count();
-        assert!(turns >= 3, "{turns}");
-        let reach = across.iter().fold(f32::MIN, |a, b| a.max(*b)) - across.iter().fold(f32::MAX, |a, b| a.min(*b));
-        assert!(reach > 4.0, "{reach}");
+    fn a_saw_never_jumps() {
+        for (region, own) in PLACES {
+            // 15 seconds of work at 60 pictures a second; also broken off, which holds the time of the work still.
+            for stuck in [None, Some(0.34)] {
+                let picture = |n: i32| {
+                    let seconds = n as f32 / 60.0;
+                    sawing(region, own, 3, stuck.map_or(seconds / 15.0, |at| (seconds / 15.0).min(at)), seconds)
+                };
+                for n in 1..=900 {
+                    let (a, b) = (picture(n - 1), picture(n));
+                    for arm in 0..2 {
+                        let moved = (hand_of(&b, arm).0 - hand_of(&a, arm).0).len();
+                        assert!(moved < 1.0, "region {region} hand {arm} at {n}: {moved}");
+                    }
+                    let blade = (V3::from(&b[10..13]) - V3::from(&a[10..13])).len();
+                    assert!(blade < 1.0 || b[13] < 0.02, "region {region} blade at {n}: {blade}");
+                    assert!((b[24] - a[24]).abs() < 0.04 && (b[25] - a[25]).abs() < 0.04 && (b[26] - a[26]).abs() < 0.05, "region {region} trunk at {n}");
+                    assert!(b.iter().all(|x| x.is_finite()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_saw_stays_on_the_line_in_uneven_strokes() {
+        let site = v(-1.0, 7.0, -5.0);
+        let out_way = v(-0.4, 0.0, -1.0).unit_or(site);
+        let along = v(0.0, 1.0, 0.0);
+        let mut across = Vec::new();
+        for n in 0..400 {
+            let t = 0.21 + 0.4 * n as f32 / 400.0;
+            let o = sawing(0, false, 3, t, t * 15.0);
+            let off = V3::from(&o[10..13]) - site;
+            // Nothing of it goes along the limb, only across and into it.
+            let aside = off - along.cross(out_way).unit_or(along) * off.dot(along.cross(out_way).unit_or(along)) - out_way * off.dot(out_way);
+            assert!(o[13] > 0.99 && aside.len() < 0.01, "off the line at {t}: {}", aside.len());
+            across.push(o[28]);
+        }
+        let ends: Vec<f32> = across.windows(3).filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0).map(|w| w[1]).collect();
+        assert!(ends.len() >= 6, "{ends:?}");
+        assert!(ends.windows(2).filter(|w| (w[0].abs() - w[1].abs()).abs() > 0.1).count() > 3, "all alike: {ends:?}");
+        assert!(across.iter().fold(0.0_f32, |a, b| a.max(b.abs())) > 2.4);
+    }
+
+    #[test]
+    fn the_same_saw_for_the_same_time_and_worker() {
+        assert_eq!(sawing(0, false, 3, 0.3, 4.5), sawing(0, false, 3, 0.3, 4.5));
+        assert_ne!(sawing(0, false, 3, 0.3, 4.5), sawing(0, false, 4, 0.3, 4.5));
+    }
+
+    #[test]
+    fn the_hand_lays_down_what_came_off() {
+        let o = sawing(0, false, 3, SAW_LAID - 0.001, 12.0);
+        assert!(o[30] == 1.0 && o[31] == 1.0);
+        let at = hand_of(&o, 1).0;
+        assert!((at - v(6.0, 11.0, -6.0)).len() < 1.0, "{at:?}");
+        assert!(sawing(0, false, 3, SAW_FREE - 0.001, 10.0)[30] == 0.0 && sawing(0, false, 3, SAW_LAID, 12.3)[30] == 0.0);
     }
 
     #[test]

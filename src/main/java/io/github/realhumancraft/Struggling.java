@@ -29,7 +29,16 @@ public final class Struggling {
 
     static void before(RenderLivingEvent.Pre<?, ?> e) {
         var body = e.getEntity();
-        if (e.isCanceled() || !of(body)) return;
+        if (e.isCanceled()) return;
+        if (!of(body)) {
+            // Under a saw.
+            if (Works.shake(body) instanceof net.minecraft.world.phys.Vec3 by) {
+                e.getPoseStack().pushPose();
+                e.getPoseStack().translate(by.x, by.y, by.z);
+                pushed = body;
+            }
+            return;
+        }
         float time = body.tickCount - SINCE.get(body) + e.getPartialTick(), strength = 1 - time / TICKS;
         var pose = e.getPoseStack();
         pose.pushPose();

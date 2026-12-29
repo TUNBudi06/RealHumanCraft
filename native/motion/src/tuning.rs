@@ -181,12 +181,32 @@ pub const STITCHES: f32 = 5.0;
 pub const DAB_GRIP: f32 = 4.0;
 pub const STITCH_GRIP: f32 = 3.0;
 
-/// Strokes of a bone saw per second, how far each goes to either side, how deep it gets and the pixels from its blade
-/// to the hand, in pixels.
-pub(crate) const SAW_STROKES: f32 = 0.9;
+/// A bone saw: how far a stroke goes to either side and the pixels from the blade to the hand, in pixels, the seconds
+/// of half a stroke on another and on oneself, and how much slower they get with tiredness.
 pub(crate) const SAW_REACH: f32 = 3.0;
-pub(crate) const SAW_SINKS: f32 = 1.6;
 pub(crate) const SAW_GRIP: f32 = 4.5;
+pub(crate) const SAW_HALF: f32 = 0.4;
+pub(crate) const SAW_HALF_OWN: f32 = 0.6;
+pub(crate) const SAW_TIRES: f32 = 0.35;
+/// The upper body over it: how far it leans, rocks and turns with a stroke, in radians, and how late it follows.
+pub(crate) const SAW_LEAN: f32 = 0.16;
+/// Pixels ahead that a saw is reached without bending, how much further the trunk leans for each one beyond, and at most.
+pub(crate) const SAW_NEAR: f32 = 8.0;
+pub(crate) const SAW_BENDS: f32 = 0.05;
+pub(crate) const SAW_BENDS_MOST: f32 = 0.4;
+pub(crate) const SAW_ROCK: f32 = 0.11;
+pub(crate) const SAW_TWIST: f32 = 0.09;
+pub(crate) const SAW_LAG: f32 = 0.11;
+/// Shares of the work: the saw is in the hand, on the line, through, the limb laid down, and the blend at both ends.
+/// Actions.java takes the limb off at the third and puts it down at the last.
+pub(crate) const SAW_TAKEN: f32 = 0.09;
+pub(crate) const SAW_SET: f32 = 0.20;
+pub(crate) const SAW_FREE: f32 = 0.70;
+pub(crate) const SAW_LAID: f32 = 0.82;
+pub(crate) const SAW_BLEND: f32 = 0.04;
+/// Pixels from the hips to the top of a model, and how far a hand bows off the skin on its way to the work.
+pub(crate) const HIPS: f32 = 12.0;
+pub(crate) const BOW: f32 = 1.2;
 
 /// Pixels from the face to the mouth of an anaesthetic mask and from there to the hand, and seconds of a breath.
 pub(crate) const MASK_GAP: f32 = 0.3;

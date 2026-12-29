@@ -89,6 +89,7 @@ public final class RealHumanCraft {
                 .playToClient(Care.Struggle.TYPE, Care.Struggle.CODEC, (p, c) -> Struggling.receive(p))
                 .playToClient(Splash.TYPE, Splash.CODEC, (p, c) -> Blood.receive(p))
                 .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
+                .playToClient(Actions.Held.TYPE, Actions.Held.CODEC, (p, c) -> Works.holds(p))
                 .playToServer(Bags.Open.TYPE, Bags.Open.CODEC, (p, c) -> Bags.openWorn((ServerPlayer) c.player()))
                 .playToServer(Bags.Swap.TYPE, Bags.Swap.CODEC, (p, c) -> Bags.swap((ServerPlayer) c.player()))
                 .playToServer(Company.Keep.TYPE, Company.Keep.CODEC, (p, c) -> Company.keep((ServerPlayer) c.player(), p.target()))

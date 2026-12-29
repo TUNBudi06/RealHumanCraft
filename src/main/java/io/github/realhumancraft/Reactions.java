@@ -44,12 +44,12 @@ public final class Reactions {
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
     /** These bring the whole body down, so your eyes go exactly where the head goes. */
-    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor", "treat_leg", "cpr", "company");
+    private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor", "treat_leg", "saw_kneel", "saw_self", "cpr", "company");
     /** Work for the whole body: what it did before stops for as long. */
     static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "company", "swat", "scratch", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "saw_stand", "saw_kneel", "saw_self", "company", "swat", "scratch", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;
@@ -142,7 +142,7 @@ public final class Reactions {
             layer.mirror.setEnabled(mirrored(player, next));
             layer.additive.strength = DRIFTING.contains(next) ? -1 : 1;
             // Getting up is an animation of its own.
-            boolean rises = LOW.contains(now) && !now.equals("kneel") && !now.equals("treat_leg") && !now.equals("cpr") && !now.equals("company");
+            boolean rises = LOW.contains(now) && !now.equals("kneel") && !now.equals("treat_leg") && !now.startsWith("saw_") && !now.equals("cpr") && !now.equals("company");
             if (!next.isEmpty()) start(layer, next, 5);
             else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(rises ? 1 : 5, Ease.INOUTSINE), null);
         }
@@ -187,7 +187,7 @@ public final class Reactions {
     }
 
     static boolean mirrored(AbstractClientPlayer player, String name) {
-        if (name.startsWith("treat_")) return Works.mirrored(player);
+        if (name.startsWith("treat_") || name.startsWith("saw_")) return Works.mirrored(player);
         if (name.equals("arm_lost")) return !Vitals.armLost(player, HumanoidArm.RIGHT);
         // The other hand has to reach an arrow in the right arm.
         if (name.equals("hold_stuck")) return !Vitals.armLost(player, HumanoidArm.LEFT)

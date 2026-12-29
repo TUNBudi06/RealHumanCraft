@@ -237,6 +237,15 @@ final class DevChecks {
             if (outside && List.of("table", "treat_saw", "treat_tweezers").contains(scene.name)) mc.player.setXRot(-8);
             // Hands at a table are below the usual view.
             if (!outside && List.of("treat_saw", "treat_tweezers").contains(scene.name)) mc.player.setXRot(35);
+            if (scene.name.startsWith("saw_") && !scene.name.equals("saw_self_leg")) {
+                // From the side, over the table; in your own eyes, down at the hands.
+                // Turned away from a body on the ground the hands could not be at it.
+                if (outside) mc.player.setYRot(scene.name.equals("saw_corpse") ? 0 : 65);
+                mc.player.setXRot(outside ? -28 : 35);
+            }
+            // The hot bar would cover what is done low down.
+            mc.options.hideGui = scene.name.startsWith("saw_");
+            if (outside && List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name)) mc.player.setXRot(-55);
             // Whoever gets help would stand in the way of the camera.
             if (outside && List.of("treat_other", "treat_low", "wash").contains(scene.name)) mc.player.setYRot(50);
             if (outside && List.of("faint", "wake", "dies").contains(scene.name) && Ragdolls.of(mc.player) != null) {
@@ -250,7 +259,7 @@ final class DevChecks {
                 mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
                 if (outside) mc.player.setYRot(45);
             }
-            mc.options.fov().set(outside && scene.name.startsWith("gore") ? 35 : outside && scene.name.startsWith("transplant_") ? 25 : 70);
+            mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
             if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
@@ -750,7 +759,7 @@ final class DevChecks {
         var player = mc.player;
         var server = mc.getSingleplayerServer();
         // These two go on from the scene before them.
-        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn").contains(scene.name) || scene.name.startsWith("die_") || scene.name.endsWith("_then");
+        boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn", "saw_corpse").contains(scene.name) || scene.name.startsWith("die_") || scene.name.endsWith("_then");
         if (n == 0 && !follows) {
             if (mc.screen instanceof DeathView.Notes || mc.screen instanceof BodyScreen || mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen) mc.setScreen(null);
             mc.options.keyUse.setDown(false);
@@ -793,6 +802,20 @@ final class DevChecks {
             if (command.startsWith("graft ")) {
                 String[] words = command.split(" ");
                 server.execute(() -> graftSelf(server.getPlayerList().getPlayers().getFirst(), words[1], words[2]));
+                continue;
+            }
+            if (command.startsWith("saw ")) {
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var target = command.equals("saw leg") ? p : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.getTags().contains("d")).getFirst();
+                    // Kneel right beside the forearm, wherever the body came to lie.
+                    if (target != p && Fallen.of(target) instanceof Fallen lies) {
+                        var arm = lies.at(Anatomy.of(target).regions().indexOf("left_forearm"));
+                        p.connection.teleport(arm.x, p.getY(), arm.z - 0.7, 0, p.getXRot());
+                    }
+                    p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BONE_SAW));
+                    Actions.ask(p, new Actions.Ask(false, target.getId(), command.equals("saw leg") ? "left_thigh" : "left_forearm", -1, false));
+                });
                 continue;
             }
             if (command.equals("autoclaves") || command.equals("coolers")) {
@@ -906,6 +929,15 @@ final class DevChecks {
                     villager.addTag("d");
                     villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f)));
                     p.serverLevel().addFreshEntity(villager);
+                });
+                // Close up to the table, with the patient's left arm on this side.
+                case "near" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    p.connection.teleport(p.getX(), p.getY(), p.blockPosition().getZ() + 0.7, p.getYRot(), p.getXRot());
+                    for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.getTags().contains("d"))) {
+                        body.moveTo(body.getX(), body.getY(), body.getZ(), -90, 0);
+                        body.setYBodyRot(-90);
+                    }
                 });
                 case "tip" -> server.execute(() -> {
                     var p = server.getPlayerList().getPlayers().getFirst();

@@ -95,6 +95,18 @@ final class GoreScenes {
             new Scene("table", 60, "respawn", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient"),
             new Scene("treat_saw", 120, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", TREAT + "bone_saw other"),
             new Scene("treat_saw_self", 90, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", TREAT + "bone_saw"),
+            // The whole of a sawing, one moment each.
+            new Scene("saw_take", 30, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
+            new Scene("saw_groove", 62, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
+            new Scene("saw_deep", 150, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
+            new Scene("saw_through", 215, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
+            new Scene("saw_lay", 245, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
+            new Scene("saw_finish", 286, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
+            new Scene("saw_self_leg", 150, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "saw leg"),
+            new Scene("saw_body", 50, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "summon villager ~-0.6 ~ ~0.7 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[-90f,0f]}", "kill @e[tag=d]"),
+            new Scene("saw_corpse", 80, "saw corpse"),
+            // For a film with -Prhc.film.
+            new Scene("saw_film", 314, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "near", TREAT + "bone_saw other"),
             new Scene("treat_tweezers", 34, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "tip", TREAT + "tweezers other"),
             new Scene("stretcher", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "stretcher ground", "down"),
             new Scene("stretcher_carried", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "stretcher carried", "down"),

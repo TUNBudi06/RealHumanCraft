@@ -416,7 +416,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Pasien meronta: gambar tubuhnya tersentak dan menoleh, penduduk desa geleng | dunia + layar tubuh | Server: pasien sadar kesakitan atau takut saat langkah | 1.0 | - | 6 | jadi (`Struggling`); difoto |
 | Kembalikan sendi | FPP + TPP | Langkah tangan kosong di layar tubuh | 3.0 | ya | 6 | jadi, meminjam gerak buka perban, tanpa model alat |
 | Gulingkan tubuh terkulai | dunia | T di layar tubuh | seketika | - | 6 | jadi (ragdoll diputar 180 derajat, tanpa gerak penolong); tidak difoto |
-| Gergaji tulang: gesekan panjang melintang anggota, tangan lain menahan | FPP + TPP | Gergaji di layar tubuh; ketuk pada mayat | 12.0 (mayat 5.0) | ya | 6 | jadi (`work.rs` Saw); difoto ke diri sendiri dan pasien di meja |
+| Gergaji tulang: urutan penuh, lihat di bawah | FPP + TPP | Gergaji di layar tubuh; ketuk pada mayat | 15.0 (mayat 8.0) | ya | 6 | jadi; difoto (`saw_*`, film `saw_film`), belum dilihat dua orang |
 | Cabut dengan pinset | FPP + TPP | Klik kanan dengan pinset | 2.5-11 | ya | 6 | jadi, memakai gerak cabut panah dengan item pinset; difoto |
 | Berbaring di meja operasi | FPP + TPP | Klik kanan meja dengan tangan kosong | seketika | ya | 6 | jadi, memakai pose berbaring di lantai; belum difoto |
 | Baringkan tubuh gendongan di meja | dunia | Klik kanan meja sambil menggendong | seketika | - | 6 | jadi (ragdoll ditahan lurus di meja); difoto |
@@ -435,3 +435,16 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Mengibas lebah (`swat`) | FPP + TPP | Lebah marah dekat muka, tangan bebas | 1.2 | ya | 6 | jadi |
 | Menggaruk sengatan (`scratch`) | FPP + TPP | Beberapa menit sesudah disengat, tangan bebas | 2.2 | ya | 6 | jadi |
 | Tas medis di punggung (kotak digambar kode) | TPP | Selama digendong | seketika | ya | 6 | jadi |
+
+**Urutan gergaji** (`work.rs` Saw; porsi dari lama kerja):
+
+- Ambil (0-9%): gergaji naik dari samping, tangan lain menggenggam anggota di seberang potongan.
+- Pasang (9-20%): mata ditaruh di garis, jeda, dua tarikan pendek.
+- Gergaji (20-62%): gesekan panjang yang tidak ada yang sama, makin lambat, pendek dan tersangkut di tulang.
+- Tembus (62-70%): melambat, satu gesekan kecil, anggota lepas.
+- Letakkan (70-82%): tangan penahan membawa potongan ke samping pasien. Potongan mayat dibawa ke pinggul lalu masuk tas.
+- Selesai (82-100%): gergaji dilap dan disimpan, tangan lain menekan puntung.
+
+Badan, bahu, dan kepala digerakkan Rust bersama tangan (condong sedikit tertunda), jadi iramanya tidak bisa lepas. Kaki dan posisi dasarnya dari `saw_stand`, `saw_kneel`, `saw_self` (`art-source/player_stage6.bbmodel`). Ragam gesekan hanya dari waktu dan nomor entitas, jadi sama untuk semua penonton. Dibatalkan kapan saja: tangan kembali halus dalam 0,45 detik. Pada diri sendiri lebih lambat, dua jeda napas, gemetar, rahang terkatup.
+
+**Masih kaku atau kurang:** kaki diam sepanjang gerakan; anggota pasien tidak melorot sendiri (hanya tangan penahan yang turun); gesekan yang terlihat tidak mengikuti mouse di layar tubuh; tangan tidak sampai kalau pasien lebih dari kira-kira satu blok atau penolong membelakanginya; FPP pada paha sendiri lemah (mata gergaji tertutup lengan).

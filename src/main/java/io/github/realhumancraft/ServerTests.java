@@ -2136,6 +2136,43 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty", batch = "saw4")
+    public static void theLimbComesOffWhenTheSawIsThroughAndLiesWhereTheHandPutIt(GameTestHelper test) {
+        floor(test, 0);
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f)));
+        var box = villager.getBoundingBox().inflate(4);
+        java.util.function.IntSupplier pieces = () -> test.getLevel().getEntitiesOfClass(Villager.class, box, Pieces::is).size();
+        int now = test.getLevel().getServer().getTickCount();
+        Runnable begin = () -> {
+            Actions.clear();
+            healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BONE_SAW));
+            test.assertTrue(Actions.ask(healer, new Actions.Ask(false, villager.getId(), "left_forearm", -1, false)), "no start");
+        };
+        // Given up just short of through: the limb stays on.
+        begin.run();
+        // Nobody works at quite the same pace.
+        int ticks = Actions.ticks(healer);
+        Actions.tick(now + Math.round(Actions.SAW_OFF * ticks) - 3);
+        // Putting the saw away gives it up.
+        healer.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        Actions.tick(now + Math.round(Actions.SAW_OFF * ticks) - 2);
+        test.assertTrue(!Actions.busy(healer) && !Injuries.of(villager).containsKey("left_forearm.lost") && pieces.getAsInt() == 0, "came off: " + Injuries.of(villager));
+        // Through: off, and still in the hand.
+        begin.run();
+        ticks = Actions.ticks(healer);
+        Actions.tick(now + Math.round(Actions.SAW_OFF * ticks) + 1);
+        test.assertTrue(Injuries.of(villager).containsKey("left_forearm.lost") && pieces.getAsInt() == 0, "in the hand: " + pieces.getAsInt() + " " + Injuries.of(villager));
+        Actions.tick(now + Math.round(Actions.SAW_LAID * ticks) + 1);
+        var laid = test.getLevel().getEntitiesOfClass(Villager.class, box, Pieces::is);
+        var spot = Actions.laySpot(healer, villager, false);
+        test.assertTrue(laid.size() == 1 && laid.getFirst().position().add(Pieces.middle(laid.getFirst())).distanceTo(spot) < 0.01, "not where it was laid: " + laid + " " + spot);
+        laid.forEach(net.minecraft.world.entity.Entity::discard);
+        Actions.clear();
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "saw2")
     public static void amputationAboveABiteStopsTheInfection(GameTestHelper test) {
         var healer = person(test);

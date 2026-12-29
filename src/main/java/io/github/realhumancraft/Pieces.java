@@ -28,6 +28,8 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /** Parts that came off a body. Each is a dead copy of its owner of which all the rest is missing, so it falls, lies there and is saved like any corpse. */
 final class Pieces {
@@ -105,8 +107,37 @@ final class Pieces {
         if (!marks.isEmpty()) piece.setData(Marks.MARKS, marks);
         var stuck = Stuck.of(body).stream().filter(s -> parts.contains(s.region())).toList();
         if (!stuck.isEmpty()) Stuck.set(piece, stuck);
+        if (held != null) {
+            held.add(piece);
+            return;
+        }
         body.level().addFreshEntity(piece);
         Fallen.start(piece, fling(body, piece, anatomy.regions().indexOf(root), anatomy, blow), Fallen.of(body) instanceof Fallen f ? f.poses(anatomy) : null);
+    }
+
+    /** While this is set, what comes off is handed to it and is not in the world; see {@link #drop} and {@link #lay}. */
+    static List<LivingEntity> held;
+
+    /** One that was held and finds no hand falls where it is. */
+    static void drop(LivingEntity piece) {
+        piece.level().addFreshEntity(piece);
+        Fallen.start(piece, DeathPayload.quiet(piece, DeathPayload.Manner.LIMP));
+    }
+
+    /** Puts one down flat, its middle at {@code at} and its far end towards {@code way}. */
+    static void lay(LivingEntity piece, Vec3 at, Vec3 way) {
+        var turn = new Quaternionf().rotationTo(new Vector3f(0, -1, 0), way.toVector3f());
+        Vec3 middle = middle(piece);
+        // Until a client has the ragdoll it draws the piece upright: that too with its middle at the spot.
+        Vector3f off = middle.toVector3f().sub(turn.transform(middle.toVector3f()));
+        Vec3 feet = at.subtract(middle);
+        piece.moveTo(feet.x, feet.y, feet.z, 0, 0);
+        piece.yBodyRot = piece.yBodyRotO = piece.yHeadRot = piece.yHeadRotO = 0;
+        var anatomy = Anatomy.of(piece);
+        var like = new float[anatomy.regions().size() * 7];
+        for (int i = 0; i < like.length; i += 7) System.arraycopy(new float[] {turn.x, turn.y, turn.z, turn.w, off.x, off.y, off.z}, 0, like, i, 7);
+        piece.level().addFreshEntity(piece);
+        Fallen.start(piece, DeathPayload.quiet(piece, DeathPayload.Manner.LIMP), like);
     }
 
     /** The same creature again, dead and with empty hands. */
