@@ -43,7 +43,51 @@ final class GoreScenes {
         return new Scene(name, ticks, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "attribute @s minecraft:generic.knockback_resistance base set 1", "item replace entity @s weapon.mainhand with minecraft:iron_sword", cause);
     }
 
+    /** Seen from your own eyes: what is held, how the body moves and what it lacks. */
+    private static Scene own(String name, int ticks, String... commands) {
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal"));
+        all.addAll(List.of(commands));
+        return new Scene("own_" + name, ticks, all.toArray(String[]::new));
+    }
+
+    /** Not given: the hand would take it, and lose it to the weapon. */
+    private static final String QUIVER = "item replace entity @s inventory.0 with minecraft:arrow 8";
+
+    private static String held(String item) {
+        return "item replace entity @s weapon.mainhand with minecraft:" + item;
+    }
+
+    private static String left(String item) {
+        return "item replace entity @s weapon.offhand with minecraft:" + item;
+    }
+
     static final List<Scene> ALL = List.of(
+            own("empty", 20), own("empty_down", 20, "down"), own("empty_up", 20, "up"), own("empty_feet", 20, "feet"),
+            own("sword", 20, held("iron_sword")), own("sword_down", 20, held("iron_sword"), "down"),
+            own("pickaxe_swing", 24, held("iron_pickaxe")), own("fist_swing", 24),
+            own("bow_0", 20, held("bow")), own("bow_50", 11, QUIVER, DevChecks.USE + "minecraft:bow"),
+            own("bow", 30, QUIVER, DevChecks.USE + "minecraft:bow"), own("crossbow_loaded", 20, held("crossbow[minecraft:charged_projectiles=[{id:\"minecraft:arrow\"}]]")),
+            own("crossbow", 16, QUIVER, DevChecks.USE + "minecraft:crossbow"),
+            own("shield", 20, DevChecks.USE + "minecraft:shield"),
+            own("trident", 24, DevChecks.USE + "minecraft:trident"),
+            own("spyglass", 24, DevChecks.USE + "minecraft:spyglass"),
+            own("map", 30, held("filled_map")), own("map_down", 30, held("filled_map"), "down"), own("map_one", 30, held("filled_map"), left("torch")),
+            own("food", 20, held("golden_apple")), own("food_eat", 20, DevChecks.USE + "minecraft:golden_apple"), own("potion", 20, held("potion")),
+            own("drink", 20, DevChecks.USE + "minecraft:potion"),
+            own("block", 20, held("cobblestone")), own("torch_left", 20, left("torch")), own("bucket", 20, held("water_bucket")),
+            own("rod", 20, held("fishing_rod")), own("brush", 20, held("brush")), own("horn", 24, DevChecks.USE + "minecraft:goat_horn"),
+            own("walk", 24, held("iron_sword"), "walk"), own("run", 24, "run"), own("sneak", 20, held("iron_sword"), "sneak"),
+            own("swim", 40, "swim"),
+            own("wheelchair", 30, "chair sit iron", "forward"), own("wheelchair_down", 30, "chair sit iron"), own("wheelchair_push_down", 30, "chair push iron", "forward"),
+            own("stretcher", 40, "stretcher lie"),
+            own("arm_lost", 30, "bodysim amputate right_forearm", "bodysim stabilize"),
+            own("arm_lost_down", 30, "bodysim amputate right_forearm", "bodysim stabilize", "down"),
+            own("peg", 60, "bodysim amputate left_shin", "bodysim stabilize", CLEAN, "peg left_shin 1"), own("peg_down", 60, "bodysim amputate left_shin", "bodysim stabilize", CLEAN, "peg left_shin 1"),
+            own("bandaged", 30, "bodysim hit left_forearm cut 5", "bodysim stabilize", "old bandage", left("torch")),
+            own("block_narrow", 30, "narrow", held("cobblestone")), own("trident_narrow", 30, "narrow", held("trident")), own("torch_narrow", 30, "narrow", left("torch")),
+            own("elytra", 30, "item replace entity @s armor.chest with minecraft:elytra", "item replace entity @s armor.head with minecraft:iron_helmet", held("iron_sword"), "down"),
+            own("armour", 30, "item replace entity @s armor.chest with minecraft:iron_chestplate", "item replace entity @s armor.head with minecraft:carved_pumpkin", "item replace entity @s armor.legs with minecraft:iron_leggings", held("iron_sword"), "down"),
+            own("fire", 30, "effect give @s minecraft:fire_resistance 10", "setblock ~ ~ ~ minecraft:fire", held("iron_sword")),
             new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
             new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
             new Scene("gore_dry", 40, "bodysim amputate left_upper_arm", "bodysim amputate right_forearm", CLOSE),

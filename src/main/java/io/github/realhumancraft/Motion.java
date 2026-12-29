@@ -2,7 +2,6 @@ package io.github.realhumancraft;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -252,8 +251,6 @@ public final class Motion {
             pose.translate(0, -FEET, 0);
         }
         pose.mulPose(Axis.YP.rotation(low * o.at(CRAWL + 16, partial)));
-        // Shoulders right beside the eyes would hide everything else.
-        if (FirstPersonMode.isFirstPersonPass()) pose.translate(0, -0.1f * low, -0.16f * low);
         m.head.xRot = Mth.lerp(low, m.head.xRot, o.at(CRAWL + 15, partial) + 0.6f * (float) Math.toRadians(body.getXRot()));
         m.body.yRot = Mth.lerp(low, m.body.yRot, o.at(CRAWL + 17, partial));
         float strikes = Mth.sin(body.getAttackAnim(partial) * Mth.PI);
@@ -316,9 +313,6 @@ public final class Motion {
         Works.flinch(body, m);
         Works.move(body, pose);
         pose.translate(0, o.at(19, partial) / 16, 0);
-        // Shoulders right under the eyes would hide what the hands do.
-        float hands = Works.hides(body) ? 1 : o.at(20, partial);
-        if (FirstPersonMode.isFirstPersonPass()) pose.translate(0, 0.05f * hands, 0.05f * hands);
         smooth(body, m, pose, partial);
         m.hat.copyFrom(m.head);
         if (m instanceof PlayerModel<?> p) {
@@ -386,11 +380,16 @@ public final class Motion {
         part.x = part.x * Mth.cos(side) - up * Mth.sin(side) + shift;
     }
 
-    /** First person: how the own arm swings, as x and z in radians. */
-    static float[] arm(LivingEntity body, boolean right, float partial) {
+    /** How far a body is down on its belly, 0 to 1. */
+    static float crawling(LivingEntity body, float partial) {
         var o = moves.get(body.getId());
-        int i = right ? 7 : 10;
-        return o == null ? new float[2] : new float[] {o.at(i, partial) + o.at(0, partial), o.at(i + 1, partial)};
+        return o == null ? 0 : o.at(CRAWL, partial);
+    }
+
+    /** How far a hand is at a wound or a wall, 0 to 1. */
+    static float holding(LivingEntity body, float partial) {
+        var o = moves.get(body.getId());
+        return o == null ? 0 : o.at(20, partial);
     }
 
     /** First person: how the head tilts, in radians, and sinks after a landing, in blocks. Never up or down: the cross-hair must stay true. */

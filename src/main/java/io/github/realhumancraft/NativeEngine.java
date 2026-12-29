@@ -145,6 +145,9 @@ final class NativeEngine {
     /** Hands and tool of someone who treats a wound, in place; see Works.java and native/motion/src/work.rs. */
     static native int motionWork(ByteBuffer buffer);
 
+    /** Turns an arm so that its hand is at x, y, z from the shoulder, side 1 for the right one: becomes x, y, z, elbow. */
+    static native int armReach(ByteBuffer buffer);
+
     /** The end of a severed limb; see native/gore/src/lib.rs. Returns the floats written. */
     static native int mindThink(ByteBuffer input, int used, ByteBuffer output, int room);
 

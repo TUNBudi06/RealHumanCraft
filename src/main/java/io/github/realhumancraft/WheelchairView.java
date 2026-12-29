@@ -12,17 +12,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.client.event.RenderHandEvent;
 
 /** The wheelchair, and the arms and legs of whoever sits in it or pushes it. */
 final class WheelchairView {
@@ -146,35 +142,6 @@ final class WheelchairView {
             }
             p.hat.copyFrom(m.head);
         }
-    }
-
-    /** First person: the empty hands on the rims or on the handles. */
-    static boolean hand(RenderHandEvent e, LocalPlayer player, boolean right) {
-        var riding = player.getVehicle() instanceof Wheelchair w ? w : null;
-        boolean down = Conveyance.of(player) instanceof Stretcher;
-        if (riding == null && pushedBy(player) == null && !down) return false;
-        if (!(e.getHand() == InteractionHand.MAIN_HAND ? player.getMainHandItem() : player.getOffhandItem()).isEmpty()) return false;
-        e.setCanceled(true);
-        float f = right ? 1 : -1, push = riding == null || Vitals.out(player) ? 0 : stroke(riding);
-        var pose = e.getPoseStack();
-        pose.pushPose();
-        // Down beside the seat and along the rim, or out ahead to the handles.
-        if (riding != null) pose.translate(f * 0.18f, -0.22f - 0.04f * push, -0.12f * push);
-        else if (!down) pose.translate(-f * 0.12f, 0.1f, -0.1f);
-        else pose.translate(-f * 0.1f, -0.12f, 0);
-        // As Minecraft holds an empty hand.
-        pose.translate(f * 0.64f, -0.6f, -0.72f);
-        pose.mulPose(Axis.YP.rotationDegrees(f * 45));
-        pose.translate(-f, 3.6f, 3.5f);
-        pose.mulPose(Axis.ZP.rotationDegrees(f * 120));
-        pose.mulPose(Axis.XP.rotationDegrees(200));
-        pose.mulPose(Axis.YP.rotationDegrees(f * -135));
-        pose.translate(f * 5.6f, 0, 0);
-        var renderer = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player);
-        if (right) renderer.renderRightHand(pose, e.getMultiBufferSource(), e.getPackedLight(), player);
-        else renderer.renderLeftHand(pose, e.getMultiBufferSource(), e.getPackedLight(), player);
-        pose.popPose();
-        return true;
     }
 
     private WheelchairView() {}

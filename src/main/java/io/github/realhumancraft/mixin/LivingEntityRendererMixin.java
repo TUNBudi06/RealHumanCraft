@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.realhumancraft.Flies;
 import io.github.realhumancraft.Limbs;
 import io.github.realhumancraft.Motion;
+import io.github.realhumancraft.OwnBody;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -23,7 +24,13 @@ abstract class LivingEntityRendererMixin {
     private void rhc$move(LivingEntity body, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
         Limbs.apply((EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), body);
         Motion.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
+        OwnBody.after(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         rhc$drawn = body;
+    }
+
+    @Inject(method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V", at = @At("TAIL"))
+    private void rhc$done(LivingEntity body, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
+        OwnBody.done(((LivingEntityRenderer<?, ?>) (Object) this).getModel());
     }
 
     @Unique

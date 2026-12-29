@@ -596,6 +596,8 @@
   "realhumancraft.layer.loose": "loose joint",
   "realhumancraft.hint.examine_self": "Hold: examine yourself",
   "realhumancraft.hint.examine_other": "Hold: examine",
+  "realhumancraft.configuration.firstPersonBody": "Own body in first person",
+  "realhumancraft.configuration.firstPersonBody.tooltip": "First person is a camera at the eyes of your own body, the same one others see. Off brings back Minecraft's own hands, for shaders or mods that need them",
   "realhumancraft.configuration.regionHighlight": "Highlight the part",
   "realhumancraft.configuration.regionHighlight.tooltip": "With a treatment in hand, the part of a patient under the crosshair lights up faintly",
   "item.realhumancraft.local_anaesthetic": "Local anaesthetic",

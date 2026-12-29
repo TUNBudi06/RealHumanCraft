@@ -61,6 +61,7 @@ import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import net.minecraft.Util;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
@@ -89,6 +90,13 @@ final class DevChecks {
     private static double top, peakSpeed, restSpeed;
 
     static void start() {
+        if (TEST != null) {
+            NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Pre e) -> frameStart = System.nanoTime());
+            NeoForge.EVENT_BUS.addListener((RenderFrameEvent.Post e) -> {
+                frameSum += System.nanoTime() - frameStart;
+                frames++;
+            });
+        }
         if (SHOT == null && TEST == null && POSES == null) return;
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance()));
         Thread watchdog = new Thread(() -> {
@@ -275,6 +283,14 @@ final class DevChecks {
                 mc.player.yBodyRot = mc.player.yBodyRotO = 0;
                 mc.player.setXRot(8);
             }
+            if (scene.name.startsWith("own_")) {
+                // From the front and a little above, to see the same body as others do.
+                if (n == 0) mc.player.setXRot(0);
+                // Sitting down and lying down turn the head, so look again after.
+                if (n == PAUSE + 8 && !outside && scene.name.endsWith("_down") || n == PAUSE + 20 && scene.name.equals("own_stretcher")) mc.player.setXRot(scene.name.equals("own_stretcher") ? 80 : 60);
+                if (scene.name.contains("swing") && n == PAUSE + scene.ticks - 3) mc.player.swing(InteractionHand.MAIN_HAND);
+                if (outside) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            }
             mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("work_") ? 62 : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
             if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
@@ -288,6 +304,9 @@ final class DevChecks {
             // Twelve pictures of a treatment from its first tick to its last.
             int from = scene.name.startsWith("work_") ? PAUSE + settle(scene) : 0, every = from > 0 ? Math.max(1, (PAUSE + scene.ticks - from) / 12) : FILM;
             boolean early = every > 0 ? n >= from && n < PAUSE + scene.ticks && (n - from) % every == 0 : scene.name.equals("wake") && n == PAUSE + 10;
+            boolean narrow = Arrays.asList(scene.commands).contains("narrow");
+            // Every tick, or a change of the window would undo it before the picture.
+            size(mc, narrow ? 960 : 1280, 720);
             if (n == PAUSE + scene.ticks || early) {
                 Files.createDirectories(POSES);
                 if (scene.name.startsWith("crowd")) {
@@ -297,6 +316,7 @@ final class DevChecks {
                 }
                 var file = POSES.resolve(scene.name + (every > 0 ? "_%03d".formatted(n) : early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png"));
                 var image = Screenshot.takeScreenshot(mc.getMainRenderTarget());
+                if (image.getWidth() * 9 != image.getHeight() * (narrow ? 12 : 16)) RealHumanCraft.LOG.error("Picture {} is {} x {}", scene.name, image.getWidth(), image.getHeight());
                 // Writing on this thread would make the next ticks of a film run without a picture drawn between them.
                 Util.ioPool().execute(() -> {
                     try (image) {
@@ -794,6 +814,8 @@ final class DevChecks {
             mc.options.keyUp.setDown(false);
             mc.options.keyLeft.setDown(false);
             mc.options.keyDown.setDown(false);
+            mc.options.keyShift.setDown(false);
+            mc.options.keyAttack.setDown(false);
             player.connection.sendCommand("bodysim heal");
             player.connection.sendCommand("clear");
             server.execute(() -> {
@@ -919,6 +941,19 @@ final class DevChecks {
                 case "feet" -> player.setXRot(mc.options.getCameraType().isFirstPerson() ? 85 : -12);
                 case "low" -> player.setXRot(mc.options.getCameraType().isFirstPerson() ? 5 : -28);
                 case "forward" -> mc.options.keyUp.setDown(true);
+                case "level" -> player.setXRot(0);
+                case "narrow" -> {}
+                case "up" -> player.setXRot(-40);
+                case "sneak" -> mc.options.keyShift.setDown(true);
+                // Water around, and along it as one swims.
+                case "swim" -> {
+                    server.execute(() -> {
+                        var p = server.getPlayerList().getPlayers().getFirst();
+                        server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(2).withSuppressedOutput(), "fill ~-3 ~ ~-2 ~3 ~3 ~12 minecraft:water");
+                    });
+                    mc.options.keyUp.setDown(true);
+                    player.setSprinting(true);
+                }
                 case "walk", "run" -> {
                     mc.options.keyUp.setDown(true);
                     // Turns the body away from the camera a little.
@@ -1058,6 +1093,13 @@ final class DevChecks {
             }
             case "stretcher" -> {
                 var stretcher = Stretcher.TYPE.create(level);
+                if (words[1].equals("lie")) {
+                    var under = Vec3.atBottomCenterOf(p.blockPosition());
+                    stretcher.moveTo(under.x, under.y, under.z, p.getYRot(), 0);
+                    level.addFreshEntity(stretcher);
+                    stretcher.lie(p);
+                    return;
+                }
                 // Ahead and across the view.
                 var at = Vec3.atBottomCenterOf(p.blockPosition()).add(0, 0, 2.8);
                 stretcher.moveTo(at.x, at.y, at.z, 90, 0);
@@ -1280,6 +1322,7 @@ final class DevChecks {
                         "server batch holds %d bodies, %.1f us per tick".formatted(BodyBatch.SERVER.count(), BodyBatch.SERVER.micros()));
             }
             default -> {
+                ownBody(mc);
                 if (age > 80 && age < 110) top = Math.max(top, player.getY() - from.y);
                 if (age < 171) return;
                 // Creatures fall around the player while it is tested, to keep the whole check under 90 seconds.
@@ -1305,6 +1348,54 @@ final class DevChecks {
             }
         }
     }
+
+    /** Pictures compare only at one size. A window manager does as it likes with the window, so only what is drawn into is set. */
+    private static void size(Minecraft mc, int width, int height) {
+        var window = mc.getWindow();
+        if (window.getWidth() == width && window.getHeight() == height) return;
+        window.setWidth(width);
+        window.setHeight(height);
+        mc.resizeDisplay();
+    }
+
+    private static long frameStart, frameSum, frames;
+    private static int fppDrawn, fppHands;
+
+    /** Your body is drawn once from your own eyes and once from outside, with no hand of Minecraft's; runs beside the jump. */
+    private static void ownBody(Minecraft mc) {
+        // Turns of three ticks with the body and with Minecraft's hands, so that both see the same load; the first tick settles.
+        int turn = age - 84;
+        if (turn >= 0 && turn <= 18) {
+            if (turn > 0 && turn % 3 == 0) {
+                samples.get((turn / 3 - 1) % 2).add(frameSum / 1e6 / Math.max(1, frames));
+                ClientConfig.FIRST_PERSON_BODY.set(turn / 3 % 2 == 0);
+            }
+            if (turn % 3 == 1) frameSum = frames = 0;
+        }
+        if (age == 86) {
+            fppDrawn = OwnBody.drawn;
+            fppHands = OwnBody.hands;
+        }
+        if (age == 102) {
+            ClientConfig.FIRST_PERSON_BODY.set(true);
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            fppDetail = "a frame %s ms with the body, %s ms with Minecraft's hands (median of %d each)".formatted(median(samples.get(0)), median(samples.get(1)), samples.get(0).size());
+            RealHumanCraft.LOG.info("own body: {}; samples {}", fppDetail, samples);
+        }
+        if (age == 106) {
+            step("own body", fppDrawn == 1 && fppHands == 0 && OwnBody.drawn == 1,
+                    "drawn %d time(s) in first person and %d in third, %d arm(s) of Minecraft; %s".formatted(fppDrawn, OwnBody.drawn, fppHands, fppDetail));
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+        }
+    }
+
+    private static final List<List<Double>> samples = List.of(new ArrayList<>(), new ArrayList<>());
+
+    private static String median(List<Double> of) {
+        return BodySimCommand.num(of.stream().sorted().skip(of.size() / 2).findFirst().orElse(0.0));
+    }
+
+    private static String fppDetail = "";
 
     private static int phase, since, patient, frameSeen, closedFor;
     private static boolean frontRight, backRight, refused;
@@ -2249,7 +2340,7 @@ final class DevChecks {
             "shared keys", "command", "reactions", "burns", "heal", "layers", "feelings", "performance",
             "panel pages", "skin and arrows", "body screen", "tap", "steps by hand", "steps broken off", "ragdolls", "graphics cards",
             "body screen keys", "own back", "body screen closes", "blood", "watch", "motion", "conditions", "lost limb",
-            "faint and wake", "network", "first aid", "highlight", "struggle", "pulse", "region mark", "own death", "respawn");
+            "faint and wake", "network", "own body", "first aid", "highlight", "struggle", "pulse", "region mark", "own death", "respawn");
 
     private static void finish(Minecraft mc) throws Exception {
         var told = new java.util.HashSet<String>();

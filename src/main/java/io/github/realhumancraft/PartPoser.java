@@ -77,6 +77,10 @@ public final class PartPoser {
         return capture != null || ragdoll != null;
     }
 
+    static boolean capturing() {
+        return capture != null;
+    }
+
     static boolean drawingRagdoll() {
         return ragdoll != null;
     }

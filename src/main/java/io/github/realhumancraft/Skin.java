@@ -3,7 +3,6 @@ package io.github.realhumancraft;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
-import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
@@ -11,11 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -24,7 +21,6 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -390,24 +386,7 @@ public final class Skin {
         if (!picture.blank) m.renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucent(picture.id)), light, OverlayTexture.NO_OVERLAY);
     }
 
-    /** Your own body in first person, where the animation library leaves out every layer but the one with the held items. */
-    public static void drawOwnBody(EntityModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, Entity entity) {
-        if (!FirstPersonMode.isFirstPersonPass() || !(entity instanceof LocalPlayer player) || !(model instanceof PlayerModel<?> m)) return;
-        var bare = Works.bare(player, m);
-        for (var part : bare) {
-            part.visible = true;
-            part.render(pose, buffers.getBuffer(RenderType.entityTranslucent(player.getSkin().texture())), light, OverlayTexture.NO_OVERLAY);
-        }
-        draw(m, pose, buffers, light, player);
-        Embedded.draw(m, pose, buffers, light, player);
-        Stumps.draw(m, pose, buffers, light, player, player.getSkin().texture());
-        Wounds3d.draw(m, pose, buffers, light, player, player.getSkin().texture());
-        for (var part : bare) part.visible = false;
-        Works.draw(m, pose, buffers, light, player);
-        WatchView.both(m, pose, buffers, light, player);
-    }
-
-    /** First person: the same wounds, and whatever sticks in the arm. */
+    /** The same wounds on Minecraft's own hand, and whatever sticks in the arm. */
     public static void drawHand(PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player, ModelPart arm, ModelPart sleeve, boolean left) {
         var picture = picture(player);
         if (picture != null) {

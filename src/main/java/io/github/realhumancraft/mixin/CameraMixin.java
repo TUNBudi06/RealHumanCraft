@@ -1,6 +1,7 @@
 package io.github.realhumancraft.mixin;
 
 import io.github.realhumancraft.GhostView;
+import io.github.realhumancraft.OwnBody;
 import io.github.realhumancraft.Ragdolls;
 import io.github.realhumancraft.Reactions;
 import net.minecraft.client.Camera;
@@ -15,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** First person: the view follows your own head, in every animation and when you fall. */
+/** First person: the view is at the eyes of your own head, in every animation and when you fall. */
 @Mixin(Camera.class)
 abstract class CameraMixin {
     @Shadow
@@ -46,11 +47,11 @@ abstract class CameraMixin {
         if (detached) return;
         // Yaw, pitch and roll; both steps change them in place.
         Vector3f angles = new Vector3f(getYRot(), getXRot(), getRoll());
-        Vec3 eye = Reactions.view(entity, partialTick, getPosition(), angles);
+        Vec3 eye = Reactions.view(entity, partialTick, OwnBody.eyes(entity, partialTick, getPosition()), angles);
         eye = Ragdolls.headView(entity, partialTick, eye, angles);
         eye = GhostView.back(entity, eye, angles, partialTick);
-        if (eye == getPosition()) return;
         setRotation(angles.x, Mth.clamp(angles.y, -90, 90), angles.z);
         setPosition(eye);
+        OwnBody.aim(entity, partialTick, eye);
     }
 }

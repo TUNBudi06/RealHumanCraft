@@ -2414,13 +2414,19 @@ public final class ServerTests {
         var above = test.absolutePos(new BlockPos(1, 3, 1));
         level.setBlockAndUpdate(above, Blocks.SAND.defaultBlockState());
         FallingBlockEntity.fall(level, above, Blocks.SAND.defaultBlockState()).setDeltaMovement(0, -0.6, 0);
+        float[] choked = {0};
         test.runAfterDelay(60, () -> {
+            choked[0] = Vitals.get(villager, "vital.oxygen");
             test.assertTrue(Vitals.limp(villager) && Injuries.of(villager).keySet().stream().anyMatch(k -> k.contains(".bruise") || k.contains(".bone") || k.contains(".muscle")), "sand does nothing: " + Injuries.of(villager));
             test.assertTrue(Vitals.get(villager, "vital.oxygen") > 0.05f, "breathes freely under sand: " + Injuries.of(villager));
             for (var pos : BlockPos.betweenClosed(above.offset(-2, -3, -2), above.offset(2, 1, 2))) if (level.getBlockState(pos).is(Blocks.SAND)) level.removeBlock(pos, false);
         });
         test.runAfterDelay(200, () -> {
-            test.assertTrue(!Vitals.limp(villager) && villager.isAlive(), "still held down");
+            // The sand can crack the head, and then they stay knocked out for up to 40 seconds, dug out or not.
+            boolean stunned = Vitals.get(villager, "vital.concussion") > 0.2f;
+            test.assertTrue((stunned || !Vitals.limp(villager)) && villager.isAlive() && Vitals.get(villager, "vital.oxygen") <= choked[0], "still held down");
+            // The golem meets someone whole and on their feet.
+            villager.setData(Injuries.STATE, new java.util.HashMap<>());
             var golem = test.spawnWithNoFreeWill(EntityType.IRON_GOLEM, 1, 1, 1);
             villager.setHealth(20);
             villager.hurt(level.damageSources().mobAttack(golem), 6);
@@ -3628,19 +3634,20 @@ public final class ServerTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "stretcher2", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "stretcher2", timeoutTicks = 200)
     public static void someoneAwakeLiesOnAStretcherAndGetsUp(GameTestHelper test) {
         floor(test, 0);
         var stretcher = stretcher(test);
         var all = new java.util.ArrayList<ServerPlayer>();
         var player = whole(test, all, stretcher.position().add(1, 0, 0));
-        test.assertTrue(stretcher.lie(player) && player.getVehicle() == stretcher && Vitals.down(player) && !OperatingTable.under(player), "did not lie down");
-        Vitals.lieDown(player, false);
-        test.succeedWhen(() -> {
-            test.assertTrue(player.getVehicle() == null && stretcher.empty(), "still lying " + player.getVehicle() + " rest " + Vitals.get(player, Vitals.REST) + " ticks " + stretcher.tickCount + " " + stretcher.empty());
+        // The test server does not wait between ticks, so the forced chunk may need many of them before it lives.
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(stretcher.tickCount > 0, "the stretcher does not tick")).thenExecute(() -> {
+            test.assertTrue(stretcher.lie(player) && player.getVehicle() == stretcher && Vitals.down(player) && !OperatingTable.under(player), "did not lie down");
+            Vitals.lieDown(player, false);
+        }).thenWaitUntil(() -> test.assertTrue(player.getVehicle() == null && stretcher.empty(), "still lying")).thenExecute(() -> {
             leave(test, all);
             stretcher.discard();
-        });
+        }).thenSucceed();
     }
 
     private static long count(ItemStack bag, net.minecraft.world.item.Item item) {

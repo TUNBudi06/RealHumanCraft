@@ -112,6 +112,8 @@ pub const KNEE_GIVES: f32 = 42.0;
 pub const HOLDS_WALL: (f32, f32) = (2.0, 5.0);
 pub const LETS_GO: (f32, f32) = (0.8, 2.5);
 
+/// Under the hand that holds something before the eyes, which keeps the top of the arm on top.
+pub const HOLD_ELBOWS: [f32; 3] = [-0.15, 1.0, 0.2];
 /// Where the elbow of a right arm wants to be while it works: outward is -x, down is y, back is z.
 pub const ELBOWS: [f32; 3] = [-0.55, 0.5, 0.7];
 /// The same for someone on the belly: out to the side, only a little up.

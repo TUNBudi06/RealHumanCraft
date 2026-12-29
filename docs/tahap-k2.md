@@ -115,8 +115,26 @@ Semua config klien, server, dan komputer berlaku langsung, kecuali:
 
 Tidak ada yang butuh restart.
 
+## Satu badan untuk orang pertama dan ketiga
+
+- Di orang pertama, badanmu sendiri digambar sekali, sama seperti yang dilihat orang lain. Lengan bawaan Minecraft mati. Kepala, topi, dan helm hanya disembunyikan dari kameramu.
+- Benda di tangan digambar oleh Minecraft seperti biasa (bentuk, posisi, dan geraknya sama), lalu lengan badanmu ditaruh di tempat benda itu dengan IK. Benda dibawa sedikit ke dalam supaya utuh di layar, juga di jendela 4:3.
+- Kamera berada di mata pada kepala itu. Arah pandang tetap dari mouse; bidikan tetap di tanda silang. Tinggi mata dan jangkauan di server tidak berubah.
+- Melihat ke bawah: kaki digeser maju dan badan atas tetap di belakang (hanya gambar), jadi terlihat tangan, tepi dada, dan kaki. Saat merawat, badan atas mundur lebih jauh. Di tandu, kepala sedikit terangkat.
+- Berenang: kalau tangan kosong, lengan mengikuti kayuhan.
+- Peta digambar besar di depan mata.
+- Opsi klien `firstPersonBody` (bawaan hidup). Mati = tangan dan kamera Minecraft. Ada mod First Person Model atau Real Camera: otomatis mati.
+- Diuji: badan digambar 1 kali di orang pertama dan 1 di orang ketiga, 0 lengan bawaan. Waktu per gambar di komputer ini (tengah dari 3 sampel bergantian): 2,04 sampai 2,22 ms dengan badan, 1,52 sampai 1,79 ms dengan tangan Minecraft.
+- Batas: ember dan perahu dihitung server dari mata, jadi bisa sedikit meleset dari tanda silang.
+
+## Tes server yang dulu kadang gagal
+
+- `whatTakesPeopleOffTheirFeet`: pasir kadang meretakkan kepala, lalu villager pingsan lebih lama dari waktu tunggu tes. Itu perilaku yang benar; tesnya yang salah menduga.
+- `someoneAwakeLiesOnAStretcherAndGetsUp`: chunk kadang belum hidup, jadi tandu belum berdetak. Tes sekarang menunggu dulu.
+- Masih kadang gagal saat komputer sibuk: `rustFindsAWay`, `costsCanBeRecordedAndExported`, `fistsKnockOutLongBeforeTheyKill`, `aCrowdStaysFast`, `zombiesGrabAndBite`, `specialBodiesBreakTheirOwnWay`.
+
 ## Belum
 - `woodenDoorShutByRust` pernah gagal; 18 putaran tidak mengulanginya, sebabnya belum diketahui.
 - Perilaku khusus dan angka pukulan belum dicoba di game dengan layar.
-- Sisa K2: satu render FPP dan TPP.
+- Satu render FPP dan TPP: belum dicoba dengan shader Iris atau mod First Person Model terpasang, dan belum dicoba multiplayer.
 - Belum dicoba: `noCpuFallback` dengan kartu yang benar-benar gagal; ringkasan crash dari error Java di tick.

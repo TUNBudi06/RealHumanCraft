@@ -329,6 +329,16 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionWork(env
     })
 }
 
+/// An arm that reaches for a place, in place: x, y, z from the shoulder and the side, to x, y, z, elbow.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_armReach(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let [x, y, z, side] = floats(&env, &buffer, 4)?.try_into().ok()?;
+        floats_mut(&env, &buffer, 4)?.copy_from_slice(&rhc_motion::hold_reach(rhc_core::math::v(x, y, z), side));
+        Some(4)
+    })
+}
+
 /// How a body gets about with what it has left, in place: rhc_motion::gait. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyGait(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {

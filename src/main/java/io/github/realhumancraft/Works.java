@@ -684,17 +684,6 @@ public final class Works {
         return w.what.target() == w.what.entity();
     }
 
-    /** First person: the parts of your own body that you work on, which the animation library leaves out. */
-    static List<ModelPart> bare(LivingEntity body, PlayerModel<?> m) {
-        var w = of(body);
-        if (w == null || !own(w) || !Engine.Part.MOTION.ready() || w.what.region().contains("arm")) return List.of();
-        String region = w.what.region();
-        if (region.equals("head") || region.equals("neck")) return List.of();
-        // Looking at your own leg, your chest would be in the way.
-        if (w.what.kind() != Actions.Kind.SAW && (region.contains("thigh") || region.contains("shin"))) return List.of(m.leftLeg, m.leftPants, m.rightLeg, m.rightPants);
-        return List.of(m.body, m.jacket, m.leftLeg, m.leftPants, m.rightLeg, m.rightPants);
-    }
-
     // --- Drawing the tool --------------------------------------------------------------
 
     /** Every part of a tool is a model of its own. */

@@ -5,6 +5,7 @@ mod fall;
 mod gait;
 mod hobble;
 mod limbs;
+pub use limbs::hold_reach;
 mod mover;
 mod pose;
 mod spring;

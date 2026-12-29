@@ -8,14 +8,6 @@ import static io.github.realhumancraft.Wear.WOOD;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import java.util.List;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Pose;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -101,41 +93,6 @@ final class ProstheticView {
         pen.box(-1.4f, wrist + 0.8f, -0.9f, 1.4f, end - 1.2f, 0.9f, STEEL, -1);
         for (int finger = -1; finger < 2; finger++) pen.box(finger - 0.35f, end - 1.2f, -0.8f, finger + 0.35f, end + 0.3f, 0, ROD, -1);
         pen.box(out * -1.9f - 0.35f, wrist + 1.2f, -0.6f, out * -1.9f + 0.35f, end - 0.6f, 0.2f, ROD, -1);
-    }
-
-    /** First person draws nothing of one's own body; whoever looks down at a prosthetic leg is shown the legs. */
-    static void ownLegs(RenderLevelStageEvent e) {
-        var mc = Minecraft.getInstance();
-        var player = mc.player;
-        if (player == null || !mc.options.getCameraType().isFirstPerson() || mc.getCameraEntity() != player || player.getXRot() < 30 || player.isSpectator() || !player.isAlive()
-                || player.isPassenger() || player.isInvisible() || player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING || !Reactions.playing(player).isEmpty()) return;
-        var state = Injuries.of(player);
-        if (Prosthetics.grade(state, "left", true) + Prosthetics.grade(state, "right", true) == 0) return;
-        float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        var renderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
-        var model = renderer.getModel();
-        var pose = e.getPoseStack();
-        var at = player.getPosition(partial).subtract(e.getCamera().getPosition());
-        int light = mc.getEntityRenderDispatcher().getPackedLightCoords(player, partial);
-        var buffers = mc.renderBuffers().bufferSource();
-        pose.pushPose();
-        pose.translate(at.x, at.y, at.z);
-        pose.mulPose(Axis.YP.rotationDegrees(180 - Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot)));
-        // A little back, so that the eyes are not inside the hips.
-        pose.translate(0, 0, 0.12);
-        pose.scale(-0.9375f, -0.9375f, 0.9375f);
-        pose.translate(0, -1.501f, 0);
-        model.riding = false;
-        model.crouching = player.isCrouching();
-        model.setupAnim(player, player.walkAnimation.position(partial), player.walkAnimation.speed(partial), player.tickCount + partial, 0, 0);
-        var others = List.of(model.head, model.hat, model.body, model.jacket, model.leftArm, model.rightArm, model.leftSleeve, model.rightSleeve);
-        others.forEach(p -> p.visible = false);
-        var skin = player.getSkin().texture();
-        model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucent(skin)), light, OverlayTexture.NO_OVERLAY);
-        Stumps.draw(model, pose, buffers, light, player, skin);
-        others.forEach(p -> p.visible = true);
-        pose.popPose();
-        buffers.endBatch();
     }
 
     private ProstheticView() {}

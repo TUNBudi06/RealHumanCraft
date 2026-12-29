@@ -1,10 +1,6 @@
 package io.github.realhumancraft;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import dev.kosmx.playerAnim.api.TransformType;
-import dev.kosmx.playerAnim.api.firstPerson.FirstPersonConfiguration;
-import dev.kosmx.playerAnim.api.firstPerson.FirstPersonMode;
 import dev.kosmx.playerAnim.api.layered.IAnimation;
 import dev.kosmx.playerAnim.api.layered.KeyframeAnimationPlayer;
 import dev.kosmx.playerAnim.api.layered.ModifierLayer;
@@ -62,8 +58,8 @@ public final class Reactions {
     /** Height of the point a body turns around, and from there to the eyes. */
     private static final float PIVOT = 0.7f, TO_EYES = 0.92f;
     private static final DustParticleOptions VOMIT = new DustParticleOptions(new Vector3f(0.55f, 0.55f, 0.2f), 1);
-    /** Your view follows the body only in part, against motion sickness; Minecraft itself lifts what you eat. */
-    private static final float VIEW = 0.5f, JOLT = 0.3f, HANDS = 0.6f, EATING = 0.15f;
+    /** Your view follows the body only in part, against motion sickness. */
+    private static final float VIEW = 0.5f, JOLT = 0.3f;
 
     /** Adds the animation to what the body already does, so you can still look around and walk. */
     private static final class Additive extends AbstractModifier {
@@ -262,9 +258,6 @@ public final class Reactions {
         // A body from a data pack may have parts without a reaction of their own.
         if (!(PlayerAnimationRegistry.getAnimation(Injuries.id(name)) instanceof KeyframeAnimation data)) return;
         var player = new KeyframeAnimationPlayer(data);
-        if (BOTH_ARMS.contains(name) || name.startsWith("watch_") || name.startsWith("wear_")) {
-            player.setFirstPersonMode(FirstPersonMode.THIRD_PERSON_MODEL).setFirstPersonConfiguration(new FirstPersonConfiguration(true, true, true, true));
-        }
         if (fade == 0) layer.setAnimation(player);
         else layer.replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(fade, Ease.OUTQUAD), player, true);
     }
@@ -326,8 +319,8 @@ public final class Reactions {
         float drop = offset(player, "body", TransformType.POSITION, partial).getY();
         // Forward is negative here.
         double lean = -body.getX();
-        // Minecraft puts your eyes in the bed itself.
-        if (player.isSleeping()) return lean == 0 ? camera : camera.add(0, TO_EYES * Math.sin(lean), 0);
+        // Minecraft puts your eyes in the bed itself, unless they are those of your head.
+        if (player.isSleeping()) return lean == 0 || OwnBody.atHead(player) ? camera : camera.add(0, TO_EYES * Math.sin(lean), 0);
         boolean low = low(player);
         float[] own = Motion.head(player, partial);
         head = head.add(new Vec3f(0, 0, own[0]));
@@ -343,6 +336,8 @@ public final class Reactions {
         angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (body.getZ() - head.getZ()) * turn);
         if (!low) angles.add(0, sway[1] * turn, -sway[0] * turn);
         Senses.view(player, angles, partial);
+        // The eyes of your own head have gone down with it already.
+        if (OwnBody.atHead(player)) return Works.look(player, camera, angles, partial);
         if (!low) {
             Vec3 eyes = drop == 0 && angles.equals(0, 0, 0) ? camera : camera.add(0, drop * strength, 0);
             return Works.look(player, eyes, angles, partial);
@@ -356,23 +351,6 @@ public final class Reactions {
         var wall = player.level().clip(new ClipContext(middle, eyes, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
         eyes = wall.getType() == HitResult.Type.MISS ? eyes : wall.getLocation().lerp(middle, 0.15);
         return Works.look(player, eyes, angles, partial);
-    }
-
-    /** First person: the hand follows the same arm movement that others see. */
-    static void moveHand(AbstractClientPlayer player, PoseStack pose, boolean right, float partial) {
-        Vec3f arm = offset(player, right ? "rightArm" : "leftArm", TransformType.ROTATION, partial);
-        float[] own = Motion.arm(player, right, partial);
-        arm = arm.add(new Vec3f(own[0], 0, own[1]));
-        if (arm.getX() == 0 && arm.getY() == 0 && arm.getZ() == 0) return;
-        float x = right ? 0.4f : -0.4f;
-        boolean eats = player.isUsingItem() && right == ((player.getUsedItemHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT));
-        float strength = eats ? EATING : HANDS;
-        pose.translate(x, -0.4f, 0.1f);
-        // Models are drawn upside down, so two of the axes run the other way here.
-        pose.mulPose(Axis.ZP.rotation(arm.getZ() * strength));
-        pose.mulPose(Axis.YP.rotation(-arm.getY() * strength));
-        pose.mulPose(Axis.XP.rotation(-arm.getX() * strength));
-        pose.translate(-x, 0.4f, -0.1f);
     }
 
     private Reactions() {}

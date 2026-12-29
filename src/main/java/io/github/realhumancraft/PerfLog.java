@@ -116,6 +116,14 @@ final class PerfLog {
         note(job + (last[0].equals(where) ? " on " + where + " now " + (cuda ? "through CUDA" : "through wgpu") : " moved from " + last[0] + " to " + where) + ": " + why);
     }
 
+    private static volatile int bodyDrawn, handsDrawn;
+
+    /** The most your own body, and Minecraft's hands, were drawn in one picture since the last report. */
+    static void ownBody(int body, int hands) {
+        bodyDrawn = Math.max(bodyDrawn, body);
+        handsDrawn = Math.max(handsDrawn, hands);
+    }
+
     static void note(String line) {
         LINES.add(LocalTime.now().format(CLOCK) + " " + line);
     }
@@ -369,6 +377,8 @@ final class PerfLog {
         }
         if (!jobs.isEmpty()) lines.add("CPU jobs, mean/worst: " + jobs);
         lines.addAll(cards);
+        if (bodyDrawn > 0 || handsDrawn > 0) lines.add("own body drawn at most " + bodyDrawn + " time(s) per picture, Minecraft's hands " + handsDrawn);
+        bodyDrawn = handsDrawn = 0;
         if (level != Level.SHORT) for (var t : Net.Traffic.values()) lines.add("network " + t.name().toLowerCase(Locale.ROOT) + ": " + num(t.out / 1024) + " KB/s out");
 
         long now = spikes;

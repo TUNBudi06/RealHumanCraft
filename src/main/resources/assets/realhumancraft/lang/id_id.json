@@ -596,6 +596,8 @@
   "realhumancraft.layer.loose": "sendi longgar",
   "realhumancraft.hint.examine_self": "Tahan: periksa diri",
   "realhumancraft.hint.examine_other": "Tahan: periksa",
+  "realhumancraft.configuration.firstPersonBody": "Tubuh sendiri di sudut pandang pertama",
+  "realhumancraft.configuration.firstPersonBody.tooltip": "Sudut pandang pertama adalah kamera di mata tubuhmu sendiri, tubuh yang sama dengan yang dilihat orang lain. Dimatikan, tangan bawaan Minecraft kembali, untuk shader atau mod yang membutuhkannya",
   "realhumancraft.configuration.regionHighlight": "Sorot bagian tubuh",
   "realhumancraft.configuration.regionHighlight.tooltip": "Saat memegang obat, bagian pasien di bawah bidikan menyala samar",
   "item.realhumancraft.local_anaesthetic": "Bius lokal",

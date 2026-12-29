@@ -309,6 +309,8 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 
 ## Tampilan lengan dan kamera
 
+Orang pertama memakai badan yang sama dengan orang ketiga (lihat `tahap-k2.md`): semua gerak lengan, luka, baju, dan prostetik di bawah ini terlihat dari badan itu. Saat merawat atau menggergaji, kamera tetap di tempat mata Minecraft dan badan atas mundur supaya pekerjaan kelihatan. Benda di tangan memakai gerak orang pertama Minecraft (makan, busur, perisai, dan seterusnya), lengan badan mengikutinya. Berenang dengan tangan kosong: lengan mengayuh.
+
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
 | Lengan hilang | FPP | Lengan diamputasi | loop | ya | 4 | dites |

@@ -96,7 +96,10 @@ public final class RealHumanCraftClient {
             else if (e.getName().equals(VanillaGuiLayers.VEHICLE_HEALTH) && Minecraft.getInstance().player.getVehicle() instanceof LivingEntity mount && Health.decides(mount)) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
-            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) Motion.picture(e.getPartialTick().getGameTimeDeltaPartialTick(false));
+            if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+                Motion.picture(e.getPartialTick().getGameTimeDeltaPartialTick(false));
+                OwnBody.picture();
+            }
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
                 Motion.drawingWorld = false;
                 Cost.Side.CLIENT.pictures++;
@@ -107,7 +110,6 @@ public final class RealHumanCraftClient {
             }
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
                 float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-                ProstheticView.ownLegs(e);
                 RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
                 GhostView.drawWorld(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 HitboxView.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
@@ -140,6 +142,10 @@ public final class RealHumanCraftClient {
         Reactions.register();
         NeoForge.EVENT_BUS.addListener(DeathView::onOpen);
         NeoForge.EVENT_BUS.addListener(Senses::onHand);
+        // Only hands that nothing cancelled get here: with an empty hand or a map Minecraft draws an arm with it.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (net.neoforged.neoforge.client.event.RenderHandEvent e) -> {
+            if (!OwnBody.on() || e.getItemStack().isEmpty() || e.getItemStack().getItem() instanceof net.minecraft.world.item.MapItem) OwnBody.hand();
+        });
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
         // After Senses, which stops what a hurt body can't do.

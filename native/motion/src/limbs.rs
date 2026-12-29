@@ -1,6 +1,6 @@
 //! Where knees, hips and elbows have to be so that a foot or a hand ends where it should.
 
-use crate::tuning::{ELBOWS, FOREARM, LEG, UPPER_ARM};
+use crate::tuning::{ELBOWS, FOREARM, HOLD_ELBOWS, LEG, UPPER_ARM};
 use rhc_core::math::{v, V3};
 use std::f32::consts::PI;
 
@@ -30,6 +30,11 @@ pub fn reach(to: [f32; 3]) -> (f32, f32, f32) {
 /// `side` is 1 for the right arm and -1 for the left one.
 pub fn work_reach(to: V3, side: f32) -> [f32; 4] {
     reach_with(to, side, ELBOWS)
+}
+
+/// For a hand that holds something up to be seen: (x, y, z, elbow).
+pub fn hold_reach(to: V3, side: f32) -> [f32; 4] {
+    reach_with(to, side, HOLD_ELBOWS)
 }
 
 /// The same with the elbow anywhere.

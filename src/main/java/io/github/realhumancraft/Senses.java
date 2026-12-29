@@ -1,7 +1,6 @@
 package io.github.realhumancraft;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.math.Axis;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
@@ -9,13 +8,11 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.PostChain;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
@@ -254,38 +251,11 @@ public final class Senses {
         e.setCanceled(true);
     }
 
-    /** Your own hands: none where an arm is gone, only its stump. */
+    /** Your hands are those of your body; Minecraft's own only when that is switched off, and none for a lost arm. */
     static void onHand(RenderHandEvent e) {
         var player = Minecraft.getInstance().player;
-        if (GhostView.floats()) {
-            e.setCanceled(true);
-            return;
-        }
-        boolean main = e.getHand() == InteractionHand.MAIN_HAND;
-        var arm = main ? player.getMainArm() : player.getMainArm().getOpposite();
-        boolean right = arm == HumanoidArm.RIGHT;
-        if (!Vitals.armLost(player, arm)) {
-            if (WheelchairView.hand(e, player, right)) return;
-            Reactions.moveHand(player, e.getPoseStack(), right, e.getPartialTick());
-            return;
-        }
-        e.setCanceled(true);
-        var pose = e.getPoseStack();
-        float f = right ? 1 : -1;
-        pose.pushPose();
-        Reactions.moveHand(player, pose, right, e.getPartialTick());
-        // As Minecraft holds an empty hand, but pushed up so the short end shows.
-        pose.translate(f * 0.5f, -0.35f, -0.72f);
-        pose.mulPose(Axis.YP.rotationDegrees(f * 45));
-        pose.translate(-f, 3.6f, 3.5f);
-        pose.mulPose(Axis.ZP.rotationDegrees(f * 120));
-        pose.mulPose(Axis.XP.rotationDegrees(200));
-        pose.mulPose(Axis.YP.rotationDegrees(f * -135));
-        pose.translate(f * 5.6f, 0, 0);
-        var renderer = (PlayerRenderer) Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player);
-        if (right) renderer.renderRightHand(pose, e.getMultiBufferSource(), e.getPackedLight(), player);
-        else renderer.renderLeftHand(pose, e.getMultiBufferSource(), e.getPackedLight(), player);
-        pose.popPose();
+        var arm = e.getHand() == InteractionHand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();
+        if (GhostView.floats() || OwnBody.on() && !OwnBody.carries(arm) || Vitals.armLost(player, arm)) e.setCanceled(true);
     }
 
     private Senses() {}
