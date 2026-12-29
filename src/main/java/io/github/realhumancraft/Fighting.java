@@ -1,0 +1,674 @@
+package io.github.realhumancraft;
+
+import io.netty.buffer.ByteBuf;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.AbstractIllager;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MaceItem;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.SweepAttackEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * Blows with a wind-up, a strike, a follow-through and a recovery. native/motion/src/strike.rs has the paths; this asks
+ * for them, sweeps the blade through bodies during the strike and lets Minecraft's own attack land what it meets.
+ * A client only says that it pressed and released.
+ */
+public final class Fighting {
+    /** A set of moves; the order is that of the classes in strike.rs. */
+    enum Arm {
+        SWORD(3.0, 14, 0.012f, 7), AXE(2.8, 12, 0.02f, 10), KNIFE(2.0, 8, 0.006f, 4), SPEAR(3.8, 22, 0.015f, 10), MACE(2.8, 12, 0.022f, 9),
+        GREAT(3.4, 19, 0.03f, 14), SHIELD(2.2, 6, 0.015f, 7), HANDS(2.2, 2, 0.006f, 0), IMPROVISED(2.6, 12, 0.015f, 6), BOW(2.4, 10, 0.006f, 8);
+
+        /** Blocks from the eyes to what it reaches, with the step into the blow; pixels of blade; breath; ticks to draw. */
+        final double reach;
+        final int blade;
+        final float effort;
+        final int draw;
+
+        Arm(double reach, int blade, float effort, int draw) {
+            this.reach = reach;
+            this.blade = blade;
+            this.effort = effort;
+            this.draw = draw;
+        }
+
+        /** Data packs put weapons of other mods into these. */
+        private final TagKey<Item> tag = TagKey.create(Registries.ITEM, Injuries.id("weapon/" + name().toLowerCase(java.util.Locale.ROOT)));
+
+        /** By our own tags, then by what Minecraft says it is, then by how hard and fast it hits, and at last a sword. */
+        static Arm of(ItemStack stack) {
+            if (stack.isEmpty()) return HANDS;
+            for (var arm : values()) if (stack.is(arm.tag)) return arm;
+            var item = stack.getItem();
+            if (item instanceof ShieldItem) return SHIELD;
+            if (item instanceof BowItem || item instanceof CrossbowItem) return BOW;
+            if (item instanceof TridentItem) return SPEAR;
+            if (item instanceof MaceItem) return MACE;
+            if (item instanceof AxeItem || stack.is(ItemTags.AXES)) return AXE;
+            if (item instanceof SwordItem || stack.is(ItemTags.SWORDS)) return SWORD;
+            if (item instanceof ShovelItem || item instanceof PickaxeItem || item instanceof HoeItem
+                    || stack.is(ItemTags.SHOVELS) || stack.is(ItemTags.PICKAXES) || stack.is(ItemTags.HOES)) return IMPROVISED;
+            double damage = modified(stack, Attributes.ATTACK_DAMAGE), speed = 4 + modified(stack, Attributes.ATTACK_SPEED);
+            if (damage <= 0) return IMPROVISED;
+            if (speed >= 2) return KNIFE;
+            if (speed <= 1) return damage >= 8 ? GREAT : MACE;
+            return speed <= 1.2 ? MACE : SWORD;
+        }
+
+        private static double modified(ItemStack stack, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> what) {
+            double[] sum = {0};
+            stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+                if (attribute.is(what) && modifier.operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) sum[0] += modifier.amount();
+            });
+            return sum[0];
+        }
+    }
+
+    /** Moves, as strike.rs numbers them. */
+    static final int RIGHT = 0, LEFT = 1, OVER = 2, THRUST = 3, RUN = 4, JUMP = 5, LOW = 6, DRAW = 7, ELBOW = 8;
+    /** Where the numbers of a blow are in what strike.rs reads. */
+    static final int CLASS = 0, MOVE = 1, SPEED = 2, CLUMSY = 3, PITCH = 4, DIST = 5, SIDE = 6, SEED = 7, CHARGE = 8, TIME = 9, STOP = 10, BEFORE = 11, WAS = 12;
+    static final int IN = 13, OUT = 51;
+    /** Where the body is in what strike.rs writes: see there. */
+    static final int HEAD = 0, BODY = 3, ARMS = 9, LEGS = 23, WRIST = 37, GRIP = 41, TIP = 44, LENGTHS = 47;
+    /** Presses besides the four directions. */
+    static final int ANY = -1, LET_GO = -2, BASH = 4;
+    /** Samples of the blade in one tick. */
+    private static final int STEPS = 8;
+    /** Ticks a button may be held, and after which holding charges. */
+    private static final int HOLDS = 60, CHARGES = 3, CHARGED = 16;
+    /** Blows in one combo. */
+    private static final int COMBO = 5;
+    /** Ticks in which a second hurt on one body would be swallowed. */
+    private static final int HURTS_AGAIN = 10;
+    /** Blocks from which a blow is stepped into, and the most of a step. */
+    private static final double STEP_FROM = 1.5, KICKS_FROM = 0.9, STEP_MOST = 1.3;
+
+    private static final float PIXEL = 1 / 16f;
+    private static final ThreadLocal<ByteBuffer> BUFFER = ThreadLocal.withInitial(() -> Engine.buffer(OUT));
+
+    static boolean enabled() {
+        return ServerConfig.COMBAT.get() && Engine.Part.MOTION.ready();
+    }
+
+    /** The path at one moment, or null. */
+    static float[] solve(float[] in) {
+        if (!Engine.Part.MOTION.ready()) return null;
+        var buffer = BUFFER.get();
+        buffer.asFloatBuffer().put(in, 0, IN);
+        int written = NativeEngine.motionStrike(buffer);
+        if (written != OUT) {
+            Engine.Part.MOTION.failed(written);
+            return null;
+        }
+        var out = new float[OUT];
+        buffer.asFloatBuffer().get(out);
+        return out;
+    }
+
+    // --- The wire ------------------------------------------------------------
+
+    record Press(int direction) implements CustomPacketPayload {
+        static final Type<Press> TYPE = new Type<>(Injuries.id("press"));
+        static final StreamCodec<ByteBuf, Press> CODEC = ByteBufCodecs.VAR_INT.map(Press::new, Press::direction);
+
+        @Override
+        public Type<Press> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * A blow someone makes: the numbers of strike.rs, whether the button is up, and how far the step into it goes.
+     * Sent again when any of that changes.
+     */
+    record Strikes(int entity, List<Float> numbers, boolean released, float step) implements CustomPacketPayload {
+        static final Type<Strikes> TYPE = new Type<>(Injuries.id("strikes"));
+        static final StreamCodec<ByteBuf, Strikes> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Strikes::entity,
+                ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list(IN)), Strikes::numbers, ByteBufCodecs.BOOL, Strikes::released, ByteBufCodecs.FLOAT, Strikes::step, Strikes::new);
+
+        @Override
+        public Type<Strikes> type() {
+            return TYPE;
+        }
+    }
+
+    // --- The clock of one blow, the same on both sides -------------------------
+
+    static class Blow {
+        final float[] numbers;
+        boolean released;
+        int held;
+        /** How far to step into it, in blocks, until the moment of contact. */
+        float step;
+        private float[] lengths;
+
+        Blow(float[] numbers, boolean released, float step) {
+            this.numbers = numbers;
+            this.released = released;
+            this.step = step;
+        }
+
+        float time() {
+            return numbers[TIME];
+        }
+
+        /** Wind-up, strike, follow-through and recovery, in ticks. */
+        float[] lengths() {
+            if (lengths == null || lengthsFor != numbers[CHARGE]) {
+                var out = solve(numbers);
+                lengths = out == null ? new float[] {5, 3, 1, 6} : java.util.Arrays.copyOfRange(out, LENGTHS, OUT);
+                lengthsFor = numbers[CHARGE];
+            }
+            return lengths;
+        }
+
+        private float lengthsFor;
+
+        float end() {
+            var l = lengths();
+            if (numbers[STOP] >= 0) return numbers[STOP] + l[3];
+            return numbers[MOVE] == DRAW ? (l[0] + l[1] + l[2] + l[3]) * 0.6f : l[0] + l[1] + l[2] + l[3];
+        }
+
+        /** How far this tick goes: a held button waits wound up and gathers strength. */
+        float next() {
+            float w = lengths()[0];
+            if (!released && time() + 1 >= w) {
+                if (++held > HOLDS) released = true;
+                else {
+                    numbers[CHARGE] = Mth.clamp((held - CHARGES) / (float) CHARGED, 0, 1);
+                    return w;
+                }
+            }
+            return time() + 1;
+        }
+
+        /** How much of the step belongs to this tick, in blocks, along the look. */
+        Vec3 stepNow(LivingEntity body) {
+            var l = lengths();
+            float contact = l[0] + l[1] / 2;
+            if (step <= 0 || time() > contact || !released && time() + 1 >= l[0] || !body.onGround()) return Vec3.ZERO;
+            float share = step / Math.max(1, contact - time() + 1);
+            step -= share;
+            var way = Vec3.directionFromRotation(0, body.getYRot()).scale(share);
+            // Never over an edge.
+            return body.level().noCollision(body, body.getBoundingBox().move(way).move(0, -0.7, 0)) ? Vec3.ZERO : way;
+        }
+    }
+
+    // --- Server --------------------------------------------------------------
+
+    private static final class Active extends Blow {
+        final Set<Entity> done = new HashSet<>();
+        /** Hit with damage of its own instead of Minecraft's whole attack: a shield, a shove, the other hand, a leg. */
+        boolean other;
+        int combo, queued = LET_GO - 1;
+        long contact;
+        LivingEntity at;
+        /** Bodies this blow still goes into. */
+        int through = 1;
+        Vec3 last;
+
+        Active(float[] numbers, boolean released, float step) {
+            super(numbers, released, step);
+        }
+    }
+
+    /** What the blade has just met, while Minecraft's attack runs. */
+    record Landing(LivingEntity attacker, Entity victim, String region, Injuries.Kind kind, Vec3 origin, Vec3 way, float force) {}
+
+    static Landing landing;
+    private static final Map<LivingEntity, Active> BLOWS = new WeakHashMap<>();
+    private static final Map<LivingEntity, Long> DRAWN = new WeakHashMap<>(), CONTACT = new WeakHashMap<>();
+    /** Attack events and hits, for the tests. */
+    static int started, landed;
+
+    static void clear() {
+        BLOWS.clear();
+        DRAWN.clear();
+        CONTACT.clear();
+    }
+
+    /** Whether someone has a blow going. */
+    static boolean busy(LivingEntity body) {
+        return BLOWS.containsKey(body);
+    }
+
+    /** The blow going on, or null; for the tests. */
+    static Blow of(LivingEntity body) {
+        return BLOWS.get(body);
+    }
+
+    static void press(ServerPlayer player, int direction) {
+        if (!enabled()) return;
+        var now = BLOWS.get(player);
+        if (direction == LET_GO) {
+            if (now != null && !now.released) {
+                now.released = true;
+                tell(player, now);
+            }
+            return;
+        }
+        if (direction < ANY || direction > BASH || player.isSpectator() || !player.isAlive() || Vitals.down(player) || Vitals.out(player) || Carry.by(player) != null) return;
+        if (now != null) {
+            // Only once the strike is past: a press during it waits, and one before it is lost.
+            if (now.time() >= now.lengths()[0]) now.queued = direction;
+            return;
+        }
+        start(player, direction, null);
+    }
+
+    /** True while a bad arm or none lets only the other one, or a leg, strike. */
+    private static boolean useless(LivingEntity body, HumanoidArm arm) {
+        return Vitals.armLost(body, arm) || Vitals.limp(body, arm == HumanoidArm.RIGHT ? "right" : "left") > 0.5f;
+    }
+
+    /** How badly someone strikes, 0 to 1: tired, hurt, maimed, weak or drunk. */
+    static float clumsy(LivingEntity body) {
+        float bad = Math.max(Vitals.get(body, "vital.weak"), Vitals.get(body, "vital.oxygen") * 2);
+        bad = Math.max(bad, Math.max(Vitals.sick(body), Vitals.get(body, "vital.pain") * 0.5f));
+        bad = Math.max(bad, 1 - Gait.of(body).sure());
+        if (body.hasEffect(MobEffects.CONFUSION)) bad = Math.max(bad, 0.8f);
+        return Mth.clamp(bad, 0, 1);
+    }
+
+    private static float speed(LivingEntity body, ItemStack weapon) {
+        var attribute = body.getAttribute(Attributes.ATTACK_SPEED);
+        return (float) (attribute != null ? attribute.getValue() : 4 + Arm.modified(weapon, Attributes.ATTACK_SPEED));
+    }
+
+    /** The first thing that can be hit on the look within {@code reach}, and how far it is from the eyes. */
+    static LivingEntity aimed(LivingEntity who, double reach, double[] far) {
+        Vec3 eyes = who.getEyePosition(), to = eyes.add(who.getLookAngle().scale(reach));
+        LivingEntity nearest = null;
+        far[0] = reach;
+        for (var e : who.level().getEntitiesOfClass(LivingEntity.class, who.getBoundingBox().inflate(reach + 1), e -> e != who && !e.isSpectator() && e.isPickable())) {
+            var box = e.getBoundingBox().inflate(0.1);
+            var hit = box.contains(eyes) ? eyes : box.clip(eyes, to).orElse(null);
+            if (hit != null && eyes.distanceTo(hit) < far[0]) {
+                far[0] = eyes.distanceTo(hit);
+                nearest = e;
+            }
+        }
+        return nearest;
+    }
+
+    /** How far along the look the blade has to get to be in the body, not only at the box around it. */
+    private static double into(LivingEntity who, LivingEntity at, double box) {
+        var anatomy = Anatomy.of(at);
+        double met = Double.MAX_VALUE;
+        if (anatomy != null) {
+            float[] all = Hitboxes.boxes(at, anatomy);
+            for (int r = 0; r < anatomy.regions().size(); r++) {
+                double along = Hitboxes.entry(all, r, who.getEyePosition().subtract(at.position()), who.getLookAngle(), 8, 0);
+                if (along >= 0) met = Math.min(met, along);
+            }
+        }
+        return (met == Double.MAX_VALUE ? box + 0.15 : met) + 0.15;
+    }
+
+    private static int follows(int move, Arm arm, int combo) {
+        if (arm == Arm.SPEAR || arm == Arm.KNIFE) return combo % 3 == 1 ? RIGHT : combo % 3 == 2 ? LEFT : THRUST;
+        if (arm == Arm.HANDS) return combo % 4 == 2 ? RIGHT : combo % 4 == 3 ? OVER : THRUST;
+        return switch (combo % 4) {
+            case 0 -> RIGHT;
+            case 1 -> LEFT;
+            case 2 -> OVER;
+            default -> THRUST;
+        };
+    }
+
+    private static void start(LivingEntity who, int direction, Active before) {
+        var main = who.getMainArm();
+        boolean right = !useless(who, main), left = !useless(who, main.getOpposite());
+        float side = main == HumanoidArm.RIGHT ? 1 : -1;
+        var weapon = who.getMainHandItem();
+        var arm = Arm.of(weapon);
+        boolean other = false, kicks = false;
+        if (direction == BASH) {
+            if (!(who.getOffhandItem().getItem() instanceof ShieldItem) || !left) return;
+            arm = Arm.SHIELD;
+            side = -side;
+            other = true;
+        } else if (!right) {
+            side = -side;
+            other = true;
+            arm = left ? Arm.of(who.getOffhandItem()) : Arm.HANDS;
+            kicks = !left;
+            if (kicks && Gait.of(who).way() != Gait.Way.WALK) return;
+        }
+        long now = who.level().getGameTime();
+        if (before == null && now < DRAWN.getOrDefault(who, 0L)) return;
+        int combo = before == null || before.combo + 1 >= COMBO ? 0 : before.combo + 1;
+
+        double range = who instanceof Player p ? p.entityInteractionRange() / 3 : 1;
+        var far = new double[1];
+        var at = who instanceof Mob mob ? mob.getTarget() : aimed(who, arm.reach * range, far);
+        if (who instanceof Mob) far[0] = at == null ? 1.5 : Math.max(0.3, who.getEyePosition().distanceTo(at.getBoundingBox().getCenter()) - at.getBbWidth() / 2);
+        else if (at != null) far[0] = into(who, at, far[0]);
+
+        int move;
+        if (kicks) move = JUMP;
+        else if (direction == BASH) move = before != null ? RIGHT : THRUST;
+        else if (who instanceof Mob) move = arm == Arm.HANDS ? who.getRandom().nextBoolean() ? RIGHT : LEFT : arm == Arm.SPEAR ? THRUST : follows(0, arm, who.getRandom().nextInt(3));
+        else if (arm == Arm.HANDS && at != null && far[0] < 0.7) move = ELBOW;
+        // Looking down at what is near, bare legs do it.
+        else if (arm == Arm.HANDS && who.getXRot() > 35 && at != null) move = JUMP;
+        else if (who.isSprinting()) move = RUN;
+        else if (!who.onGround() && who.getDeltaMovement().y < -0.1 && !who.isInWater() && !who.isPassenger()) move = JUMP;
+        else if (who.isCrouching()) move = LOW;
+        else if (direction != ANY) move = direction;
+        else move = before == null ? arm == Arm.SPEAR || arm == Arm.KNIFE || arm == Arm.HANDS ? THRUST : RIGHT : follows(0, arm, combo);
+        // Straight punches come from one fist and then the other.
+        if (arm == Arm.HANDS && move == THRUST && right && left && before != null && before.numbers[SIDE] == side) side = -side;
+
+        float pitch = who instanceof Mob && at != null
+                ? (float) Math.atan2(who.getEyeY() - at.getY() - at.getBbHeight() * (0.45 + 0.4 * who.getRandom().nextDouble()), Math.max(0.3, at.position().subtract(who.position()).horizontalDistance()))
+                : who.getXRot() * Mth.DEG_TO_RAD;
+        float[] numbers = new float[IN];
+        numbers[CLASS] = arm.ordinal();
+        numbers[MOVE] = move;
+        numbers[SPEED] = speed(who, weapon);
+        numbers[CLUMSY] = clumsy(who);
+        numbers[PITCH] = pitch;
+        // Pixels of a model, from the eyes.
+        numbers[DIST] = (float) (far[0] * 16 / scale(who));
+        numbers[SIDE] = side;
+        numbers[SEED] = who.getRandom().nextFloat();
+        numbers[STOP] = -1;
+        numbers[BEFORE] = before == null ? -1 : before.numbers[MOVE];
+        numbers[WAS] = before == null ? 0 : before.time();
+        // A kick goes out level with the floor, so what counts for it is how far away along the floor that is.
+        double gap = arm == Arm.HANDS && move == JUMP ? far[0] * Math.cos(pitch) - KICKS_FROM : far[0] - STEP_FROM;
+        var blow = new Active(numbers, who instanceof Mob, at == null || who instanceof Mob ? 0 : (float) Mth.clamp(gap, 0, STEP_MOST));
+        blow.other = other;
+        blow.combo = combo;
+        blow.at = at;
+        blow.contact = CONTACT.getOrDefault(who, 0L);
+        BLOWS.put(who, blow);
+        started++;
+        tire(who, arm.effort);
+        tell(who, blow);
+    }
+
+    /** Blows take breath, as far as short of it and no further: nobody faints from swinging. */
+    private static void tire(LivingEntity who, float effort) {
+        if (!Health.decides(who) || who instanceof Player p && p.getAbilities().instabuild || Bodies.of(who) != Bodies.Kind.FLESH) return;
+        var state = Injuries.of(who);
+        float air = state.getOrDefault("vital.oxygen", 0f);
+        if (air >= 0.3f) return;
+        var after = Injuries.copy(state);
+        after.put("vital.oxygen", Math.min(0.3f, air + effort));
+        who.setData(Injuries.STATE, after);
+        Vitals.watch(who);
+    }
+
+    private static void tell(LivingEntity who, Blow blow) {
+        var numbers = new ArrayList<Float>(IN);
+        for (float n : blow.numbers) numbers.add(n);
+        var packet = new Strikes(who.getId(), numbers, blow.released, blow.step);
+        if (!(who instanceof FakePlayer)) PacketDistributor.sendToPlayersTrackingEntityAndSelf(who, packet);
+    }
+
+    static void tick(MinecraftServer server) {
+        if (BLOWS.isEmpty()) return;
+        for (var who : new ArrayList<>(BLOWS.keySet())) {
+            var blow = BLOWS.get(who);
+            if (who == null || blow == null) continue;
+            if (!who.isAlive() || who.isRemoved() || Vitals.down(who) || Vitals.out(who) || !enabled()) {
+                BLOWS.remove(who);
+                // The others let go of it as well.
+                if (!who.isRemoved()) {
+                    blow.numbers[MOVE] = -1;
+                    tell(who, blow);
+                }
+                continue;
+            }
+            step(who, blow);
+        }
+    }
+
+    private static void step(LivingEntity who, Active blow) {
+        if (who instanceof Mob mob && blow.at != null && blow.time() < blow.lengths()[0]) {
+            // Follows the one it is after until the strike begins.
+            float yaw = (float) Math.toDegrees(Mth.atan2(-(blow.at.getX() - mob.getX()), blow.at.getZ() - mob.getZ()));
+            mob.setYRot(yaw);
+            mob.yHeadRot = mob.yBodyRot = yaw;
+        }
+        boolean was = blow.released;
+        float from = blow.time(), to = blow.next();
+        if (was != blow.released) tell(who, blow);
+        var l = blow.lengths();
+        float start = l[0], end = l[0] + l[1] + l[2] * 0.5f;
+        if (blow.numbers[STOP] < 0 && to > start && from < end && blow.through > 0) sweep(who, blow, Math.max(from, start), Math.min(to, end));
+        // A player's own game moves them into a blow; only a made-up one has none.
+        if (who instanceof FakePlayer) who.move(MoverType.SELF, blow.stepNow(who));
+        blow.numbers[TIME] = to;
+        l = blow.lengths();
+        // The next blow of a combo starts once this one is through, and not so soon that it would be swallowed.
+        if (blow.queued >= ANY && to >= Math.max(l[0] + l[1] + l[2], l[1] / 2 + HURTS_AGAIN) && blow.combo + 1 < COMBO && blow.numbers[STOP] < 0) {
+            BLOWS.remove(who);
+            start(who, blow.queued, blow);
+        } else if (to >= blow.end()) {
+            BLOWS.remove(who);
+            if (blow.queued >= ANY) start(who, blow.queued, null);
+        }
+    }
+
+    // --- The blade -----------------------------------------------------------
+
+    static float scale(LivingEntity body) {
+        return (body instanceof Player ? 0.9375f : 1) * body.getScale() * (body.isBaby() ? 0.5f : 1);
+    }
+
+    /** A point of the model of someone striking, in the world. */
+    static Vec3 world(LivingEntity body, float[] out, int at) {
+        float scale = scale(body) * PIXEL, yaw = body.getYRot() * Mth.DEG_TO_RAD;
+        double right = -out[at] * scale, up = (24 - out[at + 1]) * scale - (body.isCrouching() ? 0.15 : 0), ahead = -out[at + 2] * scale;
+        return body.position().add(-Mth.cos(yaw) * right - Mth.sin(yaw) * ahead, up, -Mth.sin(yaw) * right + Mth.cos(yaw) * ahead);
+    }
+
+    private record Contact(Entity victim, String region, double along, Vec3 point) {}
+
+    private static void sweep(LivingEntity who, Active blow, float from, float to) {
+        var arm = Arm.values()[(int) blow.numbers[CLASS]];
+        var near = who.level().getEntities(who, who.getBoundingBox().inflate(arm.reach + 2),
+                e -> e instanceof LivingEntity && !e.isSpectator() && !e.isRemoved() && !blow.done.contains(e) && e != who.getVehicle() && !who.getPassengers().contains(e)
+                        && (((LivingEntity) e).isAlive() || Fallen.of((LivingEntity) e) != null));
+        var boxes = new java.util.HashMap<Entity, float[]>();
+        var time = blow.numbers[TIME];
+        for (int i = 1; i <= STEPS && blow.through > 0; i++) {
+            blow.numbers[TIME] = from + (to - from) * i / STEPS;
+            var out = solve(blow.numbers);
+            if (out == null) break;
+            Vec3 grip = world(who, out, GRIP), tip = world(who, out, TIP);
+            Vec3 shoulder = world(who, out, ARMS + (blow.numbers[SIDE] < 0 ? 7 : 0));
+            var wall = who.level().clip(new ClipContext(shoulder, tip, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, who));
+            double free = wall.getType() == HitResult.Type.MISS ? Double.MAX_VALUE : shoulder.distanceTo(wall.getLocation());
+            var was = blow.last;
+            blow.last = tip;
+            var contact = first(who, near, boxes, grip, tip, arm == Arm.HANDS ? 0.12f : 0.04f);
+            // The tip can pass a thin part between two looks.
+            if (contact == null && was != null) contact = first(who, near, boxes, was, tip, 0);
+            if (contact != null && !blow.done.contains(contact.victim) && shoulder.distanceTo(contact.point) <= free) {
+                Vec3 way = was == null || tip.distanceToSqr(was) < 1e-6 ? tip.subtract(grip) : tip.subtract(was);
+                land(who, blow, contact, way.normalize(), was == null ? 0 : tip.distanceTo(was) * STEPS / (to - from));
+            } else if (free < Double.MAX_VALUE) {
+                blow.numbers[STOP] = blow.numbers[TIME];
+                time = blow.numbers[TIME];
+                tell(who, blow);
+                break;
+            }
+        }
+        blow.numbers[TIME] = time;
+    }
+
+    private static Contact first(LivingEntity who, List<Entity> near, Map<Entity, float[]> boxes, Vec3 from, Vec3 to, float thick) {
+        Contact first = null;
+        for (var e : near) {
+            var body = (LivingEntity) e;
+            var anatomy = Anatomy.of(body);
+            float[] all = anatomy == null ? null : boxes.computeIfAbsent(e, k -> Hitboxes.boxes(body, anatomy));
+            if (all == null) {
+                var hit = body.getBoundingBox().inflate(thick).clip(from, to).orElse(body.getBoundingBox().contains(from) ? from : null);
+                if (hit != null) {
+                    double along = from.distanceTo(hit) / Math.max(1e-6, from.distanceTo(to));
+                    if (first == null || along < first.along) first = new Contact(e, null, along, hit);
+                }
+                continue;
+            }
+            Vec3 a = from.subtract(body.position()), way = to.subtract(from);
+            for (int r = 0; r < anatomy.regions().size(); r++) {
+                if (Vitals.get(body, anatomy.regions().get(r) + ".lost") > 0) continue;
+                double along = Hitboxes.entry(all, r, a, way, 1, thick);
+                if (along >= 0 && (first == null || along < first.along)) first = new Contact(e, anatomy.regions().get(r), along, from.add(way.scale(along)));
+            }
+        }
+        return first;
+    }
+
+    /** Sharp ones cut where they slash and go in where they stab; the rest bruises and breaks. */
+    static Injuries.Kind kind(ItemStack weapon, Arm arm, int move, double along) {
+        boolean stabs = move == THRUST || move == LOW && arm == Arm.KNIFE || move == RUN && (arm == Arm.SWORD || arm == Arm.KNIFE || arm == Arm.SPEAR);
+        if (arm == Arm.HANDS || arm == Arm.SHIELD || arm == Arm.BOW || move == ELBOW) return Injuries.Kind.BLUNT;
+        boolean sharp = arm == Arm.SWORD || arm == Arm.KNIFE || arm == Arm.AXE || weapon.is(Injuries.CUTS);
+        // The shaft, the hilt and the back of the head are dull.
+        if (arm == Arm.SPEAR) return stabs || move == OVER || move == JUMP ? Injuries.Kind.PIERCE : Injuries.Kind.BLUNT;
+        if (along < 0.15 && arm.blade >= 8) return Injuries.Kind.BLUNT;
+        if (sharp) return stabs ? arm == Arm.AXE ? Injuries.Kind.BLUNT : Injuries.Kind.PIERCE : Injuries.Kind.CUT;
+        return weapon.is(Injuries.PIERCES) && move != RIGHT && move != LEFT ? Injuries.Kind.PIERCE : Injuries.Kind.BLUNT;
+    }
+
+    private static void land(LivingEntity who, Active blow, Contact contact, Vec3 way, double speed) {
+        var arm = Arm.values()[(int) blow.numbers[CLASS]];
+        int move = (int) blow.numbers[MOVE];
+        var victim = (LivingEntity) contact.victim;
+        long now = who.level().getGameTime();
+        // A heavy or wide blow goes on into a second body, with less behind it.
+        boolean second = !blow.done.isEmpty();
+        float force = 1 + 0.5f * blow.numbers[CHARGE];
+        if (move == RUN) force *= 1.15f;
+        // Only the very point of it.
+        if (contact.along > 0.93 && arm.blade >= 8) force *= 0.8f;
+        // Met as the blade was only starting or already slowing, in blocks per tick.
+        if (speed < 0.1) force *= 0.7f;
+        if (second) force *= 0.4f + (float) Math.min(0.5, who.getAttributes().hasAttribute(Attributes.SWEEPING_DAMAGE_RATIO) ? who.getAttributeValue(Attributes.SWEEPING_DAMAGE_RATIO) : 0);
+        if (!second) blow.through = blow.numbers[CHARGE] > 0.5f || (arm == Arm.GREAT || arm == Arm.AXE) && move != THRUST ? 2 : 1;
+        blow.done.add(victim);
+        blow.through--;
+        var weapon = blow.other ? ItemStack.EMPTY : who.getMainHandItem();
+        landing = new Landing(who, victim, contact.region, kind(weapon, arm, move, contact.along), contact.point.subtract(way.scale(0.6)), way, force);
+        try {
+            if (who instanceof Mob mob) {
+                if (mob.doHurtTarget(victim)) landed++;
+            } else if (who instanceof Player player) {
+                if (blow.other) {
+                    float damage = arm == Arm.SHIELD ? 1 : blow.numbers[MOVE] == JUMP ? 2.5f : 1;
+                    if (victim.hurt(player.damageSources().playerAttack(player), damage)) landed++;
+                    victim.knockback(arm == Arm.SHIELD ? 0.7 : 0.4, player.getX() - victim.getX(), player.getZ() - victim.getZ());
+                } else {
+                    // The blade has its own timing: Minecraft's charge is always full.
+                    ((io.github.realhumancraft.mixin.ChargeAccessor) player).rhc$setCharge(1000);
+                    player.attack(victim);
+                    landed++;
+                    if (move == ELBOW || arm == Arm.HANDS && move == RUN) victim.knockback(0.6, player.getX() - victim.getX(), player.getZ() - victim.getZ());
+                }
+            }
+        } finally {
+            landing = null;
+        }
+        blow.contact = now;
+        CONTACT.put(who, now);
+    }
+
+    // --- Events --------------------------------------------------------------
+
+    static void onIncoming(LivingIncomingDamageEvent e) {
+        if (landing != null && e.getEntity() == landing.victim && e.getSource().getDirectEntity() == landing.attacker) e.setAmount(e.getAmount() * landing.force);
+    }
+
+    /** Minecraft's sweep would hit who the blade never met. */
+    static void onSweep(SweepAttackEvent e) {
+        if (landing != null) e.setSweeping(false);
+    }
+
+    /** A client can't claim a hit: a body is only ever met by the blade. True when this attack was turned away. */
+    static boolean refuse(AttackEntityEvent e) {
+        if (landing != null || !enabled() || !(e.getEntity() instanceof ServerPlayer p) || p instanceof FakePlayer
+                || !(e.getTarget() instanceof LivingEntity body) || Anatomy.of(body) == null) return false;
+        e.setCanceled(true);
+        return true;
+    }
+
+    /** Whether this mob strikes with a blade's path instead of hurting at once; if so it has begun. */
+    public static boolean swings(Mob mob, Entity target) {
+        if (landing != null || Undead.biting != null || !enabled() || mob.level().isClientSide || mob.isBaby() || !(target instanceof LivingEntity) || !strikes(mob)) return false;
+        if (!BLOWS.containsKey(mob)) {
+            if (mob.getTarget() == null) mob.setTarget((LivingEntity) target);
+            start(mob, ANY, null);
+        }
+        return BLOWS.containsKey(mob);
+    }
+
+    private static boolean strikes(Mob mob) {
+        return mob instanceof Zombie || mob instanceof AbstractSkeleton || mob instanceof AbstractPiglin || mob instanceof AbstractIllager;
+    }
+
+    /** A weapon just taken in the hand has to come out first. */
+    static void onChange(LivingEquipmentChangeEvent e) {
+        if (e.getSlot() == EquipmentSlot.MAINHAND && !ItemStack.isSameItem(e.getFrom(), e.getTo())) {
+            DRAWN.put(e.getEntity(), e.getEntity().level().getGameTime() + Arm.of(e.getTo()).draw);
+        }
+    }
+
+    private Fighting() {}
+}

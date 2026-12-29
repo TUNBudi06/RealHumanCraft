@@ -94,7 +94,7 @@ public final class OwnBody {
         var mc = Minecraft.getInstance();
         if (body != mc.player || !Motion.drawingWorld || PartPoser.capturing() || shadows()) return;
         drawing++;
-        if (!on() || !mc.options.getCameraType().isFirstPerson() || GhostView.floats() || !(model instanceof PlayerModel<?> m)) return;
+        if (!on() || !mc.options.getCameraType().isFirstPerson() || mc.getCameraEntity() != mc.player || GhostView.floats() || !(model instanceof PlayerModel<?> m)) return;
         var player = mc.player;
         boolean ragdoll = PartPoser.drawingRagdoll();
         if (!ragdoll) {
@@ -125,7 +125,7 @@ public final class OwnBody {
         float low = Motion.crawling(player, partial), busy = Works.hides(player) ? 1 : Motion.holding(player, partial);
         // The eyes are over the chest, which would hide the rest. Looking down, the legs come forward and the trunk
         // stays back, so that you see yourself as you would by leaning your head out.
-        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.hides(player) ? 0
+        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.hides(player) || FightingView.holds(player) ? 0
                 : Mth.clamp((player.getViewXRot(partial) - 20) / 25, 0, 1) * (1 - low);
         if (down > 0) {
             if (Float.isNaN(trunk)) trunk = m.body.z;
@@ -209,6 +209,8 @@ public final class OwnBody {
         float zoom = (float) (Math.tan(Math.toRadians(Minecraft.getInstance().options.fov().get() / 2.0)) / Math.tan(Math.toRadians(HAND_FOV / 2)));
         boolean bow = m.rightArmPose == HumanoidModel.ArmPose.BOW_AND_ARROW || m.leftArmPose == HumanoidModel.ArmPose.BOW_AND_ARROW;
         boolean crossbow = aimed(m, HumanoidModel.ArmPose.CROSSBOW_CHARGE) || aimed(m, HumanoidModel.ArmPose.CROSSBOW_HOLD);
+        // Fighting arms are where the blade is.
+        if (FightingView.holds(player)) return;
         for (int i = 0; i < 2; i++) {
             var side = i == 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
             // An animation or a chair has the arm.

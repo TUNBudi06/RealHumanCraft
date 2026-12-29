@@ -69,6 +69,7 @@ public final class RealHumanCraftClient {
             e.register(Senses.CARRY);
             e.register(WatchView.LOOK);
             e.register(OnLens.WIPE);
+            e.register(FightingView.STANCE);
         });
         modBus.addListener((ModConfigEvent.Loading e) -> noteConfig(e.getConfig()));
         modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));
@@ -76,6 +77,7 @@ public final class RealHumanCraftClient {
         modBus.addListener(Works::models);
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, FightingView::click);
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Things.REMAINS, PieceView.Renderer::new));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Wheelchair.TYPE, WheelchairView.Renderer::new));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Stretcher.TYPE, StretcherView::new));
@@ -127,6 +129,7 @@ public final class RealHumanCraftClient {
             Works.clear();
             BodyScreen.clear();
             GhostView.clear();
+            FightingView.clear();
             Blood.clear();
             Cost.Side.CLIENT.reset();
         });
@@ -144,7 +147,9 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(Senses::onHand);
         // Only hands that nothing cancelled get here: with an empty hand or a map Minecraft draws an arm with it.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (net.neoforged.neoforge.client.event.RenderHandEvent e) -> {
-            if (!OwnBody.on() || e.getItemStack().isEmpty() || e.getItemStack().getItem() instanceof net.minecraft.world.item.MapItem) OwnBody.hand();
+            // A fighting arm is drawn with the model, weapon and all.
+            if (OwnBody.shown() && FightingView.holds(Minecraft.getInstance().player)) e.setCanceled(true);
+            else if (!OwnBody.on() || e.getItemStack().isEmpty() || e.getItemStack().getItem() instanceof net.minecraft.world.item.MapItem) OwnBody.hand();
         });
         NeoForge.EVENT_BUS.addListener(Senses::onMove);
         NeoForge.EVENT_BUS.addListener(Senses::onUse);
@@ -208,6 +213,7 @@ public final class RealHumanCraftClient {
         Reactions.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Keys.tick(mc);
+        FightingView.tick(mc);
         BodyScreen.hold(mc);
         Hints.tick(mc);
         Senses.tick(Minecraft.getInstance());

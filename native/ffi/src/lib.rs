@@ -319,6 +319,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPose(
     result
 }
 
+/// The body during a blow or in a fighting stance, in place: rhc_motion::strike. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionStrike(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let input = floats(&env, &buffer, rhc_motion::STRIKE_IN)?.to_vec();
+        rhc_motion::strike(&input, floats_mut(&env, &buffer, rhc_motion::STRIKE_OUT)?)?.try_into().ok()
+    })
+}
+
 /// Where hands and tools are during a piece of medical work, in place: rhc_motion::work. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionWork(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {

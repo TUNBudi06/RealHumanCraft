@@ -107,6 +107,16 @@ final class Vitals {
         return limp(entity) || get(entity, REST) > 0;
     }
 
+    /** 1 for an arm that nothing holds up any more. */
+    static float limp(LivingEntity body, String side) {
+        float broken = 0;
+        for (String part : new String[] {"_upper_arm", "_forearm"}) {
+            broken = Math.max(broken, Math.max(get(body, side + part + ".bone"), get(body, side + part + ".muscle")));
+            broken = Math.max(broken, get(body, side + part + ".dislocated"));
+        }
+        return Math.clamp(broken * 2 - 0.5f, 0, 1);
+    }
+
     static boolean armLost(LivingEntity entity, HumanoidArm arm) {
         return armLost(Injuries.of(entity), arm);
     }

@@ -51,6 +51,16 @@ final class ClientConfig {
         }
     }
 
+    /** When the fighting stance goes up. */
+    enum Guard implements TranslatableEnum {
+        AUTOMATIC, MANUAL, OFF;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.guard." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
     enum Corner implements TranslatableEnum {
         BOTTOM_RIGHT(false, false), BOTTOM_LEFT(false, true), TOP_RIGHT(true, false), TOP_LEFT(true, true);
 
@@ -103,6 +113,8 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Hinting> HINTS;
     static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY;
     static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
+    static final ModConfigSpec.EnumValue<Guard> STANCE;
+    static final ModConfigSpec.ConfigValue<List<? extends String>> NO_STANCE;
     static final ModConfigSpec.IntValue HINT_SIZE;
 
     static {
@@ -177,6 +189,10 @@ final class ClientConfig {
         HINT_PLACE = b.comment("The corner of the screen for key hints").defineEnum("keyHintPlace", Corner.BOTTOM_RIGHT);
         b.translation("realhumancraft.configuration.keyHintSize");
         HINT_SIZE = b.comment("Size of the key hints, in percent").defineInRange("keyHintSize", 100, 50, 200);
+        b.translation("realhumancraft.configuration.stance");
+        STANCE = b.comment("When the fighting stance goes up: by itself, by its key, or never").defineEnum("stance", Guard.AUTOMATIC);
+        b.translation("realhumancraft.configuration.noStance");
+        NO_STANCE = b.comment("Items that never raise a stance, such as minecraft:stick").defineListAllowEmpty("noStance", List.of(), () -> "", String.class::isInstance);
         SPEC = b.build();
     }
 

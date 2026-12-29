@@ -1,0 +1,687 @@
+//! One blow as a path through four phases: wind-up, strike, follow-through and recovery. The server sweeps the blade
+//! of this path through bodies and the client draws the same numbers, so only a few of them are ever sent.
+//!
+//! Keys are written from the body: right, up from the feet and ahead, in pixels of a model. The output is in the
+//! model's own space: x to its left, y down from the neck, z backwards.
+
+use crate::limbs::{stand, work_reach};
+use rhc_core::math::{v, Quat, V3};
+use std::f32::consts::{FRAC_PI_2, PI};
+
+/// See Fighting.java for the order of both.
+pub const STRIKE_IN: usize = 13;
+pub const STRIKE_OUT: usize = 51;
+
+/// Classes, in the order of Fighting.Arm.
+const AXE: usize = 1;
+const KNIFE: usize = 2;
+const SPEAR: usize = 3;
+const MACE: usize = 4;
+const GREAT: usize = 5;
+const SHIELD: usize = 6;
+const HANDS: usize = 7;
+const IMPROVISED: usize = 8;
+const BOW: usize = 9;
+const CLASSES: usize = 10;
+
+/// Moves: the four directions of the mouse, then running, jumping and crouched; below 0 is the stance.
+#[cfg(test)]
+const RIGHT: i32 = 0;
+#[cfg(test)]
+const LEFT: i32 = 1;
+#[cfg(test)]
+const OVER: i32 = 2;
+#[cfg(test)]
+const THRUST: i32 = 3;
+const RUN: i32 = 4;
+const JUMP: i32 = 5;
+const LOW: i32 = 6;
+/// Bringing the weapon out.
+const DRAW: i32 = 7;
+/// An elbow, for what is too close for a fist.
+const ELBOW: i32 = 8;
+
+/// What a move does with the body.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    SlashRight,
+    SlashLeft,
+    Over,
+    Thrust,
+    LowSweep,
+    Straight,
+    Hook,
+    Uppercut,
+    Kick,
+    Knee,
+    Shove,
+    Bash,
+    Elbow,
+}
+
+/// The whole body at one moment.
+#[derive(Clone, Copy, Default)]
+struct Key {
+    hand: V3,
+    /// Where the blade points.
+    blade: V3,
+    other: V3,
+    /// Of the trunk: the right shoulder back, and forward.
+    twist: f32,
+    lean: f32,
+    /// Hips down, and the upper body ahead.
+    drop: f32,
+    lunge: f32,
+    /// How far each foot stands ahead.
+    feet: [f32; 2],
+    /// The right leg raised, and its knee bent, in radians.
+    leg: f32,
+    knee: f32,
+}
+
+impl Key {
+    fn mix(a: &Key, b: &Key, t: f32) -> Key {
+        let f = |a: f32, b: f32| a + (b - a) * t;
+        let p = |a: V3, b: V3| a + (b - a) * t;
+        Key {
+            hand: p(a.hand, b.hand),
+            blade: turned(a.blade, b.blade, t),
+            other: p(a.other, b.other),
+            twist: f(a.twist, b.twist),
+            lean: f(a.lean, b.lean),
+            drop: f(a.drop, b.drop),
+            lunge: f(a.lunge, b.lunge),
+            feet: [f(a.feet[0], b.feet[0]), f(a.feet[1], b.feet[1])],
+            leg: f(a.leg, b.leg),
+            knee: f(a.knee, b.knee),
+        }
+    }
+
+    /// Smooth through `h` from `a` to `b`, at rest at both ends; `t` from 0 to 1.
+    fn through(a: &Key, h: &Key, b: &Key, t: f32) -> Key {
+        let (from, to, u, first) = if t < 0.5 { (a, h, t * 2.0, true) } else { (h, b, t * 2.0 - 1.0, false) };
+        let (u2, u3) = (u * u, u * u * u);
+        let (p0, p1) = (2.0 * u3 - 3.0 * u2 + 1.0, -2.0 * u3 + 3.0 * u2);
+        // The speed in the middle points from the start to the end.
+        let m = if first { u3 - u2 } else { u3 - 2.0 * u2 + u };
+        let f = |x0: f32, x1: f32, a: f32, b: f32| p0 * x0 + p1 * x1 + m * (b - a) * 0.5;
+        let p = |x0: V3, x1: V3, a: V3, b: V3| x0 * p0 + x1 * p1 + (b - a) * (m * 0.5);
+        Key {
+            hand: p(from.hand, to.hand, a.hand, b.hand),
+            blade: turned(from.blade, to.blade, u),
+            other: p(from.other, to.other, a.other, b.other),
+            twist: f(from.twist, to.twist, a.twist, b.twist),
+            lean: f(from.lean, to.lean, a.lean, b.lean),
+            drop: f(from.drop, to.drop, a.drop, b.drop),
+            lunge: f(from.lunge, to.lunge, a.lunge, b.lunge),
+            feet: [
+                f(from.feet[0], to.feet[0], a.feet[0], b.feet[0]),
+                f(from.feet[1], to.feet[1], a.feet[1], b.feet[1]),
+            ],
+            leg: f(from.leg, to.leg, a.leg, b.leg),
+            knee: f(from.knee, to.knee, a.knee, b.knee),
+        }
+    }
+}
+
+/// A direction a share of the way round to another.
+fn turned(a: V3, b: V3, t: f32) -> V3 {
+    let (a, b) = (a.unit_or(v(0.0, 0.0, 1.0)), b.unit_or(v(0.0, 0.0, 1.0)));
+    let angle = a.dot(b).clamp(-1.0, 1.0).acos();
+    if angle < 0.01 {
+        return b;
+    }
+    // Straight opposite there are many ways round; over the top is the one a blade takes.
+    let axis = a.cross(b).unit_or(a.cross(v(0.0, 1.0, 0.0)).unit_or(v(1.0, 0.0, 0.0)));
+    about(axis, angle * t).turn(a)
+}
+
+fn about(axis: V3, angle: f32) -> Quat {
+    let (sin, cos) = (angle / 2.0).sin_cos();
+    Quat { v: axis * sin, w: cos }
+}
+
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Pixels of blade beyond the grip: what hits.
+fn blade(class: usize) -> f32 {
+    [14.0, 12.0, 8.0, 22.0, 12.0, 19.0, 6.0, 2.0, 12.0, 10.0][class]
+}
+
+/// How a weapon is held while nothing happens.
+fn guard(class: usize) -> Key {
+    let mut k = Key {
+        hand: v(5.0, 15.0, 7.0),
+        blade: v(0.1, 0.65, 0.75),
+        other: v(-5.5, 13.0, 2.5),
+        twist: 0.2,
+        lean: 0.1,
+        drop: 0.9,
+        lunge: 0.0,
+        feet: [-2.0, 2.5],
+        leg: 0.0,
+        knee: 0.0,
+    };
+    match class {
+        AXE => (k.hand, k.blade, k.other) = (v(5.0, 14.0, 7.0), v(-0.15, 0.85, 0.45), v(0.0, 13.0, 7.0)),
+        KNIFE => (k.hand, k.blade, k.lean, k.drop) = (v(5.0, 13.0, 6.0), v(-0.2, 0.25, 1.0), 0.2, 1.4),
+        SPEAR => (k.hand, k.blade, k.other, k.twist, k.feet) = (v(5.0, 14.0, 2.0), v(-0.15, 0.15, 1.0), v(0.0, 15.0, 9.0), 0.5, [-3.0, 3.5]),
+        MACE => (k.hand, k.blade) = (v(6.0, 16.0, 6.0), v(0.1, 1.0, 0.2)),
+        GREAT => (k.hand, k.blade, k.other, k.drop) = (v(3.0, 14.0, 7.0), v(-0.35, 0.8, 0.5), v(0.5, 13.0, 7.0), 1.3),
+        SHIELD => (k.hand, k.blade, k.twist) = (v(3.0, 17.0, 8.0), v(0.0, 1.0, 0.2), -0.1),
+        HANDS => (k.hand, k.blade, k.other) = (v(3.5, 20.0, 7.0), v(0.0, 0.2, 1.0), v(-3.0, 20.0, 8.0)),
+        IMPROVISED => k.blade = v(0.0, 0.8, 0.6),
+        BOW => (k.hand, k.blade) = (v(5.0, 14.0, 7.0), v(0.0, 1.0, 0.3)),
+        _ => {}
+    }
+    k
+}
+
+/// Which body shape a class answers a move with.
+fn shape(class: usize, m: i32) -> Shape {
+    use Shape::*;
+    if m == ELBOW {
+        return Elbow;
+    }
+    let six = match class {
+        KNIFE => [SlashRight, SlashLeft, Over, Thrust, Thrust, Over, Thrust],
+        SPEAR => [SlashRight, SlashLeft, Over, Thrust, Thrust, Over, Thrust],
+        SHIELD => [Bash, Bash, Over, Shove, Shove, Over, Shove],
+        HANDS => [Hook, Hook, Uppercut, Straight, Shove, Kick, Knee],
+        BOW => [SlashRight, SlashLeft, Over, Thrust, SlashRight, Over, LowSweep],
+        AXE | MACE | GREAT => [SlashRight, SlashLeft, Over, Thrust, SlashRight, Over, LowSweep],
+        _ => [SlashRight, SlashLeft, Over, Thrust, Thrust, Over, LowSweep],
+    };
+    six[m.clamp(0, LOW) as usize]
+}
+
+/// Wound back, the moment of contact, and where it ends up.
+fn keys(class: usize, m: i32) -> [Key; 3] {
+    let g = guard(class);
+    let two = matches!(class, AXE | SPEAR | GREAT);
+    let key = |hand: V3, blade: V3, twist: f32, lean: f32, drop: f32, lunge: f32, feet: [f32; 2]| Key {
+        hand,
+        blade,
+        other: if class == HANDS { g.other } else { v(-6.0, 14.0, 3.0) },
+        twist,
+        lean,
+        drop,
+        lunge,
+        feet,
+        leg: 0.0,
+        knee: 0.0,
+    };
+    let mut all = match shape(class, m) {
+        Shape::SlashRight => [
+            key(v(10.0, 22.0, 0.0), v(0.7, 0.6, -0.4), 0.65, -0.05, 0.8, -0.5, [-2.5, 2.0]),
+            key(v(2.0, 19.0, 10.0), v(0.0, 0.0, 1.0), -0.05, 0.22, 1.2, 2.0, [-1.0, 4.0]),
+            key(v(-6.0, 14.0, 6.0), v(-1.0, -0.25, 0.1), -0.55, 0.3, 1.8, 2.0, [-1.0, 4.0]),
+        ],
+        Shape::SlashLeft => [
+            key(v(-5.0, 22.0, 4.0), v(-0.8, 0.55, -0.2), -0.55, 0.0, 0.8, -0.5, [-1.0, 1.5]),
+            key(v(3.0, 19.0, 10.0), v(0.0, 0.0, 1.0), 0.05, 0.2, 1.2, 2.0, [2.5, 0.5]),
+            key(v(10.0, 15.0, 4.0), v(1.0, -0.25, 0.1), 0.55, 0.25, 1.6, 1.5, [2.5, 0.5]),
+        ],
+        Shape::Over => [
+            key(v(6.0, 29.0, -1.0), v(0.0, 0.35, -1.0), 0.3, -0.18, 0.0, -1.0, [-2.5, 2.0]),
+            key(v(4.0, 22.0, 10.0), v(0.0, 0.0, 1.0), -0.1, 0.25, 1.5, 2.0, [-1.0, 4.0]),
+            key(v(2.0, 12.0, 8.0), v(0.0, -0.7, 0.65), -0.25, 0.5, 2.8, 2.5, [-1.0, 4.0]),
+        ],
+        Shape::Thrust => [
+            key(v(7.0, 17.0, -2.0), v(-0.1, 0.05, 1.0), 0.65, 0.0, 1.0, -1.5, [-3.0, 2.0]),
+            key(v(3.0, 19.0, 11.0), v(0.0, 0.0, 1.0), -0.35, 0.26, 2.0, 3.5, [-2.0, 5.0]),
+            key(v(2.5, 18.5, 11.5), v(0.0, 0.0, 1.0), -0.4, 0.28, 2.2, 3.5, [-2.0, 5.0]),
+        ],
+        Shape::LowSweep => [
+            key(v(10.0, 14.0, 0.0), v(0.9, 0.1, -0.4), 0.6, 0.2, 3.0, 0.0, [-2.5, 3.0]),
+            key(v(2.0, 13.0, 10.0), v(0.0, 0.0, 1.0), 0.0, 0.4, 3.5, 2.0, [-2.5, 4.0]),
+            key(v(-6.0, 12.0, 6.0), v(-1.0, -0.1, 0.1), -0.55, 0.4, 3.5, 2.0, [-2.5, 4.0]),
+        ],
+        Shape::Straight => [
+            key(v(4.5, 20.0, 4.0), v(0.0, 0.0, 1.0), 0.35, 0.05, 0.8, -0.5, [-2.5, 2.0]),
+            key(v(2.0, 22.0, 12.0), v(0.0, 0.0, 1.0), -0.5, 0.22, 1.2, 3.0, [-1.5, 4.0]),
+            key(v(3.0, 21.0, 10.0), v(0.0, 0.0, 1.0), -0.35, 0.18, 1.2, 2.0, [-1.5, 4.0]),
+        ],
+        Shape::Hook => [
+            key(v(10.0, 20.0, 2.0), v(0.3, 0.0, 1.0), 0.6, 0.05, 1.0, -0.5, [-2.5, 2.0]),
+            key(v(3.0, 21.5, 11.0), v(-1.0, 0.0, 0.3), -0.2, 0.2, 1.4, 2.0, [-1.5, 3.5]),
+            key(v(-4.0, 20.0, 7.0), v(-1.0, 0.0, -0.2), -0.65, 0.18, 1.4, 1.0, [-1.5, 3.5]),
+        ],
+        Shape::Uppercut => [
+            key(v(5.5, 13.0, 4.0), v(0.0, 0.7, 0.7), 0.4, 0.25, 3.0, -0.5, [-2.5, 2.5]),
+            key(v(2.5, 20.0, 10.0), v(0.0, 1.0, 0.2), -0.15, 0.15, 1.2, 2.0, [-1.5, 3.5]),
+            key(v(1.0, 27.0, 7.0), v(0.0, 1.0, -0.2), -0.4, -0.05, 0.2, 1.5, [-1.5, 3.5]),
+        ],
+        Shape::Kick | Shape::Knee => {
+            // The hips go after the foot.
+            let k = |leg: f32, knee: f32, lean: f32| Key { leg, knee, ..key(g.hand, g.blade, 0.0, lean, 0.8, if lean < 0.0 { 4.0 } else { 1.0 }, [0.0, 0.0]) };
+            if shape(class, m) == Shape::Kick {
+                [k(1.0, 1.9, -0.05), k(1.55, 0.05, -0.28), k(1.0, 1.3, -0.1)]
+            } else {
+                [k(0.3, 1.2, 0.1), k(1.75, 2.2, 0.05), k(0.9, 1.6, 0.1)]
+            }
+        }
+        // Across the body with the forearm folded.
+        Shape::Elbow => [
+            key(v(8.0, 21.0, 1.0), v(0.0, 0.0, 1.0), 0.6, 0.05, 1.0, 0.0, [-2.0, 2.0]),
+            key(v(-2.0, 22.0, 5.0), v(-1.0, 0.0, 0.3), -0.45, 0.22, 1.6, 3.0, [-1.0, 4.0]),
+            key(v(-5.0, 21.0, 2.0), v(-1.0, 0.0, -0.3), -0.7, 0.2, 1.4, 2.0, [-1.0, 4.0]),
+        ],
+        Shape::Shove => [
+            key(v(4.5, 18.0, 3.0), v(0.0, 1.0, 0.2), 0.1, -0.08, 1.0, -2.0, [-3.0, 1.0]),
+            key(v(3.0, 20.0, 12.0), v(0.0, 0.6, 0.8), -0.1, 0.3, 1.8, 4.0, [-3.0, 5.0]),
+            key(v(3.0, 19.0, 11.0), v(0.0, 0.6, 0.8), -0.1, 0.28, 1.6, 3.0, [-3.0, 5.0]),
+        ],
+        Shape::Bash => [
+            key(v(8.0, 18.0, 3.0), v(0.3, 1.0, 0.0), 0.5, 0.0, 1.0, -1.0, [-2.5, 2.0]),
+            key(v(1.0, 19.0, 11.0), v(0.0, 0.4, 1.0), -0.3, 0.25, 1.5, 3.0, [-1.5, 4.0]),
+            key(v(-4.0, 18.0, 8.0), v(-0.6, 0.5, 0.6), -0.5, 0.22, 1.5, 2.0, [-1.5, 4.0]),
+        ],
+    };
+    let thrusts = shape(class, m) == Shape::Thrust;
+    for (i, k) in all.iter_mut().enumerate() {
+        match class {
+            // Short and close to the body.
+            KNIFE if !thrusts => k.hand = k.hand + (g.hand - k.hand) * 0.3,
+            // Heavy: the whole body goes into it, and on past the mark.
+            GREAT | MACE => {
+                k.twist *= 1.25;
+                k.lean *= 1.2;
+                k.drop *= 1.25;
+            }
+            _ => {}
+        }
+        if m == JUMP && i > 0 {
+            k.lean += 0.12;
+        }
+        if m == RUN {
+            k.lunge += [0.0, 1.5, 1.5][i];
+        }
+    }
+    if two {
+        for k in all.iter_mut() {
+            k.other = k.hand - k.blade.unit_or(v(0.0, 0.0, 1.0)) * if class == SPEAR { -8.0 } else { 3.0 } + v(-1.0, 0.0, 0.0);
+        }
+    }
+    all
+}
+
+/// Lengths of the four phases in ticks for a weapon of this attack speed.
+fn lengths(speed: f32, clumsy: f32, charge: f32) -> [f32; 4] {
+    let speed = if speed.is_finite() { speed.max(0.1) } else { 4.0 };
+    let total = (20.0 / speed).clamp(10.0, 32.0) * (1.0 + 0.5 * clumsy);
+    let wind = (total * 0.36).max(5.0);
+    let strike = (total * 0.28).max(4.0);
+    let follow = total * 0.13;
+    let rest = (total - wind - strike - follow).max(6.0) * (1.0 + 0.6 * charge);
+    [wind, strike, follow, rest]
+}
+
+/// One move as it is meant for this moment's aim.
+struct Plan {
+    class: usize,
+    keys: [Key; 3],
+    guard: Key,
+    lengths: [f32; 4],
+}
+
+/// Where the eyes are, as the keys count.
+const EYE: V3 = v(0.0, 27.6, 1.0);
+/// The middle of the shoulders, around which the look tips the whole swing.
+const NECK: V3 = v(0.0, 22.0, 0.0);
+
+impl Plan {
+    fn new(class: usize, m: i32, speed: f32, clumsy: f32, charge: f32, pitch: f32, dist: f32, seed: f32) -> Plan {
+        let g = guard(class);
+        let mut keys = keys(class, m);
+        // No two blows are quite the same, and a bad hand makes them wide.
+        let wobble = |n: f32| v((seed * 37.0 + n).sin(), (seed * 71.0 + n).sin(), (seed * 53.0 + n).sin()) * (0.7 + 2.0 * clumsy);
+        for (i, k) in keys.iter_mut().enumerate() {
+            if i != 1 {
+                // A charged or clumsy blow goes further back and further past.
+                let more = 0.25 * clumsy + if i == 0 { 0.35 * charge } else { 0.15 * charge };
+                k.hand = k.hand + (k.hand - g.hand) * more + wobble(i as f32);
+                k.twist *= 1.0 + more;
+                k.lean += if i == 0 { -0.1 * charge } else { 0.12 * charge };
+            }
+            let tip = about(v(1.0, 0.0, 0.0), pitch * if i == 1 { 1.0 } else { 0.7 });
+            k.hand = NECK + tip.turn(k.hand - NECK);
+            k.other = NECK + tip.turn(k.other - NECK);
+            k.blade = tip.turn(k.blade);
+        }
+        // The blade goes through what is looked at, as far as the arm gets there.
+        let mark = EYE + v(0.0, -pitch.sin(), pitch.cos()) * dist + wobble(9.0) * (2.0 * clumsy);
+        let hit = &mut keys[1];
+        let shape = shape(class, m);
+        if shape == Shape::Kick {
+            let to = mark - v(2.0, 12.0, 0.0);
+            hit.leg = to.z.max(1.0).atan2(-to.y).clamp(0.6, 2.2);
+        } else {
+            let way = mark - hit.hand;
+            hit.hand = hit.hand + way.unit_or(v(0.0, 0.0, 1.0)) * (way.len() - blade(class)).clamp(-3.0, 4.0);
+            // A shield and a shove keep their face to the front.
+            if !matches!(shape, Shape::Shove | Shape::Bash | Shape::Hook | Shape::Uppercut | Shape::Elbow) {
+                hit.blade = (mark - hit.hand).unit_or(v(0.0, 0.0, 1.0));
+                // The fist does not end up quite where it was sent: aim again from where it is.
+                for i in 0..4 {
+                    let mut out = [0.0; STRIKE_OUT];
+                    pose(class, m, hit, 1.0, &mut out);
+                    let grip = v(-out[41], 24.0 - out[42], -out[43]);
+                    let way = mark - grip;
+                    // The last look only points the blade.
+                    if i < 3 {
+                        hit.hand = hit.hand + way.unit_or(v(0.0, 0.0, 1.0)) * (way.len() - blade(class)).clamp(-2.0, 2.0);
+                    }
+                    hit.blade = way.unit_or(v(0.0, 0.0, 1.0));
+                }
+                if shape == Shape::Thrust {
+                    keys[2].blade = keys[1].blade;
+                    keys[2].hand = keys[1].hand + keys[1].blade * 0.7;
+                    keys[0].blade = turned(keys[0].blade, keys[1].blade, 0.8);
+                }
+            }
+        }
+        // A leg is not as quick as a fist.
+        let slow = if matches!(shape, Shape::Kick | Shape::Knee) { 1.6 } else { 1.0 };
+        Plan { class, keys, guard: g, lengths: lengths(speed, clumsy, charge).map(|t| t * slow) }
+    }
+
+    /// The body `t` ticks after the move began, starting at `from`.
+    fn at(&self, from: &Key, t: f32) -> Key {
+        let [w, s, f, r] = self.lengths;
+        let [wound, hit, past] = &self.keys;
+        if t < w {
+            Key::mix(from, wound, smooth(t / w))
+        } else if t < w + s {
+            Key::through(wound, hit, past, smooth((t - w) / s))
+        } else if t < w + s + f {
+            let u = (t - w - s) / f;
+            let mut k = *past;
+            let on = (PI * u).sin() * 0.1;
+            k.hand = k.hand + (past.hand - hit.hand) * on;
+            k.twist += (past.twist - hit.twist) * on;
+            k
+        } else {
+            Key::mix(past, &self.guard, smooth((t - w - s - f) / r))
+        }
+    }
+}
+
+/// Everything about one blow at one moment. Input: class, move (below 0 for the stance), attack speed, how clumsy,
+/// pitch of the look in radians (down is positive), distance of the mark from the eyes, 1 for the right hand or -1,
+/// seed, charge, ticks since the start, ticks at which it was stopped or -1, the move before or -1 and how far that
+/// one had got. None for what is not a number or no class.
+pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
+    let input: &[f32; STRIKE_IN] = input.get(..STRIKE_IN)?.try_into().ok()?;
+    let out = out.get_mut(..STRIKE_OUT)?;
+    if !input.iter().all(|x| x.is_finite()) {
+        return None;
+    }
+    let [class, m, speed, clumsy, pitch, dist, side, seed, charge, t, stop, before, was] = *input;
+    let (class, m, clumsy, charge) = (class as usize, m as i32, clumsy.clamp(0.0, 1.0), charge.clamp(0.0, 1.0));
+    if class >= CLASSES {
+        return None;
+    }
+    let pitch = pitch.clamp(-FRAC_PI_2, FRAC_PI_2);
+    let plan = Plan::new(class, if m == ELBOW { m } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
+    let mut key = if m < 0 {
+        let mut g = plan.guard;
+        // Weight goes from foot to foot, and the point is never quite still.
+        let breath = (t * 0.09).sin();
+        g.hand.y += 0.35 * breath;
+        g.other.y += 0.3 * (t * 0.09 - 0.6).sin();
+        g.drop += 0.2 * (t * 0.05).sin();
+        g
+    } else if m == DRAW {
+        // Out from the hip, or over the shoulder for what is long.
+        let mut sheath = plan.guard;
+        let back = matches!(class, AXE | SPEAR | GREAT | MACE);
+        sheath.hand = if back { v(5.0, 25.0, -5.0) } else { v(-4.0, 13.0, 1.0) };
+        sheath.blade = if back { v(-0.3, -0.8, -0.3) } else { v(-0.2, -0.6, -0.8) };
+        sheath.twist = if back { 0.45 } else { -0.45 };
+        let [w, s, f, r] = plan.lengths;
+        Key::mix(&sheath, &plan.guard, smooth(t / ((w + s + f + r) * 0.6)))
+    } else {
+        let from = if before >= 0.0 {
+            let last = Plan::new(class, before as i32, speed, clumsy, 0.0, pitch, dist, seed);
+            last.at(&last.guard, was)
+        } else {
+            plan.guard
+        };
+        match stop >= 0.0 && t > stop {
+            // Stopped by a wall or the like: back from there.
+            true => Key::mix(&plan.at(&from, stop), &plan.guard, smooth((t - stop) / plan.lengths[3])),
+            false => plan.at(&from, t),
+        }
+    };
+    key.lean = key.lean.clamp(-0.4, 0.7);
+    pose(plan.class, m, &key, if side < 0.0 { -1.0 } else { 1.0 }, out);
+    out[47..51].copy_from_slice(&plan.lengths);
+    Some(STRIKE_OUT)
+}
+
+/// From the model's right-up-ahead keys to the space of its parts.
+fn model(p: V3) -> V3 {
+    v(-p.x, 24.0 - p.y, -p.z)
+}
+
+/// A turn as Minecraft makes one of a part: around x, then y, then z.
+fn part(rot: V3) -> Quat {
+    about(v(0.0, 0.0, 1.0), rot.z) * about(v(0.0, 1.0, 0.0), rot.y) * about(v(1.0, 0.0, 0.0), rot.x)
+}
+
+/// The direction an item in a right arm points, as Minecraft holds it, against the arm.
+const HELD: V3 = v(0.0, 0.1736, -0.9848);
+
+fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
+    out.fill(0.0);
+    let trunk = about(v(0.0, 1.0, 0.0), k.twist) * about(v(1.0, 0.0, 0.0), k.lean);
+    let hip = v(0.0, 12.0, 0.0);
+    let moved = |p: V3| hip + trunk.turn(p - hip) + v(0.0, k.drop, -k.lunge);
+    let put = |out: &mut [f32], at: usize, p: V3| out[at..at + 3].copy_from_slice(&p.array());
+    put(out, 0, moved(V3::default()));
+    put(out, 3, moved(V3::default()));
+    put(out, 6, v(k.lean, k.twist, 0.0));
+
+    // Arms: the right one holds.
+    for (i, hand) in [k.hand, k.other].into_iter().enumerate() {
+        let s = if i == 0 { 1.0 } else { -1.0 };
+        let shoulder = moved(v(-5.0 * s, 2.0, 0.0));
+        let [x, y, z, elbow] = work_reach(model(hand) - shoulder, s);
+        let at = 9 + i * 7;
+        put(out, at, shoulder);
+        put(out, at + 3, v(x, y, z));
+        out[at + 6] = elbow;
+        if i == 0 {
+            let arm = part(v(x, y, z));
+            let fore = about(v(1.0, 0.0, 0.0), -elbow);
+            let joint = v(0.0, 4.0, 0.0);
+            let grip = shoulder + arm.turn(joint + fore.turn(v(-1.0, 10.0, -2.0) - joint));
+            let want = model(k.hand + k.blade.unit_or(v(0.0, 0.0, 1.0))) - model(k.hand);
+            let local = (arm * fore).conj().turn(want);
+            let cos = HELD.dot(local).clamp(-1.0, 1.0);
+            // Turned a little about its own length, or from behind the eye only the thin edge is seen.
+            let wrist = about(local.unit_or(HELD), 0.7) * about(HELD.cross(local).unit_or(v(1.0, 0.0, 0.0)), cos.acos());
+            put(out, 37, wrist.v);
+            out[40] = wrist.w;
+            put(out, 41, grip);
+            put(out, 44, grip + want * blade(class));
+        }
+    }
+    // Legs: the hips sink with bent knees, and each foot keeps to its place.
+    let (hips, knee) = stand(k.drop);
+    for i in 0..2 {
+        let s = if i == 0 { 1.0 } else { -1.0 };
+        let at = 23 + i * 7;
+        let pivot = v(-1.9 * s, 12.0 + k.drop, 0.0);
+        let mut rot = v(hips - (k.feet[i] / 12.0).clamp(-0.9, 0.9).asin(), 0.0, 0.07 * s);
+        let mut bent = knee;
+        if i == 0 && k.leg > 0.02 {
+            rot = v(-k.leg, 0.0, 0.0);
+            bent = k.knee;
+        }
+        put(out, at, pivot);
+        put(out, at + 3, rot);
+        out[at + 6] = bent;
+        if i == 0 {
+            let joint = v(0.0, 6.0, 0.0);
+            let at = |y: f32| pivot + part(rot).turn(joint + about(v(1.0, 0.0, 0.0), bent).turn(v(0.0, y, 0.0) - joint));
+            // A kick lands with the foot, a knee with the knee.
+            let shape = (m >= 0 && m != DRAW).then(|| shape(class, m));
+            if shape == Some(Shape::Kick) {
+                put(out, 41, at(8.0));
+                put(out, 44, at(12.0) + v(0.0, 0.0, -2.0));
+            } else if shape == Some(Shape::Knee) {
+                let knee = pivot + part(rot).turn(joint);
+                put(out, 41, knee);
+                put(out, 44, knee + v(0.0, 0.0, -3.0));
+            } else if shape == Some(Shape::Elbow) {
+                let arm = part(v(out[12], out[13], out[14]));
+                let elbow = v(out[9], out[10], out[11]) + arm.turn(v(-1.0, 4.0, 0.0));
+                put(out, 41, elbow);
+                put(out, 44, elbow + v(0.0, 0.0, -3.0));
+            }
+        }
+    }
+    if side < 0.0 {
+        mirror(out);
+    }
+}
+
+/// The same blow with the other hand and foot.
+fn mirror(out: &mut [f32]) {
+    for at in [0, 3, 41, 44] {
+        out[at] = -out[at];
+    }
+    out[7] = -out[7];
+    out[8] = -out[8];
+    for limb in [9, 23] {
+        for i in 0..7 {
+            out.swap(limb + i, limb + 7 + i);
+        }
+        for half in [limb, limb + 7] {
+            for i in [0, 4, 5] {
+                out[half + i] = -out[half + i];
+            }
+        }
+    }
+    out[38] = -out[38];
+    out[39] = -out[39];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(class: usize, m: i32, t: f32) -> [f32; STRIKE_IN] {
+        [class as f32, m as f32, 1.6, 0.0, 0.1, 40.0, 1.0, 0.3, 0.0, t, -1.0, -1.0, 0.0]
+    }
+
+    fn run(input: &[f32; STRIKE_IN]) -> [f32; STRIKE_OUT] {
+        let mut out = [0.0; STRIKE_OUT];
+        assert_eq!(strike(input, &mut out), Some(STRIKE_OUT));
+        out
+    }
+
+    fn at(out: &[f32], i: usize) -> V3 {
+        V3::from(&out[i..i + 3])
+    }
+
+    #[test]
+    fn every_class_and_move_is_finite_in_every_condition() {
+        for class in 0..CLASSES {
+            for m in -1..=ELBOW {
+                for (clumsy, charge, pitch, side) in [(0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.5, -1.0), (0.5, 0.0, -1.5, 1.0)] {
+                    for t in 0..80 {
+                        let mut i = input(class, m, t as f32 * 0.7);
+                        (i[3], i[8], i[4], i[6]) = (clumsy, charge, pitch, side);
+                        assert!(run(&i).iter().all(|x| x.is_finite()), "{class} {m} {t}");
+                    }
+                }
+            }
+        }
+        let mut bad = input(0, 0, 0.0);
+        bad[9] = f32::NAN;
+        assert_eq!(strike(&bad, &mut [0.0; STRIKE_OUT]), None);
+    }
+
+    #[test]
+    fn hands_never_jump_outside_the_strike_and_the_same_gives_the_same() {
+        // A frame at 60 per second is a third of a tick.
+        for class in 0..CLASSES {
+            for m in 0..=LOW {
+                let [w, s, f, r] = [47, 48, 49, 50].map(|i| run(&input(class, m, 0.0))[i]);
+                let mut last: Option<V3> = None;
+                let mut t = 0.0;
+                while t < w + s + f + r {
+                    let out = run(&input(class, m, t));
+                    assert_eq!(out, run(&input(class, m, t)));
+                    let grip = at(&out, 41);
+                    let kicks = matches!(shape(class, m), Shape::Kick | Shape::Knee);
+                    if let Some(last) = last.filter(|_| !kicks && !(t > w && t < w + s + 1.0 / 3.0)) {
+                        assert!((grip - last).len() <= 3.0, "class {class} move {m} at {t} of {w} {s} {f} {r}: {}", (grip - last).len());
+                    }
+                    last = Some(grip);
+                    t += 1.0 / 3.0;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_combo_goes_on_from_where_the_last_blow_was() {
+        for class in 0..CLASSES {
+            let [w, s, f] = [47, 48, 49].map(|i| run(&input(class, RIGHT, 0.0))[i]);
+            for later in [0.0, 3.0] {
+                let was = w + s + f + later;
+                let end = run(&input(class, RIGHT, was));
+                let mut next = input(class, LEFT, 0.0);
+                (next[11], next[12]) = (RIGHT as f32, was);
+                let start = run(&next);
+                assert!(at(&end, 41).array().iter().zip(at(&start, 41).array()).all(|(a, b)| (a - b).abs() < 0.05), "{class}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_blade_is_fast_and_passes_through_the_mark() {
+        for class in 0..CLASSES {
+            for m in [RIGHT, LEFT, OVER, THRUST] {
+                let [w, s] = [47, 48].map(|i| run(&input(class, m, 0.0))[i]);
+                let tip = |t: f32| at(&run(&input(class, m, t)), 44);
+                let mut fastest = 0.0f32;
+                let mut nearest = f32::MAX;
+                // A knife is used from closer by.
+                let far = if class == KNIFE { 18.0 } else { 24.0 };
+                let mark = model(EYE + v(0.0, -(0.1f32.sin()), 0.1f32.cos()) * far);
+                for i in 0..48 {
+                    let (a, b) = (w + s * i as f32 / 48.0, w + s * (i + 1) as f32 / 48.0);
+                    // Pixels per tick into blocks per second.
+                    fastest = fastest.max((tip(b) - tip(a)).len() / (b - a) * 20.0 * 0.9375 / 16.0);
+                    let mut aimed = input(class, m, b);
+                    aimed[5] = far;
+                    let out = run(&aimed);
+                    let (from, to) = (at(&out, 41), at(&out, 44));
+                    let along = ((mark - from).dot(to - from) / (to - from).dot(to - from)).clamp(0.0, 1.0);
+                    nearest = nearest.min((from + (to - from) * along - mark).len());
+                }
+                assert!((2.0..70.0).contains(&fastest), "class {class} move {m}: {fastest} m/s");
+                let reaches = blade(class) >= 8.0;
+                assert!(!reaches || nearest < 2.5, "class {class} move {m} misses its mark by {nearest}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_slow_weapon_takes_longer_and_the_left_hand_mirrors() {
+        let time = |speed: f32| lengths(speed, 0.0, 0.0).iter().sum::<f32>();
+        assert!(time(0.9) > time(1.6) && time(1.6) > time(3.0));
+        let mut left = input(0, RIGHT, 4.0);
+        left[6] = -1.0;
+        let (a, b) = (run(&input(0, RIGHT, 4.0)), run(&left));
+        assert!((a[41] + b[41]).abs() < 1e-4 && (a[42] - b[42]).abs() < 1e-4);
+    }
+}

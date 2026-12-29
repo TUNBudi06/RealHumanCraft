@@ -1,6 +1,7 @@
 package io.github.realhumancraft.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import io.github.realhumancraft.FightingView;
 import io.github.realhumancraft.Flies;
 import io.github.realhumancraft.Limbs;
 import io.github.realhumancraft.Motion;
@@ -25,6 +26,7 @@ abstract class LivingEntityRendererMixin {
         Limbs.apply((EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), body);
         Motion.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         OwnBody.after(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
+        FightingView.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         rhc$drawn = body;
     }
 

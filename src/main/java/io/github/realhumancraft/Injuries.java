@@ -94,7 +94,7 @@ final class Injuries {
 
     private static final TagKey<DamageType> IS_BLUNT = TagKey.create(Registries.DAMAGE_TYPE, id("blunt"));
     private static final TagKey<DamageType> IS_PIERCE = TagKey.create(Registries.DAMAGE_TYPE, id("pierce"));
-    private static final TagKey<Item> CUTS = TagKey.create(Registries.ITEM, id("cuts")), PIERCES = TagKey.create(Registries.ITEM, id("pierces"));
+    static final TagKey<Item> CUTS = TagKey.create(Registries.ITEM, id("cuts")), PIERCES = TagKey.create(Registries.ITEM, id("pierces"));
     private static final TagKey<EntityType<?>> CLAWS = TagKey.create(Registries.ENTITY_TYPE, id("claws"));
     private static final TagKey<EntityType<?>> BITES = TagKey.create(Registries.ENTITY_TYPE, id("bites"));
 
@@ -148,11 +148,13 @@ final class Injuries {
             if (body) e.setNewDamage(absorbed);
             return;
         }
-        Kind kind = Undead.biting != null && source.getDirectEntity() == Undead.biting ? Kind.BITE : kind(source);
+        var met = Fighting.landing != null && Fighting.landing.victim() == victim && source.getDirectEntity() == Fighting.landing.attacker() ? Fighting.landing : null;
+        Kind kind = met != null ? met.kind() : Undead.biting != null && source.getDirectEntity() == Undead.biting ? Kind.BITE : kind(source);
         Result result = null;
         float harm = 0;
         if (kind != null) {
-            var blow = blow(kind, victim, source, amount);
+            // The blade knows where it went in and which way.
+            var blow = met != null ? new Blow(kind, amount, met.region(), met.origin(), met.way(), null, met.attacker().getType().is(CLAWS)) : blow(kind, victim, source, amount);
             if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
             boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, source);
             var pegs = Prosthetics.worn(of(victim));

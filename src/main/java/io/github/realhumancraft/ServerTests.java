@@ -231,6 +231,17 @@ public final class ServerTests {
         return chunks.stream().allMatch(c -> level.areEntitiesLoaded(c.toLong()) && level.isPositionEntityTicking(c.getWorldPosition()));
     }
 
+    /**
+     * Runs {@code then} once the chunks around the test tick. On a busy computer a test can start before they do, and
+     * what walks or ticks by itself then stands still: any test with such a body has to wait here first.
+     */
+    static void alive(GameTestHelper test, Runnable then) {
+        var chunks = ChunkPos.rangeClosed(new ChunkPos(test.absolutePos(new BlockPos(2, 1, 4))), 1).toList();
+        test.onEachTick(() -> hold(test.getLevel(), chunks));
+        // A sequence, not the tick: what runs then may ask for ticks of its own.
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(ticks(test.getLevel(), chunks), "the chunks do not tick")).thenExecute(then);
+    }
+
     /** What lies across the way in each course, and how it is built around x 5. */
     private static Map<String, BiConsumer<ServerLevel, BlockPos>> courses() {
         Map<String, BiConsumer<ServerLevel, BlockPos>> all = new LinkedHashMap<>();
@@ -527,6 +538,11 @@ public final class ServerTests {
     /** A zombie that reaches someone grabs, and bites a moment later, even while it burns. */
     @GameTest(template = "empty", batch = "bites2", timeoutTicks = 200)
     public static void zombiesGrabAndBite(GameTestHelper test) {
+        floor(test, 0);
+        alive(test, () -> grabAndBite(test));
+    }
+
+    private static void grabAndBite(GameTestHelper test) {
         var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
         var zombie = test.spawn(EntityType.ZOMBIE, 1, 1, 1);
         zombie.setPos(villager.position().add(0.7, 0, 0));
@@ -698,7 +714,7 @@ public final class ServerTests {
         test.succeed();
     }
 
-    private static ServerPlayer person(GameTestHelper test) {
+    static ServerPlayer person(GameTestHelper test) {
         // Has no connection, so nothing can refuse the mod's packets.
         var player = new FakePlayer(test.getLevel(), new GameProfile(UUID.randomUUID(), "test")) {
             @Override
@@ -792,7 +808,7 @@ public final class ServerTests {
         body.hurt(body.damageSources().arrow(arrow, null), damage);
     }
 
-    private static <T extends net.minecraft.world.entity.Mob> T facing(GameTestHelper test, EntityType<T> type) {
+    static <T extends net.minecraft.world.entity.Mob> T facing(GameTestHelper test, EntityType<T> type) {
         var mob = test.spawnWithNoFreeWill(type, 1, 1, 1);
         mob.setYRot(0);
         mob.yBodyRot = mob.yHeadRot = 0;
@@ -998,6 +1014,10 @@ public final class ServerTests {
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void specialBodiesBreakTheirOwnWay(GameTestHelper test) {
         floor(test, 0);
+        alive(test, () -> breakTheirOwnWay(test));
+    }
+
+    private static void breakTheirOwnWay(GameTestHelper test) {
         var creeper = test.spawnWithNoFreeWill(EntityType.CREEPER, 1, 1, 1);
         for (int i = 0; i < 200; i++) Injuries.hit(creeper, new Injuries.Blow(Injuries.Kind.BLUNT, 1, "chest", null, null));
         test.assertTrue(!creeper.isIgnited(), "a fist sets a creeper off");
@@ -2161,7 +2181,8 @@ public final class ServerTests {
     }
 
     /** The commands for what the mod costs: a recording ends by itself, and the log can be copied. */
-    @GameTest(template = "empty", timeoutTicks = 400)
+    // Its recording takes a second by the clock, and test ticks can pass far faster than twenty of them a second.
+    @GameTest(template = "empty", timeoutTicks = 6000)
     public static void costsCanBeRecordedAndExported(GameTestHelper test) {
         floor(test, 0);
         var said = new java.util.concurrent.atomic.AtomicReference<List<Component>>();
@@ -3440,7 +3461,7 @@ public final class ServerTests {
     }
 
     /** Stone under x 0 to 4, z 0 to 8, at this height, and air above. */
-    private static void floor(GameTestHelper test, int y) {
+    static void floor(GameTestHelper test, int y) {
         // Only the chunks of the test itself tick; what moves over their border would freeze there.
         var middle = new net.minecraft.world.level.ChunkPos(test.absolutePos(new BlockPos(2, y, 4)));
         net.minecraft.world.level.ChunkPos.rangeClosed(middle, 1).forEach(c -> test.getLevel().setChunkForced(c.x, c.z, true));

@@ -49,21 +49,30 @@ final class Hitboxes {
         double best = REACH;
         for (int r = 0; r < anatomy.regions().size(); r++) {
             if (Vitals.get(body, anatomy.regions().get(r) + ".lost") > 0) continue;
-            int at = r * BOX;
-            var back = new Quaternionf(all[at + 6], all[at + 7], all[at + 8], all[at + 9]).invert();
-            var from = back.transform(new Vector3f((float) eyes.x - all[at + 10], (float) eyes.y - all[at + 11], (float) eyes.z - all[at + 12]));
-            var way = back.transform(look.toVector3f());
-            double near = 0, far = best;
-            for (int axis = 0; axis < 3; axis++) {
-                double a = (all[at + axis] - from.get(axis)) / way.get(axis), b = (all[at + 3 + axis] - from.get(axis)) / way.get(axis);
-                near = Math.max(near, Math.min(a, b));
-                far = Math.min(far, Math.max(a, b));
-            }
-            if (near > far) continue;
+            double near = entry(all, r, eyes, look, best, 0);
+            if (near < 0) continue;
             best = near;
             nearest = anatomy.regions().get(r);
         }
         return nearest;
+    }
+
+    /**
+     * Where the line from {@code start} along {@code along} enters the box of a region grown by {@code thick}, in lengths
+     * of {@code along} up to {@code most}, or -1. {@code start} is from the feet of the body.
+     */
+    static double entry(float[] all, int region, Vec3 start, Vec3 along, double most, float thick) {
+        int at = region * BOX;
+        var back = new Quaternionf(all[at + 6], all[at + 7], all[at + 8], all[at + 9]).invert();
+        var from = back.transform(new Vector3f((float) start.x - all[at + 10], (float) start.y - all[at + 11], (float) start.z - all[at + 12]));
+        var way = back.transform(along.toVector3f());
+        double near = 0, far = most;
+        for (int axis = 0; axis < 3; axis++) {
+            double a = (all[at + axis] - thick - from.get(axis)) / way.get(axis), b = (all[at + 3 + axis] + thick - from.get(axis)) / way.get(axis);
+            near = Math.max(near, Math.min(a, b));
+            far = Math.min(far, Math.max(a, b));
+        }
+        return near > far ? -1 : near;
     }
 
     /** Everything about a blow but the state of the body, as hit() in native/wounds/src/hit.rs reads it. */

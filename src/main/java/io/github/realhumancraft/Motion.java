@@ -126,7 +126,7 @@ public final class Motion {
                 (float) (-Math.sin(yaw) * dx + Math.cos(yaw) * dz), (float) (Math.cos(yaw) * dx + Math.sin(yaw) * dz), (float) (body.getY() - body.yo),
                 (float) Math.toRadians(Mth.wrapDegrees(body.yBodyRot - body.yBodyRotO)), body.walkAnimation.position(), body.walkAnimation.speed(),
                 Vitals.get(body, "vital.oxygen") * 2, Math.min(1, Math.max(Vitals.get(body, "vital.blood") * 2, Vitals.sick(body))),
-                limp(body, "right"), limp(body, "left"), aims || body.swinging && rightHand ? 1 : 0, aims || body.swinging && !rightHand ? 1 : 0));
+                Vitals.limp(body, "right"), Vitals.limp(body, "left"), aims || body.swinging && rightHand ? 1 : 0, aims || body.swinging && !rightHand ? 1 : 0));
         boolean stands = upright && body.onGround() && !body.isBaby() && dx * dx + dz * dz < 1e-4;
         var gait = Gait.of(body);
         boolean crawls = gait.way().low() && body.isAlive() && !Vitals.down(body) && !body.isInWater() && !body.isPassenger() && !body.isSleeping();
@@ -211,16 +211,6 @@ public final class Motion {
             return new Hand(side < 0 ? 3 : 4, new Vector3f(side * (far - 1.5f), 4, -far * 0.25f));
         }
         return null;
-    }
-
-    /** 1 for an arm that nothing holds up any more. */
-    static float limp(LivingEntity body, String side) {
-        float broken = 0;
-        for (String part : new String[] {"_upper_arm", "_forearm"}) {
-            broken = Math.max(broken, Math.max(Vitals.get(body, side + part + ".bone"), Vitals.get(body, side + part + ".muscle")));
-            broken = Math.max(broken, Vitals.get(body, side + part + ".dislocated"));
-        }
-        return Mth.clamp(broken * 2 - 0.5f, 0, 1);
     }
 
     /** How far under the body one foot finds something to stand on; 0 over an abyss, where it can only hang. */

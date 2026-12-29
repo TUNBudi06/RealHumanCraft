@@ -241,7 +241,7 @@ public final class Reactions {
 
     /** A lost or limp arm neither grasps nor protects. */
     private static boolean useless(AbstractClientPlayer player, HumanoidArm side) {
-        return Vitals.armLost(player, side) || Motion.limp(player, side == HumanoidArm.RIGHT ? "right" : "left") > 0.5f;
+        return Vitals.armLost(player, side) || Vitals.limp(player, side == HumanoidArm.RIGHT ? "right" : "left") > 0.5f;
     }
 
     static boolean mirrored(AbstractClientPlayer player, String name) {

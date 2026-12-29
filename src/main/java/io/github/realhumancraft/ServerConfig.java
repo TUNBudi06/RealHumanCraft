@@ -7,7 +7,7 @@ final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
-    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS;
+    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS, COMBAT;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
@@ -56,6 +56,8 @@ final class ServerConfig {
         ZOMBIES_RISE = b.comment("Players who die of the zombie infection get up as zombies").define("zombiesRise", false);
         b.translation("realhumancraft.configuration.rustPaths");
         RUST_PATHS = b.comment("Zombies walk to noises and smells by the path search in Rust instead of the game's own").define("rustPaths", true);
+        b.translation("realhumancraft.configuration.combat");
+        COMBAT = b.comment("Blows wind up and the blade hits what it meets; off for Minecraft's own attack").define("combat", true);
         SPEC = b.build();
     }
 

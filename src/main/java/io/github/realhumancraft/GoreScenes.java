@@ -43,6 +43,13 @@ final class GoreScenes {
         return new Scene(name, ticks, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "attribute @s minecraft:generic.knockback_resistance base set 1", "item replace entity @s weapon.mainhand with minecraft:iron_sword", cause);
     }
 
+    /** A blow or a stance against a husk: {@code what} is held, {@code strikes} asked one after the other. */
+    private static Scene fight(String name, int ticks, String what, String strikes) {
+        return new Scene("fight_" + name, ticks, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with " + what,
+                "summon husk ~ ~ ~1.5 {NoAI:1b,Silent:1b,Rotation:[180f,0f]}", "summon armor_stand ~-3 ~1.2 ~0.7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}",
+                strikes.isEmpty() ? "gore ALL" : DevChecks.STRIKE + strikes);
+    }
+
     /** Seen from your own eyes: what is held, how the body moves and what it lacks. */
     private static Scene own(String name, int ticks, String... commands) {
         List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal"));
@@ -62,6 +69,13 @@ final class GoreScenes {
     }
 
     static final List<Scene> ALL = List.of(
+            fight("sword", 80, "minecraft:iron_sword", "0 1 2"), fight("axe", 80, "minecraft:iron_axe", "0 1"), fight("knife", 44, "minecraft:shears", "3"),
+            fight("spear", 46, "minecraft:trident", "3"), fight("mace", 56, "minecraft:mace", "2"), fight("hook", 44, "minecraft:air", "0"), fight("kick", 44, "minecraft:air", "-1"),
+            fight("bash", 44, "minecraft:shield", "-1"),
+            new Scene("fight_mob", 90, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival", "summon vindicator ~ ~ ~2 {Silent:1b,Johnny:1b,HandItems:[{id:\"minecraft:iron_axe\",count:1},{}]}",
+                    "summon armor_stand ~-3 ~1.2 ~0.7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}"),
+            fight("stance_sword", 40, "minecraft:iron_sword", ""), fight("stance_axe", 40, "minecraft:iron_axe", ""), fight("stance_spear", 40, "minecraft:trident", ""),
+            fight("stance_shield", 40, "minecraft:mace", ""),
             own("empty", 20), own("empty_down", 20, "down"), own("empty_up", 20, "up"), own("empty_feet", 20, "feet"),
             own("sword", 20, held("iron_sword")), own("sword_down", 20, held("iron_sword"), "down"),
             own("pickaxe_swing", 24, held("iron_pickaxe")), own("fist_swing", 24),

@@ -145,6 +145,9 @@ final class NativeEngine {
     /** Hands and tool of someone who treats a wound, in place; see Works.java and native/motion/src/work.rs. */
     static native int motionWork(ByteBuffer buffer);
 
+    /** A blow or a stance, in place: see Fighting. */
+    static native int motionStrike(ByteBuffer buffer);
+
     /** Turns an arm so that its hand is at x, y, z from the shoulder, side 1 for the right one: becomes x, y, z, elbow. */
     static native int armReach(ByteBuffer buffer);
 

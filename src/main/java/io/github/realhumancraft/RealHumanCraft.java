@@ -102,6 +102,8 @@ public final class RealHumanCraft {
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
                 .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
+                .playToServer(Fighting.Press.TYPE, Fighting.Press.CODEC, (p, c) -> Fighting.press((ServerPlayer) c.player(), p.direction()))
+                .playToClient(Fighting.Strikes.TYPE, Fighting.Strikes.CODEC, (p, c) -> FightingView.receive(c.player().level(), p))
                 .playToServer(Carry.Ask.TYPE, Carry.Ask.CODEC, (p, c) -> Carry.ask((ServerPlayer) c.player(), p.toss()))
                 .playToClient(Carry.Told.TYPE, Carry.Told.CODEC, (p, c) -> Carry.receive(c.player().level(), p))
                 .playToClient(Undead.Gripped.TYPE, Undead.Gripped.CODEC, (p, c) -> {
@@ -135,6 +137,9 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener(Gait::onUse);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> Stretcher.hit(e.getEntity(), e.getAmount()));
         NeoForge.EVENT_BUS.addListener(Armor::onIncoming);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, Fighting::onIncoming);
+        NeoForge.EVENT_BUS.addListener(Fighting::onSweep);
+        NeoForge.EVENT_BUS.addListener(Fighting::onChange);
         NeoForge.EVENT_BUS.addListener(Armor::onWear);
         NeoForge.EVENT_BUS.addListener(Armor::onShield);
         // Last, so armour and other mods have already taken their share.
@@ -176,6 +181,7 @@ public final class RealHumanCraft {
                 Tumbles.tick(e.getServer());
                 Fallen.tick(e.getServer());
             });
+            timed(Cost.FIGHTING, () -> Fighting.tick(e.getServer()));
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
             timed(Cost.MIND, () -> Undead.tick(e.getServer()));
             timed(Cost.ACTIONS, () -> {
@@ -210,6 +216,7 @@ public final class RealHumanCraft {
             Bags.clear();
             Journal.clear();
             Fallen.clear();
+            Fighting.clear();
             Pieces.clear();
             Net.clear();
             Vitals.clear();
@@ -307,8 +314,10 @@ public final class RealHumanCraft {
             if (e.getEntity() instanceof ServerPlayer p && Vitals.injured(p) && !Vitals.out(p)) Vitals.react(p, "get_up");
         });
         NeoForge.EVENT_BUS.addListener((AttackEntityEvent e) -> {
-            if (Gait.kick(e)) return;
-            if (Vitals.useless(e.getEntity(), InteractionHand.MAIN_HAND)) e.setCanceled(true);
+            if (Fighting.refuse(e)) return;
+            // What the blade met is a hit already; kicking and the other hand are its own business.
+            if (Fighting.landing == null && Gait.kick(e)) return;
+            if (Fighting.landing == null && Vitals.useless(e.getEntity(), InteractionHand.MAIN_HAND)) e.setCanceled(true);
             else if (e.getEntity() instanceof ServerPlayer p && e.getTarget() instanceof LivingEntity body && Fallen.struck(p, body) && !body.isAlive()) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(Scrapes::arrow);

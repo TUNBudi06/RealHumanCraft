@@ -25,7 +25,13 @@ Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya t
 
 | Tombol | Tambahan dari mod | Kapan |
 |---|---|---|
-| Serang (klik kiri) | lempar atau lepas tubuh | sedang membawa tubuh |
+| Serang (klik kiri) | pukulan ringan dengan ancang-ancang; arahnya ikut gerak mouse sesaat sebelumnya (kiri, kanan, atas, tusuk), tanpa gerak bergantian jadi kombo | ada musuh di bidikan atau tidak membidik balok |
+| | tahan: pukulan berat | sama |
+| | pukulan khusus | sambil lari, melompat, atau jongkok |
+| | tangan kosong: pukul; lihat ke bawah dekat orang: tendang; sangat dekat: sikut | tangan kosong |
+| | hantam dengan perisai | sedang menangkis |
+| | tetap menambang | membidik balok, kecuali kuda-kuda terangkat dan musuh dekat |
+| | lempar atau lepas tubuh | sedang membawa tubuh |
 | | tendang | kedua lengan tidak bisa dipakai |
 | | pukul zombie supaya lepas | dicengkeram |
 | | tendang tubuh yang tergeletak | kena tubuh itu |
@@ -114,3 +120,7 @@ Petunjuk untuk item dibaca dari `assets/<namespace>/key_hints/*.json` di resourc
 - `items`: id, `#tag`, `@food`, `@drink`, `@block`, atau `minecraft:air` untuk tangan kosong.
 - `key`: nama tombol di Controls. `label`: teksnya ada di `realhumancraft.hint.<label>`.
 - Opsional: `sneak`, `at` (`entity`, `no_entity`), `block` (id atau `#tag` blok yang dilihat), `when` (`block`, `fluid`, `ammo`, `charged`, `fishing`, `not_fishing`, `stuck`, `stuck_whole`, `torn`, `bloody`, `dead_player`, `piece`).
+
+## Kuda-kuda
+
+Tombol "Angkat atau turunkan kuda-kuda" kosong dari awal. Hanya dipakai kalau pengaturan **Kuda-kuda bertarung** diisi "Dengan tombol"; bawaannya terangkat sendiri.

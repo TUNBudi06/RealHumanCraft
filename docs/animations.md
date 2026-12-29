@@ -498,3 +498,18 @@ Gerak `hit_*`, `stagger`, `hard_fall`, `limb_lost`, `faint`, `get_up`, `kneel`, 
 - **Tidak di atas kakinya** (berbaring, duduk, kursi roda, digendong, sedang merawat orang): gerak berdiri tidak dimainkan. Saat berlutut hanya badan atas.
 - **Orang pertama:** pandangan hanya tersentak sedikit ke arah dorongan (ikut pengaturan kemiringan luka Minecraft); tangan dan benda yang dipegang ikut bergerak.
 - **Mob berbentuk manusia:** dorongan yang sama dari Rust (pegas badan, kepala, lengan), tanpa keyframe.
+
+## Pertarungan (tahap 7a)
+
+Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, klien menggambar angka yang sama.
+
+| Nama | FPP/TPP | Pemicu | Status |
+|---|---|---|---|
+| Ancang-ancang, tebas, lanjutan, pulih (kanan, kiri, atas, tusuk) | FPP + TPP | Klik kiri; arah dari gerak mouse | dites |
+| Pukulan khusus sambil lari, melompat, jongkok | FPP + TPP | Klik kiri sambil bergerak begitu | dites server, belum difoto |
+| Pukulan berat (menahan di ancang-ancang) | FPP + TPP | Tahan klik kiri | belum difoto |
+| Tangan kosong: kait, tendang, lurus, sikut, dorong, lutut, uppercut | FPP + TPP | Klik kiri tanpa senjata | kait dan tendang difoto |
+| Perisai: hantam dan dorong | FPP + TPP | Klik kiri saat menangkis | hantam difoto |
+| Kuda-kuda per golongan senjata, dengan napas | FPP + TPP | Musuh dekat atau baru memakai senjata | difoto |
+| Mencabut senjata | FPP + TPP | Ganti slot | belum difoto |
+| Ayunan mob (zombie, skeleton, piglin, illager) | TPP | Mob menyerang | vindicator difoto, lainnya belum |

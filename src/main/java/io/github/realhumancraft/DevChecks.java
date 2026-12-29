@@ -60,6 +60,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import net.minecraft.Util;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -291,6 +292,19 @@ final class DevChecks {
                 if (scene.name.contains("swing") && n == PAUSE + scene.ticks - 3) mc.player.swing(InteractionHand.MAIN_HAND);
                 if (outside) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             }
+            var camera = (Entity) mc.player;
+            if (scene.name.startsWith("fight_")) {
+                mc.player.setYRot(0);
+                mc.player.yHeadRot = mc.player.yBodyRot = 0;
+                mc.player.setXRot(scene.name.equals("fight_kick") ? 40 : 8);
+                if (outside) {
+                    // Seen from the side by a stand, so that the blow goes on as aimed.
+                    for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.decoration.ArmorStand) camera = e;
+                    mc.options.setCameraType(CameraType.FIRST_PERSON);
+                    mc.options.hideGui = true;
+                }
+            }
+            if (mc.getCameraEntity() != camera) mc.setCameraEntity(camera);
             mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("work_") ? 62 : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
             if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
@@ -302,7 +316,7 @@ final class DevChecks {
             }
             // Waking takes long enough for two pictures.
             // Twelve pictures of a treatment from its first tick to its last.
-            int from = scene.name.startsWith("work_") ? PAUSE + settle(scene) : 0, every = from > 0 ? Math.max(1, (PAUSE + scene.ticks - from) / 12) : FILM;
+            int from = scene.name.startsWith("work_") ? PAUSE + settle(scene) : scene.name.startsWith("fight_") ? PAUSE + DRAWN - 2 : 0, every = from > 0 ? Math.max(1, (PAUSE + scene.ticks - from) / 12) : FILM;
             boolean early = every > 0 ? n >= from && n < PAUSE + scene.ticks && (n - from) % every == 0 : scene.name.equals("wake") && n == PAUSE + 10;
             boolean narrow = Arrays.asList(scene.commands).contains("narrow");
             // Every tick, or a change of the window would undo it before the picture.
@@ -441,7 +455,9 @@ final class DevChecks {
     /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
     record Scene(String name, int ticks, String... commands) {}
 
-    static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ", DRAW = "draw ";
+    static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ", DRAW = "draw ", STRIKE = "strike ";
+    /** Ticks before a fight scene strikes, so that the weapon is out, and between the blows asked for. */
+    private static final int DRAWN = 20, AGAIN = 6;
     private static final List<Scene> SCENES = List.of(
             new Scene("watch_left_look", 22, WEAR + "smartwatch left", WEAR + "watch right", "look"),
             new Scene("dizzy", 24, "bodysim set blood 85"),
@@ -832,6 +848,14 @@ final class DevChecks {
                 p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(12), e -> e.getTags().contains("d")).forEach(Entity::discard);
             });
         }
+        for (String command : scene.commands) {
+            if (!command.startsWith(STRIKE)) continue;
+            String[] words = command.split(" ");
+            int since = n - PAUSE - DRAWN, at = 1 + since / AGAIN;
+            if (since < 0 || since % AGAIN != 0 || at >= words.length) continue;
+            PacketDistributor.sendToServer(new Fighting.Press(Integer.parseInt(words[at])));
+            PacketDistributor.sendToServer(new Fighting.Press(Fighting.LET_GO));
+        }
         int start = follows ? 0 : PAUSE;
         if (n != start && (settle(scene) == 0 || n != start + settle(scene))) return;
         for (String command : scene.commands) {
@@ -875,7 +899,7 @@ final class DevChecks {
                 continue;
             }
             // Opened by drawStep, once the patient has arrived on this side.
-            if (command.startsWith(DRAW)) continue;
+            if (command.startsWith(DRAW) || command.startsWith(STRIKE)) continue;
             if (command.startsWith(TREAT)) {
                 treat(server, command.split(" "));
                 continue;
@@ -1799,6 +1823,8 @@ final class DevChecks {
                 expect("strike", false);
             }
             case 132 -> {
+                // Parts cut off in earlier checks may lie in the look, and picking them up comes first.
+                there.accept(p -> p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(8), Pieces::is).forEach(Entity::discard));
                 player.connection.sendCommand("bodysim hit left_forearm cut 5");
                 hold.accept(Things.BANDAGE);
                 there.accept(p -> Watches.put(p, HumanoidArm.LEFT, new ItemStack(Things.SMART)));
