@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -241,7 +242,7 @@ final class DevChecks {
                 // From the side, over the table; in your own eyes, down at the hands.
                 // Turned away from a body on the ground the hands could not be at it.
                 if (outside) mc.player.setYRot(scene.name.equals("saw_corpse") ? 0 : 65);
-                mc.player.setXRot(outside ? -28 : 35);
+                mc.player.setXRot(outside ? (scene.name.equals("saw_film") ? -40 : -28) : 35);
             }
             // The hot bar would cover what is done low down.
             mc.options.hideGui = scene.name.startsWith("saw_");
@@ -782,8 +783,10 @@ final class DevChecks {
                 p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(12), e -> e.getTags().contains("d")).forEach(Entity::discard);
             });
         }
-        if (n != (follows ? 0 : PAUSE)) return;
+        int start = follows ? 0 : PAUSE;
+        if (n != start && (settle(scene) == 0 || n != start + settle(scene))) return;
         for (String command : scene.commands) {
+            if (settle(scene) > 0 && command.startsWith(TREAT) != (n != start)) continue;
             if (command.startsWith(USE)) {
                 player.connection.sendCommand("item replace entity @s weapon.mainhand with " + command.substring(USE.length()));
                 mc.options.keyUse.setDown(true);
@@ -916,13 +919,15 @@ final class DevChecks {
                     Clothes.sew(p, InteractionHand.MAIN_HAND);
                 });
                 // A villager asleep on an operating table that stands across the way ahead.
-                case "patient" -> server.execute(() -> {
+                case "patient", "patient piglin" -> server.execute(() -> {
                     var p = server.getPlayerList().getPlayers().getFirst();
                     var foot = p.blockPosition().offset(0, 0, 1);
                     var table = OperatingTable.BLOCK.defaultBlockState().setValue(OperatingTable.FACING, net.minecraft.core.Direction.EAST);
                     p.serverLevel().setBlockAndUpdate(foot, table);
                     p.serverLevel().setBlockAndUpdate(foot.east(), table.setValue(OperatingTable.PART, BedPart.HEAD));
-                    var villager = EntityType.VILLAGER.create(p.serverLevel());
+                    // A villager's arms are one piece across the chest; where a limb has to be seen, take someone with two.
+                    var villager = (command.endsWith("piglin") ? EntityType.PIGLIN : EntityType.VILLAGER).create(p.serverLevel());
+                    if (villager instanceof net.minecraft.world.entity.monster.piglin.Piglin piglin) piglin.setImmuneToZombification(true);
                     villager.moveTo(Vec3.atBottomCenterOf(foot).add(0.5, 0.82, 0), 90, 0);
                     villager.setNoAi(true);
                     villager.setSilent(true);
@@ -935,8 +940,9 @@ final class DevChecks {
                     var p = server.getPlayerList().getPlayers().getFirst();
                     p.connection.teleport(p.getX(), p.getY(), p.blockPosition().getZ() + 0.7, p.getYRot(), p.getXRot());
                     for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.getTags().contains("d"))) {
-                        body.moveTo(body.getX(), body.getY(), body.getZ(), -90, 0);
-                        body.setYBodyRot(-90);
+                        // Their left side is turned to the player.
+                        body.moveTo(body.getX(), body.getY(), body.getZ(), 90, 0);
+                        body.setYBodyRot(90);
                     }
                 });
                 case "tip" -> server.execute(() -> {
@@ -1058,6 +1064,11 @@ final class DevChecks {
     }
 
     private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote", "treat_body", "treat_arm", "treat_other", "treat_leg");
+
+    /** Ticks a patient has to lie still on the table before the saw is taken to them; the scene's own ticks include them. */
+    private static int settle(Scene scene) {
+        return scene.name.startsWith("saw_") && Arrays.asList(scene.commands).contains("near") ? 70 : 0;
+    }
 
     private static int length(Scene scene) {
         return PAUSE + (POSES == null && LOOPS.contains(scene.name) ? 8 : scene.ticks) + (scene.name.equals("wake") ? 34 : POSES == null ? 4 : 6);

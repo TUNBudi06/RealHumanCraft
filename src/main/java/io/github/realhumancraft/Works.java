@@ -48,6 +48,8 @@ public final class Works {
     private static final float LET_GO = 0.45f;
     /** Pixels from the top of a person's model to the hips; HIPS in Rust. */
     private static final float HIPS = 12;
+    /** SAW_TWIST in Rust: how far the trunk turns with a stroke. */
+    private static final float SAW_TWIST = 0.09f;
     private static final DustParticleOptions BLOOD = new DustParticleOptions(new Vector3f(0.45f, 0, 0), 0.5f), BONE = new DustParticleOptions(new Vector3f(0.85f, 0.8f, 0.68f), 0.35f);
     /** Size of a tool in the hand compared to its model, its pixels from tip to hand, and how far down a plunger goes. */
     private static final float TOOL = 0.85f, PRESSED = 4.3f, BAG = 0.65f, ROLL = 0.7f;
@@ -61,8 +63,10 @@ public final class Works {
     private static final float LEAN = 0.2f;
     /** Blocks your head also goes up, over your chest, to see your own leg. */
     private static final float RAISE = 0.25f;
-    /** Blocks your head stays higher while you saw, to see over the limb. */
-    private static final float EYES_UP = 0.2f;
+    /** Blocks your eyes are above a cut, and short of it on someone else or on yourself, while you look down at the work. */
+    private static final float ABOVE = 1.2f, SHORT = 0.3f, OWN_ABOVE = 1.05f, OWN_SHORT = 0.12f, BESIDE = 0.25f;
+    /** How far you can still look away from the work, in degrees. */
+    private static final float AROUND = 70;
 
     private static final class Work {
         final Actions.Working what;
@@ -79,6 +83,8 @@ public final class Works {
         final float[] now = new float[SIZE];
         final Vector3f site = new Vector3f(), out = new Vector3f(), along = new Vector3f();
         boolean drawn;
+        /** Where you looked when you began, so that the mouse still turns your view. */
+        float yaw = Float.NaN, pitch;
 
         Work(Actions.Working what) {
             this.what = what;
@@ -109,6 +115,8 @@ public final class Works {
         if (ALL.get(what.entity()) instanceof Work old && old.what.held() && !what.held()) {
             work.since = what.kind() == Actions.Kind.SAW ? Motion.clock - old.time(Motion.clock) * what.ticks() / 20.0 : old.since;
             work.born = old.born;
+            work.yaw = old.yaw;
+            work.pitch = old.pitch;
         }
         ALL.put(what.entity(), work);
     }
@@ -194,6 +202,30 @@ public final class Works {
     // --- What the rest of the body does ------------------------------------------
 
     /** The animation under the work, or "". */
+    /** A limb drawn out from the one who lies there, to get the saw to it: how far, how much it sags at the cut, and from where it is sawn. */
+    record Pull(String part, float out, float sag, Vec3 helper) {}
+
+    static Pull pulled(LivingEntity patient) {
+        for (var w : ALL.values()) {
+            if (w.what.kind() != Actions.Kind.SAW || w.what.target() != patient.getId() || own(w)) continue;
+            var helper = patient.level().getEntity(w.what.entity());
+            if (helper == null) continue;
+            float time = w.time(Motion.now()), fade = fade(w);
+            // What is left goes back once the limb is off; the hand has closed on it before it is moved.
+            float left = fade * (1 - smooth((time - Actions.SAW_OFF) / 0.12f));
+            return new Pull(partOf(w.what.region()), smooth((time - 0.04f) / 0.11f) * left, smooth((time - 0.62f) / 0.08f) * left, helper.position());
+        }
+        return null;
+    }
+
+    private static float smooth(float x) {
+        return (float) Mth.smoothstep(Mth.clamp(x, 0, 1));
+    }
+
+    private static float fade(Work w) {
+        return w.broke == 0 ? 1 : 1 - smooth((float) (Motion.now() - w.broke) / LET_GO);
+    }
+
     static String posture(LivingEntity body) {
         var w = of(body);
         if (w == null || w.broke > 0 || !Engine.Part.MOTION.ready()) return "";
@@ -383,7 +415,7 @@ public final class Works {
         }
         BUFFER.asFloatBuffer().get(w.now);
         w.drawn = true;
-        float fade = w.broke == 0 ? 1 : 1 - (float) Mth.smoothstep(Mth.clamp((float) ((Motion.now() - w.broke) / LET_GO), 0, 1));
+        float fade = fade(w);
         if (saw) {
             float lean = w.now[LEAN_BY] * fade, twist = w.now[TWIST_BY] * fade;
             for (var p : new ModelPart[] {m.body, m.head, m.rightArm, m.leftArm}) rock(p, lean, twist);
@@ -393,6 +425,14 @@ public final class Works {
             w.at = new Vec3(there.transformPosition(new Vector3f(place[0])));
             if (body instanceof AbstractClientPlayer player) w.at = w.at.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
             w.across = there.transformDirection(new Vector3f(place[2]).cross(place[1])).normalize();
+            // The weight goes from foot to foot with the strokes.
+            if (posture(body).equals("saw_stand")) {
+                float sway = Mth.clamp(twist / SAW_TWIST, -1, 1);
+                m.rightLeg.xRot += 0.08f * sway;
+                m.leftLeg.xRot -= 0.08f * sway;
+                PartPoser.bend(m.rightLeg, PartPoser.bendOf(m.rightLeg) + 0.22f * Math.max(sway, 0));
+                PartPoser.bend(m.leftLeg, PartPoser.bendOf(m.leftLeg) + 0.22f * Math.max(-sway, 0));
+            }
         }
         for (int i = 0; i < 2; i++) {
             var arm = i == 0 ? m.rightArm : m.leftArm;
@@ -442,17 +482,33 @@ public final class Works {
             eyes = eyes.add(forward.scale(LEAN * (leg ? 1 + much : much))).add(0, leg ? RAISE * much : 0, 0);
         }
         boolean saw = w.what.kind() == Actions.Kind.SAW;
-        // The head goes partly where the trunk takes the neck, and stays up: all the way, it would be inside a patient on a table.
-        if (saw) eyes = eyes.add(Vec3.directionFromRotation(0, Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot)).scale(0.4 * HIPS * Mth.sin(w.now[LEAN_BY]) * PERSON)).add(0, EYES_UP * w.now[LOOK], 0);
         Vec3 way = new Vec3(world(body, eyes, partial).transformPosition(new Vector3f(w.site)));
         // Sitting down to reach your own leg lowers the whole model, which the place in it does not know.
         if ((own(w) || saw) && body instanceof AbstractClientPlayer player) way = way.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);
-        float much = w.now[LOOK], facing = (float) Math.toRadians(Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
+        // A saw is watched from above the cut, as far as camera effects are on.
+        if (saw) {
+            Vec3 flat = new Vec3(way.x, 0, way.z).normalize();
+            Vec3 to = way.add(0, own(w) ? OWN_ABOVE : ABOVE, 0).subtract(flat.scale(own(w) ? OWN_SHORT : SHORT));
+            if (own(w)) {
+                // Your other forearm comes over the cut: look in from the side of the tool.
+                to = to.add(new Vec3(flat.z, 0, -flat.x).scale(w.what.left() ? -BESIDE : BESIDE));
+            }
+            to = to.scale(w.now[LOOK] * fade(w) * Minecraft.getInstance().options.damageTiltStrength().get());
+            eyes = eyes.add(to);
+            way = way.subtract(to);
+        }
+        float much = w.now[LOOK] * fade(w), facing = (float) Math.toRadians(Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
         // Nobody turns around to look at their own belly.
         Vec3 ahead = own(w) ? way.add(-Math.sin(facing) * 2 * LEAN, 0, Math.cos(facing) * 2 * LEAN) : way;
         float yaw = (float) Math.toDegrees(Math.atan2(-ahead.x, ahead.z)), pitch = (float) Math.toDegrees(-Math.atan2(way.y, way.horizontalDistance()));
-        angles.x += Mth.wrapDegrees(yaw - angles.x) * much;
-        angles.y += (Math.min(pitch, STEEP) - angles.y) * much;
+        if (Float.isNaN(w.yaw)) {
+            w.yaw = angles.x;
+            w.pitch = angles.y;
+        }
+        float turned = Mth.clamp(Mth.wrapDegrees(angles.x - w.yaw), -AROUND, AROUND), tipped = Mth.clamp(angles.y - w.pitch, -AROUND, AROUND);
+        angles.x += (Mth.wrapDegrees(yaw - angles.x) + turned) * much;
+        angles.y += (Math.min(pitch, STEEP) + tipped - angles.y) * much;
+        angles.y = Mth.clamp(angles.y, -STEEP, STEEP);
         return eyes;
     }
 

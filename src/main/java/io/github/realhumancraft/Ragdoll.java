@@ -377,7 +377,44 @@ final class Ragdoll {
                     .nlerp(new Quaternionf(now[i + 3], now[i + 4], now[i + 5], now[i + 6]), partial);
             frame[b].translationRotate(p, q);
         }
+        if (Works.pulled(entity) instanceof Works.Pull pull) pull(pull);
         if (risen > 0) rise(partial);
+    }
+
+    /** Someone who saws draws an arm out from the trunk, or a leg from the other, and it sags when the saw is nearly through. */
+    private void pull(Works.Pull pull) {
+        Slot limb = names.get(pull.part()), trunk = names.get("body");
+        if (limb == null || trunk == null || soft || pull.out() + pull.sag() == 0) return;
+        Piece piece = limb.pieces.getFirst(), chest = trunk.pieces.getFirst();
+        var place = new Matrix4f(frame[piece.body]).mul(piece.offset);
+        var joint = place.transformPosition(new Vector3f());
+        var down = place.transformDirection(new Vector3f(0, 1, 0)).normalize();
+        var upper = new Matrix4f(frame[chest.body]).mul(chest.offset);
+        var spine = upper.transformDirection(new Vector3f(0, 1, 0)).normalize();
+        var out = new Vector3f(joint).sub(upper.transformPosition(new Vector3f(0, 6 / 16f, 0)));
+        out.sub(spine.mul(spine.dot(out))).y = 0;
+        if (out.lengthSquared() < 1e-6f) return;
+        out.normalize();
+        // Away from whoever saws, it would go out of reach.
+        Vec3 helper = pull.helper().subtract(origin);
+        float much = (pull.part().endsWith("arm") ? 0.75f : 0.3f) * (out.x * (helper.x - joint.x) + out.z * (helper.z - joint.z) > 0 ? 1 : 0.4f);
+        float flat = (float) Math.hypot(down.x, down.z);
+        var target = new Vector3f(down.x, 0, down.z).lerp(new Vector3f(out).mul(Math.max(flat, 0.5f)), much * pull.out());
+        target.y = down.y;
+        var turn = new Quaternionf().rotationTo(down, target.normalize());
+        turn(turn, joint, piece.body);
+        if (piece.lower >= 0) turn(turn, joint, piece.lower);
+        if (pull.sag() > 0) {
+            int hangs = piece.lower >= 0 ? piece.lower : piece.body;
+            var at = new Matrix4f(frame[hangs]).mul(piece.lower >= 0 ? piece.lowerOffset : piece.offset);
+            var elbow = at.transformPosition(new Vector3f(0, piece.lower >= 0 ? piece.cut / 16 : 0, 0));
+            var axis = new Vector3f(target).cross(0, -1, 0);
+            if (axis.lengthSquared() > 1e-6f) turn(new Quaternionf().rotationAxis(0.25f * pull.sag(), axis.normalize()), elbow, hangs);
+        }
+    }
+
+    private void turn(Quaternionf by, Vector3f about, int body) {
+        frame[body].set(new Matrix4f().translation(about).rotate(by).translate(-about.x, -about.y, -about.z).mul(frame[body]));
     }
 
     float risen(float partial) {

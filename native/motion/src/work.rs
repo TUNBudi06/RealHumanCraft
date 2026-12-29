@@ -700,7 +700,8 @@ impl Scene {
         // The other hand: onto the limb, giving with every stroke, off with what came off, then onto the stump.
         let closes = ease(t, 0.01, taken - 0.012);
         let sags = 0.9 * ease(t, 0.655, free);
-        let holds = self.site + self.along * 3.6 + across * (0.14 * x * working) + self.out * (0.7 - 0.5 * pulse(t, taken - 0.02, taken + 0.03) + 0.18 * now.abs() * working - sags);
+        // On your own leg it holds above the cut: reaching past it, the arm would hide the blade from you.
+        let holds = self.site + self.along * if self.own { -3.6 } else { 3.6 } + across * (0.14 * x * working) + self.out * (0.7 - 0.5 * pulse(t, taken - 0.02, taken + 0.03) + 0.18 * now.abs() * working - sags);
         let mut other = arc(hangs(self.shoulders[1 - right], -self.side), theirs + v(3.0 * self.side, 3.0, -7.0), holds, closes);
         let carried = if t >= free && t < laid { 1.0 } else { 0.0 };
         let goes = ease(t, free + 0.004, laid - 0.012);
