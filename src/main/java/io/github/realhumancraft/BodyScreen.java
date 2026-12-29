@@ -131,11 +131,11 @@ public final class BodyScreen extends Screen {
         LivingEntity target = player;
         if (hit instanceof EntityHitResult entity) {
             // Anything else does with it what it always does.
-            if (!(entity.getEntity() instanceof LivingEntity body) || !body.isAlive() && !bare || Anatomy.of(body) == null) return;
+            if (!(entity.getEntity() instanceof LivingEntity body) || !body.isAlive() && !bare && kind != Actions.Kind.SAW || Anatomy.of(body) == null) return;
             target = body;
         }
         // Tongs with nothing to hold on to are just tongs.
-        if (kind == Actions.Kind.PULL && Stuck.of(target).isEmpty()) return;
+        if (kind == Actions.Kind.PULL && Stuck.of(target).stream().noneMatch(s -> Actions.holds(held, s))) return;
         e.setCanceled(true);
         e.setSwingHand(false);
         if (press != null) return;
@@ -185,7 +185,7 @@ public final class BodyScreen extends Screen {
     // --- What the screen knows -------------------------------------------------
 
     /** What an examination found out about others, until the world closes. */
-    private static final Map<UUID, Map<String, Float>> EXAMINED = new HashMap<>();
+    static final Map<UUID, Map<String, Float>> EXAMINED = new HashMap<>();
 
     static void examined(LivingEntity body) {
         EXAMINED.put(body.getUUID(), Injuries.copy(Injuries.of(body)));
@@ -213,7 +213,7 @@ public final class BodyScreen extends Screen {
             var stuck = Stuck.of(subject);
             for (int i = 0; i < stuck.size(); i++) {
                 var s = stuck.get(i);
-                all.add(new Choice(s.region(), i, s.depth() + Vitals.get(subject, s.region() + ".bleed")));
+                if (!held.is(Things.TWEEZERS) || Actions.holds(held, s)) all.add(new Choice(s.region(), i, s.depth() + Vitals.get(subject, s.region() + ".bleed")));
             }
         } else for (String region : Anatomy.of(subject).regions()) {
             if (offered(kind, region) && !behind(region)) all.add(new Choice(region, -1, Actions.urgency(kind, subject, region)));
@@ -413,7 +413,7 @@ public final class BodyScreen extends Screen {
     public void tick() {
         var player = minecraft.player;
         // Danger, a patient out of reach and an empty hand all end it.
-        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive() && !held.isEmpty()
+        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive() && !held.isEmpty() && Actions.kindOf(held) != Actions.Kind.SAW
                 || subject != player && subject.distanceTo(player) > 3.5 || !ItemStack.isSameItem(held, player.getItemInHand(hand))) {
             onClose();
             return;
@@ -864,6 +864,7 @@ public final class BodyScreen extends Screen {
             return;
         }
         step = new Steps(kind, ClientConfig.SIMPLE_STEPS.get(), shake());
+        step.tweezers = held.is(Things.TWEEZERS);
         renderables.forEach(r -> ((AbstractWidget) r).visible = false);
         felt = null;
         // Only the drawn hand counts, which shakes.

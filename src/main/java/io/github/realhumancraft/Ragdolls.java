@@ -256,6 +256,7 @@ public final class Ragdolls {
         orders.look(r.entity, r.how, r.acting++, r::bodyOf);
         var hold = Carry.of(r.entity);
         if (hold != null) hold.grip(orders, r.origin, r::bodyOf);
+        OperatingTable.hold(orders, r.entity, r.origin, r::bodyOf);
         orders.walkers(r.entity, r.reach.move(r.origin), r.origin, hold == null ? List.of() : List.of(hold.carrier()));
         for (var s : STRIKES) if (s.entity == r.entity.getId()) orders.strike(s.at.subtract(r.origin), s.speed);
         if (hold != null || r.risen > 0 || r.entity.isRemoved() || r.age < 10) return;

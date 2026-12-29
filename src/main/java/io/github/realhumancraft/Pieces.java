@@ -115,6 +115,8 @@ final class Pieces {
             var remains = Things.REMAINS.create(body.level());
             remains.setOwner(p.getGameProfile());
             for (var slot : EquipmentSlot.values()) if (slot.isArmor()) remains.setItemSlot(slot, p.getItemBySlot(slot).copy());
+            // What comes off a corpse is as old as it is.
+            if (p.getPersistentData().contains(DIED)) remains.getPersistentData().putLong(DIED, p.getPersistentData().getLong(DIED));
             piece = remains;
         } else {
             if (!(body.getType().create(body.level()) instanceof LivingEntity other)) return null;

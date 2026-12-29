@@ -170,7 +170,7 @@ public final class Works {
         for (var w : ALL.values()) {
             if (w.what.target() != body.getId() || w.what.kind().work > 1 || w.what.kind().work < 0) continue;
             var helper = body.level().getEntity(w.what.entity());
-            if (helper instanceof LivingEntity l && arrow == Actions.next(body, !l.getMainHandItem().is(Things.TONGS))) return w.now[SLIDE];
+            if (helper instanceof LivingEntity l && arrow == Actions.next(body, l.getMainHandItem())) return w.now[SLIDE];
         }
         return 0;
     }
@@ -233,7 +233,7 @@ public final class Works {
     private static boolean locate(Work w, LivingEntity body, HumanoidModel<?> m, float partial, Vector3f[] to, float[] size) {
         var target = w.what.target() == body.getId() ? body : body.level().getEntity(w.what.target()) instanceof LivingEntity l ? l : null;
         if (target == null) return false;
-        var arrow = w.what.kind().work < 2 ? Embedded.place(target, Actions.next(target, !body.getMainHandItem().is(Things.TONGS))) : null;
+        var arrow = w.what.kind().work < 2 ? Embedded.place(target, Actions.next(target, body.getMainHandItem())) : null;
         var spot = arrow != null ? arrow : spot(w.what.kind(), w.what.region(), w.what.left());
         size[0] = spot.thick;
         size[1] = spot.wide;
@@ -244,6 +244,8 @@ public final class Works {
             var back = world(body, from, partial).invert();
             var lies = Ragdolls.of(target);
             var on = lies == null ? standing(target, spot, from, partial) : lies.on(spot.part, spot.at.y, from, partial);
+            // A villager has no arm of its own to find: on one that lies, its trunk is closer than where the arm would stand.
+            if (on == null && lies != null) on = lies.on("body", spot.at.y, from, partial);
             if (on == null) {
                 // No person: about where a person has it, on the side that is turned to the helper.
                 Vec3 way = from.subtract(target.position()).multiply(1, 0, 1).normalize();
@@ -391,6 +393,7 @@ public final class Works {
                 case LOCAL -> "painkiller";
                 case MASK -> "anaesthetic_mask";
                 case SURGERY -> "surgical_kit";
+                case SAW -> "bone_saw";
                 case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);
             };

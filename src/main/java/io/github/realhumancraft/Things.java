@@ -98,15 +98,20 @@ final class Things {
         }
     }
 
-    static final Item FORCEPS = new Thing(new Item.Properties().durability(64)) {
-        @Override
-        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-            var stack = player.getItemInHand(hand);
-            if (Stuck.of(player).isEmpty()) return InteractionResultHolder.pass(stack);
-            if (player instanceof ServerPlayer p) Actions.start(p, p, Actions.Kind.PULL, hand);
-            return InteractionResultHolder.consume(stack);
-        }
-    };
+    /** A tool that takes out what is stuck in one's own body with a click. */
+    private static Item puller(int durability) {
+        return new Thing(new Item.Properties().durability(durability)) {
+            @Override
+            public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+                var stack = player.getItemInHand(hand);
+                if (Stuck.of(player).stream().noneMatch(one -> Actions.holds(stack, one))) return InteractionResultHolder.pass(stack);
+                if (player instanceof ServerPlayer p) Actions.start(p, p, Actions.Kind.PULL, hand);
+                return InteractionResultHolder.consume(stack);
+            }
+        };
+    }
+
+    static final Item FORCEPS = puller(64);
     static final Item ANTIDOTE = new Medicine(UseAnim.DRINK, body -> Poison.cure(body, 0.1f, 0.6f, 0.1f));
     static final Item CHARCOAL = new Medicine(UseAnim.EAT, body -> Poison.cure(body, 0.7f, 0.15f, 1));
 
@@ -140,6 +145,16 @@ final class Things {
             SURGICAL_KIT = new Treatment(Actions.Kind.SURGERY, new Item.Properties().durability(3));
     /** Four treatments in one box. */
     static final Item FIRST_AID_KIT = new Treatment(Actions.Kind.KIT, new Item.Properties().durability(4));
+
+    static final Item BONE_SAW = new Treatment(Actions.Kind.SAW, new Item.Properties().durability(32));
+    /** Small and gentle: only broken-off tips and stingers, never a whole arrow. */
+    static final Item TWEEZERS = puller(64);
+    static final Item OPERATING_TABLE = new net.minecraft.world.item.BlockItem(OperatingTable.BLOCK, new Item.Properties()) {
+        @Override
+        public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+            lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
+        }
+    };
 
     static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
         @Override
@@ -192,6 +207,9 @@ final class Things {
         use.accept("local_anaesthetic", LOCAL_ANAESTHETIC);
         use.accept("anaesthetic_mask", ANAESTHETIC_MASK);
         use.accept("surgical_kit", SURGICAL_KIT);
+        use.accept("bone_saw", BONE_SAW);
+        use.accept("tweezers", TWEEZERS);
+        use.accept("operating_table", OPERATING_TABLE);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);
@@ -203,6 +221,7 @@ final class Things {
     }
 
     static void register(RegisterEvent e) {
+        e.register(Registries.BLOCK, Injuries.id("operating_table"), () -> OperatingTable.BLOCK);
         each((name, item) -> e.register(Registries.ITEM, Injuries.id(name), () -> item));
         e.register(Registries.ITEM, Injuries.id("severed_part"), () -> SEVERED);
         e.register(Registries.ENTITY_TYPE, Injuries.id("remains"), () -> REMAINS);

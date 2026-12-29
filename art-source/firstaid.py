@@ -3,7 +3,7 @@
 python3 art-source/firstaid.py, from the app folder. textures/item/firstaid.png is for the items, textures/entity/wear.png
 for what is put on a body (io.github.realhumancraft.Wear); both have the same tiles of 8 pixels, four to a row.
 """
-import json, random, struct, zlib
+import json, os, random, struct, zlib
 
 OUT = 'src/main/resources/assets/realhumancraft/'
 TILE, SIZE = 8, 32
@@ -160,6 +160,48 @@ model('work/suture_kit_body', [box(7.3, 0, 7.3, 8.7, 2, 8.7, STEEL), box(7.3, 1.
 model('work/anaesthetic_mask_body', [box(6.2, 0, 6.2, 9.8, 0.8, 9.8, RUBBER), box(6.7, 0.8, 6.7, 9.3, 2, 9.3, ETHER), box(7.3, 2, 7.3, 8.7, 2.8, 8.7, CAP),
                                      box(8.7, 2.1, 7.6, 10.4, 2.7, 8.4, STRAP), box(9.8, 0.6, 7.2, 11.2, 2.6, 8.8, RUBBER)])
 model('work/surgical_kit_body', [box(7.8, 0, 7.7, 8.2, 2, 8.3, STEEL), box(7.6, 2, 7.6, 8.4, 3, 8.4, STEEL), box(7.3, 3, 7.3, 8.7, 8, 8.7, ROD)])
+
+# Bone saw: a steel frame with a toothed blade under it and a wooden grip.
+def saw(x, y, z):
+    """Lying along x: the grip at its left end, the teeth below."""
+    return [box(x, y, z, x + 3, y + 4, z + 1.6, WOOD), box(x + 3, y + 3, z + 0.4, x + 14, y + 4, z + 1.2, STEEL),
+            box(x + 13, y + 1, z + 0.4, x + 14, y + 3, z + 1.2, STEEL), box(x + 3, y + 0.6, z + 0.6, x + 14, y + 1.6, z + 1, ROD)] + [
+            box(x + 3.5 + i * 1.5, y, z + 0.6, x + 4.3 + i * 1.5, y + 0.6, z + 1, STEEL) for i in range(7)]
+
+
+model('bone_saw', saw(1, 6, 7.2), view([0, 0, -30], 0.95, 0.75, turn=(0, 90, 0)))
+# Tweezers: two thin arms joined at the top, their tips almost closed.
+model('tweezers', [box(7, 13, 7.4, 9, 15, 8.6, STEEL), box(6.2, 7, 7.5, 7.2, 13, 8.5, STEEL), box(8.8, 7, 7.5, 9.8, 13, 8.5, STEEL),
+                   box(6.8, 3, 7.6, 7.6, 7, 8.4, ROD), box(8.4, 3, 7.6, 9.2, 7, 8.4, ROD), box(7.3, 1, 7.7, 7.9, 3, 8.3, STEEL), box(8.1, 1, 7.7, 8.7, 3, 8.3, STEEL)],
+      view([0, 0, -45], 0.95, 0.5))
+# A bow saw seen across: the blade at 0, where it touches the bone, and the grip above its back.
+model('work/bone_saw_body', [box(1, 0, 7.7, 15, 0.9, 8.3, STEEL), box(1, 0.9, 7.6, 2, 4, 8.4, ROD), box(14, 0.9, 7.6, 15, 4, 8.4, ROD),
+                             box(1, 4, 7.6, 15, 5, 8.4, ROD), box(6.2, 5, 7, 9.8, 7, 9, WOOD)])
+
+
+# The operating table, a block of two: legs, a steel frame and a padded top. The head is towards north.
+def table(head):
+    end = 1 if head else 13
+    parts = [box(1.5, 0, end, 3.5, 8, end + 2, STEEL), box(12.5, 0, end, 14.5, 8, end + 2, STEEL),
+             box(2, 3, 0, 3, 4, 16, ROD), box(13, 3, 0, 14, 4, 16, ROD),
+             box(0.5, 8, 0, 15.5, 10, 16, STEEL), box(1.5, 10, 0, 14.5, 13, 16, RUBBER)]
+    if head: parts.append(box(3, 12.8, 1, 13, 13.6, 6, CAP))
+    return parts
+
+
+for name, head in (('operating_table_head', True), ('operating_table_foot', False)):
+    data = {'credit': 'art-source/firstaid.py', 'textures': {'0': 'realhumancraft:item/firstaid', 'particle': 'realhumancraft:item/firstaid'}, 'elements': table(head)}
+    os.makedirs(OUT + 'models/block', exist_ok=True)
+    with open(OUT + 'models/block/' + name + '.json', 'w') as f: f.write(json.dumps(data) + '\n')
+# In the inventory the two halves side by side, at half the size.
+def half(e, z):
+    e = dict(e)
+    e['from'] = [4 + e['from'][0] / 2, 4 + e['from'][1] / 2, z + e['from'][2] / 2]
+    e['to'] = [4 + e['to'][0] / 2, 4 + e['to'][1] / 2, z + e['to'][2] / 2]
+    return e
+
+
+model('operating_table', [half(e, 0) for e in table(True)] + [half(e, 8) for e in table(False)], view([30, 45, 0], 1.1, 0.5))
 
 png('textures/item/firstaid.png')
 png('textures/entity/wear.png')

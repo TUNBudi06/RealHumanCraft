@@ -416,3 +416,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Pasien meronta: gambar tubuhnya tersentak dan menoleh, penduduk desa geleng | dunia + layar tubuh | Server: pasien sadar kesakitan atau takut saat langkah | 1.0 | - | 6 | jadi (`Struggling`); difoto |
 | Kembalikan sendi | FPP + TPP | Langkah tangan kosong di layar tubuh | 3.0 | ya | 6 | jadi, meminjam gerak buka perban, tanpa model alat |
 | Gulingkan tubuh terkulai | dunia | T di layar tubuh | seketika | - | 6 | jadi (ragdoll diputar 180 derajat, tanpa gerak penolong); tidak difoto |
+| Gergaji tulang: gesekan panjang melintang anggota, tangan lain menahan | FPP + TPP | Gergaji di layar tubuh; ketuk pada mayat | 12.0 (mayat 5.0) | ya | 6 | jadi (`work.rs` Saw); difoto ke diri sendiri dan pasien di meja |
+| Cabut dengan pinset | FPP + TPP | Klik kanan dengan pinset | 2.5-11 | ya | 6 | jadi, memakai gerak cabut panah dengan item pinset; difoto |
+| Berbaring di meja operasi | FPP + TPP | Klik kanan meja dengan tangan kosong | seketika | ya | 6 | jadi, memakai pose berbaring di lantai; belum difoto |
+| Baringkan tubuh gendongan di meja | dunia | Klik kanan meja sambil menggendong | seketika | - | 6 | jadi (ragdoll ditahan lurus di meja); difoto |

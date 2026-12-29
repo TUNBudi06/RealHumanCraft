@@ -46,8 +46,15 @@ final class Injuries {
         }
     }
 
-    /** @param aimed region to hit, or null; origin, direction and arrow may be null */
-    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws) {
+    /**
+     * @param aimed region to hit, or null; origin, direction and arrow may be null
+     * @param sawn  for an amputation by hand how ragged the stump is, 0 for clean; else below 0
+     */
+    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws, float sawn) {
+        Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws) {
+            this(kind, damage, aimed, origin, direction, arrow, claws, -1);
+        }
+
         Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction) {
             this(kind, damage, aimed, origin, direction, null, false);
         }
@@ -222,6 +229,12 @@ final class Injuries {
             float value = out.getFloat((RESULT + i) * 4);
             if (value > 0) after.put(anatomy.keys().get(i), value);
             else after.remove(anatomy.keys().get(i));
+        }
+        if (blow.sawn >= 0) {
+            if (blow.sawn > 0) after.put(blow.aimed + ".bite", blow.sawn);
+            else after.remove(blow.aimed + ".bite");
+            // A tourniquet on what is left stays where it was tied.
+            for (String tied : new String[] {blow.aimed + ".tourniquet", blow.aimed + ".slack"}) if (state.containsKey(tied)) after.put(tied, state.get(tied));
         }
         int region = (int) out.getFloat(0), exit = (int) out.getFloat(8 * 4);
         var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0,

@@ -11,7 +11,7 @@ use std::f32::consts::TAU;
 pub const WORK_IN: usize = 24;
 pub const WORK_OUT: usize = 24;
 
-const ALL: [Kind; 15] = [
+const ALL: [Kind; 16] = [
     Kind::Pull,
     Kind::Break,
     Kind::Syringe,
@@ -27,6 +27,7 @@ const ALL: [Kind; 15] = [
     Kind::Untie,
     Kind::Mask,
     Kind::Surgery,
+    Kind::Saw,
 ];
 
 /// Same order as Actions.Kind in Java.
@@ -54,6 +55,8 @@ pub enum Kind {
     Mask,
     /// An operation: a slow cut, careful work inside, a few stitches, all in one place.
     Surgery,
+    /// A bone saw: long strokes across the limb, held still by the other hand.
+    Saw,
 }
 
 impl Kind {
@@ -77,6 +80,7 @@ impl Kind {
             Kind::Untie => [0.10, 0.20, 0.20, 0.55, 0.62, 0.90],
             Kind::Mask => [0.10, 0.22, 0.24, 0.86, 0.90, 0.95],
             Kind::Surgery => [0.05, 0.12, 0.14, 0.90, 0.93, 0.96],
+            Kind::Saw => [0.05, 0.12, 0.14, 0.92, 0.94, 0.97],
         }
     }
 }
@@ -211,6 +215,7 @@ impl Scene {
             Kind::Untie => self.untie(),
             Kind::Mask => self.mask(),
             Kind::Surgery => self.surgery(),
+            Kind::Saw => self.saw(),
         }
     }
 
@@ -554,6 +559,32 @@ impl Scene {
         }
     }
 
+    /// Long strokes across the limb that sink in as they go, while the other hand holds it.
+    fn saw(&self) -> Plan {
+        let t = self.t;
+        let [_, _, begin, end, _, out] = self.kind.phases();
+        let across = self.along.cross(self.out);
+        let near = ease(t, 0.0, begin);
+        let run = ease(t, begin, begin + 0.05) * (1.0 - ease(t, end - 0.05, end));
+        let stroke = (self.seconds * TAU * SAW_STROKES).sin() * run;
+        let sunk = SAW_SINKS * part(t, begin, end) * (1.0 - ease(t, end, out));
+        let tip = self.site + across * (SAW_REACH * stroke) + self.out * (0.4 - sunk + 2.5 * (1.0 - near) + 2.5 * ease(t, end, out));
+        let chest = self.before_chest();
+        let at = mix(chest, tip + self.lean() * SAW_GRIP + v(0.0, LIFT, 0.0), near);
+        let holds = self.site + self.along * 3.6 + self.out * 0.7;
+        Plan {
+            tool: Hand { at, much: 1.0 },
+            other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), holds, near), much: self.helps.max(0.0) },
+            tip,
+            fixed: near * (1.0 - ease(t, end, out)),
+            free: self.out * -1.0,
+            strain: 0.35 * run,
+            look: 1.0,
+            shown: if t < out { 1.0 } else { 2.0 },
+            ..Default::default()
+        }
+    }
+
     /// The other hand puts it into the ears; then the cold end goes from place to place, a little off the skin between.
     fn listen(&self) -> Plan {
         let t = self.t;
@@ -677,6 +708,16 @@ mod tests {
         assert!(depth(0.5) > 0.4 && depth(0.7) > 0.4, "in: {}", depth(0.5));
         assert!(depth(0.8) < -1.0, "out again");
         assert!(belly(Kind::Syringe, 0.4)[18] < 0.05 && belly(Kind::Syringe, 0.7)[18] == 1.0, "pressed while in");
+    }
+
+    #[test]
+    fn a_saw_goes_to_and_fro_across_the_limb() {
+        // Where the blade is across the limb, over the middle of the work.
+        let across: Vec<f32> = (120..360).map(|i| belly(Kind::Saw, i as f32 / 400.0)[10]).collect();
+        let turns = across.windows(3).filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0).count();
+        assert!(turns >= 3, "{turns}");
+        let reach = across.iter().fold(f32::MIN, |a, b| a.max(*b)) - across.iter().fold(f32::MAX, |a, b| a.min(*b));
+        assert!(reach > 4.0, "{reach}");
     }
 
     #[test]

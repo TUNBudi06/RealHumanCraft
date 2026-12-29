@@ -199,6 +199,15 @@ final class Fallen {
         pinnedFor = 0;
     }
 
+    /** Laid down on its back at a place: the ragdoll is made again there, the way the body is turned. */
+    void lieAt(Vec3 at) {
+        drop();
+        how = DeathPayload.quiet(body, DeathPayload.Manner.LIMP).pushed(Vec3.ZERO, DeathPayload.NONE, at, Vec3.ZERO, 0);
+        like = null;
+        last = at;
+        wait = 0;
+    }
+
     /** Under a block, or where a body does not fit upright. */
     private boolean stuck() {
         if (weight != null && !weight.isRemoved()) return true;
@@ -452,6 +461,7 @@ final class Fallen {
         orders.look(body, how, acting++, this::bodyOf);
         var hold = Carry.of(body);
         if (hold != null) hold.grip(orders, origin, this::bodyOf);
+        OperatingTable.hold(orders, body, origin, this::bodyOf);
         if (pinned != null) {
             int leg = Math.max(bodyOf("right_shin"), 0);
             orders.grip(leg, Vec3.atCenterOf(pinned).subtract(origin), 0.5f);

@@ -110,6 +110,7 @@ final class Carry {
         var now = by(player);
         if (now != null) {
             boolean fits = now.mass <= HEAVY && !player.isInWater();
+            if (!toss && OperatingTable.looked(player) instanceof net.minecraft.core.BlockPos table && OperatingTable.lay(player, table)) return;
             if (toss) set(player, now.body, now.mode == Mode.SHOULDER ? Mode.TOSS : Mode.NONE);
             else if (now.mode == Mode.DRAG && fits) set(player, now.body, Mode.SHOULDER);
             else {
@@ -163,7 +164,10 @@ final class Carry {
     static void set(ServerPlayer carrier, LivingEntity body, Mode mode) {
         float mass = mass(body);
         if (mode == Mode.NONE) SERVER.remove(body);
-        else SERVER.put(body, new Hold(carrier, body, mode, mass, body.level().getGameTime()));
+        else {
+            SERVER.put(body, new Hold(carrier, body, mode, mass, body.level().getGameTime()));
+            OperatingTable.lifted(body);
+        }
         Net.tell(carrier, new Told(carrier.getId(), body.getId(), mode.ordinal(), mass));
         var speed = carrier.getAttribute(Attributes.MOVEMENT_SPEED);
         float load = Gait.load(carrier, mass);

@@ -224,6 +224,10 @@ final class DevChecks {
                 mc.player.setYRot(0);
                 mc.player.setXRot(outside ? 20 : 10);
             }
+            // Looking up lifts the camera over the table.
+            if (outside && List.of("table", "treat_saw", "treat_tweezers").contains(scene.name)) mc.player.setXRot(-8);
+            // Hands at a table are below the usual view.
+            if (!outside && List.of("treat_saw", "treat_tweezers").contains(scene.name)) mc.player.setXRot(35);
             // Whoever gets help would stand in the way of the camera.
             if (outside && List.of("treat_other", "treat_low", "wash").contains(scene.name)) mc.player.setYRot(50);
             if (outside && List.of("faint", "wake", "dies").contains(scene.name) && Ragdolls.of(mc.player) != null) {
@@ -239,6 +243,7 @@ final class DevChecks {
             }
             mc.options.fov().set(outside && scene.name.startsWith("gore") ? 35 : 70);
             play(mc, scene, n);
+            if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
             if (outside && scene.name.equals("leg_lost")) {
                 // Crawling towards the camera would put it inside the body.
@@ -370,7 +375,7 @@ final class DevChecks {
     /** One state of the body: the animation it must show, the ticks until it is in full swing, and how to get there. */
     record Scene(String name, int ticks, String... commands) {}
 
-    static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ";
+    static final String ARM_OFF = "bodysim amputate left_forearm", CUT = "bodysim bleed belly", CLOSE = "bodysim stabilize", USE = "use ", REACT = "react ", ARROW = "bodysim embed arrow chest", WEAR = "wear ", TREAT = "treat ", DRAW = "draw ";
     private static final List<Scene> SCENES = List.of(
             new Scene("watch_left_look", 22, WEAR + "smartwatch left", WEAR + "watch right", "look"),
             new Scene("dizzy", 24, "bodysim set blood 85"),
@@ -547,8 +552,91 @@ final class DevChecks {
             var kind = item.equals("cpr") ? Actions.Kind.CPR : item.equals("stethoscope") ? Actions.Kind.EXAMINE : p.getMainHandItem().getItem() instanceof Things.Treatment t ? t.kind : Actions.Kind.PULL;
             LivingEntity target = !words[words.length - 1].equals("other") ? p
                     : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> (e.isAlive() || kind.forDead()) && e.getTags().contains("d")).getFirst();
-            Actions.start(p, target, kind, InteractionHand.MAIN_HAND);
+            // A saw asks for the limb.
+            if (kind == Actions.Kind.SAW) Actions.ask(p, new Actions.Ask(false, target.getId(), "left_forearm", -1, false));
+            else Actions.start(p, target, kind, InteractionHand.MAIN_HAND);
         });
+    }
+
+    private static int drawTicks, drawnClicks;
+    private static float[] drawnFrom;
+
+    /**
+     * Opens the body screen on the patient ahead in the step of "draw item region phase", and works half of that phase
+     * by hand so that the photo shows it.
+     */
+    private static void drawStep(Minecraft mc, Scene scene, int t) {
+        var words = Stream.of(scene.commands).filter(c -> c.startsWith(DRAW)).findFirst().orElseThrow().split(" ");
+        var server = mc.getSingleplayerServer();
+        int phase = Integer.parseInt(words[3]);
+        if (t == 0) {
+            drawTicks = drawnClicks = 0;
+            mc.setScreen(null);
+            server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                Actions.clear();
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1]))));
+                for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.getTags().contains("d"))) {
+                    var state = Injuries.copy(Injuries.of(body));
+                    if (words[1].equals("surgical_kit")) state.putAll(Map.of(Anatomy.of(body).organsIn(words[2]).getFirst(), 0.8f, "vital.out", 1000f));
+                    body.setData(Injuries.STATE, state);
+                    if (words[1].equals("tweezers")) Stuck.set(body, List.of(new Stuck(new ItemStack(Items.ARROW), words[2], Vec3.ZERO, new Vec3(0, 0, 1), 0.3f, false, false)));
+                }
+            });
+            return;
+        }
+        var near = mc.level.getEntitiesOfClass(LivingEntity.class, mc.player.getBoundingBox().inflate(4), e -> e != mc.player && !Pieces.is(e));
+        if (mc.screen instanceof BodyScreen open && open.step == null && drawTicks == 0 && t % 4 == 0 && !near.isEmpty()) {
+            // The screen offers an organ only after an examination; as if there had been one.
+            if (words[1].equals("surgical_kit")) BodyScreen.EXAMINED.put(near.getFirst().getUUID(), Map.of(Anatomy.of(near.getFirst()).organsIn(words[2]).getFirst(), 0.8f));
+            open.choices().stream().filter(c -> c.region().equals(words[2])).findFirst().ifPresent(open::choose);
+        }
+        if (!(mc.screen instanceof BodyScreen screen)) {
+            if (t < 6 || t % 4 != 0 || near.isEmpty() || mc.player.getMainHandItem().isEmpty()) return;
+            var open = new BodyScreen(near.getFirst(), InteractionHand.MAIN_HAND, mc.player.getMainHandItem());
+            mc.setScreen(open);
+            return;
+        }
+        var step = screen.step;
+        if (step == null || !step.placed) return;
+        int now = drawTicks++;
+        switch (step.kind) {
+            case MASK -> {
+                if (now == 0) screen.mouseClicked(step.cx, step.cy, 0);
+            }
+            case SAW -> {
+                if (now == 0) screen.mouseClicked(step.cx, step.cy, 0);
+                else if (step.progress < 0.5f) screen.mouseMoved(step.cx + step.reach() * Math.clamp(2 * Math.sin(now * 0.5), -1, 1), step.cy + 2);
+            }
+            case PULL -> {
+                if (now == 0) {
+                    drawnFrom = new float[] {step.tipX(), step.tipY()};
+                    screen.mouseClicked(drawnFrom[0], drawnFrom[1], 0);
+                } else if (step.progress < 0.5f) {
+                    float x = drawnFrom[0] - step.cx, y = drawnFrom[1] - step.cy, far = (float) Math.hypot(x, y);
+                    screen.mouseMoved(drawnFrom[0] + x / far * 2 * now, drawnFrom[1] + y / far * 2 * now);
+                }
+            }
+            case SURGERY -> {
+                if (step.phase == 0) {
+                    if (now == 0) screen.mouseClicked(step.at(0)[0], step.at(0)[1], 0);
+                    else if (step.progress < (phase == 0 ? 0.5f : 1)) {
+                        var next = step.at(Math.min(1, step.progress + 0.08f));
+                        screen.mouseMoved(next[0], next[1]);
+                    }
+                } else if (step.phase == 1 && phase > 0) {
+                    float x = step.cx + step.spotX + 2, y = step.cy + step.spotY;
+                    screen.mouseMoved(x, y);
+                    if (phase == 2 || step.progress < 0.5f) screen.mouseClicked(x, y, 0);
+                    else screen.mouseReleased(x, y, 0);
+                } else if (step.phase == 2 && phase == 2 && drawnClicks < 2 && now % 4 == 0) {
+                    var spot = step.ideal(drawnClicks++);
+                    screen.mouseClicked(spot[0], spot[1], 0);
+                    screen.mouseReleased(spot[0], spot[1], 0);
+                }
+            }
+            default -> {}
+        }
     }
 
     /** Puts the player into a scene; {@code n} counts from its start. */
@@ -558,7 +646,7 @@ final class DevChecks {
         // These two go on from the scene before them.
         boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn").contains(scene.name) || scene.name.startsWith("die_") || scene.name.endsWith("_then");
         if (n == 0 && !follows) {
-            if (mc.screen instanceof DeathView.Notes) mc.setScreen(null);
+            if (mc.screen instanceof DeathView.Notes || mc.screen instanceof BodyScreen) mc.setScreen(null);
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
             mc.options.keyLeft.setDown(false);
@@ -585,6 +673,8 @@ final class DevChecks {
                         new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1])))));
                 continue;
             }
+            // Opened by drawStep, once the patient has arrived on this side.
+            if (command.startsWith(DRAW)) continue;
             if (command.startsWith(TREAT)) {
                 treat(server, command.split(" "));
                 continue;
@@ -630,6 +720,26 @@ final class DevChecks {
                     var p = server.getPlayerList().getPlayers().getFirst();
                     p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STRING));
                     Clothes.sew(p, InteractionHand.MAIN_HAND);
+                });
+                // A villager asleep on an operating table that stands across the way ahead.
+                case "patient" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var foot = p.blockPosition().offset(0, 0, 1);
+                    var table = OperatingTable.BLOCK.defaultBlockState().setValue(OperatingTable.FACING, net.minecraft.core.Direction.EAST);
+                    p.serverLevel().setBlockAndUpdate(foot, table);
+                    p.serverLevel().setBlockAndUpdate(foot.east(), table.setValue(OperatingTable.PART, BedPart.HEAD));
+                    var villager = EntityType.VILLAGER.create(p.serverLevel());
+                    villager.moveTo(Vec3.atBottomCenterOf(foot).add(0.5, 0.82, 0), 90, 0);
+                    villager.setNoAi(true);
+                    villager.setSilent(true);
+                    villager.addTag("d");
+                    villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f)));
+                    p.serverLevel().addFreshEntity(villager);
+                });
+                case "tip" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.getTags().contains("d")))
+                        Stuck.set(body, List.of(new Stuck(new ItemStack(Items.ARROW), "left_thigh", Vec3.ZERO, new Vec3(0, 0, 1), 0.3f, false, false)));
                 });
                 case "pick up" -> server.execute(() -> {
                     var p = server.getPlayerList().getPlayers().getFirst();
@@ -732,7 +842,8 @@ final class DevChecks {
         // Over when its time is up, or as soon as what it is for has been seen.
         double up = mc.gameRenderer.getMainCamera().getPosition().y - player.getY();
         // Pictures can lag behind the ticks, and the hand only moves in pictures.
-        boolean late = scene.name.equals("hold_stuck") && !held && n < length(scene) + 60;
+        // The server may be slow to answer, too.
+        boolean late = n < length(scene) + 60 && (scene.name.equals("hold_stuck") && !held || List.of(scene.commands).contains(REACT + scene.name) && !SHOWN.contains(scene.name));
         boolean over = !late && n >= length(scene) - 1 || (scene.name.equals("wake")
                 ? n > PAUSE + 20 && (SHOWN.contains("wake") || SHOWN.contains("wake_front")) && Reactions.playing(player).isEmpty() && Ragdolls.of(player) == null && Math.abs(up - 1.62) < 0.05
                 : !WHOLE.contains(scene.name) && n >= PAUSE + 5 && SHOWN.contains(scene.name));
@@ -1713,6 +1824,8 @@ final class DevChecks {
                 }
                 case 1 -> {
                     if (!late && (other == null || Highlight.region == null || !player.getMainHandItem().is(Things.BANDAGE) || waited < 8)) return;
+                    if (late) RealHumanCraft.LOG.warn("The highlight never came: player at {} pitch {} pose {} down {} holds {}, patient {} at {} state {}, screen {}, busy {}", player.position(), player.getXRot(),
+                            player.getPose(), Vitals.down(player), player.getMainHandItem(), other, other == null ? null : other.position(), other == null ? null : Injuries.of(other), mc.screen, Works.busy(player));
                     photograph(mc, "care_highlight");
                     step("highlight", Highlight.region != null, "with a bandage in hand the part under the crosshair lights up: " + Highlight.region);
                     mc.setScreen(new BodyScreen(other, InteractionHand.MAIN_HAND, player.getMainHandItem()));

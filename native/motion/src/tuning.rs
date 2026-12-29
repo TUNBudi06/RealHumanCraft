@@ -172,6 +172,13 @@ pub const STITCHES: f32 = 5.0;
 pub const DAB_GRIP: f32 = 4.0;
 pub const STITCH_GRIP: f32 = 3.0;
 
+/// Strokes of a bone saw per second, how far each goes to either side, how deep it gets and the pixels from its blade
+/// to the hand, in pixels.
+pub(crate) const SAW_STROKES: f32 = 0.9;
+pub(crate) const SAW_REACH: f32 = 3.0;
+pub(crate) const SAW_SINKS: f32 = 1.6;
+pub(crate) const SAW_GRIP: f32 = 4.5;
+
 /// Pixels from the face to the mouth of an anaesthetic mask and from there to the hand, and seconds of a breath.
 pub(crate) const MASK_GAP: f32 = 0.3;
 pub(crate) const MASK_GRIP: f32 = 2.6;

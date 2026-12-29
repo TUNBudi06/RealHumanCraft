@@ -370,7 +370,8 @@ final class Vitals {
     private static void apply(LivingEntity body, Map<String, Float> after, float condition, int death, float slow) {
         boolean person = body instanceof Player, wasOut = out(body);
         float nausea = get(body, "vital.nausea");
-        if (after.containsKey("vital.out")) after.remove(REST);
+        // Someone put to sleep on a table stays on it.
+        if (after.containsKey("vital.out") && after.getOrDefault(REST, 0f) < OperatingTable.ON) after.remove(REST);
         body.setData(Injuries.STATE, after);
         float health = condition * body.getMaxHealth();
         // Animals keep Minecraft's health points; wounds can only take them away.
@@ -395,7 +396,10 @@ final class Vitals {
         }
         if (body instanceof ServerPlayer player) {
             // Three to six seconds, by how bad it was.
-            if (wasOut && !out(player)) react(player, "wake", WAKING / (3 + 3 * Math.min(1, get(player, "vital.weak"))) * Mth.lerp(0.5f, 1, pace(player)));
+            if (wasOut && !out(player)) {
+                if (get(player, REST) >= OperatingTable.ON) OperatingTable.settle(player);
+                else react(player, "wake", WAKING / (3 + 3 * Math.min(1, get(player, "vital.weak"))) * Mth.lerp(0.5f, 1, pace(player)));
+            }
             // Back to nothing at once means that everything came out.
             if (nausea > 0.8f && !out(player) && after.getOrDefault("vital.nausea", 0f) < 0.2f) {
                 react(player, "vomit");
@@ -520,7 +524,11 @@ final class Vitals {
         boolean crawls = crawls(player) && !down(player);
         if (crawls != (player.getForcedPose() == Pose.SWIMMING)) player.setForcedPose(crawls ? Pose.SWIMMING : null);
         // Turning the head must not turn someone who lies on the floor.
-        if (down(player)) player.yBodyRot = player.yBodyRotO;
+        if (down(player)) {
+            float rest = get(player, REST);
+            if (rest >= OperatingTable.ON) player.yBodyRotO = OperatingTable.yaw(rest);
+            player.yBodyRot = player.yBodyRotO;
+        }
         var pose = player.getPose();
         if (pose != Pose.STANDING && pose != Pose.CROUCHING) return;
         if ((down(player) && !falling(player)) != player.getBbHeight() < 0.7f * player.getScale()) player.refreshDimensions();

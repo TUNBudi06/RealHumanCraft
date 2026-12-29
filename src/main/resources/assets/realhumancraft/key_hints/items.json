@@ -1,6 +1,6 @@
 {"hints": [
-  {"items": ["realhumancraft:bandage", "realhumancraft:painkiller", "realhumancraft:epinephrine", "realhumancraft:booster", "realhumancraft:saline", "realhumancraft:blood_bag", "realhumancraft:tourniquet", "realhumancraft:splint", "realhumancraft:antiseptic", "realhumancraft:suture_kit", "realhumancraft:cast", "realhumancraft:burn_salve", "realhumancraft:first_aid_kit", "realhumancraft:local_anaesthetic", "realhumancraft:anaesthetic_mask", "realhumancraft:surgical_kit"], "key": "key.use", "label": "treat_self", "at": "no_entity"},
-  {"items": ["realhumancraft:bandage", "realhumancraft:painkiller", "realhumancraft:epinephrine", "realhumancraft:booster", "realhumancraft:saline", "realhumancraft:blood_bag", "realhumancraft:tourniquet", "realhumancraft:splint", "realhumancraft:antiseptic", "realhumancraft:suture_kit", "realhumancraft:cast", "realhumancraft:burn_salve", "realhumancraft:first_aid_kit", "realhumancraft:local_anaesthetic", "realhumancraft:anaesthetic_mask", "realhumancraft:surgical_kit"], "key": "key.use", "label": "treat_other", "at": "entity"},
+  {"items": ["realhumancraft:bandage", "realhumancraft:painkiller", "realhumancraft:epinephrine", "realhumancraft:booster", "realhumancraft:saline", "realhumancraft:blood_bag", "realhumancraft:tourniquet", "realhumancraft:splint", "realhumancraft:antiseptic", "realhumancraft:suture_kit", "realhumancraft:cast", "realhumancraft:burn_salve", "realhumancraft:first_aid_kit", "realhumancraft:local_anaesthetic", "realhumancraft:anaesthetic_mask", "realhumancraft:surgical_kit", "realhumancraft:bone_saw"], "key": "key.use", "label": "treat_self", "at": "no_entity"},
+  {"items": ["realhumancraft:bandage", "realhumancraft:painkiller", "realhumancraft:epinephrine", "realhumancraft:booster", "realhumancraft:saline", "realhumancraft:blood_bag", "realhumancraft:tourniquet", "realhumancraft:splint", "realhumancraft:antiseptic", "realhumancraft:suture_kit", "realhumancraft:cast", "realhumancraft:burn_salve", "realhumancraft:first_aid_kit", "realhumancraft:local_anaesthetic", "realhumancraft:anaesthetic_mask", "realhumancraft:surgical_kit", "realhumancraft:bone_saw"], "key": "key.use", "label": "treat_other", "at": "entity"},
   {"items": ["realhumancraft:stethoscope"], "key": "key.use", "label": "listen_self", "at": "no_entity"},
   {"items": ["realhumancraft:stethoscope"], "key": "key.use", "label": "listen_other", "at": "entity"},
   {"items": ["realhumancraft:blood_test"], "key": "key.use", "label": "test_self", "at": "no_entity"},
@@ -8,6 +8,9 @@
   {"items": ["realhumancraft:antidote", "realhumancraft:activated_charcoal", "realhumancraft:zombie_serum", "realhumancraft:wound_serum"], "key": "key.use", "label": "take"},
   {"items": ["realhumancraft:forceps"], "key": "key.use", "label": "pull_own", "at": "no_entity", "when": "stuck"},
   {"items": ["#realhumancraft:tongs"], "key": "key.use", "label": "pull_other", "at": "entity", "when": "stuck"},
+  {"items": ["realhumancraft:tweezers"], "key": "key.use", "label": "pull_own", "at": "no_entity", "when": "stuck_tip"},
+  {"items": ["realhumancraft:tweezers"], "key": "key.use", "label": "pull_other", "at": "entity", "when": "stuck_tip"},
+  {"items": ["minecraft:air"], "key": "key.use", "block": "realhumancraft:operating_table", "label": "lie_here", "at": "no_entity"},
   {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_watch"},
   {"items": ["realhumancraft:watch", "realhumancraft:digital_watch", "realhumancraft:smartwatch"], "key": "key.use", "label": "wear_other", "sneak": true},
   {"items": ["minecraft:air"], "key": "key.use", "label": "examine_other", "at": "entity", "sneak": true, "when": "body"},

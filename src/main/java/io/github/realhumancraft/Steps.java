@@ -19,6 +19,12 @@ final class Steps {
     private static final int ROUNDS = 5, STITCHES = 5, HOLDS = 30, PRESSES = 40, DRAWS = 60, PULLED = 24;
 
     final Actions.Kind kind;
+    /** A pull with tweezers: the small thing has to be found and gripped in the wound itself. */
+    boolean tweezers;
+    /** Strokes of a saw, which end the hand is heading for, and the ticks of this stroke and the last. */
+    private int stroke, way, since, lastStroke;
+    private float strayed, earned;
+    private static final int STROKES = 8;
     /** Only holding the button. */
     final boolean simple;
     /** How much the hand shakes, in pixels. */
@@ -45,7 +51,7 @@ final class Steps {
     int phase;
     private float cutScore, findScore;
     /** Where the damaged spot is, from the middle. */
-    private final float spotX = (float) Math.random() * 30 - 15, spotY = (float) Math.random() * 50 - 25;
+    final float spotX = (float) Math.random() * 30 - 15, spotY = (float) Math.random() * 50 - 25;
     private final float[][] stitches = new float[STITCHES][];
     /** Which cells of the antiseptic's wound are brown, seven across and eleven down. */
     private final boolean[][] rubbed = new boolean[7][11];
@@ -77,7 +83,8 @@ final class Steps {
             case SPLINT, CAST -> "splint";
             case ANTISEPTIC, KIT -> "antiseptic";
             case SALVE -> "salve";
-            case PULL, BREAK -> "pull";
+            case PULL, BREAK -> tweezers ? "tweezers" : "pull";
+            case SAW -> "saw";
             case RESET -> "reset";
             case MASK -> "mask";
             case SURGERY -> phase == 0 ? "surgery_cut" : phase == 1 ? "surgery_find" : "surgery_close";
@@ -119,6 +126,7 @@ final class Steps {
             case SURGERY -> {
                 if (phase == 0 && grabbed) incise();
             }
+            case SAW -> saw();
             default -> {}
         }
     }
@@ -153,8 +161,16 @@ final class Steps {
                 grabX = lift - (px - cx);
                 grabY = py - progress * PULLED;
             }
+            case SAW -> {
+                way = px < cx ? 1 : -1;
+                since = 0;
+                strayed = 0;
+            }
             case PULL, BREAK -> {
-                grabbed = far(px - nockX(), py - nockY()) < 12;
+                if (tweezers) {
+                    grabbed = far(px - tipX(), py - tipY()) < 7;
+                    if (!grabbed) slip();
+                } else grabbed = far(px - nockX(), py - nockY()) < 12;
                 grabX = px - outX * progress * DRAWS;
                 grabY = py - outY * progress * DRAWS;
                 lastX = px;
@@ -262,12 +278,16 @@ final class Steps {
         if (done || !placed) return;
         if (simple) {
             // A mask needs its time however the hand is.
-            int ticks = kind == Actions.Kind.MASK ? (int) (Actions.FAIR * Actions.HOLD_FULL) : kind == Actions.Kind.SURGERY ? 3 * HOLDS : HOLDS;
+            int ticks = kind == Actions.Kind.MASK ? (int) (Actions.FAIR * Actions.HOLD_FULL) : kind == Actions.Kind.SURGERY || kind == Actions.Kind.SAW ? 3 * HOLDS : HOLDS;
             if (held && (progress += 1f / ticks) >= 1) done = true;
             return;
         }
         if (kind == Actions.Kind.MASK) {
             if (held && (progress = Math.min(1, progress + 1f / Actions.HOLD_FULL)) >= 1) enter();
+            return;
+        }
+        if (kind == Actions.Kind.SAW) {
+            if (held) since++;
             return;
         }
         if (kind == Actions.Kind.SURGERY) {
@@ -286,6 +306,48 @@ final class Steps {
         } else if ((kind == Actions.Kind.PULL || kind == Actions.Kind.BREAK) && grabbed && held) {
             drawOut();
         }
+    }
+
+    /** How far a stroke of the saw reaches to each side. */
+    float reach() {
+        return Math.clamp(w * 0.7f, 30, 60);
+    }
+
+    /** A stroke ends at the far side; it counts for more on the line and at the pace of the one before. */
+    private void saw() {
+        strayed = Math.max(strayed, Math.abs(py - cy));
+        if ((px - cx) * way < reach() * 0.75f) return;
+        float line = Math.clamp(1 - (strayed - 5) / 15, 0, 1), steady = lastStroke == 0 ? 1 : Math.clamp(1.3f - Math.abs(since - lastStroke) / (float) lastStroke, 0, 1);
+        earned += line * steady;
+        if (strayed > 14 || steady < 0.5f) warned = 16;
+        lastStroke = Math.max(1, since);
+        since = 0;
+        strayed = 0;
+        way = -way;
+        progress = Math.min(1, progress + 1f / STROKES);
+        if (++stroke >= STROKES || progress >= 0.999f) {
+            quality = Math.clamp(earned / stroke, 0, 1);
+            done = true;
+        }
+    }
+
+    /** Where the small thing is: in the wound, drawn out along its way, and beating with the pulse. */
+    float tipX() {
+        return cx + outX * (4 + progress * DRAWS) - outY * beat();
+    }
+
+    float tipY() {
+        return cy + outY * (4 + progress * DRAWS) + outX * beat();
+    }
+
+    private float beat() {
+        return grabbed ? 0 : 2 * (float) Math.pow(Math.sin(age * 0.2), 4);
+    }
+
+    private void slip() {
+        grabbed = false;
+        penalty += 0.15f;
+        warned = 16;
     }
 
     private void wind() {
@@ -359,7 +421,7 @@ final class Steps {
     }
 
     /** The place on the line of the first cut, a share of the way down. */
-    private float[] at(float share) {
+    float[] at(float share) {
         float y = share - 0.5f;
         return new float[] {cx + slant(y), cy + y * h * 0.8f};
     }
@@ -437,6 +499,19 @@ final class Steps {
     }
 
     private void drawOut() {
+        if (tweezers) {
+            float speed = far(px - lastX, py - lastY), aside = Math.abs((px - grabX) * outY - (py - grabY) * outX);
+            lastX = px;
+            lastY = py;
+            // Jerked or bent, the thin jaws lose it.
+            if (speed > 5 || aside > 9) slip();
+            else progress = Math.max(progress, Math.min(1, ((px - grabX) * outX + (py - grabY) * outY) / DRAWS));
+            if (progress >= 1) {
+                quality = Math.clamp(1 - penalty, 0, 1);
+                done = true;
+            }
+            return;
+        }
         float speed = far(px - lastX, py - lastY), aside = Math.abs((px - grabX) * outY - (py - grabY) * outX);
         lastX = px;
         lastY = py;
@@ -469,7 +544,11 @@ final class Steps {
                 else suture(g, font);
             }
             case ANTISEPTIC, SALVE, KIT -> antiseptic(g, font);
-            case PULL, BREAK -> arrow(g, font);
+            case PULL, BREAK -> {
+                if (tweezers) splinter(g, font);
+                else arrow(g, font);
+            }
+            case SAW -> sawing(g, font);
             default -> syringe(g, font);
         }
         // The hand, where it really is.
@@ -544,7 +623,7 @@ final class Steps {
     }
 
     private void mask(GuiGraphics g, Font font) {
-        float y = cy - h * 0.1f, down = held ? 0 : 8;
+        float y = cy + h * 0.2f, down = held ? 0 : 8;
         // The cup over mouth and nose, and the tube away from it.
         line(g, cx, y - 14 - down, cx, y + 14 - down, 30, 0xC0C8E0F0);
         line(g, cx, y - 9 - down, cx, y + 9 - down, 16, 0xC0E8F4FF);
@@ -554,7 +633,7 @@ final class Steps {
         if (held) ring(g, cx, y, 4 + 3 * (float) Math.abs(Math.sin(age * 0.12)), 2, 0x90FFFFFF);
         String word = progress < 0.4f ? "light" : progress <= 0.75f ? "good" : "deep";
         int color = word.equals("good") ? GOOD : word.equals("deep") ? BAD : WHITE;
-        label(g, font, Component.translatable("realhumancraft.step." + word), cy - h / 2 - 14, color);
+        label(g, font, Component.translatable("realhumancraft.step.dose_" + word), cy - h / 2 - 14, color);
         bar(g, progress, color, h / 2 - 8);
         // Where one dose ends.
         int at = (int) Math.min(cy + h / 2 - 8, g.guiHeight() - 40), mark = (int) cx - 30 + Math.round(60 * Actions.FAIR);
@@ -574,10 +653,12 @@ final class Steps {
     }
 
     private void finding(GuiGraphics g, Font font) {
-        // The open wound.
-        for (int i = 0; i < 12; i++) {
-            float[] a = at(i / 12f), b = at((i + 1) / 12f);
-            line(g, a[0], a[1], b[0], b[1], 12 + 44 * (float) Math.sin((i + 0.5f) / 12 * Math.PI), 0xF0701010);
+        // The open wound, widest in the middle.
+        int tall = Math.round(h * 0.4f);
+        for (int dy = -tall; dy <= tall; dy++) {
+            float share = dy / (float) tall, wide = 24 * (float) Math.sqrt(1 - share * share), x = cx + slant(share / 2);
+            g.fill(Math.round(x - wide - 2), Math.round(cy + dy), Math.round(x + wide + 2), Math.round(cy + dy) + 1, 0xFF8A3A34);
+            g.fill(Math.round(x - wide), Math.round(cy + dy), Math.round(x + wide), Math.round(cy + dy) + 1, 0xFF701010);
         }
         float off = far(px - cx - spotX, py - cy - spotY), near = Math.clamp(1 - off / 40, 0, 1);
         // The closer the hand, the harder the spot beats.
@@ -679,6 +760,33 @@ final class Steps {
         ring(g, x, y, 8, 2, grabbed ? GOLD : age % 12 < 6 ? GOLD : WHITE);
         if (warned > 0) label(g, font, Component.translatable("realhumancraft.step.rough"), cy + 14, BAD);
         bar(g, progress, penalty > 1 - Actions.FAIR ? BAD : GOOD, 44);
+    }
+
+    private void sawing(GuiGraphics g, Font font) {
+        float r = reach(), x = has ? Math.clamp(px, cx - r, cx + r) : cx;
+        g.fill((int) (cx - r), (int) cy - 2, (int) (cx - r + 2 * r * progress), (int) cy + 3, 0xC08A0E0E);
+        for (float d = -r; d < r; d += 9) line(g, cx + d, cy, cx + d + 5, cy, 1.5f, WHITE);
+        // The blade, its teeth on the line, and the grip.
+        line(g, x - 34, cy - 8, x + 26, cy - 8, 9, 0xF0C8CCD4);
+        for (int i = -34; i < 26; i += 6) line(g, x + i, cy - 4, x + i + 3, cy, 2, 0xF0808890);
+        line(g, x + 26, cy - 14, x + 40, cy - 14, 12, 0xFF8A6030);
+        for (int side = -1; side < 2; side += 2) ring(g, cx + side * r * 0.75f, cy, 4, 1.5f, side == way || !held ? GOLD : 0x90FFFFFF);
+        label(g, font, Component.translatable(warned > 0 ? "realhumancraft.step.uneven" : "realhumancraft.step.strokes", stroke, STROKES), cy - h / 2 - 14, warned > 0 ? BAD : WHITE);
+        bar(g, progress, GOOD, h / 2 - 8);
+    }
+
+    private void splinter(GuiGraphics g, Font font) {
+        // The wound from close up, and the thing faint in it.
+        line(g, cx - 3, cy - 14, cx + 3, cy + 14, 22, 0xF0701010);
+        line(g, cx - 1, cy - 9, cx + 1, cy + 9, 9, 0xF0300404);
+        for (int d = 12; d < 12 + DRAWS; d += 10) line(g, cx + outX * d, cy + outY * d, cx + outX * (d + 3), cy + outY * (d + 3), 1.5f, 0x8070D070);
+        float x = tipX(), y = tipY();
+        line(g, x - outX * 7, y - outY * 7, x + outX * 3, y + outY * 3, 2.5f, progress > 0.3f ? 0xF0B0B4BC : 0x80A09088);
+        // Two thin jaws that close where the hand is.
+        float open = held && grabbed ? 1 : 4;
+        for (int side = -1; side < 2; side += 2) line(g, px - outY * open * side, py + outX * open * side, px + outX * 28 - outY * 7 * side, py + outY * 28 + outX * 7 * side, 2, 0xF0D8DCE4);
+        if (warned > 0) label(g, font, Component.translatable("realhumancraft.step.rough"), cy + 24, BAD);
+        bar(g, progress, penalty > 1 - Actions.FAIR ? BAD : GOOD, 40);
     }
 
     private void label(GuiGraphics g, Font font, Component text, float y, int color) {

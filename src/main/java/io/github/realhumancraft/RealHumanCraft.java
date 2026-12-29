@@ -267,7 +267,12 @@ public final class RealHumanCraft {
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
-            if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
+            // Before the next: hands that carry a body are full.
+            if (e.getHand() == InteractionHand.MAIN_HAND && Carry.hands(e.getEntity()) && e.getLevel().getBlockState(e.getPos()).is(OperatingTable.BLOCK)
+                    && (e.getEntity() instanceof ServerPlayer carrier ? OperatingTable.lay(carrier, e.getPos()) : Carry.by(e.getEntity()) != null)) {
+                e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
+                e.setCanceled(true);
+            } else if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
             else if (Clothes.wash(e.getEntity(), e.getHand(), e.getPos())) {
                 e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
                 e.setCanceled(true);

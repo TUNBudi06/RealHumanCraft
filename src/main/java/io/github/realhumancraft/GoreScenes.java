@@ -35,6 +35,10 @@ final class GoreScenes {
         return all.toArray(String[]::new);
     }
 
+    private static String[] step(String words) {
+        return new String[] {DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "summon villager ~ ~ ~1.6 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", DevChecks.DRAW + words};
+    }
+
     static final List<Scene> ALL = List.of(
             new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
             new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
@@ -88,6 +92,17 @@ final class GoreScenes {
             new Scene("treat_local", 45, CLEAN, "bodysim heal", "bodysim hit left_forearm cut 5", TREAT + "local_anaesthetic"),
             new Scene("treat_mask", 60, CLEAN, "bodysim heal", TREAT + "anaesthetic_mask"),
             new Scene("treat_surgery", 140, CLEAN, "bodysim heal", "bodysim bleed liver", TREAT + "surgical_kit"),
+            new Scene("table", 60, "respawn", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient"),
+            new Scene("treat_saw", 120, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", TREAT + "bone_saw other"),
+            new Scene("treat_saw_self", 90, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", TREAT + "bone_saw"),
+            new Scene("treat_tweezers", 34, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "tip", TREAT + "tweezers other"),
+            // The drawings of the steps in the body screen, half way through.
+            new Scene("step_mask", 72, step("anaesthetic_mask head 0")),
+            new Scene("step_cut", 50, step("surgical_kit chest 0")),
+            new Scene("step_find", 80, step("surgical_kit chest 1")),
+            new Scene("step_close", 110, step("surgical_kit chest 2")),
+            new Scene("step_saw", 60, step("bone_saw left_forearm 0")),
+            new Scene("step_tweezers", 50, step("tweezers left_thigh 0")),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 

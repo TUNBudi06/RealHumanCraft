@@ -96,6 +96,7 @@ final class Hints {
             }
             var held = Carry.by(player);
             if (held != null) add(all, taken, new Row(keys.keyAttack, false, held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go", false));
+            if (held != null && OperatingTable.looked(player) != null) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
             Set<Object> claimed = new HashSet<>();
             // The least urgent, so it goes after what the hands hold.
             Row watch = null;
@@ -165,7 +166,7 @@ final class Hints {
         if (!h.block.isEmpty() && (block == null || !(h.block.startsWith("#") ? block.is(TagKey.create(Registries.BLOCK, ResourceLocation.parse(h.block.substring(1))))
                 : BuiltInRegistries.BLOCK.getKey(block.getBlock()).toString().equals(h.block)))) return false;
         // A treatment needs something to treat, and only the dead are past it.
-        if (stack.getItem() instanceof Things.Treatment t && (!aimed.isAlive() || Works.busy(player) || !Actions.treats(t.kind, aimed))) return false;
+        if (stack.getItem() instanceof Things.Treatment t && (!aimed.isAlive() && t.kind != Actions.Kind.SAW || Works.busy(player) || !Actions.treats(t.kind, aimed))) return false;
         return switch (h.when) {
             case "" -> true;
             case "block" -> block != null;
@@ -174,8 +175,9 @@ final class Hints {
             case "charged" -> CrossbowItem.isCharged(stack);
             case "fishing" -> player.fishing != null;
             case "not_fishing" -> player.fishing == null;
-            case "stuck" -> Actions.next(aimed, false) != null;
-            case "stuck_whole" -> Actions.next(aimed, true) != null;
+            case "stuck" -> !Stuck.of(aimed).isEmpty();
+            case "stuck_whole" -> Actions.next(aimed, ItemStack.EMPTY) != null;
+            case "stuck_tip" -> Actions.next(aimed, stack) != null;
             case "torn" -> Clothes.torn(player) != null;
             case "bloody" -> Clothes.bloody(player);
             case "body" -> aimed != player && Anatomy.of(aimed) != null && player.getOffhandItem().isEmpty();

@@ -33,7 +33,7 @@ final class Keys {
 
     static final List<Action> ALL = List.of(
             new Action("put_down", Senses.CARRY, Keys::carrying, p -> PacketDistributor.sendToServer(new Carry.Ask(p.isShiftKeyDown()))),
-            new Action("pull", Senses.GRAB, p -> !busy(p) && Actions.next(p, true) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
+            new Action("pull", Senses.GRAB, p -> !busy(p) && Actions.next(p, net.minecraft.world.item.ItemStack.EMPTY) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
                     p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
             new Action("drag", Senses.CARRY, Keys::reach, p -> PacketDistributor.sendToServer(new Carry.Ask(false))),
             new Action("lie", Senses.LIE, p -> Vitals.out(p) ? null : Vitals.get(p, Vitals.REST) > 0 ? "get_up" : "",
@@ -73,6 +73,7 @@ final class Keys {
         var held = Carry.by(player);
         if (held == null) return null;
         if (player.isShiftKeyDown()) return held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go";
+        if (OperatingTable.looked(player) != null) return "lay_body";
         return held.mode() == Carry.Mode.DRAG && held.mass() <= Carry.HEAVY && !player.isInWater() ? "shoulder" : "put_down";
     }
 

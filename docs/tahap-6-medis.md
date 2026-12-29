@@ -18,6 +18,9 @@ Semua item di bawah bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan
 | Bius lokal | Satu bagian tubuh mati rasa sekitar 5 menit: sakitnya turun 90%, tindakan di situ hampir tidak terasa dan pasien tidak meronta. Tidak bisa disuntik lagi selama masih lebih dari separuh. Ketuk memilih bagian yang paling sakit | Butir besi, botol kaca, tebu |
 | Masker bius | Ditahan di wajah 6 detik: tertidur dalam beberapa detik, bangun sesudah 3-4 menit, lalu pusing dan goyah sekitar 30 detik. Sekali pakai | Kulit, botol kaca, batang besi, mata laba-laba fermentasi |
 | Medkit bedah | Memperbaiki organ dan arteri yang rusak di satu bagian dan meluruskan tulang bengkok. 3 kali pakai, sekitar 20 detik | 2 batang besi, gunting, benang, kulit |
+| Gergaji tulang | Mengamputasi lengan atau kaki. 32 kali pakai, sekitar 12 detik (mayat 5 detik) | Berbentuk: 3 batang besi; 2 butir besi, 1 tongkat |
+| Pinset (L4-141) | Mencabut ujung panah patah dan sengat dengan halus. 64 kali pakai | Berbentuk: 4 butir besi, 1 batang besi |
+| Meja operasi (blok) | Tempat berbaring; operasi di atasnya lebih berhasil | Berbentuk: 3 wol putih, 3 batang besi, 2 batang besi untuk kaki |
 
 Untuk antibiotik, pakai serum luka yang sudah ada.
 
@@ -60,7 +63,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Mob dari daging juga tertidur dan terkulai seperti orang pingsan; mayat hidup dan yang bukan daging tidak bisa dibius.
 - **Operasi** hanya bisa dipilih di layar tubuh kalau organ rusak (diketahui sesudah stetoskop) atau tulang bengkok. Sekitar 4 detik sesudah mulai, tubuh dibelah: berdarah, dan kalau sadar serta tidak dibius sakit sekali dan bisa pingsan. Bergerak, terpukul, atau Esc: sayatan tetap terbuka, organ tidak diperbaiki, satu pemakaian hilang.
 - **Langkahnya tiga:** tarik pisau menyusuri garis, cari titik rusak lalu tahan diam, jahit 5 titik.
-- **Hasil** (`native/physiology/src/surgery.rs`): berhasil; cacat (separuh diperbaiki, bekas lebih besar); infeksi; gagal (berdarah lagi, tidak diperbaiki). Dipengaruhi mutu tangan, tidur/mati rasa/sadar, ke diri sendiri, terang tempatnya, antiseptik, nyeri, dan darah. Meja operasi belum ada, jadi nilainya selalu "tidak".
+- **Hasil** (`native/physiology/src/surgery.rs`): berhasil; cacat (separuh diperbaiki, bekas lebih besar); infeksi; gagal (berdarah lagi, tidak diperbaiki). Dipengaruhi mutu tangan, tidur/mati rasa/sadar, ke diri sendiri, terang tempatnya, antiseptik, nyeri, dan darah. Berbaring di meja operasi menaikkan peluangnya.
 - Otak, mata, telinga, dan tulang belakang hanya pulih paling banyak separuh dari yang menetap.
 - Tanpa Rust: hasil hanya dari mutu tangan, dan dosis tidak memperhitungkan berat maupun darah.
 
@@ -71,6 +74,13 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Jahitan disimpan sebagai tanda pada luka (bit `SEWN` di `Marks`), ikut tersimpan dan tersinkron, dan hilang saat sayatan tertutup. Save lama tetap terbaca.
 - Semua item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`). Geraknya di `native/motion/src/work.rs`; gips memakai gerak bidai, salep gerak antiseptik, kotak P3K gerak perban, dan melepas torniket punya gerak sendiri.
 - Villager sekarang juga menampilkan luka dan perban.
+
+## Meja operasi, gergaji tulang, pinset
+
+- **Meja operasi** (`OperatingTable.java`): dua blok seperti tempat tidur, tinggi 13/16 blok. Klik kanan dengan tangan kosong untuk berbaring (kepala di ujung kepala); bangun dengan tombol berbaring atau lompat. Tubuh yang digendong diletakkan dengan klik kanan meja atau tombol meletakkan sambil melihatnya. Pasien yang dibius tetap di meja saat tertidur dan bangun. Satu orang per meja. Dihancurkan dengan beliung.
+- **Gergaji tulang:** hanya lengan dan kaki. Pada yang hidup harus dipilih di layar tubuh (ketuk tidak pernah memotong), hanya tubuh daging; pada diri sendiri bukan lengan yang memegang gergaji. Langkahnya gesek maju mundur (8 gesekan): nilai dari tetap di garis dan irama. Hasil jelek: puntung lebih kasar dan berdarah lebih banyak. Darah di puntung deras kecuali ada torniket di atasnya. Sakit dan syok kalau sadar dan tidak mati rasa. Diputus di tengah (sesudah 3 detik): sayatan dalam dan tulang cedera tertinggal. Infeksi zombi hilang kalau belum menjalar melewati tempat potong.
+- **Mayat** (termasuk mayat hidup yang sudah mati): ketuk memotong anggota yang dibidik; hasilnya item potongan tubuh seumur mayatnya.
+- **Pinset:** hanya ujung panah patah dan sengat, tidak bisa panah utuh. Langkahnya: jepit ujung kecil yang samar di luka (ikut berdenyut), tarik pelan searah garis; tergelincir menambah sakit dan darah. 1,5 kali lebih lama dari tang, sobeknya paling sedikit. Ledakan di mod ini tidak meninggalkan serpihan, jadi tidak ada serpihan untuk dicabut.
 
 ## Pasien meronta, sendi lepas, nadi, riwayat, tanda, sorotan (L4-133, L4-137, L4-142 sampai L4-144, L4-146)
 
@@ -92,12 +102,12 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 
 - Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
 - Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
-- L4-141 (pinset).
+- Serpihan atau peluru yang tertinggal di badan (belum ada yang menimbulkannya).
 - Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
-- Prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
+- Prostetik, autoclave, pendingin, obat imunosupresan.
 - Transplantasi, kursi roda, tas medis, tandu.
 - Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
@@ -112,3 +122,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 | Pakai gips, lalu kena pukulan keras dua kali | Retak, lalu lepas |
 | Kena api, pakai salep | Luka bakar cepat sembuh |
 | Klik kanan pemain atau mob luka dengan item | Kamu mengobatinya |
+| Klik kanan meja operasi dengan tangan kosong | Kamu berbaring; lompat untuk bangun |
+| Gendong tubuh pingsan, klik kanan meja | Dia terbaring lurus di meja |
+| `/bodysim hit left_forearm bite 6`, gergaji di layar tubuh pada lengan atas | Lengan putus, pasang torniket agar tidak banyak berdarah |
+| `/bodysim embed arrow chest`, patahkan (jongkok + cabut), pakai pinset | Ujungnya tercabut |

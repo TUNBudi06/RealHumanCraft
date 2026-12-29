@@ -2042,6 +2042,142 @@ public final class ServerTests {
         });
     }
 
+    /** Puts an operating table a step before {@link #person}, head away from them; the foot's place is returned. */
+    private static net.minecraft.core.BlockPos table(GameTestHelper test) {
+        var foot = test.absolutePos(new net.minecraft.core.BlockPos(1, 1, 2));
+        var state = OperatingTable.BLOCK.defaultBlockState().setValue(OperatingTable.FACING, net.minecraft.core.Direction.SOUTH);
+        test.getLevel().setBlockAndUpdate(foot.below(), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        test.getLevel().setBlockAndUpdate(foot, state);
+        test.getLevel().setBlockAndUpdate(foot.south(), state.setValue(OperatingTable.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        return foot;
+    }
+
+    @GameTest(template = "empty", batch = "table")
+    public static void someoneAwakeLiesOnTheTableAndGetsUp(GameTestHelper test) {
+        var pos = table(test);
+        var player = person(test);
+        test.assertTrue(!OperatingTable.under(player), "on a table that they stand by");
+        test.assertTrue(OperatingTable.lie(player, pos.south()), "could not lie down");
+        test.assertTrue(Vitals.get(player, Vitals.REST) >= OperatingTable.ON && OperatingTable.under(player), "not on it: " + player.position() + " " + Injuries.of(player));
+
+        // Put to sleep there, one stays on it and wakes on it.
+        player.setData(Injuries.STATE, new HashMap<>(Map.of(Vitals.REST, Vitals.get(player, Vitals.REST), "vital.out", 3f)));
+        Vitals.live(List.of(player), 1, 0, Vitals.NOTHING);
+        test.assertTrue(within(player, 60, () -> !Vitals.out(player)), "never wakes");
+        test.assertTrue(OperatingTable.under(player), "off the table on waking: " + Injuries.of(player));
+        Vitals.lieDown(player, false);
+        test.assertTrue(!OperatingTable.under(player) && Vitals.get(player, Vitals.REST) == 0, "still lying: " + Injuries.of(player));
+        var sleeper = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        sleeper.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f)));
+        sleeper.moveTo(Vec3.atBottomCenterOf(pos).add(0, 0.82, 0.5));
+        test.assertTrue(OperatingTable.under(sleeper) && !OperatingTable.lie(player, pos), "two on one table");
+        sleeper.discard();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "table2", timeoutTicks = 300)
+    public static void aCarriedBodyIsLaidOnTheTable(GameTestHelper test) {
+        var pos = table(test);
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        villager.kill();
+        test.succeedWhen(() -> {
+            if (!OperatingTable.under(villager)) {
+                test.assertTrue(Fallen.of(villager) != null, "has not fallen yet");
+                Carry.set(healer, villager, Carry.Mode.DRAG);
+                test.assertTrue(OperatingTable.lay(healer, pos) && Carry.by(healer) == null, "could not lay it down");
+                test.assertTrue(OperatingTable.under(villager), "not on the table: " + villager.position());
+                villager.addTag("laid");
+            }
+            // Some seconds later the ragdoll has not slid off.
+            test.assertTrue(villager.getTags().contains("laid") && Fallen.of(villager) != null && test.getTick() > 100, "waiting");
+            test.assertTrue(OperatingTable.under(villager) && Fallen.of(villager).at(0).y > pos.getY() + 0.7, "it slid off: " + Fallen.of(villager).at(0) + " over " + pos);
+            villager.discard();
+        });
+    }
+
+    /** Saws through the region of a patient and reports a clean run of strokes. */
+    private static void saw(GameTestHelper test, ServerPlayer healer, LivingEntity patient, String region) {
+        Actions.clear();
+        healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BONE_SAW));
+        int now = test.getLevel().getServer().getTickCount();
+        // A corpse asks for no strokes by hand.
+        test.assertTrue(Actions.ask(healer, new Actions.Ask(false, patient.getId(), region, -1, true))
+                && (!patient.isAlive() || Actions.step(healer, new Actions.Step(patient.getId(), region, 1, 0.5f, false), now + 100)), "could not saw " + region);
+        Actions.tick(now + 2000);
+        test.assertTrue(!Actions.busy(healer) && healer.getMainHandItem().getDamageValue() == 1, "the saw: " + healer.getMainHandItem().getDamageValue());
+    }
+
+    @GameTest(template = "empty", batch = "saw")
+    public static void aSawTakesOffALimbAndATourniquetSavesBlood(GameTestHelper test) {
+        var healer = person(test);
+        var level = test.getLevel();
+        var bare = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        var tied = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        bare.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f)));
+        tied.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f, "left_upper_arm.tourniquet", 1f, "left_upper_arm.slack", 0f)));
+        Actions.clear();
+        healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.BONE_SAW));
+        test.assertTrue(!Actions.ask(healer, new Actions.Ask(false, bare.getId(), "", -1, false)) && !Actions.busy(healer), "a tap amputates");
+        saw(test, healer, bare, "left_forearm");
+        test.assertTrue(Injuries.of(bare).containsKey("left_forearm.lost") && !Injuries.of(bare).containsKey("left_upper_arm.lost"), "no stump: " + Injuries.of(bare));
+        var pieces = level.getEntitiesOfClass(Villager.class, bare.getBoundingBox().inflate(3), Pieces::is);
+        test.assertTrue(pieces.size() == 1, pieces.size() + " pieces");
+        pieces.getFirst().discard();
+        saw(test, healer, tied, "left_forearm");
+        level.getEntitiesOfClass(Villager.class, tied.getBoundingBox().inflate(3), Pieces::is).forEach(net.minecraft.world.entity.Entity::discard);
+        Vitals.live(List.of(bare, tied), 20, 0, Vitals.NOTHING);
+        float lost = Vitals.get(bare, "vital.blood"), held = Vitals.get(tied, "vital.blood");
+        test.assertTrue(lost > 0.02f && held < 0.5f * lost, "blood lost " + lost + ", with a tourniquet " + held);
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "saw2")
+    public static void amputationAboveABiteStopsTheInfection(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 1000f, "left_forearm.bite", 0.5f, "left_forearm.rot", 0.3f, "vital.zombie", 0.1f, "vital.bites", 3f)));
+        saw(test, healer, villager, "left_upper_arm");
+        Vitals.live(List.of(villager), 30, 0, Vitals.NOTHING);
+        test.assertTrue(villager.isAlive() && Vitals.get(villager, "vital.zombie") == 0 && Injuries.of(villager).keySet().stream().noneMatch(k -> k.endsWith(".rot")),
+                "still infected: " + Injuries.of(villager));
+        test.getLevel().getEntitiesOfClass(Villager.class, villager.getBoundingBox().inflate(3), Pieces::is).forEach(net.minecraft.world.entity.Entity::discard);
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "saw3", timeoutTicks = 200)
+    public static void aLimbOfACorpseBecomesAnItem(GameTestHelper test) {
+        var healer = person(test);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+        villager.kill();
+        test.succeedWhen(() -> {
+            test.assertTrue(Fallen.of(villager) != null && test.getTick() > 20, "has not fallen yet");
+            saw(test, healer, villager, "left_forearm");
+            test.assertTrue(Injuries.of(villager).containsKey("left_forearm.lost"), "not off: " + Injuries.of(villager));
+            var part = healer.getInventory().items.stream().filter(i -> i.is(Things.SEVERED)).findFirst();
+            test.assertTrue(part.isPresent() && part.get().has(net.minecraft.core.component.DataComponents.ENTITY_DATA), "no part in the inventory");
+            villager.discard();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "tweezers")
+    public static void tweezersTakeOutATipButNoWholeArrow(GameTestHelper test) {
+        String thigh = "left_thigh";
+        var player = hurt(test, Map.of());
+        var arrow = new ItemStack(net.minecraft.world.item.Items.ARROW);
+        var whole = new Stuck(arrow, thigh, new Vec3(0, 0, 0), new Vec3(0, 0, 1), 0.3f, true, true);
+        Stuck.set(player, List.of(whole));
+        test.assertTrue(!begin(player, Things.TWEEZERS, thigh), "tweezers hold a whole arrow");
+        Stuck.set(player, List.of(new Stuck(arrow, thigh, new Vec3(0, 0, 0), new Vec3(0, 0, 1), 0.2f, false, false), whole));
+        test.assertTrue(begin(player, Things.TWEEZERS, thigh), "cannot start on the tip");
+        int now = test.getLevel().getServer().getTickCount();
+        var tweezers = player.getMainHandItem();
+        test.assertTrue(Actions.step(player, new Actions.Step(player.getId(), thigh, 1, 0.5f, false), now + 100), "the step was not taken");
+        Actions.tick(now + 2000);
+        test.assertTrue(Stuck.of(player).equals(List.of(whole)) && tweezers.getDamageValue() == 1, "left in: " + Stuck.of(player) + ", used " + tweezers.getDamageValue());
+        test.succeed();
+    }
+
     private static boolean wish(ServerPlayer player, LivingEntity patient, String region) {
         Actions.clear();
         return Actions.ask(player, new Actions.Ask(false, patient.getId(), region, -1, true));
