@@ -116,7 +116,7 @@ public final class Fighting {
     /** Moves, as strike.rs numbers them. */
     static final int RIGHT = 0, LEFT = 1, OVER = 2, THRUST = 3, RUN = 4, JUMP = 5, LOW = 6, DRAW = 7, ELBOW = 8;
     /** Moves that are no blow, except for the answer to a parry. */
-    static final int GUARD = 9, RECOIL = 10, RIPOSTE = 11, BACK = 12;
+    static final int GUARD = 9, RECOIL = 10, RIPOSTE = 11, BACK = 12, HEAVE = 15;
     /** Where the numbers of a blow are in what strike.rs reads. */
     static final int CLASS = 0, MOVE = 1, SPEED = 2, CLUMSY = 3, PITCH = 4, DIST = 5, SIDE = 6, SEED = 7, CHARGE = 8, TIME = 9, STOP = 10, BEFORE = 11, WAS = 12;
     static final int IN = 13, OUT = 51;
@@ -293,6 +293,10 @@ public final class Fighting {
     record Landing(LivingEntity attacker, Entity victim, String region, Injuries.Kind kind, Vec3 origin, Vec3 way, float force, float deep) {}
 
     static Landing landing;
+    /** The wound that blow made, if it made one. */
+    static Injuries.Result struck;
+    /** For tests: the milliseconds a player struck at is behind, or below 0 for what the connection says. */
+    static int lag = -1;
 
     private record Held(long due, Runnable meet) {}
 
@@ -330,10 +334,7 @@ public final class Fighting {
             return;
         }
         if (direction == GUARD_DOWN) {
-            if (now != null && now.numbers[MOVE] == GUARD && !now.released) {
-                now.released = true;
-                tell(player, now);
-            }
+            lower(player);
             return;
         }
         if (direction >= DODGE && direction <= DODGE + 2) {
@@ -375,6 +376,19 @@ public final class Fighting {
         return blow != null;
     }
 
+    /** A mob's guard: it parries only if it means to. */
+    static void block(Mob mob, boolean parries) {
+        if (guard(mob) && !parries && BLOWS.get(mob) instanceof Active blow && blow.numbers[MOVE] == GUARD) blow.raised = 0;
+    }
+
+    static void lower(LivingEntity who) {
+        var now = BLOWS.get(who);
+        if (now != null && now.numbers[MOVE] == GUARD && !now.released) {
+            now.released = true;
+            tell(who, now);
+        }
+    }
+
     private static void dodge(ServerPlayer player, int way) {
         if (!free(player) || !player.onGround() || player.isPassenger() || Gait.of(player).way() != Gait.Way.WALK || Vitals.get(player, "vital.oxygen") >= WINDED) return;
         float yaw = player.getYRot() * Mth.DEG_TO_RAD;
@@ -414,6 +428,26 @@ public final class Fighting {
         numbers[WAS] = before == null ? 0 : before.time();
         var blow = new Active(numbers, released, 0);
         BLOWS.put(who, blow);
+        return blow;
+    }
+
+    /** Takes hold of something at a place and hauls at it for {@code ticks}; null if the body can't. */
+    static Blow heave(LivingEntity who, Vec3 at, int ticks) {
+        if (!free(who)) return null;
+        var blow = pose(who, HEAVE, true);
+        if (blow == null) return null;
+        var to = at.subtract(who.getEyePosition());
+        blow.numbers[CLASS] = Arm.HANDS.ordinal();
+        blow.numbers[SPEED] = ticks;
+        blow.numbers[PITCH] = (float) Math.atan2(-to.y, to.horizontalDistance());
+        blow.numbers[DIST] = (float) (to.length() * 16 / scale(who));
+        if (who instanceof Mob mob) {
+            float yaw = (float) Math.toDegrees(Mth.atan2(-to.x, to.z));
+            mob.setYRot(yaw);
+            mob.yHeadRot = mob.yBodyRot = yaw;
+            mob.getNavigation().stop();
+        }
+        tell(who, blow);
         return blow;
     }
 
@@ -717,6 +751,7 @@ public final class Fighting {
                     break;
                 }
             } else if (free < Double.MAX_VALUE) {
+                catches(who, blow, wall, was == null ? Vec3.ZERO : tip.subtract(was), STEPS / (to - from));
                 blow.numbers[STOP] = blow.numbers[TIME];
                 time = blow.numbers[TIME];
                 tell(who, blow);
@@ -724,6 +759,15 @@ public final class Fighting {
             }
         }
         blow.numbers[TIME] = time;
+    }
+
+    /** A swing that met nobody and comes into wood at speed may stay there. */
+    private static void catches(LivingEntity who, Active blow, net.minecraft.world.phys.BlockHitResult wall, Vec3 moved, double perTick) {
+        if (blow.other || !blow.done.isEmpty() || moved.lengthSqr() < 1e-6 || !who.level().getBlockState(wall.getBlockPos()).is(Wedged.CATCHES)) return;
+        float quick = Mth.clamp((float) (moved.length() * perTick - 0.1) / 0.5f, 0, 1);
+        int move = (int) blow.numbers[MOVE];
+        float depth = Wedged.stays(who, Arm.values()[(int) blow.numbers[CLASS]], Wedged.WOOD, move == THRUST, quick, blow.numbers[CHARGE]);
+        if (depth >= 0) Wedged.intoWood(who, wall.getBlockPos(), wall.getLocation(), moved.normalize(), depth);
     }
 
     /** Two strikes whose blades meet: both are thrown back, and the much weaker one loses the weapon. */
@@ -769,6 +813,12 @@ public final class Fighting {
     private static double strength(LivingEntity body) {
         var damage = body.getAttribute(Attributes.ATTACK_DAMAGE);
         return (1 + (damage == null ? 1 : damage.getValue())) * body.getBbHeight() * body.getBbWidth() * (1 - Math.min(0.8, Vitals.get(body, "vital.oxygen") * 2));
+    }
+
+    /** Only as far up as it takes to come unstuck from the ground, about a tenth of a block. */
+    public static void grounded(LivingEntity who) {
+        var way = who.getDeltaMovement();
+        if (enabled() && way.y > 0.1) who.setDeltaMovement(way.x, 0.1, way.z);
     }
 
     private static void push(LivingEntity who, LivingEntity from, double hard) {
@@ -845,8 +895,12 @@ public final class Fighting {
         if (move == RIPOSTE) force *= 1.6f;
         float hard = force;
         // Someone far from the server sees the blow late: give their key the time to arrive.
-        int late = victim instanceof ServerPlayer p && p.connection != null ? Math.min(LATE_MOST, p.connection.latency() / 50) : 0;
-        Runnable meet = () -> meet(who, blow, victim, contact, way, kind, hard, deep, late);
+        int late = victim instanceof ServerPlayer p && p.connection != null ? Math.min(LATE_MOST, (lag >= 0 ? lag : p.connection.latency()) / 50) : 0;
+        var with = who.getMainHandItem();
+        Runnable meet = () -> {
+            // A hit that arrives late lands with what struck it, or not at all.
+            if (blow.other || (with.isEmpty() ? who.getMainHandItem().isEmpty() : who.getMainHandItem() == with)) meet(who, blow, victim, contact, way, kind, hard, deep, late);
+        };
         var guard = BLOWS.get(victim);
         if (late > 0 && (guard == null || guard.numbers[MOVE] != GUARD)) HELD.add(new Held(now + late, meet));
         else meet.run();
@@ -860,16 +914,17 @@ public final class Fighting {
         var arm = Arm.values()[(int) blow.numbers[CLASS]];
         int move = (int) blow.numbers[MOVE];
         var guard = BLOWS.get(victim);
+        // A shield raised just before contact parries too; held longer it is Minecraft's plain block.
+        if (victim.isUsingItem() && victim.getUseItem().getItem() instanceof ShieldItem && victim.getTicksUsingItem() <= PARRY + late && faces(victim, who, 0.35)) {
+            parried(who, blow, victim, Felt.WOOD);
+            return;
+        }
         if (guard != null && guard.numbers[MOVE] == GUARD && faces(victim, who, 0.35)) {
             long now = who.level().getGameTime();
             var wood = victim.getMainHandItem().getItem() instanceof net.minecraft.world.item.TieredItem t && t.getTier() == net.minecraft.world.item.Tiers.WOOD;
             int sound = wood ? Felt.WOOD : Felt.METAL;
             if (now - guard.raised <= PARRY + late) {
-                ANSWER.put(victim, now + ANSWERS);
-                blow.through = 0;
-                stagger(who, move == RUN);
-                push(who, victim, 0.4);
-                feel(who, victim, sound, 1);
+                parried(who, blow, victim, sound);
                 return;
             }
             if (!guard.released) {
@@ -896,6 +951,9 @@ public final class Fighting {
         boolean armoured = contact.region != null && Armor.SLOTS.stream().anyMatch(s -> Armor.covers(s, contact.region) && victim.getItemBySlot(s).getItem() instanceof net.minecraft.world.item.ArmorItem);
         feel(who, victim, armoured ? Felt.ARMOR : kind == Injuries.Kind.BLUNT && head ? Felt.BONE : Felt.FLESH, force);
         landing = new Landing(who, victim, contact.region, kind, contact.point.subtract(way.scale(0.6)), way, force, deep);
+        struck = null;
+        boolean shielded = victim.isBlocking() && faces(victim, who, 0);
+        var with = who.getMainHandItem();
         try {
             if (who instanceof Mob mob) {
                 if (mob.doHurtTarget(victim)) landed++;
@@ -915,6 +973,40 @@ public final class Fighting {
         } finally {
             landing = null;
         }
+        if (!blow.other && who.getMainHandItem() == with) sticks(who, blow, victim, kind, deep, shielded);
+        if (arm == Arm.HANDS && move == JUMP) Wedged.kicked(who, victim);
+    }
+
+    private static void parried(LivingEntity who, Active blow, LivingEntity victim, int sound) {
+        ANSWER.put(victim, who.level().getGameTime() + ANSWERS);
+        blow.through = 0;
+        stagger(who, blow.numbers[MOVE] == RUN);
+        push(who, victim, 0.4);
+        feel(who, victim, sound, 1);
+    }
+
+    /** Whether the blade stays in the body or the shield it has just met. */
+    private static void sticks(LivingEntity who, Active blow, LivingEntity victim, Injuries.Kind kind, float deep, boolean shielded) {
+        var arm = Arm.values()[(int) blow.numbers[CLASS]];
+        float charge = blow.numbers[CHARGE];
+        boolean stabs = kind == Injuries.Kind.PIERCE;
+        var wound = struck;
+        if (shielded) {
+            float depth = Wedged.stays(who, arm, Wedged.SHIELD, stabs, deep, charge);
+            if (depth < 0) return;
+            Wedged.intoShield(who, victim, depth);
+        } else if (wound != null && (kind == Injuries.Kind.CUT || stabs) && wound.letIn() > 0.3f) {
+            // A chopping edge stops in the bone of a limb or the skull.
+            boolean bone = !stabs && !wound.region().equals("chest") && !wound.region().equals("belly") && !wound.region().equals("neck");
+            float depth = Wedged.stays(who, arm, bone ? Wedged.BONE : Wedged.FLESH, stabs, deep, charge);
+            if (depth < 0) return;
+            Wedged.intoBody(who, victim, wound, depth, bone);
+            stagger(victim, false);
+        } else return;
+        // The arm stops where it is and comes back empty.
+        blow.through = 0;
+        blow.numbers[STOP] = blow.time();
+        tell(who, blow);
     }
 
     // --- Events --------------------------------------------------------------
@@ -939,6 +1031,8 @@ public final class Fighting {
     /** Whether this mob strikes with a blade's path instead of hurting at once; if so it has begun. */
     public static boolean swings(Mob mob, Entity target) {
         if (landing != null || Undead.biting != null || !enabled() || mob.level().isClientSide || mob.isBaby() || !(target instanceof LivingEntity) || !strikes(mob)) return false;
+        // Not its turn: nothing lands.
+        if (Clever.waits(mob)) return true;
         if (!BLOWS.containsKey(mob)) {
             if (mob.getTarget() == null) mob.setTarget((LivingEntity) target);
             start(mob, ANY, null);

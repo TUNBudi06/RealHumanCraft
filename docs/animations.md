@@ -524,3 +524,5 @@ Gerak dari `strike.rs` juga, jadi FPP dan TPP sama.
 | Terpental | 10 | lengan terlempar ke atas dan belakang, berat ke kaki belakang |
 | Serangan balik | 11 | tarik rendah lalu tusuk panjang dengan seluruh badan |
 | Menghindar mundur, kiri, kanan | 12, 13, 14 | badan condong atau memutar menjauh dengan lutut menekuk |
+| Mencabut yang tertancap (berdiri) | 15 | tangan memegang gagang di tempatnya, menyentak tiga kali, lalu lepas dengan badan memutar ke belakang |
+| Mencabut dari badan rebah | kerja `PULL` | berlutut, sama seperti mencabut panah |

@@ -53,13 +53,14 @@ final class Embedded {
                 if (SPOTS.containsKey(key)) continue;
                 if (parts == null) parts = Ragdoll.standing(body);
                 var shown = shown(body, s);
-                if ((shown != null || s.sting()) && !parts.isEmpty()) SPOTS.put(key, locate(body, s, parts, shown));
+                if ((shown != null || s.sting() || s.weapon()) && !parts.isEmpty()) SPOTS.put(key, locate(body, s, parts, shown));
             }
         }
     }
 
     private static Entity shown(LivingEntity body, Stuck s) {
-        if (s.sting()) return null;
+        // A weapon is drawn as its item.
+        if (s.sting() || s.weapon()) return null;
         if (s.item().getItem() instanceof ProjectileItem p) return p.asProjectile(body.level(), body.position(), s.item(), Direction.UP);
         return new ThrownTrident(body.level(), body.getX(), body.getY(), body.getZ(), s.item());
     }
@@ -127,6 +128,12 @@ final class Embedded {
                 pose.translate(0, 0, -Works.slide(body, s) / 16);
                 if (s.sting()) {
                     Wear.stinger(pose, buffers, light);
+                    pose.popPose();
+                    break;
+                }
+                if (s.weapon()) {
+                    pose.translate(0, 0, s.depth());
+                    LodgedView.draw(pose, buffers, light, s.item(), body.level());
                     pose.popPose();
                     break;
                 }

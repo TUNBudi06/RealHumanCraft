@@ -80,7 +80,7 @@ final class Journal {
         Ghost.onDeath(p);
         List<Component> lines = new ArrayList<>(organs(body));
         lines.addAll(notes(body));
-        if (p.connection.hasChannel(Report.TYPE)) PacketDistributor.sendToPlayer(p, new Report(true, cause, lines, Ghost.minutes(p)));
+        if (Net.listens(p, Report.TYPE)) PacketDistributor.sendToPlayer(p, new Report(true, cause, lines, Ghost.minutes(p)));
     }
 
     static Component causeOf(LivingEntity body) {
@@ -169,7 +169,7 @@ final class Journal {
             lines.add(text("exam.history"));
             lines.addAll(history);
         }
-        if (reader.connection.hasChannel(Report.TYPE)) PacketDistributor.sendToPlayer(reader, new Report(false, text(body.isAlive() ? "exam.title" : "exam.corpse", body.getDisplayName()), lines, 0));
+        if (Net.listens(reader, Report.TYPE)) PacketDistributor.sendToPlayer(reader, new Report(false, text(body.isAlive() ? "exam.title" : "exam.corpse", body.getDisplayName()), lines, 0));
     }
 
     /** Which kind of thing made the wounds, and whether the arms were held up against it. */

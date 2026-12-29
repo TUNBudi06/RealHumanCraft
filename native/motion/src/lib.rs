@@ -17,7 +17,7 @@ mod work;
 pub use gait::{gait, GAIT_IN, GAIT_OUT};
 use mover::Mover;
 pub use pose::POSE;
-pub use strike::{strike, STRIKE_IN, STRIKE_OUT};
+pub use strike::{stick, strike, STRIKE_IN, STRIKE_OUT};
 use rhc_pace::wide::wide;
 use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};

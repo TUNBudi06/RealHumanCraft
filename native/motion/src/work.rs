@@ -1111,6 +1111,8 @@ impl Scene {
 
     /// A few slow tugs, each a little further, with a breath held; the last one brings it out.
     fn pull(&self) -> Plan {
+        // How far out from the wound the handle of a stuck weapon is taken.
+        const HILT: f32 = 4.0;
         let t = self.t;
         let [near, grip, _, _, free, out] = self.kind.phases();
         let breaks = self.kind == Kind::Break && t >= BREAKS_AT;
@@ -1124,13 +1126,17 @@ impl Scene {
         let away = if breaks { ease(t, BREAKS_AT, BREAKS_AT + 0.08) } else { ease(t, free, out) };
         let slide = self.depth * inside * f32::from(!breaks) + SHAFT * away;
         let strain = ease(t, near, grip) * (0.45 + 0.55 * (now * TAU / 2.0).sin().max(0.0)) * (1.0 - away);
-        let hold = self.site + self.out * (GRIP + slide) + self.tremble(0.22 * strain);
+        // A weapon (helps 2) is taken by its handle, far out, with the second hand on it too.
+        let both = self.helps > 1.5;
+        let hold = self.site + self.out * (if both { HILT } else { GRIP } + slide) + self.tremble(0.22 * strain);
         let pressed = ease(t, free, 1.0 - 0.06);
         // The other hand presses beside the wound, and on it once it is open.
         let beside = self.site + self.along * (2.4 * (1.0 - pressed)) + self.out * (0.7 - 0.4 * strain) + self.out * (-0.4 * pulse(t, free + 0.05, 1.0 - 0.04));
+        // Until it is out; then that hand goes to the wound.
+        let beside = if both { mix(hold - self.out * 2.0, beside, ease(t, free, out)) } else { beside };
         Plan {
             tool: Hand { at: hold, much: ease(t, 0.0, near) },
-            other: Hand { at: beside, much: self.helps.max(0.0) * ease(t, 0.0, grip) },
+            other: Hand { at: beside, much: self.helps.clamp(0.0, 1.0) * ease(t, 0.0, grip) },
             tip: self.site + self.out * slide,
             fixed: 1.0,
             free: self.out,
@@ -1139,6 +1145,8 @@ impl Scene {
             look: 0.9,
             shown: if t < BREAKS_AT || !breaks { 1.0 } else { 2.0 },
             hurt: (strain - 0.45).max(0.0) * 2.0 * ease(t, grip, grip + 0.02),
+            // Down over a blade to reach it, and the weight thrown back with every heave.
+            lean: if both { ease(t, 0.0, grip) * (1.0 - away) * 0.75 - 0.35 * strain } else { 0.0 },
             ..Default::default()
         }
     }

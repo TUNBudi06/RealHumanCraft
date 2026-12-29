@@ -326,6 +326,12 @@ public final class Works {
         return w != null && w.what.kind().work > 1 && Engine.Part.MOTION.ready();
     }
 
+    /** The eyes and the trunk are as for any treatment: also pulling from someone else, with nothing of its own in the hand. */
+    static boolean over(LivingEntity body) {
+        var w = of(body);
+        return hides(body) || w != null && !own(w) && w.what.kind().work >= 0 && Engine.Part.MOTION.ready();
+    }
+
     /** How far the arrow that is being pulled has come out of {@code body}, in pixels. */
     static float slide(LivingEntity body, Stuck arrow) {
         for (var w : ALL.values()) {
@@ -531,7 +537,9 @@ public final class Works {
         var in = BUFFER.asFloatBuffer();
         // A saw's strokes go by the clock, also while its work waits.
         float seconds = saw ? (float) ((w.broke > 0 ? w.broke : Motion.now()) - w.born) : time * w.what.ticks() / 20f;
-        in.put(new float[] {w.what.kind().work, time, seconds, w.what.left() ? 1 : 0, !other ? -1 : onIt ? 0 : 1});
+        // 2: a weapon is pulled, with both hands on it.
+        boolean weapon = w.what.kind() == Actions.Kind.PULL && body.level().getEntity(w.what.target()) instanceof LivingEntity on && Wedged.in(on) != null;
+        in.put(new float[] {w.what.kind().work, time, seconds, w.what.left() ? 1 : 0, !other ? -1 : onIt ? 0 : weapon ? 2 : 1});
         for (var v : place) in.put(v.x).put(v.y).put(v.z);
         in.put(m.rightArm.x).put(m.rightArm.y).put(m.rightArm.z).put(m.leftArm.x).put(m.leftArm.y).put(m.leftArm.z);
         in.put(w.what.depth() * 16).put(size[0]).put(size[1]).put(w.what.target() == w.what.entity() ? 1 : 0);

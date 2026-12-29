@@ -1,5 +1,6 @@
 package io.github.realhumancraft;
 
+import net.minecraft.core.BlockPos;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
@@ -164,6 +165,7 @@ final class Injuries {
             boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, source);
             var pegs = Prosthetics.worn(of(victim));
             result = hit(victim, blow, ours);
+            if (met != null) Fighting.struck = result;
             if (result != null && blow.arrow != null) Stuck.takeTrident(source);
             // Wood and iron neither bleed nor hurt.
             if (result != null && pegs.contains(result.region) && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.PROJECTILE || kind == Kind.BLUNT || kind == Kind.BITE)) {
@@ -208,6 +210,9 @@ final class Injuries {
 
     /** Damage without a wound, as what it is in a body. */
     private static void without(LivingEntity victim, DamageSource source, float share) {
+        // Minecraft's box reaches past a body lying by a wall; only a head really in a block chokes there.
+        var head = BlockPos.containing(victim.getEyePosition());
+        if (source.is(DamageTypes.IN_WALL) && Fallen.of(victim) != null && !victim.level().getBlockState(head).isSuffocating(victim.level(), head)) return;
         boolean breathes = Bodies.of(victim) == Bodies.Kind.FLESH;
         if (breathes && (source.is(DamageTypes.DROWN) || source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING) || source.is(DamageTypes.DRY_OUT))) {
             mark(victim, "vital.oxygen", share, 1);

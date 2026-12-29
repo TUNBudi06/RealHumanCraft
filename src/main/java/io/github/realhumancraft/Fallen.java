@@ -29,6 +29,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -568,9 +569,19 @@ final class Fallen {
         }
     }
 
+    /** A ragdoll may lie closer to a wall than someone on their feet fits. A player's own game steps them out. */
+    static void stepOut(LivingEntity body) {
+        if (body instanceof Player || body.level().noCollision(body)) return;
+        var middle = body.getBoundingBox().getCenter();
+        float wide = body.getBbWidth(), high = body.getBbHeight();
+        body.level().findFreePosition(body, Shapes.create(AABB.ofSize(middle.add(0, 0.25, 0), 1.4, 0.6, 1.4)), middle, wide, high, wide)
+                .ifPresent(free -> body.setPos(free.subtract(0, high / 2, 0)));
+    }
+
     private void rise(Vec3 way) {
         calm = asleep || way.length() * 20 < 0.5 ? calm + 1 : 0;
         if (stuck() || Carry.of(body) != null || calm < BREATHER * (1 + 2 * Vitals.get(body, "vital.pain")) && age < LONGEST) return;
+        stepOut(body);
         mark(body, Vitals.TUMBLE, 0);
         if (body instanceof ServerPlayer p) Vitals.react(p, "wake", 1.6f * Vitals.pace(p));
         leave();

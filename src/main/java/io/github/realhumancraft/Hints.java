@@ -111,11 +111,11 @@ final class Hints {
             for (var a : Keys.ALL) {
                 String hint = a.hint().apply(player);
                 if (hint == null || !claimed.add(a.key().getKey()) || hint.isEmpty() || a.key().isUnbound()) continue;
-                boolean urgent = a.name().equals("pull");
+                boolean urgent = a.name().startsWith("pull");
                 var row = new Row(a.key(), urgent && player.isShiftKeyDown(), hint, urgent);
                 if (hint.equals("watch")) watch = row;
                 else add(all, taken, row);
-                if (urgent && !player.isShiftKeyDown()) add(all, taken, new Row(a.key(), true, "snap", true));
+                if (a.name().equals("pull") && !player.isShiftKeyDown()) add(all, taken, new Row(a.key(), true, "snap", true));
             }
             for (var hand : InteractionHand.values()) items(mc, hand, all, taken);
             if (watch != null) add(all, taken, watch);

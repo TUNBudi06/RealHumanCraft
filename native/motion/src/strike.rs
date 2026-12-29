@@ -48,6 +48,10 @@ const RIPOSTE: i32 = 11;
 const DODGE_BACK: i32 = 12;
 const DODGE_LEFT: i32 = 13;
 const DODGE_RIGHT: i32 = 14;
+/// Hauling something out that is stuck: the hand takes hold at the mark and tugs.
+const HEAVE: i32 = 15;
+/// Tugs of one haul.
+const TUGS: f32 = 3.0;
 
 /// What a move does with the body.
 #[derive(Clone, Copy, PartialEq)]
@@ -71,6 +75,7 @@ enum Shape {
     DodgeBack,
     DodgeLeft,
     DodgeRight,
+    Heave,
 }
 
 /// The whole body at one moment.
@@ -205,6 +210,7 @@ fn shape(class: usize, m: i32) -> Shape {
         DODGE_BACK => return DodgeBack,
         DODGE_LEFT => return DodgeLeft,
         DODGE_RIGHT => return DodgeRight,
+        HEAVE => return Heave,
         _ => {}
     }
     let six = match class {
@@ -335,6 +341,8 @@ fn keys(class: usize, m: i32) -> [Key; 3] {
             let k = Key { twist, lean, drop, lunge, feet, ..g };
             [Key { feet: [feet[0] - g.feet[0], feet[1] - g.feet[1]], ..k }; 3]
         }
+        // Written in Plan::new, where it is known how far the handle is.
+        Shape::Heave => [g; 3],
         Shape::Bash => [
             key(v(8.0, 22.0, 7.0), v(0.3, 1.0, 0.0), 0.6, 0.0, 1.0, -1.0, [0.0, 0.0]),
             key(v(1.0, 23.0, 12.0), v(0.0, 0.4, 1.0), -0.35, 0.25, 1.5, 3.0, [0.0, 3.0]),
@@ -389,6 +397,7 @@ struct Plan {
     keys: [Key; 3],
     guard: Key,
     lengths: [f32; 4],
+    heaves: bool,
 }
 
 /// Where the eyes are, as the keys count.
@@ -400,6 +409,16 @@ impl Plan {
     fn new(class: usize, m: i32, speed: f32, clumsy: f32, charge: f32, pitch: f32, dist: f32, seed: f32) -> Plan {
         let g = guard(class);
         let mut keys = keys(class, m);
+        if shape(class, m) == Shape::Heave {
+            // The hand goes to the handle, as far as the arm gets, and comes back with it; the weight goes back.
+            let way = v(0.0, -pitch.sin(), pitch.cos());
+            let mark = EYE + way * dist.min(20.0);
+            let low = pitch.max(0.0);
+            let hold = Key { hand: mark, blade: way, other: mark + v(-4.0, -1.0, -1.0), twist: -0.2, lean: 0.15 + 0.3 * low, drop: 1.2 + 3.0 * low, lunge: 2.5, feet: [g.feet[0], g.feet[1] + 2.0], ..g };
+            let out = Key { hand: mark + v(3.0, 2.0, -7.0), other: mark + v(-4.0, -3.0, -3.0), twist: 0.5, lean: -0.3 + 0.3 * low, lunge: -2.5, drop: hold.drop + 1.8, ..hold };
+            // The speed is the ticks the haul takes.
+            return Plan { class, keys: [hold, hold, out], guard: g, lengths: [6.0, speed.clamp(8.0, 200.0), 5.0, 7.0], heaves: true };
+        }
         // What is no blow is aimed at nothing and takes its own time, whatever is held.
         let posed = match shape(class, m) {
             Shape::Guard => Some([3.0, 0.5, 0.5, 4.0]),
@@ -408,7 +427,7 @@ impl Plan {
             _ => None,
         };
         if let Some(lengths) = posed {
-            return Plan { class, keys, guard: g, lengths };
+            return Plan { class, keys, guard: g, lengths, heaves: false };
         }
         // No two blows are quite the same, and a bad hand makes them wide.
         let wobble = |n: f32| v((seed * 37.0 + n).sin(), (seed * 71.0 + n).sin(), (seed * 53.0 + n).sin()) * (0.7 + 2.0 * clumsy);
@@ -462,13 +481,26 @@ impl Plan {
         let slow = if matches!(shape, Shape::Kick | Shape::Knee) { 1.6 } else { 1.0 };
         // An answer to a parry comes quicker than any blow of your own.
         let slow = if shape == Shape::Riposte { 0.75 } else { slow };
-        Plan { class, keys, guard: g, lengths: lengths(speed, clumsy, charge).map(|t| t * slow) }
+        Plan { class, keys, guard: g, lengths: lengths(speed, clumsy, charge).map(|t| t * slow), heaves: false }
     }
 
     /// The body `t` ticks after the move began, starting at `from`.
     fn at(&self, from: &Key, t: f32) -> Key {
         let [w, s, f, r] = self.lengths;
         let [wound, hit, past] = &self.keys;
+        // It gives a little with each tug and comes free at the end.
+        if self.heaves && t >= w && t < w + s + f {
+            // The hands stay near the handle until it comes free; it is the weight that goes back.
+            let held = |a: V3, b: V3| a + (b - a) * 0.2;
+            let tug = Key { hand: held(wound.hand, past.hand), other: held(wound.other, past.other), ..*past };
+            let part = |u: f32| Key::mix(wound, &tug, u);
+            return if t < w + s {
+                let u = (t - w) / s;
+                part(0.3 * u + 0.8 * (u * TUGS * PI).sin().abs() * (1.0 - 0.4 * u))
+            } else {
+                Key::mix(&part(0.3), past, smooth((t - w - s) / f))
+            };
+        }
         if t < w {
             Key::mix(from, wound, smooth(t / w))
         } else if t < w + s {
@@ -502,7 +534,7 @@ pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
         return None;
     }
     let pitch = pitch.clamp(-FRAC_PI_2, FRAC_PI_2);
-    let plan = Plan::new(class, if m >= ELBOW { m.min(DODGE_RIGHT) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
+    let plan = Plan::new(class, if m >= ELBOW { m.min(HEAVE) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
     let mut key = if m < 0 {
         let mut g = plan.guard;
         // Weight goes from foot to foot, and the point is never quite still.
@@ -537,6 +569,36 @@ pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
     pose(plan.class, m, &key, if side < 0.0 { -1.0 } else { 1.0 }, out);
     out[47..51].copy_from_slice(&plan.lengths);
     Some(STRIKE_OUT)
+}
+
+/// What a blade can stay in.
+const BONE: i32 = 1;
+const SHIELD_WOOD: i32 = 2;
+const WOOD: i32 = 3;
+
+/// Whether an edge or point stays in what it met, and then how far in, in blocks. Input: what it met (flesh, bone,
+/// shield, wood), 1 for a stab, 1 for an axe's head, how deep it met (-1 to 1), the sharpness level, the share of its
+/// wear, the charge and a roll of 0 to 1.
+pub fn stick(input: &[f32]) -> Option<f32> {
+    let [met, stabs, axe, deep, sharp, wear, charge, roll]: [f32; 8] = input.get(..8)?.try_into().ok()?;
+    if !input.iter().all(|x| x.is_finite()) {
+        return None;
+    }
+    let (met, stabs, deep, charge) = (met as i32, stabs > 0.5, deep.clamp(0.0, 1.0), charge.clamp(0.0, 1.0));
+    // A dull edge drags and stays; a keen one slides out again.
+    let dull = (1.0 - 0.1 * sharp + 0.5 * wear).clamp(0.4, 1.5);
+    let head = if axe > 0.5 { 1.4 } else { 1.0 };
+    let heavy = ((charge - 0.35) / 0.65).max(0.0);
+    let chance = match met {
+        SHIELD_WOOD => 0.45 * heavy * head,
+        WOOD if deep > 0.3 => (0.12 + 0.4 * charge) * head,
+        WOOD => 0.0,
+        // A light cut hardly ever.
+        _ if stabs => 0.4 * (deep - 0.6).max(0.0) + 0.35 * charge * deep,
+        BONE => 0.4 * heavy * deep * head + 0.004,
+        _ => 0.004,
+    };
+    (roll < chance * dull).then(|| 0.1 + 0.16 * deep + 0.08 * charge)
 }
 
 /// From the model's right-up-ahead keys to the space of its parts.
@@ -580,7 +642,18 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
             let local = (arm * fore).conj().turn(want);
             let cos = HELD.dot(local).clamp(-1.0, 1.0);
             // Turned a little about its own length, or from behind the eye only the thin edge is seen.
-            let wrist = about(local.unit_or(HELD), 0.7) * about(HELD.cross(local).unit_or(v(1.0, 0.0, 0.0)), cos.acos());
+            let mut wrist = about(local.unit_or(HELD), 0.7) * about(HELD.cross(local).unit_or(v(1.0, 0.0, 0.0)), cos.acos());
+            // Where that still leaves the edge to the eye mid-swing, the flat turns towards it, as much as it must.
+            let along = want.unit_or(HELD);
+            let across = |p: V3| (p - along * p.dot(along)).unit_or(v(1.0, 0.0, 0.0));
+            let seen = across(model(EYE) - (grip + along * (blade(class) * 0.5)));
+            let flat = across((arm * fore * wrist).turn(v(1.0, 0.0, 0.0)));
+            let turn = along.dot(seen.cross(flat)).atan2(seen.dot(flat));
+            // The angle from the eye at which the flat is left: the same from either side, so it never flips over.
+            let goal = 0.7f32;
+            let short = (goal - turn + PI).rem_euclid(2.0 * PI) - PI;
+            let much = smooth((0.6 - turn.cos().abs()) / 0.35);
+            wrist = about((arm * fore).conj().turn(along), short * much) * wrist;
             put(out, 37, wrist.v);
             out[40] = wrist.w;
             put(out, 41, grip);
@@ -668,9 +741,18 @@ mod tests {
     }
 
     #[test]
+    fn a_light_cut_hardly_sticks_and_a_heavy_one_into_bone_often() {
+        let often = |met: f32, stabs: f32, charge: f32| (0..1000).filter(|&i| stick(&[met, stabs, 0.0, 1.0, 0.0, 0.0, charge, i as f32 / 1000.0]).is_some()).count();
+        assert!(often(0.0, 0.0, 0.0) < 10 && often(1.0, 0.0, 0.0) < 10);
+        assert!(often(1.0, 0.0, 1.0) > 300 && often(0.0, 1.0, 1.0) > 300 && often(0.0, 1.0, 0.0) < 250);
+        assert!(often(2.0, 0.0, 0.0) == 0 && often(2.0, 0.0, 1.0) > 300 && often(3.0, 0.0, 1.0) > 300);
+        assert_eq!(stick(&[0.0, f32::NAN, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0]), None);
+    }
+
+    #[test]
     fn every_class_and_move_is_finite_in_every_condition() {
         for class in 0..CLASSES {
-            for m in -1..=DODGE_RIGHT {
+            for m in -1..=HEAVE {
                 for (clumsy, charge, pitch, side) in [(0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.5, -1.0), (0.5, 0.0, -1.5, 1.0)] {
                     for t in 0..80 {
                         let mut i = input(class, m, t as f32 * 0.7);

@@ -33,6 +33,7 @@ final class Keys {
 
     static final List<Action> ALL = List.of(
             new Action("put_down", Senses.CARRY, Keys::carrying, p -> PacketDistributor.sendToServer(new Carry.Ask(p.isShiftKeyDown()))),
+            new Action("pull_weapon", Senses.GRAB, Keys::weapon, p -> PacketDistributor.sendToServer(new Actions.Grab(false))),
             new Action("pull", Senses.GRAB, p -> !busy(p) && Actions.next(p, net.minecraft.world.item.ItemStack.EMPTY) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
                     p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
             new Action("drag", Senses.CARRY, Keys::reach, p -> PacketDistributor.sendToServer(new Carry.Ask(false))),
@@ -69,6 +70,10 @@ final class Keys {
 
     private static boolean busy(Player player) {
         return Works.busy(player) || Vitals.get(player, Dressing.KEY) > 0;
+    }
+
+    private static String weapon(LocalPlayer player) {
+        return !busy(player) && !Fighting.busy(player) && Wedged.aimed(player) != null ? "pull_weapon" : null;
     }
 
     private static String carrying(LocalPlayer player) {

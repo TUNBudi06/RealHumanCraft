@@ -75,7 +75,7 @@ final class Actions {
 
         /** Something one can do to the dead. */
         boolean forDead() {
-            return this == EXAMINE || this == CPR || this == SAW;
+            return this == EXAMINE || this == CPR || this == SAW || this == PULL;
         }
     }
 
@@ -344,10 +344,13 @@ final class Actions {
     }
 
     static void grab(ServerPlayer player, boolean snap) {
+        // A weapon someone looks at comes before what is in their own body.
+        if (Wedged.grab(player)) return;
         var all = Stuck.of(player);
         if (all.isEmpty()) return;
         if (all.stream().noneMatch(Stuck::whole)) player.displayClientMessage(Component.translatable("realhumancraft.needsTool"), true);
         // A stinger has no shaft to break.
+        else if (next(player, ItemStack.EMPTY).weapon()) start(player, player, Kind.PULL, InteractionHand.MAIN_HAND);
         else start(player, player, next(player, ItemStack.EMPTY).sting() ? Kind.PULL : snap ? Kind.SNAP : player.getRandom().nextFloat() < BREAKS ? Kind.BREAK : Kind.PULL, InteractionHand.MAIN_HAND);
     }
 
@@ -451,7 +454,7 @@ final class Actions {
             player.displayClientMessage(Component.translatable("realhumancraft.prostheticFirst"), true);
             return false;
         }
-        if (kind == null || target == null || !target.isAlive() && kind != Kind.SAW || Vitals.useless(player, hand)) return false;
+        if (kind == null || target == null || !target.isAlive() && kind != Kind.SAW && kind != Kind.PULL || Vitals.useless(player, hand)) return false;
         String region = ask.region.isEmpty() ? null : ask.region;
         if (region != null && !fits(kind, target, region)) return false;
         // Aiming counts only where there is something for the item to do, or a healthy part would swallow it.
@@ -538,7 +541,7 @@ final class Actions {
         steps &= stepped(kind, target, region);
         if (kind == Kind.BANDAGE && !steps && Vitals.get(target, region + ".bandage") > 0.02f) kind = Kind.UNWRAP;
         if (kind == Kind.TOURNIQUET && Vitals.get(target, region + ".tourniquet") > 0 || wears(kind, target, region)) kind = Kind.UNTIE;
-        float ticks = arrow != null ? (SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f)) * (tool.is(Things.TWEEZERS) ? 1.5f : 1)
+        float ticks = arrow != null ? (SHALLOW + DEEPER * Math.max(0, arrow.depth() - 0.08f)) * (tool.is(Things.TWEEZERS) ? 1.5f : 1) * (arrow.bone() ? 1.7f : 1)
                 : kind == Kind.SAW && !target.isAlive() ? CORPSE_SAWS : kind.ticks, pace = Vitals.pace(player) * Gait.pace(player);
         var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth(), steps);
         var running = new Running(player, target, what, hand);
@@ -1089,7 +1092,15 @@ final class Actions {
     /** Takes an arrow out. The deeper it was, the more it tears and hurts; tweezers are the gentlest. */
     private static void draw(ServerPlayer player, LivingEntity body, ItemStack tool, float rough) {
         var one = next(body, tool);
-        if (one == null) return;
+        if (one != null) drawn(player, body, tool, one, rough);
+    }
+
+    /** Hauled out by someone's bare hands, a mob's too, or kicked loose. */
+    static void drawn(LivingEntity player, LivingEntity body, Stuck one, float rough) {
+        drawn(player, body, ItemStack.EMPTY, one, rough);
+    }
+
+    private static void drawn(LivingEntity player, LivingEntity body, ItemStack tool, Stuck one, float rough) {
         boolean fine = tool.is(Things.TWEEZERS), bare = !fine && !tool.is(Things.TONGS);
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
         all.remove(all.lastIndexOf(one));
@@ -1101,7 +1112,8 @@ final class Actions {
         open(body, one.region(), rough * (bare ? 0.35f + one.depth() : fine ? 0.02f + 0.2f * one.depth() : 0.06f + 0.4f * one.depth()));
         float hurts = dulled(body, one.region(), rough * (fine ? 0.05f + 0.5f * one.depth() : (bare ? 0.3f : 0.15f) + one.depth()));
         add(body, "vital.pain", hurts, Math.max(0.7f, Vitals.get(body, "vital.pain")));
-        if (one.whole() && one.returns()) player.getInventory().placeItemBackInInventory(one.item().copy());
+        if (one.weapon()) Wedged.give(player, one.item());
+        else if (one.whole() && one.returns() && player instanceof ServerPlayer p) p.getInventory().placeItemBackInInventory(one.item().copy());
         sound(body, SoundEvents.SLIME_BLOCK_BREAK);
         if (body instanceof ServerPlayer other && other != player && hurts > 0 && Vitals.get(body, one.region() + ".numb") < 0.5f) {
             var anatomy = Anatomy.of(body);
@@ -1114,7 +1126,7 @@ final class Actions {
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
         for (int i = all.size() - 1; i >= 0; i--) {
             var s = all.get(i);
-            if (!s.whole() || s.sting()) continue;
+            if (!s.whole() || s.sting() || s.weapon()) continue;
             all.set(i, new Stuck(s.item(), s.region(), s.point(), s.way(), s.depth(), false, false));
             Stuck.set(body, all);
             open(body, s.region(), tear);

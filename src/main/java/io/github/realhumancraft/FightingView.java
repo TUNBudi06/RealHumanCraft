@@ -213,9 +213,13 @@ public final class FightingView {
         var arm = Fighting.Arm.of(stack);
         if (view.held != stack.getItem()) {
             view.held = stack.getItem();
-            view.blow = null;
-            view.up = view.was = 0;
-            if (arm.draw > 0 && arm != Fighting.Arm.BOW && arm != Fighting.Arm.IMPROVISED) {
+            // A blade that stayed behind, or one just hauled out: the arm goes on as it was.
+            boolean goesOn = stack.isEmpty() || view.blow != null && view.blow.numbers[Fighting.MOVE] == Fighting.HEAVE;
+            if (!goesOn) {
+                view.blow = null;
+                view.up = view.was = 0;
+            }
+            if (!goesOn && arm.draw > 0 && arm != Fighting.Arm.BOW && arm != Fighting.Arm.IMPROVISED) {
                 var numbers = numbers(body, arm, Fighting.DRAW);
                 numbers[Fighting.SPEED] = 20f / Math.max(arm.draw, 8);
                 view.blow = new Fighting.Blow(numbers, true, 0);

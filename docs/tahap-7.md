@@ -46,7 +46,6 @@ Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); 
 
 ## Yang tersisa
 
-- 7b yang belum: senjata tertancap (badan, perisai, kayu) dan mencabutnya; mob pintar (membaca ancang-ancang, menangkis, mengitari, bergiliran, kabur pincang) di crate `mind`.
 - 7c: melempar, gulat, cekik, pukulan penghabisan (`Fighting.press`).
 - 7d: jongkok, tiarap, duduk, panjat.
 - 7e: item 3D. Tahap ini memakai model item yang ada.
@@ -71,4 +70,22 @@ Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); 
 - Pukulan keras ke lengan bawah yang memegang senjata, atau patah, menjatuhkannya sebagai barang biasa.
 - Jeda sekejap saat kena, pandangan tersentak, bunyi daging, tulang, kayu, logam, atau zirah (`hitStop`, `hitSounds`, `shake` di pengaturan klien).
 - Kena dari belakang atau saat tidur lebih parah. Mob lebih sering meleset dalam gelap.
-- Pukulan tidak lagi melempar orang: dorongan dibatasi, hanya ledakan yang melempar.
+- Pukulan tidak lagi melempar orang: dorongan dibatasi, hanya ledakan yang melempar. Pukulan apa pun tidak mengangkat kaki lebih dari sekitar 0,3 blok; Knockback mendorong lebih jauh sepanjang tanah. Belum dibatasi: lemparan golem dan hoglin.
+- Perisai di tangan kedua yang diangkat sesaat sebelum kena juga parry; selain itu blok vanilla seperti biasa.
+- Serangan yang menunggu jeda jaringan hanya mendarat dengan senjata yang mengayunnya.
+
+## Senjata tertancap
+
+- Tusukan dalam atau pukulan berat (pedang, kapak, pisau, tombak, dua tangan) bisa tertinggal di badan (lebih sering di tulang), di perisai, atau di kayu kalau ayunannya luput. Potongan ringan hampir tidak pernah. Peluang dan dalamnya dihitung `strike.rs` dari dalam luka, Sharpness, keausan, tenaga, dan apa yang kena. Kreatif tidak pernah.
+- Blok yang bisa menahan bilah: tag `realhumancraft:catches_blades`.
+- Barangnya pindah saat itu juga dari tangan ke satu tempat saja: daftar tertancap di badan, atau entitas `lodged` (kayu dan perisai). Kalau tempatnya hilang (badan dibuang, anggota badan putus, `bodysim heal`, blok dihancurkan, perisai disimpan, pemegangnya mati) barangnya jatuh dan tidak pernah hilang sendiri. Jadi tidak bisa tergandakan atau lenyap.
+- Cabut dengan tombol yang sama seperti mencabut panah (G), dengan membidik senjatanya; siapa saja boleh. Badan yang rebah dicabut sambil berlutut; yang berdiri, perisai, dan kayu disentak sambil berdiri: tiap sentakan berat badan ke belakang, lutut menekuk, dan bilahnya mengendur sedikit. Senjata di badan rebah dipegang dua tangan. Di tulang lebih lama. Luka berdarah lagi saat bilahnya keluar. Tendangan ke badan menjatuhkan senjatanya.
+- Mob mencabut senjatanya sendiri kalau dekat, sementara itu bertangan kosong.
+
+## Mob pintar
+
+Skeleton, piglin, dan illager bersenjata jarak dekat (bukan zombie, penyihir, atau pemanah). Diputuskan `native/mind/src/melee.rs` sekali jalan untuk semuanya: membaca ancang-ancang lalu menangkis, parry, atau mundur menurut kepandaiannya; paling banyak dua menyerang satu sasaran sekaligus, yang lain mengitari di samping dan belakang; menunggu celah setelah ayunan yang luput; yang luka parah kabur dan bersembunyi. Kepandaian dan nyali dari UUID per jenis, kepandaian ikut tingkat kesulitan. 40 mob sekitar 0,04 ms sekali pikir (tiap 2 tick). Sakelar server **`cleverMobs`** (bawaan nyala); mati juga kalau `combat = false`.
+
+- Illager tidak memakai model manusia: ancang-ancang dan tangkisnya digambar di lengannya, tapi lebih kaku daripada skeleton.
+- Saat menyentak senjata di kayu atau perisai, tangan bisa berhenti sedikit di bawah gagang yang mencuat ke samping.
+- Berlutut mencabut dari badan rebah memakai gerak mencabut panah dengan dua tangan; genggamannya belum selalu pas di gagang.

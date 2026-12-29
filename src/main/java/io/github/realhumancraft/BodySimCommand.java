@@ -457,6 +457,7 @@ final class BodySimCommand {
         if (!(target instanceof LivingEntity victim)) return 0;
         victim.removeData(Injuries.STATE);
         victim.removeData(Marks.MARKS);
+        Stuck.drop(victim);
         victim.removeData(Stuck.STUCK);
         victim.removeData(Exam.LAST);
         if (victim instanceof Player) victim.removeEffect(MobEffects.CONFUSION);

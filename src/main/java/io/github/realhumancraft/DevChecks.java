@@ -294,9 +294,16 @@ final class DevChecks {
             }
             var camera = (Entity) mc.player;
             if (scene.name.startsWith("fight_")) {
-                mc.player.setYRot(0);
-                mc.player.yHeadRot = mc.player.yBodyRot = 0;
-                mc.player.setXRot(scene.name.equals("fight_kick") ? 40 : 8);
+                // Until it goes beside who lies, the lying scene looks the usual way; then the teleport's way holds.
+                if (!scene.name.equals("fight_wedge_lying") || n <= PAUSE + DRAWN + 70) {
+                    mc.player.setYRot(0);
+                    mc.player.yHeadRot = mc.player.yBodyRot = 0;
+                } else {
+                    // A body turns after the head only when it walks.
+                    mc.player.yBodyRot = mc.player.yHeadRot = mc.player.getYRot();
+                }
+                mc.player.setXRot(scene.name.equals("fight_kick") ? 40 : scene.name.equals("fight_wedge_lying") && n > PAUSE + DRAWN + 20 ? 45 : 8);
+                Wedged.roll = scene.name.startsWith("fight_wedge") ? 0 : -1;
                 if (outside) {
                     // Seen from the side by a stand, so that the blow goes on as aimed.
                     for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.decoration.ArmorStand) camera = e;
@@ -853,6 +860,44 @@ final class DevChecks {
             String[] words = command.split(" ");
             int since = n - PAUSE - DRAWN, at = 1 + since / AGAIN;
             if (since < 0 || since % AGAIN != 0 || at >= words.length) continue;
+            // "w" waits, "grab" takes hold of what is stuck, "kill" drops whoever carries it.
+            if (words[at].equals("w")) continue;
+            // "near" goes beside whoever fell with it; the client has to have got there before "grab".
+            if (words[at].equals("near")) {
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(6), e -> Wedged.in(e) != null && Fallen.of(e) != null)) {
+                        var spot = Fallen.of(body).at(Anatomy.of(body).regions().indexOf(Wedged.in(body).region()));
+                        // On the side the handle points to, facing it.
+                        var out = spot.subtract(Fallen.of(body).at(Anatomy.of(body).regions().indexOf(Wedged.in(body).region().replace("forearm", "upper_arm")))).multiply(1, 0, 1).normalize();
+                        var stand = spot.subtract(out.scale(1.2));
+                        float yaw = (float) Math.toDegrees(Math.atan2(-out.x, out.z));
+                        p.connection.teleport(stand.x, p.getY(), stand.z, yaw, 55);
+                        // Seen from the side of that line.
+                        for (var seen : p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(8)))
+                            seen.moveTo(spot.x - out.z * 2.4, p.getY() + 1.6, spot.z + out.x * 2.4, (float) Math.toDegrees(Math.atan2(-out.z, -out.x)) - 90, 28);
+                    }
+                });
+                continue;
+            }
+            if (words[at].equals("grab")) {
+                server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    for (var in : p.serverLevel().getEntitiesOfClass(Lodged.class, p.getBoundingBox().inflate(4))) p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, in.position().add(0, 0.2, 0));
+                    for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> Wedged.in(e) != null && Fallen.of(e) != null)) p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, body.getBoundingBox().getCenter());
+                    Wedged.grab(p);
+                });
+                continue;
+            }
+            if (words[at].equals("kill")) {
+                player.connection.sendCommand("kill @e[type=husk]");
+                continue;
+            }
+            // "h3" gathers a heavy one, "go" lets it loose.
+            if (words[at].startsWith("h") || words[at].equals("go")) {
+                PacketDistributor.sendToServer(new Fighting.Press(words[at].equals("go") ? Fighting.LET_GO : Integer.parseInt(words[at].substring(1))));
+                continue;
+            }
             PacketDistributor.sendToServer(new Fighting.Press(Integer.parseInt(words[at])));
             PacketDistributor.sendToServer(new Fighting.Press(Fighting.LET_GO));
         }

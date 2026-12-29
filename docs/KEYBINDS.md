@@ -9,6 +9,7 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 | Aksi | Bawaan | Jalan kalau | Urutan di tombol itu |
 |---|---|---|---|
 | Turunkan / panggul tubuh yang dibawa (jongkok: lepas; kalau dipanggul: lempar) | G | sedang membawa tubuh | 1 |
+| Cabut senjata yang tertancap di badan, perisai, atau kayu yang dibidik | G | ada senjata tertancap dalam bidikan, tidak pingsan | 2, mendahului cabut panah |
 | Cabut panah di badan sendiri (jongkok: patahkan batangnya) | G | ada panah utuh, tangan bisa dipakai, tidak sedang sibuk | 2 |
 | Seret tubuh di dekatmu, atau ambil potongan tubuh | G | ada tubuh lemas dalam jangkauan, tidak jongkok, bisa berjalan, masih punya lengan | 3 |
 | Usap darah di muka | G | ada darah di layar, tidak pingsan | 4 |
@@ -19,6 +20,8 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 | Lirik jam tangan | B | memakai jam, tidak rebah, tidak sibuk | |
 | Panel info mesin | F7 | selalu | |
 | Tangkis atau parry (tahan); dengan S, A, atau D: menghindar | R | tanpa perisai di tangan kedua, pertarungan menyala | |
+
+Dengan perisai, klik kanan yang baru diangkat sesaat sebelum kena juga parry.
 
 Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya terpenuhi di antara aksi pada tombol itu. Kalau tidak ada yang terpenuhi, aksi pertama di tombol itu tetap dikirim dan server yang menolak dengan pesannya sendiri. Aksi yang diberi tombol sendiri jalan di tombol itu saja. Server selalu memeriksa ulang.
 

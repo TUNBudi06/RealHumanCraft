@@ -105,7 +105,7 @@ final class Pieces {
         piece.setData(Injuries.STATE, state);
         var marks = Marks.of(body).stream().filter(m -> parts.contains(m.region())).toList();
         if (!marks.isEmpty()) piece.setData(Marks.MARKS, marks);
-        var stuck = Stuck.of(body).stream().filter(s -> parts.contains(s.region())).toList();
+        var stuck = Stuck.of(body).stream().filter(s -> parts.contains(s.region()) && !s.weapon()).toList();
         if (!stuck.isEmpty()) Stuck.set(piece, stuck);
         if (held != null) {
             held.add(piece);

@@ -148,11 +148,16 @@ final class NativeEngine {
     /** A blow or a stance, in place: see Fighting. */
     static native int motionStrike(ByteBuffer buffer);
 
+    /** Whether a blade stays in what it met; see Wedged.java. */
+    static native int motionStick(ByteBuffer buffer);
+
     /** Turns an arm so that its hand is at x, y, z from the shoulder, side 1 for the right one: becomes x, y, z, elbow. */
     static native int armReach(ByteBuffer buffer);
 
     /** The end of a severed limb; see native/gore/src/lib.rs. Returns the floats written. */
     static native int mindThink(ByteBuffer input, int used, ByteBuffer output, int room);
+
+    static native int mindMelee(ByteBuffer input, int used, ByteBuffer output, int room);
 
     static native int mindStep(ByteBuffer floors, int side, int start, int goal, float x, float z);
 

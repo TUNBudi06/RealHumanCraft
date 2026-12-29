@@ -69,7 +69,7 @@ public final class OwnBody {
 
     /** Whether the camera goes where your head is. Work is watched from where Minecraft has your eyes, which shows more of it. */
     static boolean atHead(Entity entity) {
-        return shown() && !(entity instanceof LocalPlayer player && Works.hides(player));
+        return shown() && !(entity instanceof LocalPlayer player && Works.over(player));
     }
 
     /** Your body around your own camera: no flames or boxes of it belong in the view. */
@@ -120,16 +120,16 @@ public final class OwnBody {
         size(m, 0);
         if (ragdoll) return;
         // At work the eyes are over the middle of the chest, so the trunk steps back to show the job.
-        if (Works.hides(player)) {
+        if (Works.over(player)) {
             trunk = m.body.z;
             m.body.z += 8;
             m.jacket.z = m.body.z;
         }
         // The body goes a little out of the way of the eyes; this moves it, not them.
-        float low = Motion.crawling(player, partial), busy = Works.hides(player) ? 1 : Motion.holding(player, partial);
+        float low = Motion.crawling(player, partial), busy = Works.over(player) ? 1 : Motion.holding(player, partial);
         // The eyes are over the chest, which would hide the rest. Looking down, the legs come forward and the trunk
         // stays back, so that you see yourself as you would by leaning your head out.
-        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.hides(player) || FightingView.holds(player) && !FightingView.kicks(player) ? 0
+        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.over(player) || FightingView.holds(player) && !FightingView.kicks(player) ? 0
                 : Mth.clamp((player.getViewXRot(partial) - 20) / 25, 0, 1) * (1 - low);
         if (down > 0) {
             if (Float.isNaN(trunk)) trunk = m.body.z;
@@ -143,8 +143,8 @@ public final class OwnBody {
             arm.z += 5 * down;
             arm.xRot -= 0.35f * down;
         }
-        // Your own chest would hide the foot that kicks.
-        if (FightingView.kicks(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
+        // Your own chest would hide the foot that kicks, or what you pull out of whoever lies there.
+        if (FightingView.kicks(player) || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
         hold(player, m, pose, partial);
         for (var pair : new ModelPart[][] {{m.rightSleeve, m.rightArm}, {m.leftSleeve, m.leftArm}}) {
             pair[0].copyFrom(pair[1]);
@@ -211,7 +211,7 @@ public final class OwnBody {
 
     /** Puts the arms where your hands belong in your view; whatever else an arm does is left alone. */
     private static void hold(LocalPlayer player, PlayerModel<?> m, PoseStack pose, float partial) {
-        if (!Engine.Part.MOTION.ready() || Works.hides(player) || player.isSleeping() || Reactions.low(player) || player.isVisuallyCrawling() && !player.isVisuallySwimming()) return;
+        if (!Engine.Part.MOTION.ready() || Works.over(player) || player.isSleeping() || Reactions.low(player) || player.isVisuallyCrawling() && !player.isVisuallySwimming()) return;
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         Matrix4f back = pose.last().pose().invert(new Matrix4f());
         float pitch = player.getViewXRot(partial);

@@ -328,6 +328,16 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionStrike(e
     })
 }
 
+/// Whether a blade stays in what it met: rhc_motion::stick. Returns 1 and writes the depth in blocks, or -1 for no.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionStick(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let [depth] = [rhc_motion::stick(floats(&env, &buffer, 8)?).unwrap_or(-1.0)];
+        floats_mut(&env, &buffer, 1)?[0] = depth;
+        Some(1)
+    })
+}
+
 /// Where hands and tools are during a piece of medical work, in place: rhc_motion::work. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionWork(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
@@ -367,6 +377,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindThink(
     guarded(Part::Mind, || {
         let input = floats(&env, &input, used.try_into().ok()?)?;
         rhc_mind::think(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
+/// One think of every armed mob in a fight: rhc_mind::melee. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindMelee(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::melee(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
     })
 }
 

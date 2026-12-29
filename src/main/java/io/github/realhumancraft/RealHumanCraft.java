@@ -156,7 +156,7 @@ public final class RealHumanCraft {
                 e.getRelevantPlayers().forEach(p -> {
                     PacketDistributor.sendToPlayer(p, Skeletons.payload(), Marks.Layout.of(Anatomy.of(p)));
                     // Whoever runs the world in the same program has them already.
-                    if (!p.server.isSingleplayerOwner(p.getGameProfile()) && p.connection.hasChannel(Anatomy.Files.TYPE)) PacketDistributor.sendToPlayer(p, new Anatomy.Files(Anatomy.FILES.pages()));
+                    if (!p.server.isSingleplayerOwner(p.getGameProfile()) && Net.listens(p, Anatomy.Files.TYPE)) PacketDistributor.sendToPlayer(p, new Anatomy.Files(Anatomy.FILES.pages()));
                 }));
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
@@ -182,7 +182,13 @@ public final class RealHumanCraft {
                 Tumbles.tick(e.getServer());
                 Fallen.tick(e.getServer());
             });
-            timed(Cost.FIGHTING, () -> Fighting.tick(e.getServer()));
+            timed(Cost.FIGHTING, () -> {
+                Fighting.tick(e.getServer());
+                Wedged.tick(e.getServer());
+            });
+            timed(Cost.MIND, () -> {
+                Clever.tick(e.getServer());
+            });
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
             timed(Cost.MIND, () -> Undead.tick(e.getServer()));
             timed(Cost.ACTIONS, () -> {
@@ -218,6 +224,8 @@ public final class RealHumanCraft {
             Journal.clear();
             Fallen.clear();
             Fighting.clear();
+            Wedged.clear();
+            Clever.clear();
             Pieces.clear();
             Net.clear();
             Vitals.clear();
@@ -282,6 +290,13 @@ public final class RealHumanCraft {
             // Saved while holding a hand: nobody does now.
             Company.stop((ServerPlayer) e.getEntity());
             Dressing.settle((ServerPlayer) e.getEntity());
+        });
+        // Whatever removes a body for good, its death or a command, leaves the weapons in it behind.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
+            if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.getRemovalReason() != null && l.getRemovalReason().shouldDestroy()) Stuck.drop(l);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
+            if (!e.getLevel().isClientSide) Clever.join(e.getEntity());
         });
         NeoForge.EVENT_BUS.addListener(Dressing::onChange);
         NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {

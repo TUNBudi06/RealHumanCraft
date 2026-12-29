@@ -161,8 +161,12 @@ final class Net {
     /** To everyone who sees this body, and to itself. */
     static void tell(LivingEntity body, CustomPacketPayload what) {
         PacketDistributor.sendToPlayersTrackingEntity(body, what);
-        // Players that other mods or the tests make up have no game behind them.
-        if (body instanceof ServerPlayer p && p.connection != null && p.connection.getConnection().channel() != null && p.connection.hasChannel(what.type())) PacketDistributor.sendToPlayer(p, what);
+        if (body instanceof ServerPlayer p && listens(p, what.type())) PacketDistributor.sendToPlayer(p, what);
+    }
+
+    /** Whether there is a game behind this player that takes it: those that other mods or the tests make up have none. */
+    static boolean listens(ServerPlayer p, CustomPacketPayload.Type<?> type) {
+        return p.connection != null && p.connection.getConnection().channel() != null && p.connection.hasChannel(type);
     }
 
     static void onLost(ServerPlayer player, LivingEntity entity) {
@@ -232,8 +236,7 @@ final class Net {
             receiver.budget -= size;
             Traffic.BODIES.sent.add(size);
             watcher.setValue(level);
-            // Players that other mods or the tests make up have no game behind them.
-            if (!player.connection.hasChannel(Change.TYPE)) continue;
+            if (!listens(player, Change.TYPE)) continue;
             if (receiver.keys < NAMES.size()) {
                 PacketDistributor.sendToPlayer(player, new Keys(receiver.keys, List.copyOf(NAMES.subList(receiver.keys, NAMES.size()))));
                 receiver.keys = NAMES.size();
