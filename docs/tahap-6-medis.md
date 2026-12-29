@@ -66,6 +66,13 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - **Tanda:** satu per bagian, paling banyak 8 per tubuh, catatan 48 huruf, dibersihkan dan diperiksa server, disimpan, terlihat semua orang.
 - **Sorotan:** bagian di bawah bidikan menyala samar kalau item di tangan bisa mengobatinya; matikan di `regionHighlight`. Pada ragdoll hanya di dunia sendiri. Sorotannya tembus pandang dari depan maupun belakang model.
 
+## Sengatan lebah dan alergi (L1-22)
+
+- Lebah tidak menusuk seperti pisau: sengatnya tertinggal di bagian tubuh acak, dengan memar kecil (bengkak, merah, nyeri) dan sentakan. Sengat dicabut seperti panah (tombol cabut, tangan kosong, tang, layar tubuh), tidak bisa patah, tidak berdarah, tidak jadi item.
+- **Racun** (hanya pemain; pengganti efek racun lebah, jadi tidak dihitung dua kali): satu sengatan tidak berbahaya, belasan sekaligus bisa sesak dan pingsan. Sengat yang dibiarkan masih memompa racun 1-2 menit, jadi cepat dicabut lebih baik. Sengatan di kepala atau leher membuat napas berat beberapa menit.
+- **Alergi:** 5% pemain (`beeAllergyPercent` di config server, 0 mematikan), tetap untuk tiap pemain di tiap world. Separuhnya ringan (sesak lalu reda sendiri), separuhnya parah: napas menutup dan tekanan darah turun, pingsan sekitar 1,5 menit, mati kalau tidak disuntik epinefrin. Epinefrin menghentikannya; sengatan baru memulainya lagi. Reaksinya tercatat di riwayat pasien.
+- Angkanya di `native/physiology/src/tuning.rs`; kodenya `Stings.java`. Belum pernah dicoba dengan lebah sungguhan di permainan, dan sengat di badan belum difoto.
+
 ## Belum ada
 
 - Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
@@ -74,8 +81,9 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
+- Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
 - Kotak P3K, medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
-- Transplantasi, bius, sengatan lebah dan alergi, kursi roda, tas medis, tandu.
+- Transplantasi, bius, kursi roda, tas medis, tandu.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 
 ## Cara mencoba

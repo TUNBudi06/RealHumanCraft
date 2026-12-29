@@ -2,10 +2,32 @@
 
 use crate::body::Body;
 use crate::organ::Organ;
-use crate::tuning::STEP;
+use crate::tuning::*;
 use crate::vitals::*;
 
 impl Body<'_> {
+    /// Stingers go on pumping, swellings go down, and an allergy runs its course unless adrenaline stops it.
+    pub(crate) fn stung(&mut self) {
+        let v = &mut *self.v;
+        let mut pumped = v[STINGER] * STEP / STINGER_PUMPS;
+        if v[STINGER] - pumped < 0.001 {
+            pumped = v[STINGER];
+        }
+        v[STINGER] -= pumped;
+        v[VENOM] = (v[VENOM] + pumped).min(1.0);
+        v[THROAT] = (v[THROAT] - STEP / THROAT_LASTS).max(0.0);
+        if v[ADRENALINE] > 0.3 {
+            v[ALLERGY] = 0.0;
+        } else if v[ALLERGY] < 0.9 {
+            v[ALLERGY] = (v[ALLERGY] - STEP / ALLERGY_PASSES).max(0.0);
+        }
+        v[ANAPHYLAXIS] = if v[ALLERGY] > v[ANAPHYLAXIS] {
+            (v[ANAPHYLAXIS] + STEP / ALLERGY_RISES).min(v[ALLERGY])
+        } else {
+            (v[ANAPHYLAXIS] - STEP / ALLERGY_FADES).max(v[ALLERGY])
+        };
+    }
+
     pub(crate) fn clean_blood(&mut self) {
         let filter = self.average(Organ::Filter);
         let v = &mut *self.v;

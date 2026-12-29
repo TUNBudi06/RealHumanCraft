@@ -202,6 +202,9 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Cabutkan dari pemain lain | FPP + TPP | Klik kanan pemain lain | 4.0 | ya | 5 | dites |
 | Cabut dari ragdoll | FPP + TPP | Klik kanan mayat | 1.5 | ya | 5 | belum |
 | Ragdoll kena panah lagi | TPP | Mayat ditembak | 0.4 | tidak | 5 | belum |
+| Disengat lebah: sentakan | FPP + TPP | Sengatan lebah | 0.6 | tidak | 6 | jadi, meminjam reaksi kena pukul; belum difoto |
+| Cabut sengat | FPP + TPP | Aksi cabut | seperti cabut panah | tidak | 6 | jadi, meminjam gerak cabut; belum difoto |
+| Mengibas lebah, menggaruk | FPP + TPP | Ada lebah, gatal | - | ya | 6 | belum |
 
 ## Zombie
 

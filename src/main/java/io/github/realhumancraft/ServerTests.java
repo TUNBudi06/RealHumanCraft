@@ -813,6 +813,54 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty", batch = "stings")
+    public static void beesLeaveStingers(GameTestHelper test) {
+        var level = test.getLevel();
+        double before = ServerConfig.BEE_ALLERGY.get();
+        ServerConfig.BEE_ALLERGY.set(0.0);
+        var victim = person(test);
+        var bee = EntityType.BEE.create(level);
+        bee.setPos(victim.position().add(0, 1, 0.5));
+        victim.hurt(level.damageSources().sting(bee), 2);
+        float venom = Vitals.get(victim, "vital.venom");
+        test.assertTrue(Stuck.of(victim).size() == 1 && Stuck.of(victim).getFirst().sting() && Vitals.worst(victim, ".bruise") > 0, "no stinger: " + Stuck.of(victim) + Injuries.of(victim));
+        test.assertTrue(Vitals.worst(victim, ".stuck") == 0 && Vitals.worst(victim, ".bleed") == 0 && Vitals.get(victim, "vital.allergy") == 0, "more than a sting: " + Injuries.of(victim));
+        victim.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.POISON, 200), bee);
+        test.assertTrue(Vitals.get(victim, "vital.venom") == venom && venom > 0, "the poison counted twice: " + Injuries.of(victim));
+
+        var back = person(test);
+        back.load(victim.saveWithoutId(new CompoundTag()));
+        test.assertTrue(Stuck.of(back).size() == 1 && Stuck.of(back).getFirst().sting() && Vitals.get(back, "vital.stinger") == Vitals.get(victim, "vital.stinger"), "a relog lost the stinger");
+
+        victim.hurtTime = 0;
+        test.assertTrue(Actions.start(victim, victim, Actions.Kind.PULL, InteractionHand.MAIN_HAND), "could not pull it");
+        Actions.tick(level.getServer().getTickCount() + 200);
+        test.assertTrue(Stuck.of(victim).isEmpty() && Vitals.get(victim, "vital.stinger") == 0, "the stinger stayed: " + Injuries.of(victim));
+        test.assertTrue(!victim.getInventory().contains(new ItemStack(Items.ARROW)) && !victim.getInventory().contains(new ItemStack(Stuck.STINGER)), "a stinger became an item");
+
+        // Broken off halfway, it stays and tears nothing.
+        Stings.sting(victim);
+        victim.hurtTime = 0;
+        test.assertTrue(Actions.start(victim, victim, Actions.Kind.PULL, InteractionHand.MAIN_HAND), "could not pull it again");
+        Actions.tick(level.getServer().getTickCount() + 12);
+        victim.setPos(victim.position().add(2, 0, 0));
+        Actions.tick(level.getServer().getTickCount() + 13);
+        test.assertTrue(Stuck.of(victim).size() == 1 && Vitals.worst(victim, ".hole") == 0 && Vitals.worst(victim, ".bleed") == 0, "half a pull tore: " + Injuries.of(victim));
+
+        var golem = EntityType.IRON_GOLEM.create(level);
+        golem.setPos(victim.position());
+        golem.hurt(level.damageSources().sting(bee), 2);
+        test.assertTrue(Stuck.of(golem).isEmpty(), "a stinger in iron");
+
+        ServerConfig.BEE_ALLERGY.set(100.0);
+        var allergic = person(test);
+        Stings.sting(allergic);
+        ServerConfig.BEE_ALLERGY.set(before);
+        Vitals.live(List.of(allergic, back), 30, 0, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(allergic, "vital.anaphylaxis") > 0.1f && Vitals.get(back, "vital.anaphylaxis") == 0, "allergy: " + Injuries.of(allergic) + Injuries.of(back));
+        test.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void arrowsStayAndWoundsScar(GameTestHelper test) {
         var level = test.getLevel();

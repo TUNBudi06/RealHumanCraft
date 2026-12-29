@@ -278,7 +278,8 @@ final class Actions {
         var all = Stuck.of(player);
         if (all.isEmpty()) return;
         if (all.stream().noneMatch(Stuck::whole)) player.displayClientMessage(Component.translatable("realhumancraft.needsTool"), true);
-        else start(player, player, snap ? Kind.SNAP : player.getRandom().nextFloat() < BREAKS ? Kind.BREAK : Kind.PULL, InteractionHand.MAIN_HAND);
+        // A stinger has no shaft to break.
+        else start(player, player, next(player, true).sting() ? Kind.PULL : snap ? Kind.SNAP : player.getRandom().nextFloat() < BREAKS ? Kind.BREAK : Kind.PULL, InteractionHand.MAIN_HAND);
     }
 
     /** For the key hints: true if there is something for this treatment to do, or a client can't tell. */
@@ -306,7 +307,7 @@ final class Actions {
             case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".cast") == 0;
             case CAST -> !lost && limb && Vitals.get(body, region + ".cast") == 0;
             case ANTISEPTIC, SALVE, SUTURE, RESET -> need(kind, body, region) > 0;
-            case PULL, BREAK, SNAP -> Stuck.of(body).stream().anyMatch(s -> s.region().equals(region));
+            case PULL, BREAK, SNAP -> Stuck.of(body).stream().anyMatch(s -> s.region().equals(region) && (kind == Kind.PULL || !s.sting()));
             // A body without the usual place takes it anywhere.
             default -> !lost && (site(kind, region) || anatomy.regions().stream().noneMatch(r -> site(kind, r)));
         };
@@ -601,8 +602,8 @@ final class Actions {
 
     private static void stop(ServerPlayer player, Running r) {
         RUNNING.remove(player);
-        // Half a pull still tears.
-        if (r.what.kind.work == 0 && !r.waiting && r.done == 0 && r.time > 0.2f) open(r.target, r.what.region, r.time * 0.25f);
+        // Half a pull still tears, but not at a stinger, which sits in the skin.
+        if (r.what.kind.work == 0 && r.what.depth > Stings.DEPTH && !r.waiting && r.done == 0 && r.time > 0.2f) open(r.target, r.what.region, r.time * 0.25f);
         if (r.used) record(player, r, "partly");
         if (player.isRemoved()) return;
         var w = r.what;
@@ -699,6 +700,10 @@ final class Actions {
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
         all.remove(all.lastIndexOf(one));
         Stuck.set(body, all);
+        if (one.sting()) {
+            Stings.pulled(body);
+            return;
+        }
         open(body, one.region(), rough * (bare ? 0.35f + one.depth() : 0.06f + 0.4f * one.depth()));
         add(body, "vital.pain", rough * ((bare ? 0.3f : 0.15f) + one.depth()), Math.max(0.7f, Vitals.get(body, "vital.pain")));
         if (one.whole() && one.returns()) player.getInventory().placeItemBackInInventory(one.item().copy());
@@ -714,7 +719,7 @@ final class Actions {
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
         for (int i = all.size() - 1; i >= 0; i--) {
             var s = all.get(i);
-            if (!s.whole()) continue;
+            if (!s.whole() || s.sting()) continue;
             all.set(i, new Stuck(s.item(), s.region(), s.point(), s.way(), s.depth(), false, false));
             Stuck.set(body, all);
             open(body, s.region(), tear);

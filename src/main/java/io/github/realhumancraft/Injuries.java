@@ -119,6 +119,12 @@ final class Injuries {
         var victim = e.getEntity();
         if (victim.level().isClientSide || !(e.getNewDamage() > 0)) return;
         if (e.getSource().is(DamageTypes.DROWN)) e.setNewDamage(Bodies.inWater(victim, e.getNewDamage()));
+        // A bee leaves a stinger in living flesh, not a stab wound.
+        if (e.getSource().getDirectEntity() instanceof net.minecraft.world.entity.animal.Bee && Anatomy.of(victim) != null && Bodies.of(victim) == Bodies.Kind.FLESH) {
+            Stings.sting(victim);
+            if (victim instanceof Player && !Vitals.out(victim)) e.setNewDamage(shock(victim, e.getNewDamage()));
+            return;
+        }
         Kind kind = Undead.biting != null && e.getSource().getDirectEntity() == Undead.biting ? Kind.BITE : kind(e.getSource());
         if (kind == null) return;
         var blow = blow(kind, victim, e.getSource(), e.getNewDamage());

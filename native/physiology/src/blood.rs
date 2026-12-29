@@ -4,7 +4,7 @@ use rhc_core::wound::{let_through, BANDAGE, CHANNELS, LOST, WITHER};
 
 use crate::body::{Body, Care, Toll};
 use crate::organ::Organ;
-use crate::tuning::{DRIPS, SALINE_LEAVES, STEP};
+use crate::tuning::{ALLERGY_PRESSURE, DRIPS, SALINE_LEAVES, STEP};
 use crate::vitals::*;
 
 impl Body<'_> {
@@ -66,6 +66,7 @@ impl Body<'_> {
         (1.0 - 1.5 * (self.v[BLOOD] - 0.08).max(0.0)).clamp(0.0, 1.0)
             * (1.0 - 0.95 * self.average(Organ::Heart))
             * (1.0 + 0.25 * self.v[ADRENALINE])
+            * (1.0 - ALLERGY_PRESSURE * self.v[ANAPHYLAXIS])
     }
 
     pub(crate) fn beat(&mut self, pressure: f32) {

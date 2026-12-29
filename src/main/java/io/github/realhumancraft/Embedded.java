@@ -15,6 +15,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -59,6 +61,8 @@ final class Embedded {
     }
 
     private static Entity shown(LivingEntity body, Stuck s) {
+        // A stinger looks like a very small arrow.
+        if (s.sting()) return ((ProjectileItem) Items.ARROW).asProjectile(body.level(), body.position(), new ItemStack(Items.ARROW), Direction.UP);
         if (s.item().getItem() instanceof ProjectileItem p) return p.asProjectile(body.level(), body.position(), s.item(), Direction.UP);
         return new ThrownTrident(body.level(), body.getX(), body.getY(), body.getZ(), s.item());
     }
@@ -124,7 +128,10 @@ final class Embedded {
                 pose.translate(spot.at.x, spot.at.y, spot.at.z);
                 pose.mulPose(spot.turn);
                 pose.translate(0, 0, -Works.slide(body, s) / 16);
-                if (s.whole()) pose.translate(0, 0, s.depth() - TIP);
+                if (s.sting()) {
+                    pose.translate(0, 0, s.depth() - TIP * 0.15f);
+                    pose.scale(0.15f, 0.15f, 0.15f);
+                } else if (s.whole()) pose.translate(0, 0, s.depth() - TIP);
                 else {
                     // Only a stump of the shaft looks out.
                     pose.translate(0, 0, 0.15);
@@ -151,7 +158,7 @@ final class Embedded {
     static Vector3f grip(LivingEntity body) {
         for (var s : Stuck.of(body).reversed()) {
             var spot = SPOTS.get(Key.of(body, s));
-            if (!s.whole() || spot == null) continue;
+            if (!s.whole() || s.sting() || spot == null) continue;
             var rest = spot.part.getInitialPose();
             return new Vector3f(0, 0, -GRIP).rotate(spot.turn).add(rest.x, rest.y, rest.z).add(spot.at.x * 16, spot.at.y * 16, spot.at.z * 16);
         }

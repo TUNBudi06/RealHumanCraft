@@ -147,6 +147,9 @@ impl<'a> Body<'a> {
             self.rush();
             self.get_used();
         }
+        if person {
+            self.stung();
+        }
         let pressure = self.pressure();
         self.breathe(pressure);
         let pain_before = self.v[PAIN];

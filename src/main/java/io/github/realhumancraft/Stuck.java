@@ -11,14 +11,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
 
 /**
- * An arrow or trident that stays in the body.
+ * An arrow, trident or stinger that stays in the body.
  *
  * @param point   where it went in, in blocks from the feet: x to the body's left, y up, z to its front
  * @param way     the way it flew, in the same directions
@@ -36,6 +38,18 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
             .serialize(Save.numbered(CODEC.listOf())).sync(Net.Traffic.ARROWS.counted(ByteBufCodecs.fromCodecWithRegistries(CODEC.listOf()))).build();
     /** An iron golem in a siege would otherwise carry hundreds. */
     private static final int MOST = 24;
+
+    /** Stands for a bee's stinger, which is no item; nothing ever hands it out. */
+    static final Item STINGER = Items.BEE_SPAWN_EGG;
+
+    boolean sting() {
+        return item.is(STINGER);
+    }
+
+    /** Stingers give way first, so that a swarm doesn't push out the arrows. */
+    static void cut(List<Stuck> all) {
+        while (all.size() > MOST) all.remove(Math.max(0, all.stream().map(Stuck::sting).toList().indexOf(true)));
+    }
 
     /** What a blow leaves behind if it doesn't go through. */
     record Arrow(ItemStack item, boolean returns) {
@@ -64,7 +78,7 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
         var point = anatomy.point(anatomy.regions().indexOf(result.region()), result.entry(), size.width(), size.height());
         List<Stuck> all = new ArrayList<>(of(body));
         all.add(new Stuck(arrow.item, result.region(), point, result.way(), Math.clamp(0.06f + damage * 0.015f, 0.08f, 0.3f), true, arrow.returns));
-        if (all.size() > MOST) all.removeFirst();
+        cut(all);
         set(body, all);
     }
 
@@ -77,7 +91,7 @@ record Stuck(ItemStack item, String region, Vec3 point, Vec3 way, float depth, b
     static void set(LivingEntity body, List<Stuck> all) {
         Map<String, Float> state = Injuries.copy(Injuries.of(body));
         state.keySet().removeIf(k -> k.endsWith(".stuck"));
-        for (var s : all) state.merge(s.region + ".stuck", s.whole ? 1f : 0.5f, Math::max);
+        for (var s : all) if (!s.sting()) state.merge(s.region + ".stuck", s.whole ? 1f : 0.5f, Math::max);
         body.setData(Injuries.STATE, state);
         if (all.isEmpty()) body.removeData(STUCK);
         else body.setData(STUCK, List.copyOf(all));

@@ -40,7 +40,8 @@ final class Vitals {
             "vital.vitamins", "vital.water", "vital.sleep", "vital.out", "vital.concussion", "vital.pulse", "vital.pressure", "vital.hurt",
             "vital.fever", "vital.zombie", "vital.venom", "vital.food", "vital.nausea", "vital.bites",
             "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused",
-            "vital.rush", "vital.spent", "vital.fitness", "vital.strength");
+            "vital.rush", "vital.spent", "vital.fitness", "vital.strength",
+            "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis");
     /** Rounds between two things that slip from a maimed hand at work, and until a hanging limb tears off on the run. */
     private static final int SLIPS = 60, TEARS = 12;
     /** Set while someone lies on the floor to rest. */
@@ -549,6 +550,8 @@ final class Vitals {
         lines.add(Component.translatable("realhumancraft.vitals", left(state, "blood"), Math.round(state.getOrDefault("vital.pressure", 0f)),
                 Math.round(state.get("vital.pulse")), left(state, "oxygen"), 100 - left(state, "pain")));
         if (!person) return lines;
+        if (state.getOrDefault("vital.anaphylaxis", 0f) > 0.05f) lines.add(Component.translatable("realhumancraft.anaphylaxis"));
+        else if (state.getOrDefault("vital.throat", 0f) > 0.2f) lines.add(Component.translatable("realhumancraft.throat"));
         lines.add(Component.translatable("realhumancraft.needs", left(state, "protein"), left(state, "carbs"), left(state, "vitamins"), left(state, "water"), left(state, "sleep")));
         if (List.of("fever", "venom", "food", "zombie").stream().anyMatch(v -> state.getOrDefault("vital." + v, 0f) > 0.05f)) {
             lines.add(Component.translatable("realhumancraft.illness", 100 - left(state, "fever"), 100 - left(state, "venom"), 100 - left(state, "food"), 100 - left(state, "zombie")));

@@ -43,6 +43,8 @@ record Poison(float venom, float food, float wither, float chance) {
         var poison = effect.getEffect().getData(EFFECTS);
         if (poison == null) return;
         e.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+        // The sting has already brought its own venom.
+        if (effect.getEffect().value() == MobEffects.POISON.value() && Stings.justStung(player)) return;
         long now = player.level().getGameTime(), end = now + (effect.isInfiniteDuration() ? 20 * 60 : effect.getDuration());
         var counted = COUNTED.computeIfAbsent(player, k -> new HashMap<>());
         long from = Math.max(now, counted.getOrDefault(effect.getEffect(), 0L));

@@ -173,7 +173,7 @@ public final class Reactions {
         float blood = Vitals.get(player, "vital.blood");
         if (blood > 0.3f && !busy && Vitals.still(player) && !Vitals.crawls(player)) return "kneel";
         if (Vitals.get(player, "vital.oxygen") > 0.25f) return "breathless";
-        if (Vitals.handsFree(player) && Stuck.of(player).stream().anyMatch(Stuck::whole)) return "hold_stuck";
+        if (Vitals.handsFree(player) && Stuck.of(player).stream().anyMatch(s -> s.whole() && !s.sting())) return "hold_stuck";
         if (Vitals.pressing(player)) return "hold_wound";
         if (blood > 0.22f) return "shiver_shock";
         if (Vitals.get(player, "vital.food") > 0.3f && !busy) return "sick_belly";

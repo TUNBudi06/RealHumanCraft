@@ -235,6 +235,38 @@ mod tests {
     const EYE: usize = DAMAGE + 4;
 
     #[test]
+    fn one_sting_is_harmless_and_a_swarm_is_not() {
+        let sting = |n: f32| Person::with(&[(V + VENOM, 0.045 * n), (V + STINGER, 0.045 * n)]);
+        let mut one = sting(1.0);
+        one.live(20.0);
+        assert!(one.state[V + VENOM] > 0.03 && one.state[V + OXYGEN] < 0.01);
+        one.live(280.0);
+        assert!(one.state[V + STINGER] == 0.0 && one.state[V + OXYGEN] < 0.01 && one.death == 0);
+        let mut swarm = sting(12.0);
+        swarm.live(90.0);
+        assert!(swarm.state[V + OXYGEN] > 0.4, "{}", swarm.state[V + OXYGEN]);
+    }
+
+    #[test]
+    fn a_full_allergy_kills_in_minutes_and_adrenaline_stops_it() {
+        let mut full = Person::with(&[(V + ALLERGY, 1.0)]);
+        let faint = full.until(|p| p.state[V + OUT] > 0.0);
+        let dead = faint + full.until(|p| p.death > 0);
+        println!("allergy: faint after {faint} s, dead after {dead} s");
+        assert!((60..150).contains(&faint) && (120..420).contains(&dead));
+        let mut treated = Person::with(&[(V + ALLERGY, 1.0)]);
+        treated.live(60.0);
+        treated.state[V + ADRENALINE] = 1.0;
+        treated.live(120.0);
+        assert!(treated.state[V + ANAPHYLAXIS] == 0.0 && treated.state[V + OXYGEN] < 0.05 && treated.death == 0);
+        let mut mild = Person::with(&[(V + ALLERGY, 0.5)]);
+        mild.live(90.0);
+        assert!(mild.state[V + OXYGEN] > 0.15 && mild.state[V + OUT] == 0.0);
+        mild.live(600.0);
+        assert!(mild.state[V + ANAPHYLAXIS] == 0.0 && mild.death == 0);
+    }
+
+    #[test]
     fn a_torn_artery_kills_slowly_and_faints_first() {
         let mut p = Person::with(&[(ARTERY, 1.0)]);
         let faint = p.until(|p| p.state[V + OUT] > 0.0);

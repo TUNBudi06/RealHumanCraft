@@ -119,12 +119,14 @@ final class Feelings {
             for (int i = 2; i >= 0 && words.isEmpty(); i--) if (pain > WORDS[i]) words.add(Component.translatable("realhumancraft.feel." + PAIN[i]));
             if (of(state, part, "bleed") > 0.05f) words.add(Component.translatable("realhumancraft.layer.bleed"));
             if (of(state, part, "stuck") > 0) words.add(Component.translatable("realhumancraft.layer.stuck"));
+            if (Stuck.of(body).stream().anyMatch(s -> s.sting() && s.region().equals(part))) words.add(Component.translatable("realhumancraft.feel.stinger"));
             if (words.isEmpty()) continue;
             var line = Injuries.name(part).append(": ");
             for (int i = 0; i < words.size(); i++) line.append(i > 0 ? ", " : "").append(words.get(i));
             lines.add(line);
         }
         feel(lines, "breathless", Vitals.get(body, "vital.oxygen") > 0.15f);
+        feel(lines, "throat", Vitals.get(body, "vital.throat") > 0.2f || Vitals.get(body, "vital.anaphylaxis") > 0.1f);
         feel(lines, "faint", Vitals.get(body, "vital.blood") > 0.12f);
         feel(lines, "feverish", Vitals.get(body, "vital.fever") > 0.3f);
         feel(lines, "sick", Vitals.sick(body) > 0.15f);

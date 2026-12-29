@@ -102,3 +102,20 @@ pub(crate) const DISLOCATED_ACHES: f32 = 0.5;
 pub(crate) const LOOSE_ACHES: f32 = 0.1;
 /// How fast a joint that was put back holds again, per second of good care: an hour, half of that in a splint.
 pub(crate) const LOOSE_MENDS: f32 = 1.0 / 3600.0;
+
+/// Seconds in which stingers left in pump out most of what they hold (nearly all within a minute or two), and in
+/// which a swollen throat goes down.
+pub(crate) const STINGER_PUMPS: f32 = 30.0;
+pub(crate) const THROAT_LASTS: f32 = 240.0;
+/// Air missing from a throat swollen by stings.
+pub(crate) const THROAT_CHOKES: f32 = 0.4;
+/// Venom above this weighs on the breath, and how much.
+pub(crate) const VENOM_CHOKES: (f32, f32) = (0.5, 1.8);
+/// Seconds an allergic reaction takes to its height and to fade, and until a mild one passes by itself.
+pub(crate) const ALLERGY_RISES: f32 = 120.0;
+pub(crate) const ALLERGY_FADES: f32 = 60.0;
+pub(crate) const ALLERGY_PASSES: f32 = 600.0;
+/// Share of the breath, of the blood pressure and of the air at rest that a full reaction takes.
+pub(crate) const ALLERGY_BREATH: f32 = 0.98;
+pub(crate) const ALLERGY_PRESSURE: f32 = 0.5;
+pub(crate) const ALLERGY_CHOKES: f32 = 0.45;

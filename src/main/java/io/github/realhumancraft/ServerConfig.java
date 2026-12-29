@@ -6,7 +6,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
-    static final ModConfigSpec.DoubleValue HEALING_SPEED, DYING_SECONDS;
+    static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
@@ -20,6 +20,8 @@ final class ServerConfig {
         SCARS_FADE = b.comment("Scars slowly disappear instead of staying forever").define("scarsFade", false);
         b.translation("realhumancraft.configuration.milkCuresPoison");
         MILK_CURES_POISON = b.comment("Milk takes away all poison, as in Minecraft").define("milkCuresPoison", false);
+        b.translation("realhumancraft.configuration.beeAllergyPercent");
+        BEE_ALLERGY = b.comment("Percent of players who are allergic to bee stings; 0 for nobody").defineInRange("beeAllergyPercent", 5.0, 0, 100);
         b.translation("realhumancraft.configuration.zombieMinutes");
         ZOMBIE_MINUTES = b.comment("Minutes from zombie infection to death").defineInRange("zombieMinutes", 40, 1, 1000);
         b.translation("realhumancraft.configuration.bandwidth");
