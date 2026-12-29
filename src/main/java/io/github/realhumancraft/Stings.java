@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.animal.Bee;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
@@ -23,6 +25,28 @@ final class Stings {
     /** When someone was stung, so that Minecraft's poison for the same sting isn't counted again. */
     private static final Map<LivingEntity, Long> STUNG = new WeakHashMap<>();
 
+    /** Until when a sting still itches, and when the next gesture may come. */
+    private static final Map<LivingEntity, Long> ITCHES = new WeakHashMap<>(), NEXT = new WeakHashMap<>();
+    private static final int ITCH = 20 * 180;
+
+    /** A free hand beats at an angry bee by the face, and scratches a sting for a while after it. Returns what it did, or "". Only seen. */
+    static String gestures(ServerPlayer player) {
+        long now = player.level().getGameTime();
+        if (now % 5 != 0 || now < NEXT.getOrDefault(player, 0L) || !handsFree(player)) return "";
+        var eyes = player.getEyePosition();
+        String what = !player.level().getEntitiesOfClass(Bee.class, player.getBoundingBox().inflate(2), bee -> bee.isAngry() && bee.position().distanceTo(eyes) <= 2).isEmpty() ? "swat"
+                : now < ITCHES.getOrDefault(player, 0L) ? "scratch" : "";
+        if (what.isEmpty()) return what;
+        NEXT.put(player, now + 120 + player.getRandom().nextInt(80));
+        Vitals.react(player, what);
+        return what;
+    }
+
+    private static boolean handsFree(ServerPlayer player) {
+        return player.isAlive() && !player.isSpectator() && !Vitals.down(player) && !Vitals.out(player) && !player.isUsingItem() && !player.swinging && !Actions.busy(player)
+                && Carry.by(player) == null && Conveyance.of(player) == null && Wheelchair.arms(player) > 0;
+    }
+
     static void sting(LivingEntity body) {
         var anatomy = Anatomy.of(body);
         var regions = anatomy.regions().stream().filter(r -> Vitals.get(body, r + ".lost") == 0).toList();
@@ -32,6 +56,7 @@ final class Stings {
         // A tiny bruise is the swelling and the red skin, and the body flinches. Armour is no help against a bee.
         var hit = Injuries.hit(body, new Injuries.Blow(Injuries.Kind.BLUNT, 0.8f, region, null, null), false);
         if (hit == null) return;
+        if (body instanceof Player) ITCHES.put(body, body.level().getGameTime() + ITCH);
         // The stinger sits where the skin swells.
         region = hit.region();
         var size = body.getDimensions(Pose.STANDING);

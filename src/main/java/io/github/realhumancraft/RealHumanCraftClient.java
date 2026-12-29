@@ -73,6 +73,7 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Things.REMAINS, PieceView.Renderer::new));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Wheelchair.TYPE, WheelchairView.Renderer::new));
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Stretcher.TYPE, StretcherView::new));
         modBus.addListener((RegisterClientExtensionsEvent e) -> e.registerItem(new PieceView.Item(), Things.SEVERED));
         modBus.addListener((RegisterGuiLayersEvent e) -> {
             e.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, Injuries.id("senses"), (g, delta) -> Senses.draw(g, delta.getGameTimeDeltaPartialTick(false)));
@@ -142,6 +143,8 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(WatchView::onRender);
         
         NeoForge.EVENT_BUS.addListener(WatchView::onClick);
+        NeoForge.EVENT_BUS.addListener(BagView::onRender);
+        NeoForge.EVENT_BUS.addListener(BagView::onClick);
         DevChecks.start();
     }
 
@@ -158,6 +161,7 @@ public final class RealHumanCraftClient {
             renderer.addLayer(new Battered<>(renderer));
             renderer.addLayer(new Wounds3d<>(renderer));
             renderer.addLayer(new WatchView.Layer(renderer));
+            renderer.addLayer(new BagView(renderer));
             renderer.addLayer(new Works.Layer(renderer));
         }
         for (var type : e.getEntityTypes()) {

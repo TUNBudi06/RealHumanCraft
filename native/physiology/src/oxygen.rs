@@ -24,9 +24,10 @@ impl Body<'_> {
     }
 
     pub(crate) fn starve_brain(&mut self) {
+        let steadied = self.now.steadied();
         let v = &mut *self.v;
         if v[OXYGEN] > 0.7 {
-            let harm = (v[OXYGEN] - 0.7) * 0.06 * STEP;
+            let harm = (v[OXYGEN] - 0.7) * 0.06 * STEP * steadied;
             for ((organ, _), damage) in self.organs().zip(self.damage.iter_mut()) {
                 if organ == Organ::Brain {
                     *damage = (*damage + harm).min(1.0);

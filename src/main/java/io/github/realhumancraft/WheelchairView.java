@@ -97,8 +97,7 @@ final class WheelchairView {
     }
 
     private static Wheelchair pushedBy(LivingEntity body) {
-        var chair = Wheelchair.PUSHED.get(body);
-        return chair != null && !chair.isRemoved() && chair.pushedBy(body) ? chair : null;
+        return Conveyance.of(body) instanceof Wheelchair chair ? chair : null;
     }
 
     /** One stroke of the hands goes with this much of a turn of the wheel. */
@@ -127,13 +126,15 @@ final class WheelchairView {
             }
             // Nothing holds the head of someone who is out.
             if (out) m.head.xRot = 0.6f;
-        } else if (pushedBy(body) != null) {
+        } else if (Conveyance.of(body) instanceof Conveyance held) {
+            // To the handles of a chair ahead, or down to the poles of a stretcher.
+            boolean down = held instanceof Stretcher;
             for (int i = 0; i < 2; i++) {
                 var arm = i == 0 ? m.rightArm : m.leftArm;
-                arm.xRot = -0.85f;
+                arm.xRot = down ? -0.2f : -0.85f;
                 arm.yRot = 0;
                 arm.zRot = i == 0 ? -0.04f : 0.04f;
-                PartPoser.bend(arm, -0.25f);
+                PartPoser.bend(arm, down ? -0.08f : -0.25f);
             }
         } else return;
         // Minecraft has already laid the clothes over the limbs, and here the limbs moved.
@@ -150,7 +151,8 @@ final class WheelchairView {
     /** First person: the empty hands on the rims or on the handles. */
     static boolean hand(RenderHandEvent e, LocalPlayer player, boolean right) {
         var riding = player.getVehicle() instanceof Wheelchair w ? w : null;
-        if (riding == null && pushedBy(player) == null) return false;
+        boolean down = Conveyance.of(player) instanceof Stretcher;
+        if (riding == null && pushedBy(player) == null && !down) return false;
         if (!(e.getHand() == InteractionHand.MAIN_HAND ? player.getMainHandItem() : player.getOffhandItem()).isEmpty()) return false;
         e.setCanceled(true);
         float f = right ? 1 : -1, push = riding == null || Vitals.out(player) ? 0 : stroke(riding);
@@ -158,7 +160,8 @@ final class WheelchairView {
         pose.pushPose();
         // Down beside the seat and along the rim, or out ahead to the handles.
         if (riding != null) pose.translate(f * 0.18f, -0.22f - 0.04f * push, -0.12f * push);
-        else pose.translate(-f * 0.12f, 0.1f, -0.1f);
+        else if (!down) pose.translate(-f * 0.12f, 0.1f, -0.1f);
+        else pose.translate(-f * 0.1f, -0.12f, 0);
         // As Minecraft holds an empty hand.
         pose.translate(f * 0.64f, -0.6f, -0.72f);
         pose.mulPose(Axis.YP.rotationDegrees(f * 45));

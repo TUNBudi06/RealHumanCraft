@@ -110,7 +110,7 @@ public final class BodyScreen extends Screen {
     EditBox note;
     private int color;
     private boolean swallow;
-    private Button turner, marker;
+    private Button turner, marker, company;
     private final List<AbstractWidget> editor = new ArrayList<>();
 
     // --- Opening -------------------------------------------------------------
@@ -296,6 +296,11 @@ public final class BodyScreen extends Screen {
         note = null;
         editor.clear();
         marker.active = turner.visible = false;
+        company = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.company"), b -> {
+            PacketDistributor.sendToServer(new Company.Keep(subject.getId()));
+            onClose();
+        }).bounds(x, height - 94, w, 16).build());
+        company.visible = false;
         // A window resized during a step: zoom in and lay the step out again.
         if (step == null) return;
         renderables.forEach(r -> ((AbstractWidget) r).visible = false);
@@ -428,6 +433,7 @@ public final class BodyScreen extends Screen {
         feel();
         marker.active = focus != null;
         if (note == null && step == null) turner.visible = subject != player && Ragdolls.of(subject) != null;
+        if (note == null && step == null) company.visible = held.isEmpty() && subject != player && Company.needs(subject);
         if (step == null) return;
         step.tick();
         boolean works = Works.busy(player);

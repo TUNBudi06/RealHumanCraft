@@ -89,6 +89,9 @@ public final class RealHumanCraft {
                 .playToClient(Care.Struggle.TYPE, Care.Struggle.CODEC, (p, c) -> Struggling.receive(p))
                 .playToClient(Splash.TYPE, Splash.CODEC, (p, c) -> Blood.receive(p))
                 .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
+                .playToServer(Bags.Open.TYPE, Bags.Open.CODEC, (p, c) -> Bags.openWorn((ServerPlayer) c.player()))
+                .playToServer(Bags.Swap.TYPE, Bags.Swap.CODEC, (p, c) -> Bags.swap((ServerPlayer) c.player()))
+                .playToServer(Company.Keep.TYPE, Company.Keep.CODEC, (p, c) -> Company.keep((ServerPlayer) c.player(), p.target()))
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
                 .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
@@ -113,6 +116,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watches"), () -> Watches.WORN);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("back"), () -> Bags.BACK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("flags"), () -> Care.FLAGS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("laden"), () -> Ghost.LADEN);
         });
@@ -122,6 +126,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, Gait::onIncoming);
         NeoForge.EVENT_BUS.addListener(Gait::onUse);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> Stretcher.hit(e.getEntity(), e.getAmount()));
         NeoForge.EVENT_BUS.addListener(Armor::onIncoming);
         NeoForge.EVENT_BUS.addListener(Armor::onWear);
         NeoForge.EVENT_BUS.addListener(Armor::onShield);
@@ -163,6 +168,11 @@ public final class RealHumanCraft {
                 Actions.tick(e.getServer().getTickCount());
                 Ghost.tick();
                 Dressing.tick();
+                Company.tick();
+                for (var player : e.getServer().getPlayerList().getPlayers()) {
+                    Bags.tick(player);
+                    Stings.gestures(player);
+                }
             });
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
             timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
@@ -177,6 +187,8 @@ public final class RealHumanCraft {
             Actions.clear();
             Ghost.clear();
             Dressing.clear();
+            Company.clear();
+            Bags.clear();
             Journal.clear();
             Fallen.clear();
             Pieces.clear();
@@ -221,9 +233,12 @@ public final class RealHumanCraft {
             if (e.isWasDeath()) Ghost.onRespawn(e.getOriginal());
             if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
             Watches.onClone(e.getOriginal(), e.getEntity());
+            Bags.onClone(e.getOriginal(), e.getEntity());
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
             Vitals.moveIn((ServerPlayer) e.getEntity());
+            // Saved while holding a hand: nobody does now.
+            Company.stop((ServerPlayer) e.getEntity());
             Dressing.settle((ServerPlayer) e.getEntity());
         });
         NeoForge.EVENT_BUS.addListener(Dressing::onChange);
@@ -247,6 +262,7 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener(Poison::onEffect);
         NeoForge.EVENT_BUS.addListener(Watches::onDrops);
+        NeoForge.EVENT_BUS.addListener(Bags::onDrops);
         // The night that is skipped still counts for the bodies in the beds.
         NeoForge.EVENT_BUS.addListener((SleepFinishedTimeEvent e) -> {
             if (!(e.getLevel() instanceof ServerLevel level)) return;
@@ -299,9 +315,16 @@ public final class RealHumanCraft {
                 return;
             }
             // Hands that carry a body are full, but this is where it can be put.
-            if (e.getTarget() instanceof Wheelchair chair && Carry.by(e.getEntity()) != null) {
-                if (e.getEntity() instanceof ServerPlayer p) chair.put(p);
+            if (e.getTarget() instanceof Conveyance onto && Carry.by(e.getEntity()) != null) {
+                if (e.getEntity() instanceof ServerPlayer p) onto.put(p);
                 e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
+                e.setCanceled(true);
+                return;
+            }
+            // A body covers its stretcher: an empty hand on the body is one on the stretcher.
+            if (e.getHand() == InteractionHand.MAIN_HAND && e.getTarget() instanceof LivingEntity lying && e.getItemStack().isEmpty() && !e.getEntity().isShiftKeyDown()
+                    && Stretcher.carrying(lying) instanceof Stretcher s && !Vitals.useless(e.getEntity(), e.getHand())) {
+                e.setCancellationResult(s.interact(e.getEntity(), e.getHand()));
                 e.setCanceled(true);
                 return;
             }

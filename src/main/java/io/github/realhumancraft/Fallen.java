@@ -462,11 +462,12 @@ final class Fallen {
         var hold = Carry.of(body);
         if (hold != null) hold.grip(orders, origin, this::bodyOf);
         OperatingTable.hold(orders, body, origin, this::bodyOf);
+        Stretcher.hold(orders, body, origin, this::bodyOf);
         if (pinned != null) {
             int leg = Math.max(bodyOf("right_shin"), 0);
             orders.grip(leg, Vec3.atCenterOf(pinned).subtract(origin), 0.5f);
         }
-        orders.walkers(body, reach, origin, hold == null ? List.of() : List.of(hold.carrier()), walking);
+        orders.walkers(body, reach, origin, Stretcher.carriers(body, hold == null ? List.of() : List.of(hold.carrier())), walking);
         // A sleeping one only needs to notice when its floor disappears.
         // Fewer steps for a body nobody is near, and for all of them in a pile-up.
         var where = at(0);
@@ -551,7 +552,7 @@ final class Fallen {
         sore.put(region, age + SORE);
         body.level().playSound(null, body.blockPosition(), lost > HARD ? SoundEvents.PLAYER_BIG_FALL : SoundEvents.PLAYER_SMALL_FALL, body.getSoundSource(), Math.min(1, lost / 9), 0.7f);
         float over = lost - (region.equals("head") ? HARD_HEAD : HARD);
-        if (over <= 0 || Carry.of(body) != null || Pieces.is(body)) return;
+        if (over <= 0 || Carry.of(body) != null || Stretcher.carrying(body) != null || Pieces.is(body)) return;
         Injuries.hit(body, new Injuries.Blow(Injuries.Kind.BLUNT, over * HARM * body.getMaxHealth() / 20, region, null, null));
     }
 

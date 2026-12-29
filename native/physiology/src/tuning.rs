@@ -150,3 +150,6 @@ pub(crate) const FED_HEALS: f32 = 1.25;
 /// Seconds until a limb of someone else is fully rejected, and until medicine has calmed it again.
 pub(crate) const REJECTS: f32 = 2400.0;
 pub(crate) const CALMS: f32 = 600.0;
+
+/// Holding someone's hand.
+pub(crate) const COMPANY_STEADIES: f32 = 0.85;

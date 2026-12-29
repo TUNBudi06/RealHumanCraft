@@ -58,7 +58,7 @@ final class JavaEngine {
             int length = (int) in.getFloat(at * 4), regions = (int) in.getFloat((at + 14) * 4), organs = (int) in.getFloat((at + 15) * 4);
             float seconds = in.getFloat((at + 1) * 4);
             boolean undead = in.getFloat((at + 2) * 4) >= 2;
-            int state = at + 19 + organs * 2 + regions * 2, size = at + length - state, v = regions * CHANNELS + organs * 2;
+            int state = at + 20 + organs * 2 + regions * 2, size = at + length - state, v = regions * CHANNELS + organs * 2;
             float[] s = new float[size];
             for (int i = 0; i < size; i++) s[i] = in.getFloat((state + i) * 4);
             float loss = 0;
@@ -68,6 +68,8 @@ final class JavaEngine {
                 if (s[bleed] < 0.75f) s[bleed] = Math.max(0, s[bleed] - 0.008f * seconds);
                 for (int c = 0; c < 6 && s[bleed] == 0; c++) s[r * CHANNELS + c] = Math.max(0, s[r * CHANNELS + c] - 0.002f * seconds);
             }
+            // Someone holds their hand; as COMPANY_STEADIES in Rust.
+            if (in.getFloat((at + 19) * 4) > 0) loss *= 0.85f;
             s[v] = Math.clamp(s[v] + (loss > 0 ? loss : -0.0006f) * seconds, 0, 1);
             s[v + 3] = Math.clamp(s[v + 3] - in.getFloat((at + 7) * 4) + in.getFloat((at + 8) * 4) - 0.003f * seconds, 0, 0.97f);
             for (int n = 0; n < 4; n++) s[v + 4 + n] = Math.clamp(s[v + 4 + n] + seconds / 3000 - in.getFloat((at + 10 + n) * 4), 0, 1);

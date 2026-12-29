@@ -96,8 +96,11 @@ final class Hints {
             }
             var held = Carry.by(player);
             if (held != null) add(all, taken, new Row(keys.keyAttack, false, held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go", false));
-            if (held != null && OperatingTable.looked(player) != null) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
-            if (player.getVehicle() instanceof Wheelchair) add(all, taken, new Row(keys.keyShift, false, "get_off", false));
+            if (held != null && (OperatingTable.looked(player) != null || mc.crosshairPickEntity instanceof Stretcher)) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
+            if (held == null && player.getMainHandItem().isEmpty() && mc.crosshairPickEntity instanceof Stretcher stretcher) {
+                add(all, taken, new Row(keys.keyUse, false, stretcher.end(player) < 0 ? "take_end" : "drop_end", false));
+            }
+            if (player.getVehicle() instanceof Conveyance) add(all, taken, new Row(keys.keyShift, false, "get_off", false));
             else if (mc.crosshairPickEntity instanceof Wheelchair chair && held == null) {
                 String label = chair.pushedBy(player) ? "stop_pushing" : chair.behind(player) && player.getMainHandItem().isEmpty() ? "push" : chair.getPassengers().isEmpty() ? "sit" : null;
                 if (label != null) add(all, taken, new Row(keys.keyUse, false, label, false));
@@ -358,7 +361,8 @@ final class Hints {
             texts = Math.max(texts, mc.font.width(r.text()));
             tall += HIGH * SEEN.get(r);
         }
-        float scale = ClientConfig.HINT_SIZE.get() / 100f;
+        // 100 percent is 0.7 of the size of Minecraft's own text: larger, the hints took too much of the picture.
+        float scale = ClientConfig.HINT_SIZE.get() / 100f * 0.7f;
         var corner = ClientConfig.HINT_PLACE.get();
         int width = caps + texts + 10, wide = (int) (g.guiWidth() / scale), high = (int) (g.guiHeight() / scale);
         int x = corner.left ? 4 : wide - width - 4;

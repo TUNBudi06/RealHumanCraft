@@ -43,7 +43,9 @@ final class Keys {
             new Action("tips", Senses.GRAB, p -> Stuck.of(p).isEmpty() ? null : "", p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
             new Action("watch", WatchView.LOOK, p -> !Vitals.down(p) && !busy(p) && WatchView.wears(p) ? "watch" : null,
                     p -> PacketDistributor.sendToServer(new Watches.Look())),
-            new Action("panel", RealHumanCraftClient.PANEL, p -> "", p -> RealHumanCraftClient.turnPage()));
+            new Action("panel", RealHumanCraftClient.PANEL, p -> "", p -> RealHumanCraftClient.turnPage()),
+            // Last on its key: an empty hand by someone who is hurt, oneself included.
+            new Action("bag", Senses.CARRY, Keys::bag, p -> PacketDistributor.sendToServer(new Bags.Open())));
 
     /** The last action that ran and how many did, for the self-test. */
     static String last = "";
@@ -73,8 +75,14 @@ final class Keys {
         var held = Carry.by(player);
         if (held == null) return null;
         if (player.isShiftKeyDown()) return held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go";
-        if (OperatingTable.looked(player) != null || Wheelchair.looked(player) != null) return "lay_body";
+        if (OperatingTable.looked(player) != null || Conveyance.looked(player) != null) return "lay_body";
         return held.mode() == Carry.Mode.DRAG && held.mass() <= Carry.HEAVY && !player.isInWater() ? "shoulder" : "put_down";
+    }
+
+    private static String bag(LocalPlayer player) {
+        if (Bags.worn(player).isEmpty() || !player.getMainHandItem().isEmpty() || busy(player) || Vitals.down(player) || Vitals.out(player)) return null;
+        var aimed = Minecraft.getInstance().hitResult instanceof net.minecraft.world.phys.EntityHitResult hit && hit.getEntity() instanceof LivingEntity l ? l : player;
+        return Vitals.injured(aimed) || Vitals.bleeding(aimed) ? "bag" : null;
     }
 
     /** A limp body close enough to take; sneaking asks to let go, so it takes nothing. */

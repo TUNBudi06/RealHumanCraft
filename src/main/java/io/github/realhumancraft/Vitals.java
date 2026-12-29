@@ -60,7 +60,7 @@ final class Vitals {
     /** Rounds between two looks at a creature far from everyone. */
     private static final int FAR_ROUNDS = 4;
     /** Must match HEADER in native/src/vitals.rs. */
-    private static final int HEADER = 19;
+    private static final int HEADER = 20;
     private static final String[] CAUSES = {"bled_out", "organ_failure", "suffocated", "blood_poisoning", "zombie_infection"};
 
     /** Creatures with wounds, and when they last got one; whole ones cost nothing. */
@@ -300,7 +300,7 @@ final class Vitals {
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
                     Math.max(0, change), Math.max(0, -change), e.getAirSupply() <= 0 ? 1 : 0,
                     meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,
-                    person && inDanger(e) ? 1 : 0, person && (e.swinging || Carry.by(e) != null) ? 1 : 0));
+                    person && inDanger(e) ? 1 : 0, person && (e.swinging || Carry.by(e) != null) ? 1 : 0, Company.held(e) ? 1 : 0));
             input.addElements(input.size(), anatomy.roles());
             input.addElements(input.size(), anatomy.inner());
             input.addElements(input.size(), anatomy.loads());
@@ -535,6 +535,7 @@ final class Vitals {
             float rest = get(player, REST);
             if (rest >= OperatingTable.ON) player.yBodyRotO = OperatingTable.yaw(rest);
             player.yBodyRot = player.yBodyRotO;
+            if (player.getVehicle() instanceof Stretcher s) player.yBodyRot = player.yBodyRotO = s.getYRot();
         }
         var pose = player.getPose();
         if (pose != Pose.STANDING && pose != Pose.CROUCHING) return;

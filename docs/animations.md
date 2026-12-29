@@ -429,3 +429,9 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Kaki sendiri terlihat saat melihat ke bawah | FPP | Kaki prostetik, pandangan ke bawah | seketika | ya | 6 | jadi; difoto |
 | Duduk di kursi roda, tangan mengayuh, roda berputar | FPP + TPP | Menjalankan kursi roda | 1.0 | ya | 6 | jadi; difoto |
 | Mendorong kursi roda: tangan di pegangan | FPP + TPP | Klik kanan dari belakang | seketika | ya | 6 | jadi; difoto |
+| Membawa tandu: tangan ke bawah di gagang | FPP + TPP | Memegang ujung tandu | seketika | ya | 6 | jadi |
+| Berbaring di tandu | FPP + TPP | Klik kanan tandu kosong dari samping | seketika | ya | 6 | jadi, memakai gerak berbaring |
+| Berlutut menggenggam tangan (`company`) | FPP + TPP | Tombol di layar tubuh | 4.0, berulang | ya | 6 | jadi |
+| Mengibas lebah (`swat`) | FPP + TPP | Lebah marah dekat muka, tangan bebas | 1.2 | ya | 6 | jadi |
+| Menggaruk sengatan (`scratch`) | FPP + TPP | Beberapa menit sesudah disengat, tangan bebas | 2.2 | ya | 6 | jadi |
+| Tas medis di punggung (kotak digambar kode) | TPP | Selama digendong | seketika | ya | 6 | jadi |

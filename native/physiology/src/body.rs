@@ -5,7 +5,7 @@ use rhc_core::wound::{
 };
 
 use crate::organ::Organ;
-use crate::tuning::{CAST_STIFF, CAST_WHOLE, SLIME_GROWS, STEP};
+use crate::tuning::{CAST_STIFF, CAST_WHOLE, COMPANY_STEADIES, SLIME_GROWS, STEP};
 use crate::vitals::*;
 
 pub(crate) const UNDEAD: u32 = 2;
@@ -29,6 +29,19 @@ pub(crate) struct Now {
     pub(crate) danger: bool,
     /// Hits, digs or carries something heavy.
     pub(crate) works: bool,
+    /// Someone holds their hand.
+    pub(crate) company: bool,
+}
+
+impl Now {
+    /// What company leaves of the bleeding and of the harm to a brain without air.
+    pub(crate) fn steadied(&self) -> f32 {
+        if self.company {
+            COMPANY_STEADIES
+        } else {
+            1.0
+        }
+    }
 }
 
 pub(crate) struct Body<'a> {

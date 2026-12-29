@@ -277,6 +277,10 @@ final class Things {
         use.accept("immunosuppressant", IMMUNOSUPPRESSANT);
         use.accept("wooden_wheelchair", Wheelchair.WOODEN_ITEM);
         use.accept("iron_wheelchair", Wheelchair.IRON_ITEM);
+        use.accept("stretcher", Stretcher.ITEM);
+        use.accept("medical_bag", Bags.CLOTH);
+        use.accept("leather_medical_bag", Bags.LEATHER);
+        use.accept("paramedic_bag", Bags.PARAMEDIC);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);
@@ -293,6 +297,7 @@ final class Things {
         e.register(Registries.ITEM, Injuries.id("severed_part"), () -> SEVERED);
         e.register(Registries.ENTITY_TYPE, Injuries.id("remains"), () -> REMAINS);
         e.register(Registries.ENTITY_TYPE, Injuries.id("wheelchair"), () -> Wheelchair.TYPE);
+        e.register(Registries.ENTITY_TYPE, Injuries.id("stretcher"), () -> Stretcher.TYPE);
         e.register(Registries.CREATIVE_MODE_TAB, Injuries.id("items"), () -> CreativeModeTab.builder().title(Component.literal("RealHumanCraft"))
                 .icon(() -> new ItemStack(FORCEPS)).displayItems((p, out) -> each((name, item) -> out.accept(item))).build());
     }

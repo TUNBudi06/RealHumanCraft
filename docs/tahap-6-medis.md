@@ -124,6 +124,33 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Tubuh yang sedang dibawa bisa didudukkan (tombol bawa atau klik kanan sambil melihat kursinya). Shift-klik kanan menurunkan penumpang yang pingsan.
 - Villager bisa naik sendiri seperti ke perahu kalau kursinya kosong; bentuk duduk villager mengikuti bawaan Minecraft.
 
+## Tandu
+
+- Resep: 4 tongkat dan 2 wol (baris `tongkat, wol, tongkat` dua kali). Klik kanan lantai untuk meletakkan; jongkok sambil memukul melipatnya jadi barang, hanya kalau kosong dan tidak dipegang.
+- **Membaringkan:** tubuh yang digendong diletakkan dengan klik kanan tandu atau tombol meletakkan. Pemain sadar berbaring dengan klik kanan dari samping dengan tangan kosong, bangun dengan Shift. Pengobatan tetap bisa; tandu bukan meja operasi.
+- **Mengangkat:** klik kanan dengan tangan kosong di ujung depan atau belakang, klik lagi untuk melepas. Dua orang: tandu setinggi pinggang, keduanya berjalan 75%, lebih dari sekitar 3,4 blok yang menyimpang melepas. Sendirian: diseret, 40%. Pukulan 4 dari 20 darah ke atas membuat pegangan lepas.
+- Saat diangkat tandu tidak menabrak blok. Tubuh tanpa ragdoll (hewan, atau tanpa Rust) hanya dipindahkan, tidak dipegang.
+
+## Tas medis
+
+- Kain (9 tempat), kulit (18), paramedis (27). Hanya barang medis (tag `realhumancraft:medical`); tas tidak bisa masuk tas.
+- Klik kanan: membuka. Jongkok + klik kanan: digendong di punggung (yang lama kembali ke tangan). Di inventori ada slot tas di atas slot jam. Terlihat di punggung pemain, ragdoll, dan mayat; jatuh saat mati kecuali `keepInventory`.
+- **Tombol G** (paling akhir): tas digendong, tangan utama kosong, melihat makhluk terluka atau diri sendiri terluka. Klik **kanan** barang di layar tas: masuk ke tangan. Setelah tindakan selesai sisanya kembali ke tas. Obat yang tidak memakai tindakan (tes darah, sterilisator) tetap di tangan.
+
+## Menemani
+
+- Jongkok + klik kanan tangan kosong sudah dipakai untuk memeriksa, jadi "Genggam tangannya" adalah tombol di layar tubuh, untuk pemain atau villager yang pingsan atau terluka berat dan masih bernapas.
+- Kamu berlutut selama diam. Perdarahan dan kerusakan otak karena kurang udara dikali 0,85 (`COMPANY_STEADIES`). Tidak menyembuhkan. Berjalan, memegang barang, terpukul, atau menjauh menghentikannya.
+
+## Gerak lebah
+
+- Lebah marah dalam 2 blok dari mata: mengibas. Sekitar 3 menit sesudah disengat: menggaruk. Paling sering tiap 6-10 detik, tidak saat tangan sibuk. Hanya tampilan.
+
+## Melihat tangan sendiri saat bekerja
+
+- Pasien di meja operasi atau tandu yang sedang diangkat dikerjakan sambil berdiri, bukan berlutut.
+- Mengobati paha atau betis sendiri: kepala naik dan mundur sedikit; mati kalau efek kamera (damage tilt) dimatikan.
+
 ## Belum ada
 
 - Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
@@ -132,8 +159,9 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
-- Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
-- Tas medis, tandu.
+- Sengatan: epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
+- Tandu dan tas medis belum dicoba dua pemain atau dengan tombol sungguhan. Tes server untuk tandu kadang gagal karena entitas tidak diperbarui di posisi uji acak (tes kursi roda lama juga begitu).
+- Penyangga leher dan pemindahan dua orang (L3-7.141, L3-7.144).
 - Prostetik dan kursi roda belum dicoba dua pemain atau dengan tombol sungguhan (mendorong, berbelok, turunan, anak tangga). Gerak mengikat, ragdoll, mayat, dan layar tubuh dengan prostetik belum difoto. Lengan terlipat villager tidak digambari prostetik.
 - Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Pilihan bonus/kutukan untuk anggota zombie tidak dibuat. Lengan penduduk desa dan kerangka tidak bisa jadi donor. Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
 - Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
@@ -153,4 +181,6 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 | Gendong tubuh pingsan, klik kanan meja | Dia terbaring lurus di meja |
 | Potong lengan bawah, pegang lengan zombie di satu tangan dan medkit bedah di tangan lain, pilih puntung di layar tubuh | Setelah empat langkah lengan hijau tersambung dengan jahitan |
 | `/bodysim hit left_forearm bite 6`, gergaji di layar tubuh pada lengan atas | Lengan putus, pasang torniket agar tidak banyak berdarah |
+| Letakkan tandu, gendong tubuh pingsan, klik tandu; dua orang klik ujungnya | Tubuh ikut terangkat |
+| Jongkok + klik kanan tas, lalu G sambil terluka | Tas terbuka; klik kanan perban, pakai, sisanya kembali ke tas |
 | `/bodysim embed arrow chest`, patahkan (jongkok + cabut), pakai pinset | Ujungnya tercabut |

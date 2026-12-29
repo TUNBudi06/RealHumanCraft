@@ -13,6 +13,7 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 | Seret tubuh di dekatmu, atau ambil potongan tubuh | G | ada tubuh lemas dalam jangkauan, tidak jongkok, bisa berjalan, masih punya lengan | 3 |
 | Usap darah di muka | G | ada darah di layar, tidak pingsan | 4 |
 | Pesan "butuh alat" (tinggal mata panah) | G | hanya mata panah yang tertinggal dan tidak ada yang lain | 5 |
+| Buka tas medis di punggung | G | tas digendong, tangan utama kosong, melihat makhluk terluka atau diri sendiri terluka | 6 |
 | Berbaring / bangun | Z | tidak pingsan | |
 | Berbaring di meja operasi / baringkan tubuh gendongan | Klik kanan meja | tangan kosong / sedang menggendong | bangun: Z atau lompat |
 | Lirik jam tangan | B | memakai jam, tidak rebah, tidak sibuk | |

@@ -110,7 +110,7 @@ final class Carry {
         var now = by(player);
         if (now != null) {
             boolean fits = now.mass <= HEAVY && !player.isInWater();
-            if (!toss && Wheelchair.looked(player) instanceof Wheelchair chair && chair.put(player)) return;
+            if (!toss && Conveyance.looked(player) instanceof Conveyance onto && onto.put(player)) return;
             if (!toss && OperatingTable.looked(player) instanceof net.minecraft.core.BlockPos table && OperatingTable.lay(player, table)) return;
             if (toss) set(player, now.body, now.mode == Mode.SHOULDER ? Mode.TOSS : Mode.NONE);
             else if (now.mode == Mode.DRAG && fits) set(player, now.body, Mode.SHOULDER);
@@ -133,7 +133,7 @@ final class Carry {
 
     /** What both sides know of whether someone can take a body. */
     static boolean hands(Player player) {
-        return !Vitals.down(player) && !Vitals.out(player) && !player.isSpectator() && player.isAlive() && Gait.of(player).way() == Gait.Way.WALK
+        return !Vitals.down(player) && !Vitals.out(player) && !player.isSpectator() && player.isAlive() && Gait.of(player).way() == Gait.Way.WALK && Conveyance.of(player) == null
                 && !(Vitals.armLost(player, HumanoidArm.LEFT) && Vitals.armLost(player, HumanoidArm.RIGHT));
     }
 

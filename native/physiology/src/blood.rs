@@ -42,6 +42,7 @@ impl Body<'_> {
     }
 
     pub(crate) fn lose_blood(&mut self, care: &Care, loss: f32) {
+        let loss = loss * self.now.steadied();
         let v = &mut *self.v;
         v[BLOOD] = (v[BLOOD] + loss * (1.0 - v[BLOOD]) * STEP).min(1.0);
         if loss < 0.0002 {

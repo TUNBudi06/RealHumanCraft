@@ -1,4 +1,7 @@
 {"hints": [
+  {"items": ["realhumancraft:medical_bag", "realhumancraft:leather_medical_bag", "realhumancraft:paramedic_bag"], "key": "key.use", "label": "open_bag"},
+  {"items": ["realhumancraft:medical_bag", "realhumancraft:leather_medical_bag", "realhumancraft:paramedic_bag"], "key": "key.use", "label": "wear_bag", "sneak": true},
+  {"items": ["realhumancraft:stretcher"], "key": "key.use", "label": "place_stretcher", "when": "block"},
   {"items": ["realhumancraft:severed_part", "realhumancraft:surgical_kit"], "key": "key.use", "label": "transplant", "when": "transplant"},
   {"items": ["realhumancraft:sterilizer"], "key": "key.use", "label": "sterilize", "when": "sterilize"},
   {"items": ["minecraft:water_bucket"], "key": "key.use", "block": "realhumancraft:autoclave", "label": "fill_water"},

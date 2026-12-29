@@ -52,6 +52,8 @@ public final class Works {
     private static final float STEEP = 89;
     /** Blocks your head leans forward to see your own body. */
     private static final float LEAN = 0.2f;
+    /** Blocks your head also goes up, over your chest, to see your own leg. */
+    private static final float RAISE = 0.25f;
 
     private static final class Work {
         final Actions.Working what;
@@ -144,6 +146,8 @@ public final class Works {
 
     /** Whoever has to be helped lies there, or is no bigger than a sheep. */
     private static boolean low(Entity target, LivingEntity helper) {
+        // On a table, or on a stretcher that is being carried, they are about waist high: stand there.
+        if (target instanceof LivingEntity on && (OperatingTable.under(on) || Stretcher.carrying(on) instanceof Stretcher s && s.getY() > helper.getY() + 0.4)) return false;
         return target instanceof LivingEntity body && (Ragdolls.of(body) != null || Vitals.down(body) || body.getBbHeight() < 0.75f * helper.getBbHeight());
     }
 
@@ -316,7 +320,13 @@ public final class Works {
     static Vec3 look(LivingEntity body, Vec3 eyes, Vector3f angles, float partial) {
         var w = of(body);
         if (w == null || !w.drawn || w.now[LOOK] <= 0) return eyes;
-        if (own(w)) eyes = eyes.add(Vec3.directionFromRotation(0, Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot)).scale(LEAN * w.now[LOOK]));
+        boolean leg = own(w) && (w.what.region().contains("thigh") || w.what.region().contains("shin"));
+        if (own(w)) {
+            var forward = Vec3.directionFromRotation(0, Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
+            // At the usual height your own leg fills the view; the head goes up and further over, as far as camera effects are on.
+            float much = w.now[LOOK] * (leg ? Minecraft.getInstance().options.damageTiltStrength().get().floatValue() : 1);
+            eyes = eyes.add(forward.scale(LEAN * (leg ? 1 + much : much))).add(0, leg ? RAISE * much : 0, 0);
+        }
         Vec3 way = new Vec3(world(body, eyes, partial).transformPosition(new Vector3f(w.site)));
         // Sitting down to reach your own leg lowers the whole model, which the place in it does not know.
         if (own(w) && body instanceof AbstractClientPlayer player) way = way.add(0, Reactions.offset(player, "body", dev.kosmx.playerAnim.api.TransformType.POSITION, partial).getY(), 0);

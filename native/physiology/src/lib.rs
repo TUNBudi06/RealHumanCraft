@@ -28,7 +28,7 @@ use tuning::STEP;
 use vitals::*;
 
 /// Floats in front of each body; must match Vitals.java.
-const HEADER: usize = 19;
+const HEADER: usize = 20;
 /// Floats behind the state of each body in the output.
 const RESULT: usize = 3;
 /// Bodies from which handing the work out costs less than doing it alone.
@@ -40,7 +40,7 @@ type Job<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [f32], &'a mut [f32]);
 /// Input: per body: length of this record, seconds, kind (see `Now`), effort,
 /// rest, pressing, healing speed, healed and harmed by others (shares of all health), no air,
 /// protein, carbs, vitamins and water taken in, regions, organs, seconds the zombie infection
-/// takes, danger, hard work; then per organ its role and region; per region the next one towards the torso or -1; per region its share of the weight; then the wounds, the organs' damage, their lasting damage and the vitals.
+/// takes, danger, hard work, company; then per organ its role and region; per region the next one towards the torso or -1; per region its share of the weight; then the wounds, the organs' damage, their lasting damage and the vitals.
 /// Output: per body the same values again, then the condition from 0 to 1, the cause of death and how much slower it walks.
 pub fn tick(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let mut jobs: Vec<Job> = vec![];
@@ -91,6 +91,7 @@ fn live((head, roles, inner, loads, own): &mut Job) {
             rotting: head[16],
             danger: head[17] > 0.0,
             works: head[18] > 0.0,
+                company: head[19] > 0.0,
         },
         roles,
         inner,
@@ -161,6 +162,7 @@ mod tests {
         pressing: f32,
         danger: f32,
         works: f32,
+        company: f32,
         condition: f32,
         death: u32,
     }
@@ -169,7 +171,7 @@ mod tests {
         fn with(values: &[(usize, f32)]) -> Person {
             let mut state = vec![0.0; SIZE];
             values.iter().for_each(|(i, x)| state[*i] = *x);
-            Person { state, rest: 0.0, pressing: 0.0, danger: 0.0, works: 0.0, condition: 1.0, death: 0 }
+            Person { state, rest: 0.0, pressing: 0.0, danger: 0.0, works: 0.0, company: 0.0, condition: 1.0, death: 0 }
         }
         fn record(&self, seconds: f32) -> Vec<f32> {
             let mut r = vec![
@@ -192,6 +194,7 @@ mod tests {
                 2400.0,
                 self.danger,
                 self.works,
+                self.company,
             ];
             r.extend(ROLES);
             r.extend([-1.0, 0.0]);
@@ -645,6 +648,18 @@ mod tests {
         p.live(700.0);
         assert_eq!(p.state[V + SPENT], 0.0);
         assert_eq!(Person::with(&[]).live(60.0).state[V + RUSH], 0.0);
+    }
+
+    #[test]
+    fn company_slows_dying_a_little_and_heals_nothing() {
+        let wounds = [(ARTERY, 1.0), (BLEED, 1.0)];
+        let mut alone = Person::with(&wounds);
+        let mut held = Person { company: 1.0, ..Person::with(&wounds) };
+        alone.live(60.0);
+        held.live(60.0);
+        let (a, h) = (alone.state[V + BLOOD], held.state[V + BLOOD]);
+        assert!(h < a && h > 0.6 * a, "{a} {h}");
+        assert_eq!(held.state[BLEED], alone.state[BLEED]);
     }
 
     #[test]

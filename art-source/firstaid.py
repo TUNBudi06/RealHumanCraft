@@ -266,3 +266,19 @@ def chair(frame, seat):
 
 model('wooden_wheelchair', chair(WOOD, CLOTH), view([25, 45, 0], 0.9, 0.5))
 model('iron_wheelchair', chair(STEEL, STRAP), view([25, 45, 0], 0.9, 0.5))
+
+
+# The stretcher folded up, and the medical bags.
+model('stretcher', [box(3, 0, 6, 4.4, 16, 7.4, ROD), box(11.6, 0, 6, 13, 16, 7.4, ROD), box(4.4, 2, 6.4, 11.6, 14, 8.4, RUBBER),
+                    box(4.2, 4, 6.2, 11.8, 5.6, 8.6, STRAP), box(4.2, 10.4, 6.2, 11.8, 12, 8.6, STRAP)], view([30, 45, 0], 0.9, 0.55))
+
+
+def bag(tile, half, top, extra=()):
+    return [box(8 - half, 1, 5, 8 + half, top, 11, tile), box(7.6 - half, top - 3, 4.8, 8.4 + half, top + 0.4, 11.2, tile),
+            box(7.2, top - 4, 4.5, 8.8, top - 2, 4.8, STRAP), box(5.4, top + 0.4, 7.4, 6.4, top + 2.4, 8.6, STRAP),
+            box(9.6, top + 0.4, 7.4, 10.6, top + 2.4, 8.6, STRAP), box(5.4, top + 1.8, 7.4, 10.6, top + 2.8, 8.6, STRAP)] + list(extra)
+
+
+model('medical_bag', bag(CLOTH, 4, 9, [box(6, 3, 4.7, 10, 6, 5, CROSS)]), view([20, 200, 0], 1.1, 0.6))
+model('leather_medical_bag', bag(AMBER, 5, 10, [box(6, 3, 4.7, 10, 6, 5, CROSS)]), view([20, 200, 0], 1.0, 0.55))
+model('paramedic_bag', bag(CLIP, 6, 11, [box(7, 2, 4.6, 9, 8, 5, WHITE), box(5, 4, 4.6, 11, 6, 5, WHITE)]), view([20, 200, 0], 0.95, 0.55))

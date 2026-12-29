@@ -1,5 +1,9 @@
 package io.github.realhumancraft;
 
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.inventory.ClickType;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.resources.ResourceLocation;
@@ -2695,6 +2699,9 @@ public final class ServerTests {
 
     /** Stone under x 0 to 4, z 0 to 8, at this height, and air above. */
     private static void floor(GameTestHelper test, int y) {
+        // Only the chunks of the test itself tick; what moves over their border would freeze there.
+        var middle = new net.minecraft.world.level.ChunkPos(test.absolutePos(new BlockPos(2, y, 4)));
+        net.minecraft.world.level.ChunkPos.rangeClosed(middle, 1).forEach(c -> test.getLevel().setChunkForced(c.x, c.z, true));
         for (int x = 0; x <= 4; x++) {
             for (int z = 0; z <= 8; z++) {
                 test.setBlock(x, y, z, Blocks.STONE);
@@ -2824,6 +2831,191 @@ public final class ServerTests {
             items.forEach(ItemEntity::discard);
             villager.discard();
             test.getLevel().getServer().getPlayerList().remove(healer);
+        });
+    }
+
+    private static Stretcher stretcher(GameTestHelper test) {
+        var stretcher = Stretcher.TYPE.create(test.getLevel());
+        var at = test.absoluteVec(new Vec3(2.5, 1, 3.5));
+        stretcher.moveTo(at.x, at.y, at.z, 0, 0);
+        test.getLevel().addFreshEntity(stretcher);
+        return stretcher;
+    }
+
+    private static double pace(ServerPlayer player) {
+        return player.getAttributeValue(Attributes.MOVEMENT_SPEED) / player.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);
+    }
+
+    @GameTest(template = "empty", batch = "stretcher1", timeoutTicks = 200)
+    public static void twoCarryAStretcherWithABodyAndOneDragsSlower(GameTestHelper test) {
+        floor(test, 0);
+        var stretcher = stretcher(test);
+        var all = new java.util.ArrayList<ServerPlayer>();
+        var front = whole(test, all, stretcher.position().add(0, 0, 1.3));
+        var back = whole(test, all, stretcher.position().add(0, 0, -1.3));
+        var villager = whole(test, all, stretcher.position().add(1, 0, 0));
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 600f)));
+        Carry.set(front, villager, Carry.Mode.DRAG);
+        test.assertTrue(stretcher.put(front) && Carry.by(front) == null && stretcher.body() == villager, "not laid on it");
+        test.assertTrue(stretcher.take(front, Stretcher.FEET) && Math.abs(pace(front) - 0.4) < 0.01, "one drags at " + pace(front));
+        test.assertTrue(stretcher.take(back, Stretcher.HEAD) && Math.abs(pace(front) - 0.75) < 0.01 && Math.abs(pace(back) - 0.75) < 0.01, "two carry at " + pace(front));
+        var from = stretcher.getZ();
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(Fallen.of(villager) != null, "no ragdoll yet")).thenExecuteFor(20, () -> {
+            // At a walk, as in the game.
+            front.setPos(front.position().add(0, 0, 0.075));
+            back.setPos(back.position().add(0, 0, 0.075));
+        }).thenWaitUntil(() -> {
+            test.assertTrue(stretcher.getZ() > from + 1.4 && stretcher.getY() > front.getY() + 0.5, "not carried: " + stretcher.position() + " ends " + stretcher.end(front) + " " + stretcher.end(back) + " ticks " + stretcher.tickCount + " " + front.position() + " " + Injuries.describe(Injuries.of(front)));
+            test.assertTrue(stretcher.body() == villager && villager.position().distanceTo(stretcher.position()) < 1.3, "body left behind at " + villager.position().subtract(stretcher.position()));
+        }).thenExecute(() -> back.setPos(back.position().add(0, 0, -3))).thenWaitUntil(() -> {
+            test.assertTrue(stretcher.end(back) < 0 && stretcher.end(front) == Stretcher.FEET, "the one who strayed did not let go: " + stretcher.end(back) + " " + stretcher.end(front) + " " + front.position().subtract(stretcher.position()) + " " + back.position().subtract(stretcher.position()));
+            test.assertTrue(Math.abs(pace(back) - 1) < 0.01 && Math.abs(pace(front) - 0.4) < 0.01, "speeds " + pace(back) + " " + pace(front));
+        }).thenExecute(() -> {
+            Stretcher.hit(front, 2);
+            test.assertTrue(stretcher.end(front) == Stretcher.FEET, "a light blow made them let go");
+            Stretcher.hit(front, 6);
+            test.assertTrue(stretcher.end(front) < 0 && Math.abs(pace(front) - 1) < 0.01, "a hard blow did not");
+            var breaker = person(test);
+            breaker.setShiftKeyDown(true);
+            stretcher.hurt(test.getLevel().damageSources().playerAttack(breaker), 1);
+            test.assertTrue(!stretcher.isRemoved(), "folded with a body on it");
+            // Picked up again, it is no longer the stretcher's.
+            Carry.set(front, villager, Carry.Mode.DRAG);
+        }).thenWaitUntil(() -> test.assertTrue(stretcher.empty(), "still has the body")).thenExecute(() -> {
+            var breaker = person(test);
+            breaker.setShiftKeyDown(true);
+            stretcher.hurt(test.getLevel().damageSources().playerAttack(breaker), 1);
+            var items = test.getLevel().getEntitiesOfClass(ItemEntity.class, stretcher.getBoundingBox().inflate(3), e -> e.getItem().is(Stretcher.ITEM));
+            test.assertTrue(stretcher.isRemoved() && items.size() == 1, "folded into " + items.size());
+            items.forEach(ItemEntity::discard);
+            leave(test, all);
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "stretcher2", timeoutTicks = 100)
+    public static void someoneAwakeLiesOnAStretcherAndGetsUp(GameTestHelper test) {
+        floor(test, 0);
+        var stretcher = stretcher(test);
+        var all = new java.util.ArrayList<ServerPlayer>();
+        var player = whole(test, all, stretcher.position().add(1, 0, 0));
+        test.assertTrue(stretcher.lie(player) && player.getVehicle() == stretcher && Vitals.down(player) && !OperatingTable.under(player), "did not lie down");
+        Vitals.lieDown(player, false);
+        test.succeedWhen(() -> {
+            test.assertTrue(player.getVehicle() == null && stretcher.empty(), "still lying " + player.getVehicle() + " rest " + Vitals.get(player, Vitals.REST) + " ticks " + stretcher.tickCount + " " + stretcher.empty());
+            leave(test, all);
+            stretcher.discard();
+        });
+    }
+
+    private static long count(ItemStack bag, net.minecraft.world.item.Item item) {
+        return bag.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().filter(s -> s.is(item)).mapToLong(ItemStack::getCount).sum();
+    }
+
+    @GameTest(template = "empty", batch = "bag")
+    public static void aMedicalBagKeepsOnlyMedicalThingsAndNeverDoublesThem(GameTestHelper test) {
+        var player = person(test);
+        var bag = new ItemStack(Bags.LEATHER);
+        player.setItemInHand(InteractionHand.MAIN_HAND, bag);
+        player.getInventory().setItem(9, new ItemStack(Items.DIRT, 4));
+        player.getInventory().setItem(10, new ItemStack(Things.BANDAGE, 3));
+        player.getInventory().setItem(11, new ItemStack(Bags.CLOTH));
+        java.util.function.Supplier<ItemStack> inHand = () -> player.getItemInHand(InteractionHand.MAIN_HAND);
+        var menu = Bags.menu(1, player, inHand, false);
+        test.assertTrue(menu.getRowCount() == 2, "rows " + menu.getRowCount());
+        // Slot 18 on is the inventory.
+        for (int slot = 18; slot <= 20; slot++) menu.clicked(slot, 0, ClickType.QUICK_MOVE, player);
+        test.assertTrue(count(bag, Things.BANDAGE) == 3 && count(bag, Items.DIRT) == 0 && count(bag, Bags.CLOTH) == 0, "took in " + bag.getComponentsPatch());
+        test.assertTrue(player.getInventory().getItem(10).isEmpty() && player.getInventory().getItem(9).getCount() == 4, "inventory changed wrongly");
+        var saved = ItemStack.parse(test.getLevel().registryAccess(), bag.save(test.getLevel().registryAccess())).orElseThrow();
+        test.assertTrue(count(saved, Things.BANDAGE) == 3, "not saved");
+        // Opened a second time: both show the same bag, and what one took out is gone for the other.
+        var again = Bags.menu(2, player, inHand, false);
+        again.clicked(0, 0, ClickType.QUICK_MOVE, player);
+        test.assertTrue(count(bag, Things.BANDAGE) == 0, "not taken out");
+        again.clicked(18 + 27 + player.getInventory().selected, 0, ClickType.THROW, player);
+        test.assertTrue(player.getItemInHand(InteractionHand.MAIN_HAND) == bag, "threw the open bag");
+        // Dropped with it open: the screen is no longer valid.
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        test.assertTrue(!menu.stillValid(player) && !again.stillValid(player), "still open without the bag");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "bag")
+    public static void aToolFromTheWornBagGoesBackAndTheBagDropsOnDeath(GameTestHelper test) {
+        var player = person(test);
+        var bag = new ItemStack(Bags.CLOTH);
+        bag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Things.SPLINT, 2))));
+        player.setData(Bags.BACK, bag);
+        player.setData(Injuries.STATE, new HashMap<>(Map.of("left_forearm.bone", 1f)));
+        var menu = Bags.menu(1, player, () -> Bags.worn(player), true);
+        menu.clicked(0, 1, ClickType.PICKUP, player);
+        test.assertTrue(player.getMainHandItem().is(Things.SPLINT) && count(bag, Things.SPLINT) == 0, "not taken into the hand");
+        Bags.tick(player);
+        test.assertTrue(player.getMainHandItem().getCount() == 2, "went back before it was used");
+        Actions.clear();
+        test.assertTrue(Actions.ask(player, new Actions.Ask(false, player.getId(), "left_forearm", -1, true)), "no treatment");
+        Bags.tick(player);
+        Actions.clear();
+        Bags.tick(player);
+        test.assertTrue(player.getMainHandItem().isEmpty() && count(bag, Things.SPLINT) == 2, "the rest did not go back: " + count(bag, Things.SPLINT));
+
+        var drops = new java.util.ArrayList<ItemEntity>();
+        Bags.onDrops(new LivingDropsEvent(player, test.getLevel().damageSources().generic(), drops, false));
+        test.assertTrue(drops.size() == 1 && count(drops.getFirst().getItem(), Things.SPLINT) == 2 && Bags.worn(player).isEmpty(), "dropped " + drops.size());
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "company", timeoutTicks = 100)
+    public static void companySlowsDyingALittleAndStopsOnLeaving(GameTestHelper test) {
+        floor(test, 0);
+        var all = new java.util.ArrayList<ServerPlayer>();
+        var at = test.absoluteVec(new Vec3(1.5, 1, 1.5));
+        var healer = whole(test, all, at);
+        Map<String, Float> dying = Map.of("vital.out", 600f, "left_forearm.bleed", 1f, "left_forearm.cut", 1f);
+        var held = hurt(test, dying);
+        var alone = hurt(test, dying);
+        held.moveTo(at.x + 1, at.y, at.z, 0, 0);
+        alone.moveTo(at.x + 2, at.y, at.z, 0, 0);
+        // A made-up player is not found by its number, so a villager is the one reached for.
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 1);
+        villager.setData(Injuries.STATE, new HashMap<>(Map.of("vital.out", 600f)));
+        test.assertTrue(Company.keep(healer, villager.getId()) && Company.held(villager) && Vitals.get(healer, Company.KEEPING) > 0, "no hand held");
+        healer.setPos(at.add(0, 0, 1));
+        Company.tick();
+        test.assertTrue(!Company.held(villager) && Vitals.get(healer, Company.KEEPING) == 0, "still holding after walking away");
+        healer.setPos(at);
+        test.assertTrue(Company.keep(healer, villager.getId()), "no hand held again");
+        Company.clear();
+        Company.hold(healer, held);
+        for (int i = 0; i < 20; i++) Vitals.live(List.of(held, alone), 1, 0, Vitals.NOTHING);
+        float with = Vitals.get(held, "vital.blood"), without = Vitals.get(alone, "vital.blood");
+        test.assertTrue(with < without && with > 0.5f * without, "blood lost " + with + " against " + without);
+        Company.clear();
+        villager.discard();
+        leave(test, all);
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "bees", timeoutTicks = 100)
+    public static void beeGesturesOnlyWithFreeHands(GameTestHelper test) {
+        floor(test, 0);
+        var player = person(test);
+        player.moveTo(test.absoluteVec(new Vec3(1.5, 1, 1.5)));
+        var bee = test.spawnWithNoFreeWill(EntityType.BEE, 1, 2, 2);
+        bee.setRemainingPersistentAngerTime(400);
+        test.succeedWhen(() -> {
+            test.assertTrue(test.getLevel().getGameTime() % 5 == 0, "between two looks");
+            bee.setPos(player.getEyePosition().add(0.6, -0.2, 0));
+            test.assertTrue(begin(player, Things.BANDAGE, "left_forearm"), "no work");
+            test.assertTrue(Stings.gestures(player).isEmpty(), "swatted while working");
+            Actions.clear();
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            test.assertTrue(Stings.gestures(player).equals("swat"), "no swat");
+            test.assertTrue(Stings.gestures(player).isEmpty(), "again at once");
+            bee.discard();
+            var stung = person(test);
+            Stings.sting(stung);
+            test.assertTrue(Stings.gestures(stung).equals("scratch"), "no scratch");
         });
     }
 }

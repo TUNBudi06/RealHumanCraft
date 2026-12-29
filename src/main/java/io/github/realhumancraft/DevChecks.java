@@ -1,5 +1,9 @@
 package io.github.realhumancraft;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import com.google.gson.GsonBuilder;
@@ -104,9 +108,10 @@ final class DevChecks {
             return;
         }
         // The death screen may be up during the last check, and another one while in bed.
-        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof DeathView.Notes) && !(mc.screen instanceof BodyScreen)) return;
+        if (mc.screen != null && !(mc.screen instanceof DeathScreen) && !(mc.screen instanceof InBedChatScreen) && !(mc.screen instanceof InventoryScreen) && !(mc.screen instanceof DeathView.Notes) && !(mc.screen instanceof BodyScreen) && !(mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen)) return;
         // The server may be behind: what it was to put in the hand has to be there before the hints are asked about it.
-        if (awaited != null && Minecraft.getInstance().player != null && !Minecraft.getInstance().player.getMainHandItem().is(awaited) && late++ < 60) return;
+        // A bandage also needs the cut that it is for.
+        if (awaited != null && mc.player != null && (!mc.player.getMainHandItem().is(awaited) || awaited == Things.BANDAGE && Vitals.get(mc.player, "left_forearm.cut") == 0) && late++ < 60) return;
         awaited = null;
         age++;
         if (age == 1) {
@@ -222,6 +227,8 @@ final class DevChecks {
                 n -= length(scene);
                 continue;
             }
+            // The camera in front would be inside a stretcher, and a bag is on the back.
+            if (outside && (scene.name.startsWith("stretcher") || scene.name.equals("medical_bag_worn"))) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             if (n == 0 && !Vitals.down(mc.player)) {
                 mc.player.setYRot(0);
                 mc.player.setXRot(outside ? 20 : 10);
@@ -745,7 +752,7 @@ final class DevChecks {
         // These two go on from the scene before them.
         boolean follows = List.of("get_up", "wake", "bodies_later", "crowd_blood", "crowd_java", "crowd_dead", "drag", "shoulder", "toss", "caught", "examined", "notes", "ghost", "ghost_floats", "ghost_back", "ghost_done", "wear_done", "sewn").contains(scene.name) || scene.name.startsWith("die_") || scene.name.endsWith("_then");
         if (n == 0 && !follows) {
-            if (mc.screen instanceof DeathView.Notes || mc.screen instanceof BodyScreen) mc.setScreen(null);
+            if (mc.screen instanceof DeathView.Notes || mc.screen instanceof BodyScreen || mc.screen instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen) mc.setScreen(null);
             mc.options.keyUse.setDown(false);
             mc.options.keyUp.setDown(false);
             mc.options.keyLeft.setDown(false);
@@ -757,6 +764,13 @@ final class DevChecks {
                 var p = server.getPlayerList().getPlayers().getFirst();
                 if (p.isSleeping()) p.stopSleepInBed(false, true);
                 p.removeData(Watches.WORN);
+                p.removeData(Bags.BACK);
+                p.closeContainer();
+                Company.clear();
+                Company.stop(p);
+                p.serverLevel().getEntitiesOfClass(Stretcher.class, p.getBoundingBox().inflate(12)).forEach(Stretcher::discard);
+                // A killed stand-in would stay on as a corpse in the next picture.
+                p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(12), e -> e.getTags().contains("d")).forEach(Entity::discard);
             });
         }
         if (n != (follows ? 0 : PAUSE)) return;
@@ -770,6 +784,10 @@ final class DevChecks {
                 String[] words = command.split(" ");
                 server.execute(() -> Watches.put(server.getPlayerList().getPlayers().getFirst(), words[2].equals("left") ? HumanoidArm.LEFT : HumanoidArm.RIGHT,
                         new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1])))));
+                continue;
+            }
+            if (command.startsWith("stretcher ") || command.startsWith("bag ") || command.startsWith("react ") || command.equals("company")) {
+                server.execute(() -> medic(server.getPlayerList().getPlayers().getFirst(), command.split(" ")));
                 continue;
             }
             if (command.startsWith("graft ")) {
@@ -959,6 +977,54 @@ final class DevChecks {
     }
 
     /** Loops show at once; only pictures wait until they are in full swing. */
+    /** The stretcher, the medical bag, company and the gestures, for their pictures. */
+    private static void medic(ServerPlayer p, String[] words) {
+        var level = p.serverLevel();
+        switch (words[0]) {
+            case "react" -> Vitals.react(p, words[1]);
+            case "bag" -> {
+                var bag = new ItemStack(words[1].equals("cloth") ? Bags.CLOTH : words[1].equals("leather") ? Bags.LEATHER : Bags.PARAMEDIC);
+                bag.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Things.BANDAGE, 8), new ItemStack(Things.TOURNIQUET),
+                        new ItemStack(Things.SPLINT, 2), new ItemStack(Things.PAINKILLER, 4), new ItemStack(Things.TWEEZERS), new ItemStack(Things.STETHOSCOPE))));
+                if (words.length > 2) {
+                    p.setItemInHand(InteractionHand.MAIN_HAND, bag);
+                    Bags.open(p, () -> p.getItemInHand(InteractionHand.MAIN_HAND), false);
+                } else Bags.wear(p, bag);
+            }
+            case "stretcher" -> {
+                var stretcher = Stretcher.TYPE.create(level);
+                // Ahead and across the view.
+                var at = Vec3.atBottomCenterOf(p.blockPosition()).add(0, 0, 2.8);
+                stretcher.moveTo(at.x, at.y, at.z, 90, 0);
+                var along = Conveyance.ahead(stretcher.getYRot());
+                level.addFreshEntity(stretcher);
+                var body = standIn(level, at.add(0, 0, 1.5), Map.of("vital.out", 1000f, "vital.anaesthesia", 1f));
+                Carry.set(p, body, Carry.Mode.DRAG);
+                stretcher.put(p);
+                if (words[1].equals("carried")) {
+                    stretcher.take(standIn(level, at.subtract(along.scale(1.3)), Map.of()), Stretcher.HEAD);
+                    stretcher.take(standIn(level, at.add(along.scale(1.3)), Map.of()), Stretcher.FEET);
+                }
+            }
+            default -> {
+                var body = standIn(level, p.position().add(0, 0, 1.2), Map.of("vital.out", 1000f, "vital.anaesthesia", 1f));
+                Company.hold(p, body);
+                Fallen.mark(p, Company.KEEPING, 1);
+            }
+        }
+    }
+
+    private static Villager standIn(ServerLevel level, Vec3 at, Map<String, Float> state) {
+        var villager = EntityType.VILLAGER.create(level);
+        villager.moveTo(at.x, at.y, at.z, 90, 0);
+        villager.setNoAi(true);
+        villager.setSilent(true);
+        villager.addTag("d");
+        villager.setData(Injuries.STATE, new HashMap<>(state));
+        level.addFreshEntity(villager);
+        return villager;
+    }
+
     private static final Set<String> LOOPS = Set.of("dizzy", "shiver_shock", "kneel", "breathless", "shiver_tired", "hold_wound", "eat_hurt", "drink_hurt", "lie_bed", "blind_eye", "collapse", "fever", "sick_belly", "poisoned", "hold_stuck", "drink_antidote", "treat_body", "treat_arm", "treat_other", "treat_leg");
 
     private static int length(Scene scene) {
