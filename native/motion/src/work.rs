@@ -11,7 +11,7 @@ use std::f32::consts::TAU;
 pub const WORK_IN: usize = 24;
 pub const WORK_OUT: usize = 24;
 
-const ALL: [Kind; 12] = [
+const ALL: [Kind; 13] = [
     Kind::Pull,
     Kind::Break,
     Kind::Syringe,
@@ -24,6 +24,7 @@ const ALL: [Kind; 12] = [
     Kind::Brace,
     Kind::Dab,
     Kind::Stitch,
+    Kind::Untie,
 ];
 
 /// Same order as Actions.Kind in Java.
@@ -45,6 +46,8 @@ pub enum Kind {
     Dab,
     /// Small stitching strokes across a cut.
     Stitch,
+    /// A tourniquet taken off: the rod turned back, then the strap drawn away.
+    Untie,
 }
 
 impl Kind {
@@ -65,6 +68,7 @@ impl Kind {
             Kind::Brace => [0.06, 0.12, 0.12, 0.48, 0.90, 0.95],
             Kind::Dab => [0.14, 0.26, 0.30, 0.78, 0.84, 0.90],
             Kind::Stitch => [0.08, 0.16, 0.16, 0.84, 0.90, 0.94],
+            Kind::Untie => [0.10, 0.20, 0.20, 0.55, 0.62, 0.90],
         }
     }
 }
@@ -193,6 +197,7 @@ impl Scene {
             Kind::Brace => self.brace(),
             Kind::Dab => self.dab(),
             Kind::Stitch => self.stitch(),
+            Kind::Untie => self.untie(),
         }
     }
 
@@ -343,6 +348,32 @@ impl Scene {
             look: 1.0,
             // The strap is on the limb after the wrap; the hand then holds only the rod.
             shown: if t < wrapped { 1.0 } else { 2.0 },
+            ..Default::default()
+        }
+    }
+
+    /// The rod is turned back while the other hand holds the band, then the strap is pulled away from the limb.
+    fn untie(&self) -> Plan {
+        let t = self.t;
+        let [open, _, begin, turned, pulled, out] = self.kind.phases();
+        let across = self.along.cross(self.out);
+        let near = ease(t, open * 0.5, begin);
+        let chest = self.before_chest();
+        let twist = -part(t, begin, turned) * TAU;
+        let rod = self.site + self.out * 1.6;
+        let circle = rod + across * (CINCH_REACH * twist.cos()) + self.along * (CINCH_REACH * twist.sin());
+        let away = ease(t, pulled, out);
+        let drawn = rod + self.out * (6.0 * away) + across * (5.0 * self.side * away);
+        let tool = mix(mix(chest, circle, near), drawn, ease(t, turned, pulled));
+        let holds = self.site + self.out * 0.8 - across * (2.4 * self.side);
+        Plan {
+            tool: Hand { at: tool, much: 1.0 },
+            other: Hand { at: mix(chest + v(2.5 * self.side, 0.0, 0.0), holds, near), much: self.helps.max(0.0) },
+            free: self.along,
+            strain: 0.4 * ease(t, begin, begin + 0.05) * (1.0 - ease(t, turned - 0.05, turned)),
+            look: 1.0,
+            // The hand holds only the rod until the strap comes away with it.
+            shown: if t < pulled { 2.0 } else { 1.0 },
             ..Default::default()
         }
     }

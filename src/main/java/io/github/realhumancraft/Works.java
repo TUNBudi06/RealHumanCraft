@@ -116,7 +116,7 @@ public final class Works {
 
     /** True while someone puts a tourniquet or a splint on this body, which then shows bit by bit. */
     static boolean treated(LivingEntity body) {
-        for (var w : ALL.values()) if (w.what.target() == body.getId() && (w.what.kind() == Actions.Kind.TOURNIQUET || w.what.kind() == Actions.Kind.SPLINT)) return true;
+        for (var w : ALL.values()) if (w.what.target() == body.getId() && (w.what.kind() == Actions.Kind.TOURNIQUET || w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST)) return true;
         return false;
     }
 
@@ -361,7 +361,7 @@ public final class Works {
     static void draw(PlayerModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
         var w = of(player);
         // A splint takes a second thing into the hand: the cloth that ties it.
-        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !(w.what.kind() == Actions.Kind.SPLINT && w.now[SHOWN] == 2)) return;
+        if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !((w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST) && w.now[SHOWN] == 2)) return;
         new Drawing(w, pose, buffers, light, model, player).draw();
     }
 
@@ -385,6 +385,7 @@ public final class Works {
                 case UNWRAP -> "bandage";
                 case UNTIE -> "tourniquet";
                 case SPLINT -> w.now[SHOWN] == 2 ? "bandage" : "splint";
+                case SALVE -> "salve";
                 case SUTURE -> "suture_kit";
                 case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);

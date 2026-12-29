@@ -52,7 +52,7 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
 
     static void draw(EntityModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, LivingEntity body, ResourceLocation skin) {
         if (body.isInvisible() || Marks.of(body).isEmpty() && !Works.treated(body)
-                && Injuries.of(body).keySet().stream().noneMatch(k -> k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint"))) return;
+                && Injuries.of(body).keySet().stream().noneMatch(k -> k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast"))) return;
         var parts = PartPoser.capture(() -> model.renderToBuffer(pose, Ragdoll.NOWHERE, 0, 0, -1)).parts;
         draw(parts, model instanceof PlayerModel<?> p && Stumps.sleeve(p, p.body).visible, pose, buffers, light, body, skin);
     }

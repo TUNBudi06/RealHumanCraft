@@ -129,7 +129,8 @@ final class Things {
             BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
     static final Item TOURNIQUET = new Treatment(Actions.Kind.TOURNIQUET), SPLINT = new Treatment(Actions.Kind.SPLINT), ANTISEPTIC = new Treatment(Actions.Kind.ANTISEPTIC),
-            SUTURE_KIT = new Treatment(Actions.Kind.SUTURE);
+            SUTURE_KIT = new Treatment(Actions.Kind.SUTURE),
+            CAST = new Treatment(Actions.Kind.CAST), BURN_SALVE = new Treatment(Actions.Kind.SALVE);
 
     static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
         @Override
@@ -176,6 +177,8 @@ final class Things {
         use.accept("splint", SPLINT);
         use.accept("antiseptic", ANTISEPTIC);
         use.accept("suture_kit", SUTURE_KIT);
+        use.accept("cast", CAST);
+        use.accept("burn_salve", BURN_SALVE);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);

@@ -69,8 +69,9 @@ final class Steps {
             case BANDAGE -> "bandage";
             case TOURNIQUET -> "tourniquet";
             case SUTURE -> "suture";
-            case SPLINT -> "splint";
+            case SPLINT, CAST -> "splint";
             case ANTISEPTIC -> "antiseptic";
+            case SALVE -> "salve";
             case PULL, BREAK -> "pull";
             case RESET -> "reset";
             default -> "needle";
@@ -101,8 +102,8 @@ final class Steps {
         if (done || !placed || simple || !held) return;
         switch (kind) {
             case BANDAGE -> wind();
-            case ANTISEPTIC -> rub();
-            case SPLINT -> {
+            case ANTISEPTIC, SALVE -> rub();
+            case SPLINT, CAST -> {
                 if (grabbed) lift = Math.clamp(grabX + px - cx, -30, 30);
             }
             case RESET -> {
@@ -116,17 +117,17 @@ final class Steps {
         move(x, y);
         if (done || !placed) return;
         if (button != 0) {
-            if (button == 1 && kind == Actions.Kind.ANTISEPTIC) enter();
+            if (button == 1 && (kind == Actions.Kind.ANTISEPTIC || kind == Actions.Kind.SALVE)) enter();
             return;
         }
         held = true;
         if (simple) return;
         switch (kind) {
             case BANDAGE -> angle = (float) Math.atan2(py - cy, px - cx);
-            case ANTISEPTIC -> rub();
+            case ANTISEPTIC, SALVE -> rub();
             case TOURNIQUET -> enter();
             case SUTURE -> stitch();
-            case SPLINT -> {
+            case SPLINT, CAST -> {
                 grabbed = far(px - cx - lift, py - cy - h * 0.38f) < 12;
                 // Where the end is, seen from the hand.
                 grabX = lift - (px - cx);
@@ -152,7 +153,7 @@ final class Steps {
         held = false;
         if (done || simple) return;
         if (kind == Actions.Kind.BANDAGE && turned >= Math.PI * 2) wound();
-        else if (kind == Actions.Kind.SPLINT && grabbed && Math.abs(lift) < 30) {
+        else if ((kind == Actions.Kind.SPLINT || kind == Actions.Kind.CAST) && grabbed && Math.abs(lift) < 30) {
             quality = 1 - Math.abs(lift) / 30;
             done = true;
         }
@@ -209,7 +210,7 @@ final class Steps {
             case BANDAGE -> {
                 if (turned >= Math.PI * 2) wound();
             }
-            case ANTISEPTIC -> {
+            case ANTISEPTIC, SALVE -> {
                 if (covered() == 0) return;
                 quality = covered();
                 done = true;
@@ -382,9 +383,9 @@ final class Steps {
             case BANDAGE -> bandage(g, font);
             case TOURNIQUET -> tourniquet(g, font);
             case SUTURE -> suture(g, font);
-            case SPLINT -> splint(g, font);
+            case SPLINT, CAST -> splint(g, font);
             case RESET -> joint(g, font);
-            case ANTISEPTIC -> antiseptic(g, font);
+            case ANTISEPTIC, SALVE -> antiseptic(g, font);
             case PULL, BREAK -> arrow(g, font);
             default -> syringe(g, font);
         }
@@ -471,7 +472,8 @@ final class Steps {
         line(g, cx, cy, cx + lift, low, 16, 0xFFD8A888);
         ring(g, cx, cy, 5, 2, BAD);
         ring(g, cx + lift, low, 7, 2, grabbed ? GOLD : age % 12 < 6 ? GOLD : WHITE);
-        if (done) {
+        if (done && kind == Actions.Kind.CAST) line(g, cx, cy - 24, cx + lift / 2, cy + 24, 26, 0xFFE8E4DC);
+        else if (done) {
             for (int side = -1; side < 2; side += 2) line(g, cx + side * 13, cy - 24, cx + side * 13 + lift / 2, cy + 24, 5, 0xFF8A6030);
             for (int y = -18; y <= 18; y += 18) line(g, cx - 16 + lift / 4, cy + y, cx + 16 + lift / 4, cy + y, 5, 0xFFE4DDCD);
         }
@@ -505,15 +507,16 @@ final class Steps {
     }
 
     private void antiseptic(GuiGraphics g, Font font) {
+        boolean salve = kind == Actions.Kind.SALVE;
         for (int i = 0; i < 7; i++) for (int j = 0; j < 11; j++) {
             if (!inWound(i, j)) continue;
             int x = (int) cellX(i) - 4, y = (int) cellY(j) - 4;
-            g.fill(x, y, x + 7, y + 7, rubbed[i][j] ? 0xF0A86018 : (i + j) % 3 == 0 ? 0xF0B01818 : 0xF0801010);
+            g.fill(x, y, x + 7, y + 7, rubbed[i][j] ? salve ? 0xF0E8C8A0 : 0xF0A86018 : (i + j) % 3 == 0 ? 0xF0B01818 : 0xF0801010);
         }
         // The pad that dabs it on.
         if (held) {
             g.fill((int) px - 7, (int) py - 7, (int) px + 7, (int) py + 7, 0xC0F0E8D8);
-            g.fill((int) px - 3, (int) py - 3, (int) px + 3, (int) py + 3, 0xC0C07820);
+            g.fill((int) px - 3, (int) py - 3, (int) px + 3, (int) py + 3, salve ? 0xC0F0D870 : 0xC0C07820);
         }
         label(g, font, Component.translatable("realhumancraft.step.covered", Math.round(covered() * 100)), cy - 56, covered() >= Actions.FAIR ? GOOD : WHITE);
     }

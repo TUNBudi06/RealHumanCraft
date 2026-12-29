@@ -38,6 +38,15 @@ pub(crate) const REOPENED_BLEED: f32 = 0.4;
 /// How much a splint adds to the mending of a bone, and the break that no longer needs one.
 pub(crate) const SPLINT_MENDS: f32 = 2.0;
 pub(crate) const SPLINT_OFF: f32 = 0.3;
+/// A plaster cast above this is whole, and below it counts as a splint. Whole it mends faster, hurts less, and
+/// its limb is stiff.
+pub(crate) const CAST_WHOLE: f32 = 0.6;
+pub(crate) const CAST_MENDS: f32 = 3.0;
+pub(crate) const CAST_SOOTHES: f32 = 0.5;
+pub(crate) const CAST_STIFF: f32 = 0.15;
+/// Seconds until burn salve is gone, and the share of a burn's pain it takes while fresh.
+pub(crate) const SALVE_LASTS: f32 = 600.0;
+pub(crate) const SALVE_SOOTHES: f32 = 0.6;
 /// Bone mended per second of good care.
 pub(crate) const BONE_MENDS: f32 = 0.0006;
 

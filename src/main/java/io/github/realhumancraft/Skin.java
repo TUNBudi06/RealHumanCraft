@@ -85,7 +85,7 @@ public final class Skin {
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
         if (picture == null) {
-            boolean clean = marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
+            boolean clean = marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
             if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
@@ -156,17 +156,17 @@ public final class Skin {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));
         }
-        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither") || state.containsKey(a.region() + ".bandage") || state.containsKey(a.region() + ".tourniquet") || state.containsKey(a.region() + ".splint") || state.containsKey(Clothes.STAIN + a.region())).toList();
+        var sick = areas.stream().filter(a -> state.containsKey(a.region() + ".rot") || state.containsKey(a.region() + ".wither") || state.containsKey(a.region() + ".bandage") || state.containsKey(a.region() + ".tourniquet") || state.containsKey(a.region() + ".splint") || state.containsKey(a.region() + ".cast") || state.containsKey(Clothes.STAIN + a.region())).toList();
         input.add(sick.size());
         for (var a : sick) {
             input.addAll(FloatArrayList.of(a.part(), a.top(), a.bottom(), of(state, a.region(), "infection"), of(state, a.region(), "rot"), of(state, a.region(), "wither"),
                     of(state, a.region(), "bandage"), of(state, a.region(), "bleed"), state.getOrDefault(Clothes.STAIN + a.region(), 0f) * blood,
-                    state.containsKey(a.region() + ".tourniquet") ? 1 : 0, state.containsKey(a.region() + ".splint") ? 1 : 0));
+                    state.containsKey(a.region() + ".tourniquet") ? 1 : 0, !state.containsKey(a.region() + ".cast") ? state.containsKey(a.region() + ".splint") ? 1 : 0 : state.get(a.region() + ".cast") > 0.6f ? 2 : 3));
         }
         for (var m : marks) {
             Vec3 at = m.spot();
             input.addAll(FloatArrayList.of(m.part(), (float) at.x, (float) at.y, (float) at.z, m.kind(), m.size(), m.left(state),
-                    m.peak() > 0 ? of(state, m.region(), "bleed") * blood : 0, of(state, m.region(), "infection"), m.seed(), of(state, m.region(), "iodine")));
+                    m.peak() > 0 ? of(state, m.region(), "bleed") * blood : 0, of(state, m.region(), "infection"), m.seed(), m.kind() == 3 && state.containsKey(m.region() + ".salve") ? -of(state, m.region(), "salve") : of(state, m.region(), "iodine")));
         }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());

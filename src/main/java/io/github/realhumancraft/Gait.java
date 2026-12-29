@@ -66,7 +66,7 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
     private static final List<String> HURTS = List.of(".cut", ".hole", ".burn", ".bite", ".stuck");
 
     /** What a leg without toes and a hand without fingers are worth, as damage of their muscles. */
-    private static final float TOES = 0.45f, FINGERS = 0.9f;
+    private static final float TOES = 0.45f, FINGERS = 0.9f, CAST_STIFF = 0.25f;
 
     private record Known(Map<String, Float> state, int crutch, Gait gait) {}
 
@@ -123,6 +123,8 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         for (var arm : ARMS) {
             for (String part : arm) in[at++] = gone(state, part, arm[0]);
             in[at++] = Math.max(Math.max(worst(state, arm, List.of(".bone", ".muscle", ".dislocated")), LOOSE_JOINT * worst(state, arm, List.of(".loose"))), FINGERS * (1 - Vitals.fingers(state, arm[1].startsWith("left") ? "left" : "right") / 5f));
+            // A whole cast keeps the arm stiff; for legs Rust counts it into the limp.
+            if (worst(state, arm, List.of(".cast")) > 0.6f) in[at - 1] = Math.max(in[at - 1], CAST_STIFF);
         }
         for (var e : state.entrySet()) if (e.getKey().startsWith("spine") && !e.getKey().endsWith(Anatomy.LASTING) && e.getValue() >= 0.7f) in[e.getKey().equals("spine_neck") ? 17 : 16] = 1;
         in[18] = crutch;

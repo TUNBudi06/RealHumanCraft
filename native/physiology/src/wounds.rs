@@ -1,15 +1,15 @@
 //! What each wound does during one step: it bleeds, festers, hurts and closes.
 
 use rhc_core::wound::{
-    let_through, BANDAGE, BITE, BLEED, BONE, CHANNELS, CROOKED, CUT_SKIN, DISLOCATED, INFECTION, LOOSE, LOST, MUSCLE, OPEN, PLUGGED, ROT,
-    SEAM, SLACK, SPLINT, STUCK, STUMP_LOSS, TIGHT, TOURNIQUET, WITHER, WOUND_LOSS,
+    let_through, BANDAGE, BITE, BLEED, BONE, CAST, CHANNELS, CROOKED, CUT_SKIN, DISLOCATED, INFECTION, LOOSE, LOST, MUSCLE, OPEN, PLUGGED, ROT,
+    SALVE, SEAM, SLACK, SPLINT, STUCK, STUMP_LOSS, TIGHT, TOURNIQUET, WITHER, WOUND_LOSS,
 };
 
 use crate::body::{Body, Care, Toll};
 use crate::tuning::{
-    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, BONE_MENDS, CLOSES, CLOSES_PRESSED, CLOT, DISLOCATED_ACHES, GERMS_FOUGHT,
+    BANDAGE_AGES, BANDAGE_HEALS, BANDAGE_OLD, BANDAGE_SOAKS, BONE_MENDS, CAST_MENDS, CAST_SOOTHES, CAST_WHOLE, CLOSES, CLOSES_PRESSED, CLOT, DISLOCATED_ACHES, GERMS_FOUGHT,
     GERMS_GROW, LOOSE_ACHES, LOOSE_MENDS,
-    REOPENED_BLEED, REOPENED_CUT, SEAM_STRAINS, SPLINT_MENDS, SPLINT_OFF, STARVES, STEP, STRANGLED_MOST, STRANGLES, TOURNIQUET_HARMS,
+    REOPENED_BLEED, REOPENED_CUT, SALVE_LASTS, SALVE_SOOTHES, SEAM_STRAINS, SPLINT_MENDS, SPLINT_OFF, STARVES, STEP, STRANGLED_MOST, STRANGLES, TOURNIQUET_HARMS,
     TOURNIQUET_HOLDS,
 };
 
@@ -42,8 +42,23 @@ impl Body<'_> {
                 toll.ache += 0.3 * strangled;
             }
             strain(own, strains);
-            if own[SPLINT] > 0.0 && own[BONE] < SPLINT_OFF && own[LOOSE] == 0.0 {
+            if own[BONE] < SPLINT_OFF && own[LOOSE] == 0.0 {
                 own[SPLINT] = 0.0;
+                own[CAST] = 0.0;
+            }
+            // How much faster a held bone mends than a bare one would need: none without a splint or a cast.
+            let holds = if own[CAST] > CAST_WHOLE {
+                CAST_MENDS
+            } else if own[SPLINT] > 0.0 || own[CAST] > 0.0 {
+                SPLINT_MENDS
+            } else {
+                0.0
+            };
+            if own[SALVE] > 0.0 {
+                own[SALVE] = (own[SALVE] - STEP / SALVE_LASTS).max(0.0);
+                if own[SALVE] < 0.01 || own[3] == 0.0 {
+                    own[SALVE] = 0.0;
+                }
             }
             let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
             // Nothing gets past a tourniquet that is tight enough.
@@ -51,8 +66,8 @@ impl Body<'_> {
             bleed(own, past, closes, toll);
             wear_out(own);
             // A joint that was put back holds again with rest or in a splint; hard use without one stops that.
-            if own[LOOSE] > 0.0 && (own[SPLINT] > 0.0 || !strains) {
-                let held = if own[SPLINT] > 0.0 { SPLINT_MENDS } else { 1.0 };
+            if own[LOOSE] > 0.0 && (holds > 0.0 || !strains) {
+                let held = holds.max(1.0);
                 own[LOOSE] = (own[LOOSE] - LOOSE_MENDS * held * care.heal).max(0.0);
             }
             toll.ache += DISLOCATED_ACHES * own[DISLOCATED] + LOOSE_ACHES * own[LOOSE];
@@ -72,18 +87,16 @@ impl Body<'_> {
             toll.ache += 0.5 * germs + 0.4 * own[ROT] + 0.5 * own[WITHER] + 0.4 * own[STUCK];
             toll.ache += 0.08 * own[0]
                 + 0.2 * own[1].max(own[2]).max(own[BITE])
-                + 0.4 * own[3]
+                + 0.4 * own[3] * (1.0 - SALVE_SOOTHES * own[SALVE])
                 + 0.2 * own[MUSCLE]
-                + if own[BONE] >= 0.5 { 0.5 * own[BONE] } else { 0.0 };
-            if own[BONE] >= 1.0 && own[SPLINT] == 0.0 {
+                + if own[BONE] >= 0.5 { 0.5 * own[BONE] * if own[CAST] > CAST_WHOLE { CAST_SOOTHES } else { 1.0 } } else { 0.0 };
+            if own[BONE] >= 1.0 && holds == 0.0 {
                 // Without a splint a broken bone sets crooked.
                 own[CROOKED] = own[CROOKED].max(0.5);
             }
             if own[BLEED] < 0.05 && own[STUCK] == 0.0 {
                 close(own, care.heal * (1.0 + BANDAGE_HEALS * own[BANDAGE]));
-                if own[SPLINT] > 0.0 {
-                    own[BONE] = (own[BONE] - BONE_MENDS * SPLINT_MENDS * care.heal).max(0.0);
-                }
+                own[BONE] = (own[BONE] - BONE_MENDS * holds * care.heal).max(0.0);
             }
         }
     }
@@ -141,6 +154,8 @@ fn fester(own: &mut [f32], care: &Care) {
 fn close(own: &mut [f32], heal: f32) {
     let heal = heal * (1.0 - 2.0 * own[INFECTION]).max(0.0) * (1.0 - own[ROT].max(own[WITHER]));
     for (channel, rate) in HEALS {
-        own[channel] = (own[channel] - rate * heal).max(0.0);
+        // Salve doubles how fast a burn closes; as it wears thin, less.
+        let salved = if channel == 3 { 1.0 + (2.0 * own[SALVE]).min(1.0) } else { 1.0 };
+        own[channel] = (own[channel] - rate * salved * heal).max(0.0);
     }
 }

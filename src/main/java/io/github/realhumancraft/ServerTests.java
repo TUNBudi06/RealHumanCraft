@@ -877,6 +877,52 @@ public final class ServerTests {
         return player;
     }
 
+    /** A cast sets a bone and takes the splint's place; hard blows crack it, then break it off. */
+    @GameTest(template = "empty")
+    public static void aCastHoldsUntilItIsHit(GameTestHelper test) {
+        String shin = "left_shin";
+        for (float quality : new float[] {1, 0}) {
+            var player = hurt(test, Map.of(shin + ".bone", 1f));
+            byHand(test, player, Things.CAST, shin, quality, 0.5f);
+            test.assertTrue(Vitals.get(player, shin + ".cast") == 1 && (quality == 1) == (Vitals.get(player, shin + ".crooked") == 0), quality + ": " + Injuries.of(player));
+        }
+        var player = hurt(test, Map.of(shin + ".bone", 1f, shin + ".splint", 1f));
+        test.assertTrue(!Actions.fits(Actions.Kind.CAST, player, "chest") && !Actions.fits(Actions.Kind.CAST, hurt(test, Map.of(shin + ".lost", 1f)), shin), "a cast anywhere");
+        // Not byHand: the splint that comes back may land in the emptied hand.
+        int now = test.getLevel().getServer().getTickCount();
+        test.assertTrue(begin(player, Things.CAST, shin) && Actions.step(player, new Actions.Step(player.getId(), shin, 1, 0.5f, false), now + 40), "no cast over a splint");
+        Actions.tick(now + 2000);
+        test.assertTrue(Vitals.get(player, shin + ".splint") == 0 && player.getInventory().countItem(Things.SPLINT) == 1, "the splint: " + Injuries.of(player));
+        test.assertTrue(!Actions.fits(Actions.Kind.CAST, player, shin) && !Actions.fits(Actions.Kind.SPLINT, player, shin), "twice");
+
+        var back = person(test);
+        back.load(player.saveWithoutId(new CompoundTag()));
+        test.assertTrue(Vitals.get(back, shin + ".cast") == 1, "lost in the save: " + Injuries.of(back));
+
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.BLUNT, 6, shin, null, null));
+        test.assertTrue(Vitals.get(player, shin + ".cast") == 0.5f, "not cracked: " + Injuries.of(player));
+        Injuries.hit(player, new Injuries.Blow(Injuries.Kind.BLUNT, 6, shin, null, null));
+        test.assertTrue(Vitals.get(player, shin + ".cast") == 0, "not broken off: " + Injuries.of(player));
+        Actions.clear();
+        test.succeed();
+    }
+
+    /** Salve is for burns only, makes them close sooner and can't be put on twice. */
+    @GameTest(template = "empty")
+    public static void salveHelpsABurn(GameTestHelper test) {
+        var bare = hurt(test, Map.of("chest.burn", 0.8f));
+        var salved = hurt(test, Map.of("chest.burn", 0.8f));
+        test.assertTrue(!Actions.fits(Actions.Kind.SALVE, salved, "belly"), "salve without a burn");
+        byHand(test, salved, Things.BURN_SALVE, "chest", 1, 0.5f);
+        test.assertTrue(Vitals.get(salved, "chest.salve") == 1 && !Actions.fits(Actions.Kind.SALVE, salved, "chest"), "salve: " + Injuries.of(salved));
+        for (var p : List.of(bare, salved)) Vitals.watch(p);
+        Vitals.live(List.of(bare, salved), 100, 0, Vitals.NOTHING);
+        float a = 0.8f - Vitals.get(bare, "chest.burn"), b = 0.8f - Vitals.get(salved, "chest.burn");
+        test.assertTrue(a > 0 && b > 1.6f * a, "no faster: " + a + " " + b);
+        Actions.clear();
+        test.succeed();
+    }
+
     /** What the step by hand in the body screen is worth: well done as a tap, badly done worse. */
     @GameTest(template = "empty")
     public static void aStepDecidesTheResult(GameTestHelper test) {

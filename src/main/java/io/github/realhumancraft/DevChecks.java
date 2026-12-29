@@ -1411,7 +1411,7 @@ final class DevChecks {
 
     /** Ticks at which the scenes start, right after the ragdoll check, and at which the player dies. */
     /** Ticks for the pictures of what first aid leaves on a body, and of the work itself. */
-    private static final int AID = 75;
+    private static final int AID = 99;
     /** By this tick the ragdolls have been looked at. */
     private static final int LIFE = 171 + REACTIONS.size() * REACTION_TICKS + 80;
     /** When the body screen, the states of the body and the first aid begin, and when the player dies. */
@@ -1474,10 +1474,10 @@ final class DevChecks {
         }
     }
 
-    private static final Actions.Kind[] AIDS = {Actions.Kind.TOURNIQUET, Actions.Kind.SPLINT, Actions.Kind.ANTISEPTIC, Actions.Kind.SUTURE};
+    private static final Actions.Kind[] AIDS = {Actions.Kind.TOURNIQUET, Actions.Kind.SPLINT, Actions.Kind.ANTISEPTIC, Actions.Kind.SUTURE, Actions.Kind.CAST, Actions.Kind.UNTIE};
     /** When in each work its picture is taken, and on which place. */
-    private static final float[] AID_AT = {0.72f, 0.75f, 0.5f, 0.6f};
-    private static final String[] AID_ON = {"left_forearm", "left_forearm", "chest", "chest"};
+    private static final float[] AID_AT = {0.72f, 0.75f, 0.5f, 0.6f, 0.4f, 0.75f};
+    private static final String[] AID_ON = {"left_forearm", "left_forearm", "chest", "chest", "left_forearm", "left_thigh"};
     private static int aidSince = -1, aidPatient;
     private static boolean aidShown = true;
 
@@ -1533,6 +1533,7 @@ final class DevChecks {
                     // No blows: a reaction to one would twist the pose in the pictures.
                     var state = Injuries.copy(Injuries.of(body));
                     state.putAll(Map.of("left_upper_arm.tourniquet", 0.01f, "right_thigh.tourniquet", 0.01f, "right_forearm.splint", 1f, "left_shin.splint", 1f, "left_forearm.bandage", 1f, "left_forearm.tight", 1f, "chest.iodine", 1f, "right_forearm.bone", 0.6f, "left_shin.bone", 0.6f));
+                    state.putAll(Map.of("right_shin.cast", 1f, "right_shin.bone", 0.6f, "right_upper_arm.cast", 0.5f, "right_upper_arm.bone", 0.6f));
                     for (String region : List.of("chest", "left_forearm", "left_thigh", "right_shin")) {
                         state.put(region + ".cut", 0.5f);
                         Marks.stitch(body, region, state);
@@ -1594,7 +1595,7 @@ final class DevChecks {
         int step = 12, i = (at - 15) / step, within = (at - 15) % step;
         if (i >= AIDS.length) {
             if (i == AIDS.length && within == 0) {
-                step("first aid", aidShown, "a tourniquet, splint and stitches on a player, a husk and a villager, and all four works drawn: " + aidShown);
+                step("first aid", aidShown, "a tourniquet, splint, casts and stitches on a player, a husk and a villager, and all six works drawn: " + aidShown);
                 Works.clear();
                 mc.options.setCameraType(CameraType.FIRST_PERSON);
                 mc.options.fov().set(70);

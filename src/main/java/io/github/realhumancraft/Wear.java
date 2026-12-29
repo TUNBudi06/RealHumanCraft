@@ -14,7 +14,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * Tourniquets and splints with depth on the limbs, and the antiseptic stain of creatures whose skin is not painted.
+ * Tourniquets, splints and plaster casts with depth on the limbs, and the antiseptic stain of creatures whose skin is not painted.
  * Drawn by {@link Wounds3d}, so armour, distance and the setting for depth hide them like the wounds. Everything is in
  * the pixels of a model's part.
  */
@@ -66,14 +66,22 @@ final class Wear {
             // While it is being put on, it appears piece by piece.
             float tying = state.containsKey(region + ".tourniquet") ? -1 : Works.progress(body, Actions.Kind.TOURNIQUET, region);
             float splinting = state.containsKey(region + ".splint") ? -1 : Works.progress(body, Actions.Kind.SPLINT, region);
-            boolean tied = state.containsKey(region + ".tourniquet") || tying >= 0.5f, splinted = state.containsKey(region + ".splint") || splinting >= 0.25f;
-            if (!tied && !splinted) continue;
+            float cast = state.getOrDefault(region + ".cast", 0f), casting = cast > 0 ? -1 : Works.progress(body, Actions.Kind.CAST, region);
+            float untying = Works.progress(body, Actions.Kind.UNTIE, region);
+            // Untied, the strap goes with the hand that draws it away.
+            boolean tied = (state.containsKey(region + ".tourniquet") || tying >= 0.5f) && untying < 0.6f;
+            boolean plastered = cast > 0 || casting >= 0.5f, splinted = !plastered && (state.containsKey(region + ".splint") || splinting >= 0.25f);
+            if (!tied && !splinted && !plastered) continue;
             var limb = limb(parts, region);
             if (limb == null) continue;
             if (out == null) out = buffers.getBuffer(RenderType.entityCutoutNoCull(PICTURE));
             var bone = pose(pose, limb);
             float o = OFF + (sleeve && !region.contains("head") ? SLEEVE : 0);
-            if (tied) tourniquet(bone, out, light, limb, o, tying, sleeve ? 0 : Stumps.tone(body, texture(body), limb.found.part().cubes.getFirst()));
+            // Turned while it is tightened or loosened; otherwise it rests aslant under its clip.
+            float turn = tying >= 0 && tying < 0.9f ? Math.max(0, tying - 0.54f) / 0.36f * 2.5f * net.minecraft.util.Mth.TWO_PI
+                    : 0.45f - Math.clamp((untying - 0.2f) / 0.35f, 0, 1) * net.minecraft.util.Mth.TWO_PI;
+            if (tied) tourniquet(bone, out, light, limb, o, turn, sleeve ? 0 : Stumps.tone(body, texture(body), limb.found.part().cubes.getFirst()));
+            if (plastered) cast(bone, out, light, limb, o, tied, cast > 0 ? 1 : Math.clamp((casting - 0.5f) / 0.4f, 0.1f, 1), cast > 0 && cast <= 0.6f);
             // A splint lies over a tourniquet.
             if (splinted) splint(bone, out, light, limb, o + (tied ? 0.1f : 0), splinting);
             pose.popPose();
@@ -123,7 +131,7 @@ final class Wear {
     }
 
     /** A tight strap high on the region, the flesh pushed up beside it, and the rod with its clip in front. */
-    private static void tourniquet(PoseStack pose, VertexConsumer out, int light, Limb l, float o, float tying, int skin) {
+    private static void tourniquet(PoseStack pose, VertexConsumer out, int light, Limb l, float o, float turn, int skin) {
         float y = l.top + 0.14f * (l.bottom - l.top), tall = 1.7f, middle = (l.x0 + l.x1) / 2, front = l.z0 - o;
         ring(pose, out, light, l, o, y, tall, STRAP);
         if (skin != 0) {
@@ -133,8 +141,7 @@ final class Wear {
         }
         pose.pushPose();
         pose.translate(middle / 16, (y + tall / 2) / 16, (front - 0.45f) / 16);
-        // Turned while it is tightened; then it rests aslant under its clip.
-        pose.mulPose(Axis.ZP.rotation(tying >= 0 && tying < 0.9f ? Math.max(0, tying - 0.54f) / 0.36f * 2.5f * net.minecraft.util.Mth.TWO_PI : 0.45f));
+        pose.mulPose(Axis.ZP.rotation(turn));
         box(pose, out, light, -2.6f, -0.3f, -0.3f, 2.6f, 0.3f, 0.3f, ROD, -1);
         for (int end = -1; end < 2; end += 2) box(pose, out, light, end * 2.6f - 0.4f, -0.45f, -0.4f, end * 2.6f + 0.4f, 0.45f, 0.4f, CLIP, -1);
         pose.popPose();
@@ -153,6 +160,18 @@ final class Wear {
         for (int i = 0; i < 3; i++) {
             if (doing >= 0 && doing < 0.6f + 0.12f * i) continue;
             ring(pose, out, light, new Limb(l.found, out0 - 0.08f + o, out1 + 0.08f - o, l.z0, l.z1, l.top, l.bottom), o, at[i], tall, CLOTH);
+        }
+    }
+
+    /** A white shell around the limb, below a tourniquet so that this stays in sight; a dark jagged line once cracked. */
+    private static void cast(PoseStack pose, VertexConsumer out, int light, Limb l, float o, boolean tied, float share, boolean cracked) {
+        float top = l.top + (tied ? 0.14f * (l.bottom - l.top) + 2.2f : 0.3f), bottom = top + (l.bottom - 0.3f - top) * share;
+        box(pose, out, light, l.x0 - o - 0.2f, top, l.z0 - o - 0.2f, l.x1 + o + 0.2f, bottom, l.z1 + o + 0.2f, WHITE, 0xFFE8E5DD);
+        if (!cracked) return;
+        float middle = (l.x0 + l.x1) / 2, step = (bottom - top) / 5, front = l.z0 - o - 0.25f;
+        for (int i = 0; i < 4; i++) {
+            float x = middle + (i % 2 == 0 ? -0.5f : 0.3f);
+            box(pose, out, light, x - 0.45f, top + step * (i + 0.5f), front, x + 0.45f, top + step * (i + 1.5f), front + 0.1f, WHITE, 0xFF4A4640);
         }
     }
 

@@ -413,6 +413,27 @@ mod tests {
     }
 
     #[test]
+    fn a_cast_beats_a_splint_and_salve_closes_a_burn_sooner() {
+        use rhc_core::wound::{CAST, SALVE};
+        let bone = |held: usize, how: f32| {
+            let mut p = Person::with(&[(BONE, 1.0), (held, how)]);
+            p.live(300.0);
+            (p.state[BONE], p.state[CROOKED], p.state[V + PAIN])
+        };
+        let (splint, whole, cracked) = (bone(SPLINT, 1.0), bone(CAST, 1.0), bone(CAST, 0.5));
+        assert!(whole.0 < splint.0 && whole.1 == 0.0 && whole.2 < splint.2, "{whole:?} {splint:?}");
+        assert!(cracked.0 == splint.0 && cracked.1 == 0.0, "{cracked:?} {splint:?}");
+        let burn = |salve: f32| {
+            let mut p = Person::with(&[(3, 0.8), (SALVE, salve)]);
+            p.live(100.0);
+            (p.state[3], p.state[SALVE], p.state[V + PAIN])
+        };
+        let (bare, salved) = (burn(0.0), burn(1.0));
+        assert!((0.8 - salved.0) > 1.8 * (0.8 - bare.0) && salved.2 < bare.2, "{bare:?} {salved:?}");
+        assert!(salved.1 > 0.7 && salved.1 < 0.9, "{}", salved.1);
+    }
+
+    #[test]
     fn a_badly_done_step_shows() {
         // A bandage of few layers lets more seep through than a full one.
         let seeps = |bandage: f32| Person::with(&[(BLEED, 0.7), (BANDAGE, bandage)]).live(30.0).state[V + BLOOD];

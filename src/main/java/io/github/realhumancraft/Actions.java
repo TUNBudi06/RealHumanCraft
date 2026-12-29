@@ -34,7 +34,7 @@ final class Actions {
     enum Kind {
         PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Done all at once at the end: broken off, nothing came of it. */
-        TOURNIQUET(8, 40), UNTIE(6, 40), SPLINT(9, 110), ANTISEPTIC(10, 60), SUTURE(11, 150),
+        TOURNIQUET(8, 40), UNTIE(12, 40), SPLINT(9, 110), CAST(9, 110), ANTISEPTIC(10, 60), SALVE(10, 60), SUTURE(11, 150),
         /** Nothing in the hand: a joint is pulled back into its place. */
         RESET(6, 60),
         /** Quick, and an animation of its own. */
@@ -51,7 +51,7 @@ final class Actions {
 
         /** Something from a hand is used up. */
         boolean isItem() {
-            return this != RESET && (work > 1 && work < 6 || work >= 8);
+            return this != RESET && this != UNTIE && (work > 1 && work < 6 || work >= 8);
         }
 
         boolean atEnd() {
@@ -211,7 +211,7 @@ final class Actions {
     static boolean stepped(Kind kind, LivingEntity body, String region) {
         return switch (kind) {
             case TOURNIQUET -> Vitals.get(body, region + ".tourniquet") == 0;
-            case BANDAGE, SPLINT, ANTISEPTIC, SUTURE, RESET, PAINKILLER, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
+            case BANDAGE, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
             default -> false;
         };
     }
@@ -303,8 +303,9 @@ final class Actions {
             // Goes anywhere, also on a stump; on a whole place it does nothing.
             case BANDAGE, UNWRAP -> true;
             case TOURNIQUET, UNTIE -> !lost && limb;
-            case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0;
-            case ANTISEPTIC, SUTURE, RESET -> need(kind, body, region) > 0;
+            case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".cast") == 0;
+            case CAST -> !lost && limb && Vitals.get(body, region + ".cast") == 0;
+            case ANTISEPTIC, SALVE, SUTURE, RESET -> need(kind, body, region) > 0;
             case PULL, BREAK, SNAP -> Stuck.of(body).stream().anyMatch(s -> s.region().equals(region));
             // A body without the usual place takes it anywhere.
             default -> !lost && (site(kind, region) || anatomy.regions().stream().noneMatch(r -> site(kind, r)));
@@ -463,8 +464,10 @@ final class Actions {
                 yield limb && bleeds > 0.1f && Vitals.get(body, region + ".tourniquet") == 0 ? bleeds : 0;
             }
             // A broken bone, or a joint that was just put back.
-            case SPLINT -> limb && !lost && Vitals.get(body, region + ".splint") == 0
+            case SPLINT, CAST -> limb && !lost && (kind == Kind.CAST || Vitals.get(body, region + ".splint") == 0) && Vitals.get(body, region + ".cast") == 0
                     ? Math.max(Vitals.get(body, region + ".bone") >= 0.5f ? Vitals.get(body, region + ".bone") : 0, Vitals.get(body, region + ".loose")) : 0;
+            // Not while most of the last lot is still there.
+            case SALVE -> !lost && Vitals.get(body, region + ".salve") < 0.5f ? Vitals.get(body, region + ".burn") : 0;
             case RESET -> lost ? 0 : Vitals.get(body, region + ".dislocated");
             case ANTISEPTIC -> {
                 float open = 0;
@@ -493,8 +496,11 @@ final class Actions {
                 state.remove(region + ".slack");
                 if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(new ItemStack(Things.TOURNIQUET));
             }
-            case SPLINT -> {
-                state.put(region + ".splint", 1f);
+            case SPLINT, CAST -> {
+                // A cast takes the place of a splint, which goes back to whoever treats.
+                if (r.what.kind == Kind.CAST && state.remove(region + ".splint") != null && !player.getAbilities().instabuild)
+                    player.getInventory().placeItemBackInInventory(new ItemStack(Things.SPLINT));
+                state.put(region + (r.what.kind == Kind.CAST ? ".cast" : ".splint"), 1f);
                 if (r.quality >= FAIR) state.remove(region + ".crooked");
                 // Splinted as it lay, a broken bone sets that way.
                 else if (state.getOrDefault(region + ".bone", 0f) >= 0.5f) state.merge(region + ".crooked", 0.5f * (1 - r.quality / FAIR), Math::max);
@@ -505,6 +511,10 @@ final class Actions {
                 else if (germs > 0) state.put(region + ".infection", Math.max(0.01f, germs - 0.2f * covered));
                 // A brown stain that wears off.
                 if (covered > 0) state.put(region + ".iodine", covered);
+            }
+            case SALVE -> {
+                float covered = Math.min(1, r.quality / FAIR);
+                if (covered > 0) state.put(region + ".salve", covered);
             }
             case SUTURE -> {
                 // Neat stitches leave less of a scar, ragged ones more, and may give way.

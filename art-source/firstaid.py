@@ -102,6 +102,10 @@ model('splint', [box(4.6, 0, 7, 7.2, 16, 9, WOOD), box(8.8, 0, 7, 11.4, 16, 9, W
 # Antiseptic: a brown iodine bottle with a white cap and a label with a cross.
 model('antiseptic', [box(5, 0, 5, 11, 9, 11, AMBER), box(4.9, 2, 4.9, 11.1, 7, 11.1, LABEL), box(6, 9, 6, 10, 10.5, 10, AMBER),
                      box(6.8, 10.5, 6.8, 9.2, 11.5, 9.2, AMBER), box(6.2, 11.5, 6.2, 9.8, 14.5, 9.8, CAP)], view([20, -30, 0], 0.95))
+# Plaster cast: a fat white roll of plaster bandage with its loose end.
+model('cast', [box(4, 3, 4, 12, 13, 12, CAP), box(5, 2, 5, 11, 14, 11, CLOTH), box(11, 3, 4, 14.5, 13, 5, CAP)], view([25, -35, 0], 0.95))
+# Burn salve: a low jar of amber glass with a white lid and a label with a cross.
+model('burn_salve', [box(4, 0, 4, 12, 5, 12, AMBER), box(3.9, 1, 3.9, 12.1, 4, 12.1, LABEL), box(3.6, 5, 3.6, 12.4, 7.5, 12.4, CAP)], view([35, -30, 0], 0.95))
 
 
 def needle(x, y, z):
@@ -126,6 +130,8 @@ model('work/tourniquet_body', [box(6.2, 0, 6.8, 9.8, 1.2, 9.2, STRAP), box(6.2, 
 model('work/splint_body', [box(6.8, 0, 7.5, 9.2, 11, 8.5, WOOD)])
 model('work/antiseptic_body', [box(7.3, 0, 7.3, 8.7, 1, 8.7, CAP), box(7, 1, 7, 9, 2, 9, AMBER), box(5.8, 2, 5.8, 10.2, 7, 10.2, AMBER),
                                box(5.7, 3, 5.7, 10.3, 6, 10.3, LABEL)])
+model('work/cast_body', [box(6, 0, 6, 10, 5, 10, CAP), box(6.6, -0.4, 6.6, 9.4, 5.4, 9.4, CLOTH)])
+model('work/salve_body', [box(7.4, 0, 7.4, 8.6, 2, 8.6, WHITE), box(6, 2, 6, 10, 5, 10, AMBER), box(5.9, 2.8, 5.9, 10.1, 4.2, 10.1, LABEL)])
 model('work/suture_kit_body', [box(7.3, 0, 7.3, 8.7, 2, 8.7, STEEL), box(7.3, 1.6, 7.3, 10.6, 3, 8.7, STEEL), box(9.4, 2.8, 7.3, 10.8, 4.8, 8.7, STEEL),
                                box(6.8, 4, 7, 9, 9, 9, ROD), box(9.2, 4.4, 7, 11.4, 8, 9, ROD)])
 

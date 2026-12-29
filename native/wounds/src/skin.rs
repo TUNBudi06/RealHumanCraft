@@ -175,10 +175,10 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
 
 /// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue); per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
-/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes, tourniquet, splint;
+/// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes, tourniquet, splint (2 a plaster cast, 3 a cracked one);
 /// then per mark: part,
 /// place on it (xyz from 0 to 1), kind (0 bruise, 1 cut, 2 hole, 3 burn, 4 bite), size, what is
-/// left of the wound (0 is a scar), bleeding, infection, seed, antiseptic on it.
+/// left of the wound (0 is a scar), bleeding, infection, seed, antiseptic on it (below 0: burn salve).
 pub fn plan(input: &[f32]) -> Option<Plan> {
     let (head, rest) = input.split_at_checked(HEADER)?;
     let (parts, rest) = rest.split_at_checked(PARTS.len() * PART)?;
@@ -230,6 +230,7 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         if open && iodine > 0.02 {
             s.blob(at, 3.0 + 4.0 * size, IODINE, 0.25 + 0.35 * iodine, seed ^ 21);
         }
+        let salve = (-m[10]).clamp(0.0, 1.0);
         match m[4] as i32 {
             0 => {
                 // It fades from the edge, so the middle is one colour behind.
@@ -326,6 +327,10 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
                 }
             }
         }
+        // A faint pale gloss of salve.
+        if open && salve > 0.02 {
+            s.blob(at, 3.0 + 5.0 * size, PALE, 0.15 + 0.25 * salve, seed ^ 22);
+        }
         if open && germs > 0.4 {
             s.blob(at, 1.0 + size, PUS, 0.8 * germs, seed ^ 9);
         }
@@ -371,7 +376,19 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         let (top, bottom) = (((1.0 - a[1]) * height as f32).round() as i32, ((1.0 - a[2]) * height as f32).round() as i32);
         let mut s = Strip { strokes: &mut plan.parts[part], width, height, depth };
         let around = s.around();
-        if a[10] > 0.0 {
+        if a[10] >= 2.0 {
+            // A white shell over all of it, with a jagged dark line once it is cracked.
+            for y in top..bottom {
+                for x in 0..around {
+                    s.blend(x, y, PALE, 1.0);
+                }
+            }
+            if a[10] >= 3.0 {
+                for x in 0..around {
+                    s.blend(x, (top + bottom) / 2 + [0, 1, 2, 1][(x % 4) as usize] - 1, THREAD, 0.9);
+                }
+            }
+        } else if a[10] > 0.0 {
             // A slat down each side and three turns of cloth over them.
             for y in top..bottom {
                 for x in 0..around {
@@ -699,6 +716,7 @@ mod tests {
             painted(&picture(0.0, DOWN, &[[4.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, tourniquet, splint]], &[]), 16, 48, 16, 16)
         };
         assert!(band(0.0, 0.0) == 0 && band(1.0, 0.0) > 20 && band(0.0, 1.0) > band(1.0, 0.0));
+        assert!(band(0.0, 2.0) > band(0.0, 1.0), "a cast covers more than slats");
         let cut = |seed: u32, iodine| picture(0.0, DOWN, &[], &[[1.0, 0.5, 0.7, 1.0, 1.0, 0.5, 0.2, 0.0, 0.0, seed as f32, iodine]]);
         let dark = |p: &[u32]| p.iter().filter(|c| **c >> 24 > 200 && (**c & 255) < 45).count();
         assert!(dark(&cut(3 | SEWN, 0.0)) > dark(&cut(3, 0.0)) + 8, "threads");

@@ -92,6 +92,8 @@ final class Injuries {
     private static final Map<LivingEntity, String> LAST_HIT = new WeakHashMap<>();
     /** Fall damage from which a player lands hard. */
     private static final float HARD_FALL = 4;
+    /** What is left of a cracked cast. */
+    private static final float CRACKED = 0.5f;
 
     /** Share of a wounding blow that players feel at once, as health points. */
     private static final float SHOCK = 0.35f;
@@ -219,6 +221,16 @@ final class Injuries {
         var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0,
                 vec(2), vec(5), exit < 0 ? null : anatomy.regions().get(exit), vec(9), out.getFloat(12 * 4), vec(13));
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.2);
+        // A hard blow or fall cracks a cast where it lands, and a second one breaks it off.
+        if (blow.damage * 20 / victim.getMaxHealth() >= HARD_FALL && blow.kind != Kind.BURN) {
+            for (String r : anatomy.regions()) {
+                float cast = state.getOrDefault(r + ".cast", 0f);
+                if (cast == 0 || !r.equals(result.region) && after.getOrDefault(r + ".bone", 0f) <= state.getOrDefault(r + ".bone", 0f)
+                        && after.getOrDefault(r + ".bruise", 0f) <= state.getOrDefault(r + ".bruise", 0f)) continue;
+                if (cast > CRACKED) after.put(r + ".cast", CRACKED);
+                else after.remove(r + ".cast");
+            }
+        }
         victim.setData(STATE, after);
         Vitals.watch(victim);
         LAST_HIT.put(victim, result.region);

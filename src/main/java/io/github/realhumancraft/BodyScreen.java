@@ -248,7 +248,7 @@ public final class BodyScreen extends Screen {
         else if (of.apply("bleed") > 0.05f) words.add("bleed");
         if (of.apply("muscle") >= 0.5f || of.apply("cut") >= 0.6f) words.add("torn");
         else if (of.apply("cut") > 0.05f) words.add("cut");
-        for (String wound : List.of("dislocated", "loose", "hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
+        for (String wound : List.of("dislocated", "loose", "hole", "burn", "bite", "crooked", "stuck", "bandage", "tourniquet", "splint", "cast", "salve", "tight", "slack", "seam")) if (of.apply(wound) > 0.05f) words.add(wound);
         if (of.apply("bruise") >= 0.3f || of.apply("bone") >= 0.5f) words.add("swollen");
         if (of.apply("lost") == 0 && (of.apply("bone") >= 0.5f || Feelings.pain(subject, region) >= 0.4f)) words.add("hurts");
         var found = subject == minecraft.player ? minecraft.player.getExistingData(Exam.LAST).map(Exam::state).orElse(Map.of()) : EXAMINED.getOrDefault(subject.getUUID(), Map.of());

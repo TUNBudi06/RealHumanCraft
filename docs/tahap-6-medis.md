@@ -4,12 +4,14 @@ Status: **bagian pertama item, layar tubuh, dan langkah interaktif (L4-134, L4-1
 
 ## Yang sudah jadi
 
-Empat item, semuanya bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan mob lain (klik kanan mereka). Efeknya baru terjadi kalau dikerjakan sampai selesai.
+Enam item, semuanya bisa dipakai ke diri sendiri (klik kanan) atau ke pemain dan mob lain (klik kanan mereka). Efeknya baru terjadi kalau dikerjakan sampai selesai.
 
 | Item | Guna | Resep (bebas bentuk) |
 |---|---|---|
 | Torniket | Menghentikan pendarahan lengan atau kaki, termasuk arteri. Lebih dari 5 menit otot mulai rusak. Pakai lagi untuk melepas | Kulit, benang, tongkat |
 | Bidai | Tulang patah menyambung lurus dan lebih cepat, pincang berkurang | 2 tongkat, benang |
+| Gips | Seperti bidai tetapi lebih baik: tulang menyambung 3 kali lebih cepat (bidai 2 kali) dan sakitnya separuh; anggota itu agak kaku. Boleh dipasang menimpa bidai (bidainya kembali). Pukulan atau jatuh keras (4 dari 20 darah ke atas) meretakkannya, lalu dia sama dengan bidai; sekali lagi, lepas. Lepas sendiri saat tulang sembuh | 2 tepung tulang, kertas, benang |
+| Salep luka bakar | Hanya untuk luka bakar: sembuh sekitar 2 kali lebih cepat dan tidak sesakit itu. Habis sekitar 10 menit; tidak bisa dioles lagi selama masih lebih dari separuh | Sarang lebah, buah beri manis, botol kaca (jadi 2) |
 | Antiseptik | Menghilangkan infeksi ringan, mengurangi yang sudah berat | Botol kaca, gula, arang |
 | Kit jahit | Menutup sayatan dalam | Butir besi, benang, kertas |
 
@@ -19,7 +21,7 @@ Untuk antibiotik, pakai serum luka yang sudah ada.
 
 - **Ketuk** klik kanan: seperti dulu. Saat mengobati orang lain dan crosshair menunjuk bagian yang memang butuh item itu (atau tempat suntik yang cocok), bagian itu yang dipakai; selain itu yang paling butuh. **Tahan** sekitar 0,3 detik: layar tubuh.
 - Model di layar adalah makhluk aslinya, digambar lewat render yang sama dengan di dunia: kulit, luka, darah, perban, panah, armor. Yang pingsan atau lemas ditampilkan **berdiri dengan pose netral**, bukan pose ragdollnya. Posisi kursor dicocokkan dengan bagian model di 3D.
-- Bagian yang tidak cocok untuk item digelapkan: torniket dan bidai hanya lengan dan kaki, jahit hanya sayatan terbuka tanpa benda menancap, antiseptik hanya luka terbuka atau infeksi, suntik dan infus di tempatnya, tang hanya yang ada panahnya. Perban boleh di mana saja. Aturannya satu (`Actions.fits`), dipakai layar dan server.
+- Bagian yang tidak cocok untuk item digelapkan: torniket, bidai, dan gips hanya lengan dan kaki, salep hanya luka bakar, jahit hanya sayatan terbuka tanpa benda menancap, antiseptik hanya luka terbuka atau infeksi, suntik dan infus di tempatnya, tang hanya yang ada panahnya. Perban boleh di mana saja. Aturannya satu (`Actions.fits`), dipakai layar dan server.
 - Yang tampil hanya yang bisa dilihat atau dirasakan. "Patah" dan "infeksi" baru muncul setelah stetoskop: untuk diri sendiri dari pemeriksaan terakhir, untuk orang lain dari pemeriksaan yang kamu selesaikan (diingat sampai keluar dari dunia).
 - Tang: tiap panah satu pilihan. Belum ada gerak tarik dengan mouse.
 - Layar tertutup sendiri kalau kamu pingsan, mati, atau kehilangan dua hati atau lebih sejak dibuka, pasien mati atau lebih dari 3,5 blok, atau item lepas dari tangan.
@@ -36,7 +38,8 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 | Jahit (5 titik) | bekas luka lebih besar; jahitan lemah terbuka kalau dipakai lari atau bekerja keras sebelum luka menutup | bekas luka lebih kecil |
 | Suntik / infus | agak meleset: memar. Meleset jauh: memar, obat tidak masuk, item tidak terpakai | sama dengan ketuk |
 | Bidai (luruskan dulu) | tulang patah menyambung bengkok | sama dengan ketuk |
-| Antiseptik (gosok) | sebagian tertutup: efek dan noda sebagian | sama dengan ketuk |
+| Gips (luruskan dulu) | tulang patah menyambung bengkok | sama dengan ketuk |
+| Antiseptik, salep (gosok) | sebagian tertutup: efek sebagian | sama dengan ketuk |
 | Tang (tarik) | cepat atau miring: lebih sobek, lebih berdarah, lebih sakit | sedikit lebih ringan |
 
 - **Mode sederhana** (`simpleSteps`, klien, bawaan mati): cukup tahan tombol, hasil sedang.
@@ -46,12 +49,12 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Nilai baru per bagian tubuh (`tight`, `slack`, `seam`) ikut tersimpan dan tersinkron; save lama terbaca (nol). Angkanya di `native/physiology/src/tuning.rs`. Tanpa Rust, ketiganya tidak berpengaruh.
 - Kodenya: `Steps.java` (langkah dan gambarnya), `BodyScreen.java`, `Actions.java`.
 
-## Bentuk dan gerak torniket, bidai, antiseptik, kit jahit
+## Bentuk dan gerak torniket, bidai, gips, antiseptik, salep, kit jahit
 
-- Di badan (dunia, ragdoll, mayat, gambar inventori, layar tubuh): torniket berupa pita ketat dengan tongkat pemutar dan penjepit; bidai berupa dua bilah kayu dengan tiga ikatan; jahitan berupa benang gelap melintang di sayatan; antiseptik berupa noda iodin yang pudar sekitar 90 detik. Kodenya `Wear.java`, lewat `Wounds3d` seperti perban.
+- Di badan (dunia, ragdoll, mayat, gambar inventori, layar tubuh): torniket berupa pita ketat dengan tongkat pemutar dan penjepit; bidai berupa dua bilah kayu dengan tiga ikatan; jahitan berupa benang gelap melintang di sayatan; antiseptik berupa noda iodin yang pudar sekitar 90 detik; gips berupa selubung putih (garis gelap kalau retak, torniket tetap terlihat); salep berupa kilap pucat di luka bakar, hanya dilukis di kulit pemain (makhluk lain belum). Kodenya `Wear.java`, lewat `Wounds3d` seperti perban.
 - Dengan "deepWounds" mati, semuanya hanya dilukis di kulit pemain (makhluk lain tidak, sama seperti perban).
 - Jahitan disimpan sebagai tanda pada luka (bit `SEWN` di `Marks`), ikut tersimpan dan tersinkron, dan hilang saat sayatan tertutup. Save lama tetap terbaca.
-- Keempat item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`) serta gerak sendiri (`native/motion/src/work.rs`).
+- Semua item punya model 3D dan tekstur sendiri (`art-source/firstaid.py`). Geraknya di `native/motion/src/work.rs`; gips memakai gerak bidai, salep gerak antiseptik, dan melepas torniket punya gerak sendiri.
 - Villager sekarang juga menampilkan luka dan perban.
 
 ## Pasien meronta, sendi lepas, nadi, riwayat, tanda, sorotan (L4-133, L4-137, L4-142 sampai L4-144, L4-146)
@@ -66,14 +69,13 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 ## Belum ada
 
 - Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
-- Gips dan salep (L4-134 baru bidai dan antiseptik). Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
+- Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
 - L4-141 (pinset).
 - Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Kotak P3K, medkit bedah, prostetik, gergaji bedah, autoclave, pendingin, meja operasi, obat imunosupresan.
 - Transplantasi, bius, sengatan lebah dan alergi, kursi roda, tas medis, tandu.
-- Gerak melepas torniket masih gerak perban.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 
 ## Cara mencoba
@@ -83,4 +85,6 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 | `/bodysim set left_thigh.bleed 60`, pakai torniket | Darah berhenti |
 | Pakai torniket lagi | Dilepas, itemnya kembali |
 | Jatuh sampai tulang patah, pakai bidai | Tulang tidak bengkok |
+| Pakai gips, lalu kena pukulan keras dua kali | Retak, lalu lepas |
+| Kena api, pakai salep | Luka bakar cepat sembuh |
 | Klik kanan pemain atau mob luka dengan item | Kamu mengobatinya |

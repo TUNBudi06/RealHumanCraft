@@ -5,8 +5,9 @@
 /// stays where it came off, which fingers, toes or ears are gone, whether it only hangs by its skin, a splint on it,
 /// how long a tourniquet has been on it, how much too tight its bandage is, the share that gets past a tourniquet
 /// that was not turned far enough, how weak its stitches are, whether a joint is out of place (1 the big one of
-/// the region, a half one finger), and how loose a joint still is that was put back.
-pub const CHANNELS: usize = 25;
+/// the region, a half one finger), how loose a joint still is that was put back, a plaster cast (1 whole, half
+/// cracked) and how much burn salve is on it.
+pub const CHANNELS: usize = 27;
 pub const MUSCLE: usize = 4;
 pub const BONE: usize = 5;
 pub const BLEED: usize = 6;
@@ -30,6 +31,8 @@ pub const SLACK: usize = 21;
 pub const SEAM: usize = 22;
 pub const DISLOCATED: usize = 23;
 pub const LOOSE: usize = 24;
+pub const CAST: usize = 25;
+pub const SALVE: usize = 26;
 /// Channels that open the skin.
 pub const OPEN: [usize; 4] = [1, 2, 3, BITE];
 
