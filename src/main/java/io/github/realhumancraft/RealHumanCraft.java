@@ -31,6 +31,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.EntityEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
@@ -135,6 +136,8 @@ public final class RealHumanCraft {
         // Last, so armour and other mods have already taken their share.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Injuries::onDamage);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, Health::onHeal);
+        NeoForge.EVENT_BUS.addListener(Health::onConvert);
+        NeoForge.EVENT_BUS.addListener((EntityTickEvent.Post e) -> Bodies.sink(e.getEntity()));
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingUseTotemEvent e) -> {
             if (!e.isCanceled() && !e.getEntity().level().isClientSide && Health.decides(e.getEntity())) Vitals.stabilise(e.getEntity());
         });

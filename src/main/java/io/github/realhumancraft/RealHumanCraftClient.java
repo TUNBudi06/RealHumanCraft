@@ -10,6 +10,7 @@ import java.util.stream.IntStream;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.HumanoidModel;
@@ -87,6 +88,8 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
         NeoForge.EVENT_BUS.addListener((RenderGuiLayerEvent.Pre e) -> {
             if (e.getName().equals(VanillaGuiLayers.PLAYER_HEALTH)) e.setCanceled(true);
+            // Nor does anyone see what a mount has left.
+            else if (e.getName().equals(VanillaGuiLayers.VEHICLE_HEALTH) && Minecraft.getInstance().player.getVehicle() instanceof LivingEntity mount && Health.decides(mount)) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) Motion.picture(e.getPartialTick().getGameTimeDeltaPartialTick(false));

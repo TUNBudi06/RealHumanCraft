@@ -111,7 +111,7 @@ public final class ServerTests {
     }
 
     /** Rust finds a way towards a place, and the log says how long it and the game each take. */
-    @GameTest(template = "empty", batch = "paths", timeoutTicks = 300)
+    @GameTest(template = "empty", batch = "paths", timeoutTicks = ARRIVES + LOADS)
     public static void rustFindsAWay(GameTestHelper test) {
         var zombie = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
         // A floor of its own high above, clear of the walls around each test, with a wall in the way.
@@ -126,12 +126,15 @@ public final class ServerTests {
         var goal = zombie.position().add(10, 0, 6);
         boolean usual = ServerConfig.RUST_PATHS.get();
         ServerConfig.RUST_PATHS.set(true);
-        test.runAfterDelay(299, () -> ServerConfig.RUST_PATHS.set(usual));
+        test.runAfterDelay(ARRIVES + LOADS - 1, () -> ServerConfig.RUST_PATHS.set(usual));
+        long[] awake = {0};
         test.onEachTick(() -> {
             hold(test.getLevel(), chunks);
-            if (test.getTick() == 20) race(test, zombie, goal);
+            // It only sets out once every chunk on the way is alive: a walker that enters a sleeping one freezes there.
+            if (!ticks(test.getLevel(), chunks)) return;
+            if (awake[0]++ == 0) race(test, zombie, goal);
             // And then it can walk that way.
-            if (test.getTick() > 20 && test.getTick() % 5 == 0) Paths.walk(zombie, goal);
+            else if (test.getTick() % 5 == 0) Paths.walk(zombie, goal);
         });
         test.succeedWhen(() -> {
             test.assertTrue(zombie.position().distanceToSqr(goal) < 4, "only " + Math.sqrt(zombie.position().distanceToSqr(goal)) + " blocks off");
@@ -647,7 +650,7 @@ public final class ServerTests {
             }
         }
         RealHumanCraft.LOG.info("{} hits on {} creatures, {} us per hit", hits, kinds, (System.nanoTime() - start) / 1000 / hits);
-        test.assertTrue(kinds > 80 && Anatomy.count() == 93, kinds + " creatures, " + Anatomy.count() + " files");
+        test.assertTrue(kinds > 80 && Anatomy.count() == 94, kinds + " creatures, " + Anatomy.count() + " files");
         test.succeed();
     }
 
@@ -948,6 +951,257 @@ public final class ServerTests {
             if (type == EntityType.COW || type == EntityType.CHICKEN) test.assertTrue(counts[1] <= 40 && counts[2] <= 60, "no meat, " + all);
         }
         ServerConfig.TUMBLES.set(tumbles);
+        test.succeed();
+    }
+
+    /** Blows of a fist until someone is out cold, at two a second; 999 when never. */
+    private static int blowsToDown(LivingEntity victim, List<String> where) {
+        for (int blows = 1; blows <= 100; blows++) {
+            blow(victim, Injuries.Kind.BLUNT, 1, where.get(blows % where.size()));
+            Vitals.live(List.of(victim), 0.5f, 0, Vitals.NOTHING);
+            if (!victim.isAlive()) return 999;
+            if (Vitals.out(victim)) return blows;
+        }
+        return 999;
+    }
+
+    @GameTest(template = "empty")
+    public static void fistsKnockOutLongBeforeTheyKill(GameTestHelper test) {
+        floor(test, 0);
+        var body = List.of("chest", "belly", "left_upper_arm", "right_forearm", "left_thigh", "right_shin");
+        boolean tumbles = ServerConfig.TUMBLES.get();
+        ServerConfig.TUMBLES.set(false);
+        // Restored before any assert that may throw, or later tests run without tumbles.
+        var seen = new ArrayList<int[]>();
+        for (boolean player : new boolean[] {false, true}) {
+            Supplier<LivingEntity> one = () -> player ? person(test) : facing(test, EntityType.VILLAGER);
+            var a = one.get();
+            var b = one.get();
+            int head = blowsToDown(a, List.of("head")), trunk = blowsToDown(b, body);
+            RealHumanCraft.LOG.info("Fists put {} down: {} on the head, {} on the body", player ? "a player" : "a villager", head, trunk);
+            seen.add(new int[] {head, trunk});
+            a.discard();
+            b.discard();
+        }
+        ServerConfig.TUMBLES.set(tumbles);
+        for (var one : seen) {
+            test.assertTrue(one[0] >= 6 && one[0] <= 15, "on the head: " + one[0]);
+            test.assertTrue(one[1] >= 20 && one[1] <= 40, "on the body: " + one[1]);
+        }
+        var zombie = facing(test, EntityType.ZOMBIE);
+        int blows = blowsToKill(zombie, zombie, 1, "head", Injuries.Kind.BLUNT);
+        RealHumanCraft.LOG.info("Fists crush a zombie's skull after {}", blows);
+        test.assertTrue(blows >= 18 && blows <= 28, "a rotten skull: " + blows);
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void specialBodiesBreakTheirOwnWay(GameTestHelper test) {
+        floor(test, 0);
+        var creeper = test.spawnWithNoFreeWill(EntityType.CREEPER, 1, 1, 1);
+        for (int i = 0; i < 200; i++) Injuries.hit(creeper, new Injuries.Blow(Injuries.Kind.BLUNT, 1, "chest", null, null));
+        test.assertTrue(!creeper.isIgnited(), "a fist sets a creeper off");
+        int shots = 0;
+        while (!creeper.isIgnited() && shots++ < 200) {
+            creeper.removeData(Injuries.STATE);
+            Injuries.hit(creeper, new Injuries.Blow(Injuries.Kind.PROJECTILE, 8, null, creeper.position().add(0, creeper.getBbHeight() * 0.53, 1.5), new Vec3(0, 0, -1)));
+        }
+        RealHumanCraft.LOG.info("A creeper went off at arrow {} in its sac", shots);
+        test.assertTrue(creeper.isIgnited(), "no arrow reaches the sac: " + Injuries.of(creeper));
+        creeper.discard();
+
+        var bee = EntityType.BEE.create(test.getLevel());
+        for (var type : List.of(EntityType.SILVERFISH, EntityType.ENDERMITE, EntityType.BAT, EntityType.BEE, EntityType.COD)) {
+            var tiny = test.spawnWithNoFreeWill(type, 1, 1, 1);
+            test.assertTrue(Anatomy.of(tiny).regions().size() == 1 && Anatomy.of(tiny).organs() == 1, "more than one place in " + type);
+            int blows = blowsToKill(tiny, bee, 1, "body", Injuries.Kind.BLUNT);
+            RealHumanCraft.LOG.info("Blows to kill a {}: {}", BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath(), blows);
+            test.assertTrue(blows <= 20, "a " + type + " takes " + blows);
+            tiny.discard();
+        }
+
+        var enderman = test.spawnWithNoFreeWill(EntityType.ENDERMAN, 2, 1, 2);
+        var from = enderman.position();
+        var state = Injuries.copy(Injuries.of(enderman));
+        state.put("vital.blood", 0.35f);
+        enderman.setData(Injuries.STATE, state);
+        enderman.setLastHurtByMob(bee);
+        Vitals.live(List.of(enderman), 0.5f, 0, Vitals.NOTHING);
+        test.assertTrue(enderman.isAlive() && enderman.position().distanceTo(from) > 2, "a dying enderman stays: " + Health.condition(enderman));
+        enderman.discard();
+
+        var ghast = test.spawnWithNoFreeWill(EntityType.GHAST, 2, 12, 2);
+        var phantom = test.spawnWithNoFreeWill(EntityType.PHANTOM, 2, 8, 2);
+        var vex = test.spawnWithNoFreeWill(EntityType.VEX, 2, 8, 4);
+        double high = ghast.getY(), wing = phantom.getY(), fairy = vex.getY();
+        wound(ghast, "body.muscle");
+        wound(phantom, "left_wing.bone");
+        wound(vex, "heart");
+        test.succeedWhen(() -> {
+            test.assertTrue(ghast.getY() < high - 1, "the ghast still floats: " + (high - ghast.getY()));
+            test.assertTrue(phantom.getY() < wing - 2 && vex.getY() < fairy - 2, "still flying: " + (wing - phantom.getY()) + " " + (fairy - vex.getY()));
+            for (var one : List.of(ghast, phantom, vex)) one.discard();
+        });
+    }
+
+    /** What Minecraft decides by health points goes by the body. */
+    @GameTest(template = "empty")
+    public static void minecraftAsksTheBody(GameTestHelper test) throws Exception {
+        floor(test, 0);
+        var keeper = person(test);
+        var horse = test.spawnWithNoFreeWill(EntityType.HORSE, 1, 1, 1);
+        horse.setTamed(true);
+        keeper.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT, 5));
+        horse.mobInteract(keeper, InteractionHand.MAIN_HAND);
+        // A grown horse that is whole only takes it to be calmed, not to be healed.
+        test.assertTrue(Health.number(horse) == horse.getMaxHealth(), "a whole horse is hurt: " + Health.number(horse));
+        var state = Injuries.copy(Injuries.of(horse));
+        state.put("vital.blood", 0.3f);
+        horse.setData(Injuries.STATE, state);
+        Vitals.live(List.of(horse), 0, 0, Vitals.NOTHING);
+        float before = Vitals.get(horse, "vital.blood");
+        keeper.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT, 5));
+        horse.mobInteract(keeper, InteractionHand.MAIN_HAND);
+        test.assertTrue(keeper.getMainHandItem().getCount() == 4 && Vitals.get(horse, "vital.blood") < before, "wheat heals no horse: " + Vitals.get(horse, "vital.blood"));
+
+        var wolf = test.spawnWithNoFreeWill(EntityType.WOLF, 1, 1, 2);
+        wolf.setTame(true, true);
+        wolf.setOwnerUUID(keeper.getUUID());
+        float up = wolf.getTailAngle();
+        keeper.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BEEF, 5));
+        wound(wolf, "left_front_leg.bone");
+        test.assertTrue(wolf.getTailAngle() < up, "the tail stays up");
+        wolf.mobInteract(keeper, InteractionHand.MAIN_HAND);
+        test.assertTrue(keeper.getMainHandItem().getCount() == 4, "a hurt wolf is not fed: " + keeper.getMainHandItem().getCount());
+
+        var eater = person(test);
+        state = Injuries.copy(Injuries.of(eater));
+        state.put("vital.blood", 0.3f);
+        eater.setData(Injuries.STATE, state);
+        Vitals.live(List.of(eater), 0, 0, Vitals.NOTHING);
+        var board = test.getLevel().getScoreboard();
+        var objective = board.addObjective("rhc", net.minecraft.world.scores.criteria.ObjectiveCriteria.HEALTH, Component.literal("h"),
+                net.minecraft.world.scores.criteria.ObjectiveCriteria.RenderType.INTEGER, false, null);
+        eater.doTick();
+        int score = board.getOrCreatePlayerScore(eater, objective).get();
+        test.assertTrue(score == net.minecraft.util.Mth.ceil(Health.condition(eater) * 20) && score < 20, "score " + score + " for " + Health.condition(eater));
+        board.removeObjective(objective);
+        // A wounded fish keeps its wound in a bucket, a mooshroom when it is sheared.
+        var fish = test.spawnWithNoFreeWill(EntityType.COD, 1, 1, 1);
+        wound(fish, "body.muscle");
+        var bucket = new ItemStack(Items.COD_BUCKET);
+        fish.saveToBucketTag(bucket);
+        var freed = EntityType.COD.create(test.getLevel());
+        freed.loadFromBucketTag(bucket.getOrDefault(net.minecraft.core.component.DataComponents.BUCKET_ENTITY_DATA, net.minecraft.world.item.component.CustomData.EMPTY).copyTag());
+        test.assertTrue(Vitals.get(freed, "body.muscle") > 0, "the bucket healed it: " + Injuries.of(freed));
+        fish.discard();
+        var mooshroom = test.spawnWithNoFreeWill(EntityType.MOOSHROOM, 1, 1, 1);
+        wound(mooshroom, "left_front_leg.bone");
+        var at = mooshroom.getBoundingBox().inflate(1);
+        mooshroom.shear(net.minecraft.sounds.SoundSource.PLAYERS);
+        var cows = test.getLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Cow.class, at, c -> c.getType() == EntityType.COW);
+        test.assertTrue(!cows.isEmpty() && Vitals.get(cows.get(0), "left_front_leg.bone") > 0, "shearing healed it");
+        cows.forEach(Entity::discard);
+        // A bee that has stung still dies of it.
+        var stinger = test.spawnWithNoFreeWill(EntityType.BEE, 1, 2, 1);
+        stinger.hurt(stinger.damageSources().generic(), stinger.getHealth());
+        test.assertTrue(!stinger.isAlive(), "a bee that has stung lives on: " + Injuries.of(stinger));
+        // Every class that is taught to ask the body must take it.
+        for (var taught : List.of("world.entity.animal.Cat", "world.entity.animal.camel.Camel", "world.entity.animal.horse.Llama", "world.entity.monster.Witch",
+                "world.entity.monster.Shulker", "world.entity.animal.axolotl.Axolotl", "world.entity.monster.Creeper", "world.entity.raid.Raid",
+                "world.effect.RegenerationMobEffect")) {
+            try {
+                Class.forName("net.minecraft." + taught);
+            } catch (Throwable e) {
+                test.fail(taught + " does not take it: " + e);
+            }
+        }
+        test.succeed();
+    }
+
+    /** Hits on a boss until its body is done for, by a sword or a bow, on the head or the body. */
+    private static int fight(GameTestHelper test, LivingEntity boss, boolean bow, boolean head) {
+        var player = person(test);
+        for (int hits = 1; hits <= 400; hits++) {
+            var source = boss.damageSources().playerAttack(player);
+            if (bow) {
+                var arrow = EntityType.ARROW.create(test.getLevel());
+                arrow.setOwner(player);
+                double height = head ? 0.92 : 0.6;
+                arrow.setPos(boss.position().add(0, boss.getBbHeight() * height, boss.getBbWidth()));
+                arrow.setDeltaMovement(0, 0, -3);
+                source = boss.damageSources().arrow(arrow, player);
+            } else {
+                player.moveTo(boss.position().add(0, 0, boss.getBbWidth()));
+            }
+            boss.invulnerableTime = 0;
+            if (boss instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+                dragon.hurt(head ? dragon.head : dragon.getSubEntities()[2], source, bow ? 9 : 7);
+                if (dragon.getPhaseManager().getCurrentPhase().getPhase() == net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.DYING) return hits;
+            } else {
+                boss.hurt(source, bow ? 9 : 7);
+            }
+            if (!boss.isAlive()) return hits;
+        }
+        return 999;
+    }
+
+    private static Object field(Object of, String name) throws Exception {
+        var field = of.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(of);
+    }
+
+    @GameTest(template = "empty")
+    public static void bossesFallAndTheirBarsShowIt(GameTestHelper test) throws Exception {
+        floor(test, 0);
+        for (var type : List.of(EntityType.WITHER, EntityType.ENDER_DRAGON)) {
+            var counts = new StringBuilder();
+            for (int way = 0; way < 4; way++) {
+                var boss = test.spawnWithNoFreeWill(type, 2, 2, 4);
+                boss.setYRot(0);
+                boss.yBodyRot = 0;
+                int hits = fight(test, boss, way >= 2, way % 2 == 1);
+                // A bow can't touch a wither under half, as in Minecraft.
+                if (type != EntityType.WITHER || way < 2) test.assertTrue(hits <= boss.getMaxHealth() / 2, type + " way " + way + " takes " + hits);
+                counts.append(List.of("sword body ", ", sword head ", ", bow body ", ", bow head ").get(way)).append(hits);
+                boss.discard();
+            }
+            RealHumanCraft.LOG.info("Hits to beat {}: {}", BuiltInRegistries.ENTITY_TYPE.getKey(type).getPath(), counts);
+        }
+
+        var wither = test.spawnWithNoFreeWill(EntityType.WITHER, 2, 2, 4);
+        var bar = (net.minecraft.server.level.ServerBossEvent) field(wither, "bossEvent");
+        var step = net.minecraft.world.entity.boss.wither.WitherBoss.class.getDeclaredMethod("customServerAiStep");
+        step.setAccessible(true);
+        step.invoke(wither);
+        test.assertTrue(bar.getProgress() == 1, "a whole wither: " + bar.getProgress());
+        var state = Injuries.copy(Injuries.of(wither));
+        state.put("brain", 0.5f);
+        wither.setData(Injuries.STATE, state);
+        Vitals.live(List.of(wither), 0, 0, Vitals.NOTHING);
+        step.invoke(wither);
+        test.assertTrue(bar.getProgress() < 0.55f, "the wither's bar ignores its brain: " + bar.getProgress());
+        wither.discard();
+
+        var dragon = test.spawnWithNoFreeWill(EntityType.ENDER_DRAGON, 2, 2, 4);
+        var fight = new net.minecraft.world.level.dimension.end.EndDragonFight(test.getLevel(), 0, net.minecraft.world.level.dimension.end.EndDragonFight.Data.DEFAULT);
+        var uuid = fight.getClass().getDeclaredField("dragonUUID");
+        uuid.setAccessible(true);
+        uuid.set(fight, dragon.getUUID());
+        var dragonBar = (net.minecraft.server.level.ServerBossEvent) field(fight, "dragonEvent");
+        wound(dragon, "vital.venom");
+        state = Injuries.copy(Injuries.of(dragon));
+        state.put("vital.trauma", 0.5f);
+        dragon.setData(Injuries.STATE, state);
+        Vitals.live(List.of(dragon), 0, 0, Vitals.NOTHING);
+        fight.updateDragon(dragon);
+        test.assertTrue(Math.abs(dragonBar.getProgress() - 0.5f) < 0.05f, "the dragon's bar: " + dragonBar.getProgress());
+        float left = Health.condition(dragon);
+        dragon.nearestCrystal = EntityType.END_CRYSTAL.create(test.getLevel());
+        Vitals.live(List.of(dragon), 10, 0, Vitals.NOTHING);
+        test.assertTrue(Health.condition(dragon) > left + 0.05f, "the crystal heals nothing: " + left + " " + Health.condition(dragon));
+        dragon.discard();
         test.succeed();
     }
 

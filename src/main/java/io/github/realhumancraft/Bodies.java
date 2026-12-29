@@ -13,7 +13,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.monster.Phantom;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -49,6 +56,8 @@ final class Bodies {
     /** What one iron ingot mends of every dent. */
     private static final float INGOT = 0.25f;
     private static final int ROTTEN = 0x160A08;
+    /** Condition under which an enderman flees. */
+    private static final float DYING = 0.4f;
 
     static Kind of(LivingEntity body) {
         var anatomy = Anatomy.of(body);
@@ -125,9 +134,54 @@ final class Bodies {
         }
     }
 
+    /** What a wound does to the few that are built unlike others: a creeper's sac of powder. */
+    static void special(LivingEntity body, Injuries.Kind kind, Map<String, Float> before, Map<String, Float> after) {
+        if (!(body instanceof Creeper creeper) || kind == Injuries.Kind.BLUNT) return;
+        // The deeper into the sac, the likelier it goes off, with the usual hiss and swelling.
+        float deeper = after.getOrDefault("sac", 0f) - before.getOrDefault("sac", 0f);
+        if (deeper > 0 && creeper.getRandom().nextFloat() < deeper) creeper.ignite();
+    }
+
+    /** How fast, in blocks per tick, a flier sinks that its wounds no longer hold up; 0 while it flies. */
+    static float sinks(LivingEntity body) {
+        if (body instanceof Ghast) return Math.max(Vitals.get(body, "body.hole"), Math.max(Vitals.get(body, "body.cut"), Vitals.get(body, "body.muscle"))) >= 0.4f ? 0.08f : 0;
+        if (!(body instanceof Phantom || body instanceof Vex)) return 0;
+        if (Vitals.get(body, "heart") >= 0.2f) return 0.3f;
+        for (String wing : body instanceof Phantom ? new String[] {"left_wing", "right_wing"} : new String[] {"left_upper_arm", "right_upper_arm"}) {
+            if (Math.max(Vitals.get(body, wing + ".lost"), Math.max(Vitals.get(body, wing + ".bone"), Vitals.get(body, wing + ".muscle"))) >= 0.5f) return 0.3f;
+        }
+        return 0;
+    }
+
+    /** Each tick: down, against what Minecraft's own flying wants. */
+    static void sink(Entity entity) {
+        if (!(entity instanceof Ghast || entity instanceof Phantom || entity instanceof Vex) || entity.level().isClientSide) return;
+        var body = (LivingEntity) entity;
+        float speed = body.isAlive() ? sinks(body) : 0;
+        if (speed == 0) return;
+        body.setDeltaMovement(body.getDeltaMovement().multiply(1, 0, 1));
+        body.move(MoverType.SELF, new Vec3(0, -speed, 0));
+        if (body.tickCount % 5 == 0) ((ServerLevel) body.level()).sendParticles(ParticleTypes.CLOUD, body.getX(), body.getY(0.8), body.getZ(), 2, body.getBbWidth() / 4, 0.1, body.getBbWidth() / 4, 0.01);
+    }
+
+    /** An enderman that is nearly done for gets away, a moment after the blow. */
+    private static void flee(EnderMan enderman) {
+        if (Health.condition(enderman) > DYING || enderman.tickCount - enderman.getLastHurtByMobTimestamp() > 20 || enderman.getLastHurtByMob() == null) return;
+        var random = enderman.getRandom();
+        for (int i = 0; i < 64; i++) {
+            if (!enderman.randomTeleport(enderman.getX() + (random.nextDouble() - 0.5) * 32, enderman.getY() + random.nextInt(8) - 4,
+                    enderman.getZ() + (random.nextDouble() - 0.5) * 32, true)) continue;
+            Actions.sound(enderman, SoundEvents.ENDERMAN_TELEPORT);
+            enderman.setTarget(null);
+            enderman.setLastHurtByMob(null);
+            return;
+        }
+    }
+
     /** After each round of time: how a wounded creature moves, and how big a slime still is. */
     static void live(LivingEntity body, Map<String, Float> state, float slow) {
         if (!Gait.likePerson(body)) change(body, Attributes.MOVEMENT_SPEED, -slow);
+        if (body instanceof EnderMan enderman) flee(enderman);
         var made = of(body);
         if (made == Kind.SLIME) change(body, Attributes.SCALE, -0.5f * state.getOrDefault("body.muscle", 0f));
     }

@@ -1,1 +1,1 @@
-{"template": "realhumancraft:template/humanoid"}
+{"template": "realhumancraft:template/humanoid", "regions": {"head": {"part": "head", "box": [-0.39, 0.79, -0.39, 0.39, 1.04, 0.39], "skin": 1.5, "muscle": 1, "bone": 0.8}}}

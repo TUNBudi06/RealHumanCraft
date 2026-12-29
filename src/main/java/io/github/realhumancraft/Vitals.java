@@ -24,9 +24,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.monster.AbstractIllager;
-import net.minecraft.world.entity.monster.Witch;
-import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -297,17 +294,9 @@ final class Vitals {
         finish(batch);
     }
 
-    /**
-     * What heals a body without Minecraft asking: its regeneration does nothing while the number is full, a dragon's
-     * crystals neither, and a peaceful world heals too.
-     */
+    /** A dragon's crystals write its number instead of healing it, so they are asked for here. */
     private static float given(LivingEntity body, float seconds) {
-        float share = 0;
-        var regeneration = body.getEffect(MobEffects.REGENERATION);
-        if (regeneration != null) share += seconds * 20 / Math.max(1, 50 >> regeneration.getAmplifier()) / body.getMaxHealth();
-        if (body instanceof EnderDragon dragon && dragon.nearestCrystal != null) share += seconds * 2 / body.getMaxHealth();
-        if (body instanceof Player && body.level().getDifficulty() == Difficulty.PEACEFUL) share += seconds / 20;
-        return share;
+        return body instanceof EnderDragon dragon && dragon.nearestCrystal != null ? seconds * 2 / body.getMaxHealth() : 0;
     }
 
     private static ByteBuffer reply(int room) {
@@ -331,12 +320,10 @@ final class Vitals {
             boolean person = e instanceof Player;
             if (anatomy == null || !e.isAlive() || e instanceof Player p && p.getAbilities().invulnerable) continue;
             var state = Injuries.of(e);
-            // Villagers, illagers and witches faint and hunger like players.
-            boolean human = person || e instanceof AbstractVillager || e instanceof AbstractIllager || e instanceof Witch;
             Health.fill(e);
             int resting = rest >= 0 ? rest : e.isSleeping() ? 2 : state.containsKey(REST) ? 1 : 0;
             int start = input.size();
-            input.addAll(FloatArrayList.of(0, seconds, human && Bodies.of(e) == Bodies.Kind.FLESH ? 1 : Bodies.of(e).number,
+            input.addAll(FloatArrayList.of(0, seconds, Health.person(e) && Bodies.of(e) == Bodies.Kind.FLESH ? 1 : Bodies.of(e).number,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
                     healed + given(e, seconds), 0, e.getAirSupply() <= 0 || !person && e.isInWall() || person && e.isInWall() && !e.isSpectator() ? 1 : 0,
                     meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,

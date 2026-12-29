@@ -1,5 +1,10 @@
 package io.github.realhumancraft;
 
+import net.neoforged.neoforge.event.entity.living.LivingConversionEvent;
+import net.minecraft.world.entity.animal.MushroomCow;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.nbt.CompoundTag;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -11,6 +16,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.AbstractIllager;
+import net.minecraft.world.entity.monster.Witch;
+import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
@@ -43,6 +51,46 @@ public final class Health {
     /** How much of a body still works, 1 whole. */
     public static float condition(LivingEntity entity) {
         return decides(entity) ? 1 - Vitals.get(entity, "vital.hurt") : entity.getHealth() / entity.getMaxHealth();
+    }
+
+    /**
+     * What Minecraft's own rules read where they ask how hurt someone is: the condition on the scale of its health
+     * points, and short of full while there is any wound. See mixin/HealthReadMixin.
+     */
+    public static float number(LivingEntity entity) {
+        if (!decides(entity)) return entity.getHealth();
+        float max = entity.getMaxHealth(), number = condition(entity) * max;
+        return Vitals.injured(entity) ? Math.min(number, max - 1) : number;
+    }
+
+    /** Villagers, illagers and witches faint and hunger like players. */
+    static boolean person(LivingEntity entity) {
+        return entity instanceof Player || entity instanceof AbstractVillager || entity instanceof AbstractIllager || entity instanceof Witch;
+    }
+
+    private static final String BUCKET = "realhumancraft:body";
+
+    /** Where Minecraft carries health points over, the wounds go along: a fish into its bucket and out again. */
+    public static void keep(Mob mob, CompoundTag tag) {
+        var wounds = new CompoundTag();
+        Injuries.of(mob).forEach(wounds::putFloat);
+        if (!wounds.isEmpty()) tag.put(BUCKET, wounds);
+    }
+
+    public static void restore(Mob mob, CompoundTag tag) {
+        if (!tag.contains(BUCKET)) return;
+        var wounds = tag.getCompound(BUCKET);
+        var state = new HashMap<String, Float>();
+        for (String key : wounds.getAllKeys()) state.put(Anatomy.shared(key), wounds.getFloat(key));
+        mob.setData(Injuries.STATE, Injuries.copy(state));
+        Vitals.watch(mob);
+    }
+
+    /** A sheared mooshroom is the same animal. */
+    static void onConvert(LivingConversionEvent.Post event) {
+        if (!(event.getEntity() instanceof MushroomCow) || Injuries.of(event.getEntity()).isEmpty()) return;
+        event.getOutcome().setData(Injuries.STATE, Injuries.copy(Injuries.of(event.getEntity())));
+        Vitals.watch(event.getOutcome());
     }
 
     /** True if this blow is to be left to Minecraft as it is, because it ends a life whatever the body says. */

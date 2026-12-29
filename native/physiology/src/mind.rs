@@ -65,19 +65,20 @@ impl Body<'_> {
         if was_out && v[OUT] == 0.0 {
             v[WEAK] = v[WEAK].max(start + 0.1 * v[PAIN]);
         }
+        // Beaten too often, or too weak to stay up.
+        if v[WEAK] >= 1.0 {
+            v[WEAK] = 0.95;
+            v[OUT] = v[OUT].max(8.0);
+        }
         let least = 0.35 * strain;
         let lasts = WEAK_LASTS.0 + (WEAK_LASTS.1 - WEAK_LASTS.0) * strain;
         if self.now.effort >= 2.0 && v[WEAK] > 0.1 {
-            v[WEAK] += WEAK_RUNS * STEP;
+            v[WEAK] = (v[WEAK] + WEAK_RUNS * STEP).min(1.0);
         } else if v[WEAK] > least {
             let faster = if v[ADRENALINE] > 0.3 { 3.0 } else { 1.0 };
             v[WEAK] = (v[WEAK] - start / lasts * faster * STEP).max(least);
         } else {
             v[WEAK] = (v[WEAK] + 0.05 * STEP).min(least);
-        }
-        if v[WEAK] >= 1.0 {
-            v[WEAK] = 0.95;
-            v[OUT] = v[OUT].max(5.0);
         }
     }
 

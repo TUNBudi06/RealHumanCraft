@@ -99,7 +99,8 @@ impl Body<'_> {
     /// Sends a blow of `energy` through one region. Returns what is left behind it.
     fn wound(&mut self, kind: &Kind, r: usize, mut energy: f32, ray: Option<(V3, V3)>) -> f32 {
         let layers = self.regions[r].layers;
-        let skull = self.regions[r].comes == Comes::Head && self.state[r * CHANNELS + BONE] >= SKULL_BROKEN;
+        // A body that is one piece has no skull to protect what is vital in it.
+        let skull = self.regions.len() == 1 || self.regions[r].comes == Comes::Head && self.state[r * CHANNELS + BONE] >= SKULL_BROKEN;
         // Only blunt blows and falls do nothing but bruise.
         let most = if kind.skin[0] == 1.0 && !skull { energy / DULL_FULL } else { 1.0 };
         let (wounds, organs) = self.state.split_at_mut(self.regions.len() * CHANNELS);

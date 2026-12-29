@@ -19,12 +19,12 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.stats.Stats;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
-import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -105,6 +105,9 @@ final class Injuries {
     /** What is left of a cracked cast. */
     private static final float CRACKED = 0.5f;
 
+    /** Share of the way to going down that a fist adds, on the head and elsewhere. */
+    private static final float DAZES_HEAD = 0.11f, DAZES = 0.05f;
+
     /** Average cost of one blow. */
     static double micros;
     private static ByteBuffer in = Engine.buffer(1024), out = Engine.buffer(256);
@@ -134,6 +137,8 @@ final class Injuries {
             absorbed = Math.min(victim.getAbsorptionAmount(), amount);
             amount -= absorbed;
             if (amount <= 0) return;
+            // Minecraft only counts what reaches its number.
+            if (victim instanceof Player player) player.awardStat(Stats.DAMAGE_TAKEN, Math.round(amount * 10));
         }
         var source = e.getSource();
         if (source.is(DamageTypes.DROWN)) amount = Bodies.inWater(victim, amount);
@@ -202,9 +207,6 @@ final class Injuries {
         } else if (source.is(DamageTypes.MAGIC) && victim.hasEffect(MobEffects.POISON)) {
             // Like Minecraft's poison it weakens to the brink and no further.
             mark(victim, "vital.venom", share, 0.7f);
-        } else if (source.is(DamageTypes.STARVE)) {
-            var difficulty = victim.level().getDifficulty();
-            mark(victim, "vital.trauma", share, difficulty == Difficulty.HARD ? 1 : difficulty == Difficulty.NORMAL ? 0.95f : 0.5f);
         } else {
             // An equal harm to the whole body, which heals and kills only when it goes on until the organs give up.
             mark(victim, "vital.trauma", share, 1);
@@ -302,8 +304,15 @@ final class Injuries {
             }
         }
         if (!pegs.isEmpty()) Prosthetics.afterHit(victim, anatomy, state, after, result.region, blow.damage * 20 / victim.getMaxHealth());
+        if (blow.kind == Kind.BLUNT && Health.person(victim) && Bodies.of(victim) == Bodies.Kind.FLESH) {
+            String part = anatomy.parts().get(anatomy.regions().indexOf(result.region));
+            float daze = (part.equals("head") ? DAZES_HEAD : DAZES) * (float) Math.sqrt(blow.damage * result.letIn * 20 / victim.getMaxHealth());
+            // At 1 they go down, see Vitals in Rust.
+            if (daze > 0) after.merge("vital.weak", Math.min(1, daze), (a, b) -> Math.min(1, a + b));
+        }
         victim.setData(STATE, after);
         Vitals.watch(victim);
+        Bodies.special(victim, blow.kind, state, after);
         LAST_HIT.put(victim, result.region);
         Marks.add(victim, anatomy, result, blow.claws, state, after);
         Pieces.drop(victim, anatomy, state, after, blow);
