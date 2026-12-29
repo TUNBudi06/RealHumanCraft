@@ -95,6 +95,33 @@ def cargoBuild = tasks.register('cargoBuild', Exec) {
 def cargoTest = tasks.register('cargoTest', Exec) { commandLine cargoArgs('test') }
 tasks.named('check') { dependsOn cargoTest }
 
+// The reactions art-source/reactions.py writes: nothing moves further in a tick than a body can, and loops close.
+def animationTest = tasks.register('animationTest') {
+    def dir = file('src/main/resources/assets/realhumancraft/player_animations')
+    inputs.dir(dir)
+    doLast {
+        ['hit_head', 'hit_chest', 'hit_belly', 'hit_left_arm', 'hit_right_arm', 'hit_left_leg', 'hit_right_leg', 'stagger',
+                'hard_fall', 'limb_lost', 'faint', 'get_up', 'kneel', 'hold_wound', 'breathless'].each { name ->
+            def animation = new groovy.json.JsonSlurper().parse(new File(dir, name + '.json')).animations[name]
+            animation.bones.each { bone, channels ->
+                channels.each { channel, track ->
+                    // Degrees or pixels in one tick.
+                    def most = channel == 'position' ? 4 : 40
+                    def keys = track.collect { time, value -> [time as double, value] }.sort { it[0] }
+                    keys.collate(2, 1, false).each { a, b ->
+                        def ticks = Math.max(1d, (b[0] - a[0]) * 20)
+                        (0..2).each { i ->
+                            assert Math.abs((b[1][i] - a[1][i]) as double) / ticks <= most: "${name}: ${bone} jumps at ${b[0]} s"
+                        }
+                    }
+                    if (animation.loop == true) assert keys.first()[1] == keys.last()[1]: "${name}: ${bone} does not close its loop"
+                }
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn animationTest }
+
 def bundleNatives = tasks.register('bundleNatives', Sync) {
     from(cargoBuild) { into "natives/$osName-$arch" }
     from('native/prebuilt') { into 'natives' }

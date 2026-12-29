@@ -20,7 +20,7 @@ use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 31;
+pub const INPUT: usize = 33;
 pub const OUTPUT: usize = hobble::CRAWL + hobble::CRAWL_OUT;
 
 /// Everyone in view, by the number of their entity.
@@ -212,6 +212,40 @@ mod tests {
         let steps = staggers.windows(2).filter(|w| w[0][15].signum() != w[1][15].signum()).count();
         assert!(steps >= 2 && staggers[10][19] < 3.5 && staggers.last().unwrap()[19] > 6.0, "{steps} steps");
         assert!(fall(4.0).len() < 9 && fall(1.0).len() < 15);
+    }
+
+    #[test]
+    fn a_blow_throws_the_body_the_way_it_pushes_and_as_hard() {
+        // Ticks of one blow from a standing start, then another one right on top.
+        let hit = |back: f32, left: f32, again: bool| {
+            let mut crowd = Crowd::default();
+            let mut b = body(12.0);
+            run(&mut crowd, &b, 20);
+            (b[31], b[32]) = (back, left);
+            let mut all = run(&mut crowd, &b, 1);
+            if again {
+                all.extend(run(&mut crowd, &b, 1));
+            }
+            (b[31], b[32]) = (0.0, 0.0);
+            all.extend(run(&mut crowd, &b, 30));
+            all
+        };
+        let calm = hit(0.0, 0.0, false);
+        let moved = |all: &[[f32; OUTPUT]], k: usize| {
+            all.iter().zip(&calm).map(|(a, c)| a[k] - c[k]).fold(0.0, |m: f32, d| if d.abs() > m.abs() { d } else { m })
+        };
+        let (hard, light) = (hit(1.0, 0.0, false), hit(0.3, 0.0, false));
+        assert!(moved(&hard, 2) < -0.1 && moved(&hard, 4) < -0.2, "lean {} head {}", moved(&hard, 2), moved(&hard, 4));
+        assert!(moved(&hard, 2) < 2.0 * moved(&light, 2));
+        assert!(moved(&hit(-1.0, 0.0, false), 2) > 0.1, "from behind it goes forward");
+        assert!(moved(&hit(0.0, 1.0, false), 3) > 0.1 && moved(&hit(0.0, -1.0, false), 3) < -0.1);
+        assert_eq!(hard, hit(1.0, 0.0, false));
+        for o in hit(1.35, 1.35, true) {
+            assert!(o[2].abs() < 0.6 && o[3].abs() < 0.6 && o[4].abs() < 0.8 && o[7].abs() <= 1.3, "{o:?}");
+        }
+        for (a, b) in hard.windows(2).map(|w| (w[0], w[1])) {
+            assert!((b[2] - a[2]).abs() < 0.25 && (b[4] - a[4]).abs() < 0.4, "no jump");
+        }
     }
 
     #[test]

@@ -133,21 +133,21 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |
 |---|---|---|---|---|---|---|
-| Kena hit: kepala | FPP + TPP | Hit di kepala | 0.4 | ya | 3 | dites |
-| Kena hit: dada | FPP + TPP | Hit di dada | 0.4 | ya | 3 | dites |
-| Kena hit: perut | FPP + TPP | Hit di perut | 0.4 | ya | 3 | dites |
-| Kena hit: lengan kiri | FPP + TPP | Hit di lengan kiri | 0.4 | ya | 3 | dites |
-| Kena hit: lengan kanan | FPP + TPP | Hit di lengan kanan | 0.4 | ya | 3 | dites |
-| Kena hit: kaki kiri | FPP + TPP | Hit di kaki kiri | 0.4 | ya | 3 | dites |
-| Kena hit: kaki kanan | FPP + TPP | Hit di kaki kanan | 0.4 | ya | 3 | dites |
+| Kena hit: kepala | FPP + TPP | Hit di kepala | 0.6 | ya | 3 | dites |
+| Kena hit: dada | FPP + TPP | Hit di dada | 0.6 | ya | 3 | dites |
+| Kena hit: perut | FPP + TPP | Hit di perut | 0.65 | ya | 3 | dites |
+| Kena hit: lengan kiri | FPP + TPP | Hit di lengan kiri | 0.58 | ya | 3 | dites |
+| Kena hit: lengan kanan | FPP + TPP | Hit di lengan kanan | 0.58 | ya | 3 | dites |
+| Kena hit: kaki kiri | FPP + TPP | Hit di kaki kiri | 0.58 | ya | 3 | dites |
+| Kena hit: kaki kanan | FPP + TPP | Hit di kaki kanan | 0.58 | ya | 3 | dites |
 | Oleng menabrak benda yang bisa bergeser (mayat, potongan, orang tergeletak, mob, item): memakai "Kena hit: kaki kiri/kanan" acak, langkah melambat; bendanya yang terdorong | FPP + TPP | Kaki menabrak sambil berjalan atau lari | 0.5 | ya | K1 | jadi, pemain saja; villager dan zombie cuma melambat |
-| Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.2 | tidak | 3 | dites |
+| Terhuyung kena ledakan | FPP + TPP | Ledakan dekat | 1.35 | tidak | 3 | dites |
 | Terbakar, menepuk api | FPP + TPP | Kena api atau lava | loop | ya | 3 | dites |
-| Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.0 | tidak | 3 | dites |
-| Anggota tubuh putus | FPP + TPP | Dismemberment | 1.0 | tidak | 4 | dites |
+| Jatuh keras dan kaki patah | FPP + TPP | Jatuh dari ketinggian | 1.6 | tidak | 3 | dites |
+| Anggota tubuh putus | FPP + TPP | Dismemberment | 1.7 | tidak | 4 | dites |
 | Sempoyongan | FPP + TPP | Darah rendah | loop | ya | 4 | dites |
 | Berlutut lemas | FPP + TPP | Darah sangat rendah | loop | ya | 4 | dites |
-| Jatuh pingsan | FPP + TPP | Darah, oksigen, atau nyeri lewat ambang | 1.5 | tidak | 4 | dites |
+| Jatuh pingsan | FPP + TPP | Darah, oksigen, atau nyeri lewat ambang | 1.8 | tidak | 4 | dites |
 | Terbaring pingsan | FPP + TPP | Selama pingsan | loop | tidak | 4 | dites |
 | Bangun dari pingsan | FPP + TPP | Kondisi membaik atau adrenalin | 2.5 | tidak | 4 | dites |
 | Transisi mati ke ragdoll | FPP + TPP | Mati | 0.2 | tidak | 2 | dites |
@@ -450,3 +450,28 @@ Badan, bahu, dan kepala digerakkan Rust bersama tangan (condong sedikit tertunda
 **Anggota ditarik keluar dan pandangan orang pertama:** saat menggergaji pasien yang rebah, lengan ditarik menjauh dari badan (kaki direnggangkan) selama tahap ambil, sedikit melorot di potongan menjelang tembus, lalu sisanya kembali. Ini hanya gambar di klien; kotak badan di server tidak ikut berubah. Kamera naik ke atas dan sedikit ke belakang potongan (mengikuti pengaturan efek kamera; mouse masih bisa melihat sekitar). Pada paha sendiri tangan penahan memegang di atas potongan, supaya tidak menutupi mata gergaji. Berat badan penggergaji pindah kaki mengikuti gesekan.
 
 **Masih kurang:** villager lengannya satu bagian, jadi tidak bisa ditarik (kakinya bisa); kepala pasien bisa menutupi potongan selama badannya belum diam; dari luar, kepala penggergaji sering menutupi mata gergaji; tangan tidak sampai kalau pasien lebih dari kira-kira satu blok; gesekan yang terlihat tidak mengikuti mouse di layar tubuh; pandangan dari atas belum dipakai untuk jahit, perban, dan pinset.
+
+## Reaksi kena pukul dan jatuh (dibuat ulang)
+
+Gerak `hit_*`, `stagger`, `hard_fall`, `limb_lost`, `faint`, `get_up`, `kneel`, `hold_wound`, dan `breathless` dibuat oleh `art-source/reactions.py` (jalankan dari folder app; `--bbmodel` juga menulis `art-source/player_reactions.bbmodel` lewat Blockbench). JSON-nya satu pose tiap tick. Lihat gambar bergerak dengan adegan `film_*` (`-Prhc.film=1 -Prhc.only=film_heavy`).
+
+| Gerak | Lama (detik) | Isi |
+|---|---|---|
+| `hit_head`, `hit_chest` | 0,6 | Bagian yang kena dulu, badan menyusul, kepala dan tangan terakhir; lewat sedikit lalu tenang. Lutut menekuk, satu kaki melangkah |
+| `hit_belly` | 0,65 | Melipat, kedua tangan ke perut |
+| `hit_*_arm`, `hit_*_leg` | 0,58 | Tangan satunya menggenggam lengan; kaki yang kena lemas, badan turun |
+| `stagger` | 1,35 | Terlempar, dua langkah, tangan terbuka, lalu condong ke depan |
+| `hard_fall` | 1,6 | Lutut meredam, tangan sampai tanah, dorong naik |
+| `limb_lost` | 1,7 | Tersentak, melihat, mendekap, lutut lemas, gemetar |
+| `faint` | 1,8 | Tangan ke dahi, lutut jatuh, rebah ke belakang |
+| `get_up` | 2,8 | Miring ke samping, siku, tangan dan lutut, satu kaki, berdiri, tarik napas |
+| `kneel`, `hold_wound`, `breathless` | 6,6 / 6,2 / 5,8, berulang | Napas tidak rata, berat badan pindah sedikit |
+
+- **Arah:** server mengirim arah dorongan terhadap badan. Dari depan badan terdorong ke belakang, dari belakang ke depan, dari samping miring. Kaki ikut dimiringkan berlawanan supaya telapak tetap di tempat.
+- **Kuat:** mengikuti besar luka (gores hanya tersentak, pukulan berat melipat). Pukulan ringan juga lebih cepat selesai.
+- **Tidak pernah sama:** sisi putaran kepala dan ukuran diambil dari angka acak yang dikirim server, jadi semua penonton melihat hal yang sama.
+- **Dua pukulan beruntun:** yang kedua ditambahkan di atas yang pertama (lapisan `second`), jumlahnya dibatasi.
+- **Lengan hilang atau lemas:** hampir tidak bergerak, tidak menggenggam.
+- **Tidak di atas kakinya** (berbaring, duduk, kursi roda, digendong, sedang merawat orang): gerak berdiri tidak dimainkan. Saat berlutut hanya badan atas.
+- **Orang pertama:** pandangan hanya tersentak sedikit ke arah dorongan (ikut pengaturan kemiringan luka Minecraft); tangan dan benda yang dipegang ikut bergerak.
+- **Mob berbentuk manusia:** dorongan yang sama dari Rust (pegas badan, kepala, lengan), tanpa keyframe.

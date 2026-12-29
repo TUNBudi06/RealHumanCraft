@@ -112,6 +112,7 @@ impl Mover {
         self.lean(&now, change);
         self.swing_head(&now, change, breath);
         self.swing_arms(&now, change, breath);
+        self.knock(&now);
         self.land(&now);
 
         out[0] = breath;
@@ -237,6 +238,9 @@ impl Mover {
         let side = change[1] * LEAN_CHANGE - v[0] * now.0[5].clamp(-0.4, 0.4) * LEAN_TURN;
         self.lean[0].step(forward.clamp(-LEAN_MOST, LEAN_MOST), TORSO, 0.0);
         self.lean[1].step(side.clamp(-LEAN_MOST, LEAN_MOST), TORSO, 0.0);
+        for lean in &mut self.lean {
+            lean.within(KNOCK_MOST);
+        }
     }
 
     fn swing_head(&mut self, now: &Now, change: [f32; 3], breath: f32) {
@@ -273,6 +277,22 @@ impl Mover {
             let bent = ELBOW_REST + amount * (ELBOW_RUN * (0.4 + run) + 0.25 * forward);
             arm.elbow.step(bent * free * (1.0 - 0.7 * limp), ARM, 0.0);
         }
+    }
+
+    /// A blow: the trunk is thrown the way it was pushed, head and arms stay behind.
+    fn knock(&mut self, now: &Now) {
+        let (back, left) = (now.0[31], now.0[32]);
+        if back == 0.0 && left == 0.0 {
+            return;
+        }
+        self.lean[0].speed -= back * KNOCK_TRUNK;
+        self.lean[1].speed += left * KNOCK_TRUNK;
+        self.head[0].speed -= back * KNOCK_HEAD;
+        self.head[2].speed -= left * KNOCK_HEAD;
+        for arm in &mut self.arms {
+            arm.pitch.speed -= back * KNOCK_ARM;
+        }
+        self.dip.speed += back.hypot(left) * KNOCK_DIP;
     }
 
     fn land(&mut self, now: &Now) {

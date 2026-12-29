@@ -70,10 +70,11 @@ final class Injuries {
     record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit, float letIn, Vec3 place) {}
 
     /** Tells clients to play a player's reaction, at {@code pace} times its usual speed: nobody ever moves the same way twice. */
-    record Reaction(int entity, String animation, float pace) implements CustomPacketPayload {
+    record Reaction(int entity, String animation, float pace, float from, float strength) implements CustomPacketPayload {
         static final Type<Reaction> TYPE = new Type<>(id("reaction"));
         static final StreamCodec<ByteBuf, Reaction> CODEC = Net.Traffic.REACTIONS.counted(StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, ByteBufCodecs.FLOAT, Reaction::pace, Reaction::new));
+                ByteBufCodecs.VAR_INT, Reaction::entity, ByteBufCodecs.STRING_UTF8, Reaction::animation, ByteBufCodecs.FLOAT, Reaction::pace,
+                ByteBufCodecs.FLOAT, Reaction::from, ByteBufCodecs.FLOAT, Reaction::strength, Reaction::new));
 
         @Override
         public Type<Reaction> type() {
@@ -278,7 +279,10 @@ final class Injuries {
                 case BURN, SEVER -> null;
                 default -> (blow.arrow != null && !result.through ? "stuck_" : "hit_") + result.part;
             };
-            if (animation != null) Vitals.react(victim, animation);
+            if (animation != null && (animation.startsWith("hit_") || animation.equals("stagger"))) {
+                Vec3 way = blow.direction != null ? blow.direction : blow.origin != null ? victim.position().subtract(blow.origin) : Vec3.ZERO;
+                Vitals.react(victim, animation, Vitals.pace(victim), Push.from(way.x, way.z, victim.yBodyRot), Push.strength(blow.damage, victim.getMaxHealth()));
+            } else if (animation != null) Vitals.react(victim, animation);
             Journal.note(victim, lostLimb ? "note.lost" : "note.hit", Component.translatable("realhumancraft.blow." + blow.kind.id()), name(result.region));
         }
         return result;

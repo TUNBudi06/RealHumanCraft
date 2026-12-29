@@ -467,7 +467,11 @@ final class Vitals {
     }
 
     static void react(LivingEntity player, String animation, float pace) {
-        Net.tell(player, new Injuries.Reaction(player.getId(), animation, pace));
+        react(player, animation, pace, 0, 1);
+    }
+
+    static void react(LivingEntity player, String animation, float pace, float from, float strength) {
+        Net.tell(player, new Injuries.Reaction(player.getId(), animation, pace, from, strength));
     }
 
     /** A little faster or slower than last time. */

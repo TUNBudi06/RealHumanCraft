@@ -35,7 +35,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 31, OUTPUT = 49;
+    static final int INPUT = 33, OUTPUT = 49;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -52,7 +52,7 @@ public final class Motion {
     private static final float FEET = 1.501f;
 
     /** What Rust said for the last two ticks, to draw everything in between. */
-    private record Moves(float[] before, float[] now, boolean left) {
+    private record Moves(float[] before, float[] now, boolean left, float health) {
         float at(int i, float partial) {
             return Mth.lerp(partial, before[i], now[i]);
         }
@@ -103,7 +103,7 @@ public final class Motion {
             var last = moves.get(bodies.get(i).getId());
             Vapour.breathe(bodies.get(i), last == null ? 0 : last.now[0] - now[0]);
             float hand = input.getFloat(i * INPUT + 16);
-            next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand % 2 == 0));
+            next.put(bodies.get(i).getId(), new Moves(last == null ? now : last.now, now, hand == 0 ? last != null && last.left : hand % 2 == 0, bodies.get(i).getHealth()));
         }
         moves = next;
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.1;
@@ -143,6 +143,28 @@ public final class Motion {
         to.add(Works.strain(body));
         to.addAll(FloatArrayList.of(gait.way().low() && !crawls ? 0 : gait.way().ordinal(), gait.right(), gait.left(), Gait.crutch(body),
                 Vitals.armLost(body, HumanoidArm.RIGHT) ? 1 : 0, Vitals.armLost(body, HumanoidArm.LEFT) ? 1 : 0));
+        knock(body, player, to);
+    }
+
+    /**
+     * How a blow that has just landed pushes: back and to the left. Players have their reactions for this; everyone
+     * else gets the same push from Rust.
+     */
+    private static void knock(LivingEntity body, AbstractClientPlayer player, FloatArrayList to) {
+        var source = player == null && body.hurtTime > 0 && body.hurtTime == body.hurtDuration - 1 ? body.getLastDamageSource() : null;
+        var at = source == null ? null : source.getSourcePosition();
+        if (at == null) {
+            to.add(0);
+            to.add(0);
+            return;
+        }
+        var last = moves.get(body.getId());
+        float lost = last == null ? 0 : last.health - body.getHealth();
+        float from = Push.from(body.getX() - at.x, body.getZ() - at.z, body.yBodyRot);
+        // The new health may not be here yet.
+        float strength = lost > 0 ? Push.strength(lost, body.getMaxHealth()) : 0.6f;
+        to.add(Mth.cos(from) * strength);
+        to.add(Mth.sin(from) * strength);
     }
 
     /** On its own feet, dead or alive. */
@@ -167,7 +189,7 @@ public final class Motion {
     private record Hand(int which, Vector3f at) {}
 
     private static Hand hand(LivingEntity body, AbstractClientPlayer player, double yaw) {
-        String wound = Vitals.falling(body) || player != null && Reactions.posture(player).equals("hold_wound") ? Bodies.worstBleeding(body) : null;
+        String wound = Vitals.falling(body) || player != null && Reactions.posture(player).equals("hold_wound") && !Reactions.playing(player).equals("stagger") ? Bodies.worstBleeding(body) : null;
         if (wound != null) {
             var place = Bodies.place(wound);
             // An arm can't reach itself.
@@ -193,7 +215,7 @@ public final class Motion {
     }
 
     /** 1 for an arm that nothing holds up any more. */
-    private static float limp(LivingEntity body, String side) {
+    static float limp(LivingEntity body, String side) {
         float broken = 0;
         for (String part : new String[] {"_upper_arm", "_forearm"}) {
             broken = Math.max(broken, Math.max(Vitals.get(body, side + part + ".bone"), Vitals.get(body, side + part + ".muscle")));

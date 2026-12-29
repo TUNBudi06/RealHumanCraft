@@ -28,6 +28,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -43,6 +44,11 @@ public final class Reactions {
     private static final String BURNING = "burning";
     /** What the body does for as long as it is in a state; reactions play on top. */
     private static final String CONDITION = "condition", REACTION = "reaction";
+    /** A hit that comes during another one, on top of it. */
+    private static final String SECOND = "second";
+    private static final String[] LAYERS = {CONDITION, REACTION, SECOND};
+    /** Nothing of these fits someone who is not on their own feet. */
+    private static final Set<String> STANDING = Set.of("stagger", "hard_fall", "limb_lost");
     /** These bring the whole body down, so your eyes go exactly where the head goes. */
     private static final Set<String> LOW = Set.of("kneel", "faint", "wake", "wake_front", "get_up", "lie_floor", "treat_leg", "saw_kneel", "saw_self", "cpr", "company");
     /** Work for the whole body: what it did before stops for as long. */
@@ -57,12 +63,18 @@ public final class Reactions {
     private static final float PIVOT = 0.7f, TO_EYES = 0.92f;
     private static final DustParticleOptions VOMIT = new DustParticleOptions(new Vector3f(0.55f, 0.55f, 0.2f), 1);
     /** Your view follows the body only in part, against motion sickness; Minecraft itself lifts what you eat. */
-    private static final float VIEW = 0.5f, HANDS = 0.6f, EATING = 0.15f;
+    private static final float VIEW = 0.5f, JOLT = 0.3f, HANDS = 0.6f, EATING = 0.15f;
 
     /** Adds the animation to what the body already does, so you can still look around and walk. */
     private static final class Additive extends AbstractModifier {
-        /** Below 0 for something that goes on: then it grows and shrinks slowly. */
-        float strength = 1;
+        /** Grows and shrinks slowly, for something that goes on. */
+        boolean drifts;
+        /** Turns the movement to the blow that causes it. */
+        Push push = Push.NONE;
+        /** Leaves legs and height to what the body already does, on its knees. */
+        boolean kneels;
+        /** How much of its movement each arm can still make, right then left. */
+        final float[] arms = {1, 1};
         final int seed;
 
         Additive(int seed) {
@@ -72,8 +84,17 @@ public final class Reactions {
         @Override
         public @NotNull Vec3f get3DTransform(@NotNull String part, @NotNull TransformType type, float partial, @NotNull Vec3f now) {
             if (type == TransformType.SCALE || type == TransformType.POSITION && !part.equals("body")) return now;
-            float much = strength >= 0 ? strength : 1 + DRIFT * Mth.sin((float) (Motion.clock * 0.9 + seed)) * Mth.sin((float) (Motion.clock * 0.37));
-            return now.add(super.get3DTransform(part, type, partial, Vec3f.ZERO).scale(much));
+            boolean leg = part.endsWith("Leg");
+            if (kneels && (leg || type == TransformType.POSITION)) return now;
+            float much = drifts ? 1 + DRIFT * Mth.sin((float) (Motion.clock * 0.9 + seed)) * Mth.sin((float) (Motion.clock * 0.37)) : 1;
+            if (part.endsWith("Arm")) much *= arms[part.startsWith("right") ? 0 : 1];
+            var one = super.get3DTransform(part, type, partial, Vec3f.ZERO);
+            float[] v = {one.getX(), one.getY(), one.getZ()};
+            // The first number of a bend says around which line, not how far.
+            if (type == TransformType.BEND) v[1] *= push.strength();
+            else if (type == TransformType.POSITION) push.shift(v);
+            else push.turn(part.equals("head") ? 0 : leg ? 3 : part.endsWith("Arm") ? 2 : 1, v);
+            return now.add(new Vec3f(v[0], v[1], v[2]).scale(much));
         }
     }
 
@@ -92,17 +113,21 @@ public final class Reactions {
     }
 
     static void register() {
-        for (String layer : new String[] {CONDITION, REACTION}) {
-            PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(Injuries.id(layer), layer.equals(REACTION) ? 1500 : 1490,
+        for (String layer : LAYERS) {
+            PlayerAnimationFactory.ANIMATION_DATA_FACTORY.registerFactory(Injuries.id(layer), layer.equals(CONDITION) ? 1490 : layer.equals(REACTION) ? 1500 : 1501,
                     player -> new Layer(new Additive(player.getId()), new SpeedModifier(), new MirrorModifier(false)));
         }
     }
 
     static void receive(Level level, Injuries.Reaction reaction) {
-        if (level.getEntity(reaction.entity()) instanceof AbstractClientPlayer player) play(player, reaction.animation(), reaction.pace());
+        if (level.getEntity(reaction.entity()) instanceof AbstractClientPlayer player) play(player, reaction.animation(), reaction.pace(), reaction.from(), reaction.strength());
     }
 
     static void play(AbstractClientPlayer player, String name, float pace) {
+        play(player, name, pace, 0, 1);
+    }
+
+    static void play(AbstractClientPlayer player, String name, float pace, float from, float strength) {
         var layer = layer(player, REACTION);
         String now = playing(layer);
         if (LOCKED.contains(now) && !LOCKED.contains(name)) return;
@@ -124,11 +149,39 @@ public final class Reactions {
         boolean rises = name.equals("wake") || name.equals("get_up");
         if (name.equals("wake") && Ragdolls.turnTowards(player)) name = "wake_front";
         if (player == Minecraft.getInstance().player) Senses.felt(name);
-        layer.speed.speed = pace;
-        // Reflexes differ in size as well; what has to end at an exact place doesn't.
-        layer.additive.strength = LOW.contains(name) || WORK.contains(name) || name.startsWith("watch_") ? 1 : Mth.randomBetween(player.getRandom(), 0.82f, 1.15f);
+        boolean hit = name.startsWith("hit_");
+        if ((hit || STANDING.contains(name)) && offFeet(player)) return;
+        // Reflexes differ in size as well, and the pace that came along makes it the same for all who watch; what has
+        // to end at an exact place doesn't.
+        Push push = LOW.contains(name) || WORK.contains(name) || name.startsWith("watch_") ? Push.NONE
+                : Push.of(from, strength, Float.floatToIntBits(pace) ^ player.getId());
+        // Only where the head doesn't have to look at the wound.
+        if (!(name.equals("hit_head") || name.equals("hit_chest") || name.equals("hit_belly") || name.equals("stagger"))) push = new Push(push.back(), push.left(), push.strength(), 1);
+        if (hit && now.startsWith("hit_")) {
+            var second = layer(player, SECOND);
+            var other = layer;
+            if (!playing(second).startsWith("hit_") || done(second) > done(layer)) layer = second;
+            else other = second;
+            if (playing(other).startsWith("hit_")) push = push.after(other.additive.push.strength() * (1 - done(other)));
+        }
+        layer.additive.push = push;
+        layer.additive.kneels = hit && posture(player).equals("kneel");
+        // A light touch is over sooner.
+        layer.speed.speed = hit ? pace * (1.2f - 0.2f * push.strength()) : pace;
         // Someone who already lies there gets up from there, without standing first.
         start(layer, name, rises ? 0 : 3);
+    }
+
+    /** Lying, sitting, carried, or bent over someone: nothing that only someone standing does. */
+    private static boolean offFeet(AbstractClientPlayer player) {
+        String posture = posture(player);
+        return player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING || player.isPassenger() || Carry.of(player) != null
+                || posture.startsWith("lie_") || posture.equals("faint") || Vitals.get(player, Vitals.REST) > 0 || !Works.posture(player).isEmpty();
+    }
+
+    /** How far what one layer plays has come, 0 to 1. */
+    private static float done(Layer layer) {
+        return layer.getAnimation() instanceof KeyframeAnimationPlayer p && p.isActive() ? (float) p.getTick() / p.getStopTick() : 1;
     }
 
     /** Keeps everyone in the pose their condition asks for. */
@@ -136,11 +189,15 @@ public final class Reactions {
         for (AbstractClientPlayer player : mc.level.players()) {
             // Minecraft never expects someone back.
             if (player.isAlive()) player.deathTime = 0;
+            for (String name : LAYERS) {
+                var arms = layer(player, name).additive.arms;
+                for (var side : HumanoidArm.values()) arms[side == HumanoidArm.RIGHT ? 0 : 1] = useless(player, side) ? 0.15f : 1;
+            }
             var layer = layer(player, CONDITION);
             String now = playing(layer), next = condition(player);
             if (next.equals(now)) continue;
             layer.mirror.setEnabled(mirrored(player, next));
-            layer.additive.strength = DRIFTING.contains(next) ? -1 : 1;
+            layer.additive.drifts = DRIFTING.contains(next);
             // Getting up is an animation of its own.
             boolean rises = LOW.contains(now) && !now.equals("kneel") && !now.equals("treat_leg") && !now.startsWith("saw_") && !now.equals("cpr") && !now.equals("company");
             if (!next.isEmpty()) start(layer, next, 5);
@@ -186,6 +243,11 @@ public final class Reactions {
         return Vitals.armLost(player, HumanoidArm.LEFT) || Vitals.armLost(player, HumanoidArm.RIGHT) ? "arm_lost" : "";
     }
 
+    /** A lost or limp arm neither grasps nor protects. */
+    private static boolean useless(AbstractClientPlayer player, HumanoidArm side) {
+        return Vitals.armLost(player, side) || Motion.limp(player, side == HumanoidArm.RIGHT ? "right" : "left") > 0.5f;
+    }
+
     static boolean mirrored(AbstractClientPlayer player, String name) {
         if (name.startsWith("treat_") || name.startsWith("saw_")) return Works.mirrored(player);
         if (name.equals("arm_lost")) return !Vitals.armLost(player, HumanoidArm.RIGHT);
@@ -221,6 +283,7 @@ public final class Reactions {
     /** Name of the running animation, or "". */
     static String playing(AbstractClientPlayer player) {
         String reaction = playing(layer(player, REACTION));
+        if (reaction.isEmpty()) reaction = playing(layer(player, SECOND));
         return reaction.isEmpty() ? playing(layer(player, CONDITION)) : reaction;
     }
 
@@ -245,7 +308,7 @@ public final class Reactions {
     /** How far the animations move one part right now, in radians or blocks. */
     static Vec3f offset(AbstractClientPlayer player, String part, TransformType type, float partial) {
         var sum = Vec3f.ZERO;
-        for (String name : new String[] {CONDITION, REACTION}) {
+        for (String name : LAYERS) {
             var layer = layer(player, name);
             if (!layer.isActive()) continue;
             layer.setupAnim(partial);
@@ -272,7 +335,9 @@ public final class Reactions {
         float[] sway = Motion.sway(player, partial);
         drop += low ? 0 : sway[2] * 2;
         // Minecraft's own setting for people who don't want a shaking view.
-        float strength = low ? 1 : VIEW * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
+        // A blow only jolts the view a little.
+        String reacts = playing(layer(player, REACTION));
+        float strength = low ? 1 : (reacts.startsWith("hit_") || reacts.equals("stagger") ? JOLT : VIEW) * Minecraft.getInstance().options.damageTiltStrength().get().floatValue();
         float turn = (float) Math.toDegrees(strength);
         // A model's head turns the other way around z than a view rolls.
         angles.add((head.getY() - body.getY()) * turn, (head.getX() - body.getX()) * turn, (body.getZ() - head.getZ()) * turn);

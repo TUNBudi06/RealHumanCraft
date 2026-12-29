@@ -58,6 +58,8 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.Vec3;
+import java.io.IOException;
+import net.minecraft.Util;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
@@ -245,7 +247,7 @@ final class DevChecks {
                 mc.player.setXRot(outside ? (scene.name.equals("saw_film") ? -40 : -28) : 35);
             }
             // The hot bar would cover what is done low down.
-            mc.options.hideGui = scene.name.startsWith("saw_");
+            mc.options.hideGui = scene.name.startsWith("saw_") || outside && scene.name.startsWith("film_");
             if (outside && List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name)) mc.player.setXRot(-55);
             // Whoever gets help would stand in the way of the camera.
             if (outside && List.of("treat_other", "treat_low", "wash").contains(scene.name)) mc.player.setYRot(50);
@@ -259,6 +261,14 @@ final class DevChecks {
                 // The floor is what matters.
                 mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
                 if (outside) mc.player.setYRot(45);
+            }
+            // Seen from the side once the blow is under way, the body staying as it stood.
+            if (outside && scene.name.startsWith("film_")) {
+                // A push to the side shows from the front.
+                mc.player.setYRot(!scene.name.equals("film_side") && (n > PAUSE + 1 || scene.name.endsWith("_then")) ? 72 : 0);
+                mc.player.yHeadRot = mc.player.yHeadRotO = mc.player.getYRot();
+                mc.player.yBodyRot = mc.player.yBodyRotO = 0;
+                mc.player.setXRot(8);
             }
             mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
@@ -278,9 +288,16 @@ final class DevChecks {
                             Ragdolls.ALL.size(), Ragdolls.micros / 1000, (int) Motion.micros, (int) RealHumanCraft.tickMicros,
                             (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) >> 20, NativeEngine.memory(0) >> 10);
                 }
-                try (var image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
-                    image.writeToFile(POSES.resolve(scene.name + (FILM > 0 ? "_%03d".formatted(n) : early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png")));
-                }
+                var file = POSES.resolve(scene.name + (FILM > 0 ? "_%03d".formatted(n) : early ? "0" : "") + (outside ? "_tpp.png" : "_fpp.png"));
+                var image = Screenshot.takeScreenshot(mc.getMainRenderTarget());
+                // Writing on this thread would make the next ticks of a film run without a picture drawn between them.
+                Util.ioPool().execute(() -> {
+                    try (image) {
+                        image.writeToFile(file);
+                    } catch (IOException e) {
+                        RealHumanCraft.LOG.error("Check failed", e);
+                    }
+                });
             }
             return;
         }
@@ -289,7 +306,7 @@ final class DevChecks {
     /** Reactions and the command that causes each. */
     private static final Map<String, String> REACTIONS = new LinkedHashMap<>();
     /** Ticks between two reactions. */
-    private static final int REACTION_TICKS = 22;
+    private static final int REACTION_TICKS = 22, HARD_FALL_TICKS = 36;
     private static final List<String> PARTS = List.of("head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg");
 
     static {
@@ -317,12 +334,15 @@ final class DevChecks {
         PLAYED.add(now);
         var turned = new Vector3f();
         Reactions.view(player, 0, player.getEyePosition(), turned);
-        if (turned.length() > 1) VIEWED.add(now);
+        // A light blow only jolts the view by little.
+        if (turned.length() > 0.5) VIEWED.add(now);
         if (wound < names.size()) {
             // A hard fall can't be interrupted, so it gets all of its time.
             if (wound > 0 || n > 0) {
                 String last = names.get(wound);
-                if (waited < REACTION_TICKS && (last.equals("hard_fall") || !PLAYED.contains(last) || !VIEWED.contains(last))) return;
+                // A hit on top of another one goes onto a layer of its own, so the one before has to end first.
+                if (waited < REACTION_TICKS && now.startsWith("hit_") && PLAYED.contains(last)) return;
+                if (waited < (last.equals("hard_fall") ? HARD_FALL_TICKS : REACTION_TICKS) && (last.equals("hard_fall") || !PLAYED.contains(last) || !VIEWED.contains(last))) return;
                 wound++;
                 woundSince = n;
             }

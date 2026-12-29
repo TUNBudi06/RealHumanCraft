@@ -817,6 +817,31 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aBlowTurnsAReactionAsFarAndAsHardAsItWas(GameTestHelper test) {
+        floor(test, 0);
+        // Facing south: a push to the north comes from the front, one to the east throws to the left.
+        float front = Push.from(0, -1, 0), behind = Push.from(0, 1, 0), left = Push.from(1, 0, 0), turned = Push.from(-1, 0, 90);
+        test.assertTrue(Math.abs(front) < 0.01 && Math.abs(Math.abs(behind) - Math.PI) < 0.01 && Math.abs(left - Math.PI / 2) < 0.01 && Math.abs(Math.abs(turned) - Math.PI) < 0.01,
+                "directions " + front + " " + behind + " " + left + " " + turned);
+        float scratch = Push.strength(0.5f, 20), heavy = Push.strength(9, 20);
+        test.assertTrue(scratch < 0.5f && heavy > 1.2f && Push.strength(100, 20) <= 1.35f, "strength " + scratch + " " + heavy);
+        for (float[] way : new float[][] {{front, 1, 0}, {behind, -1, 0}, {left, 0, 1}}) {
+            float[] trunk = {-20, 0, 0};
+            Push.of(way[0], 1, 7).turn(1, trunk);
+            test.assertTrue(Math.abs(trunk[0] + 20 * way[1]) <= 2.1f && Math.abs(trunk[2] + 20 * way[2]) <= 2.1f, "trunk " + trunk[0] + " " + trunk[2]);
+        }
+        // The legs lean against the trunk, so that the feet stay where they were.
+        float[] leg = {20, 0, 0};
+        Push.of(left, 1, 7).turn(3, leg);
+        test.assertTrue(leg[2] < -17, "leg " + leg[2]);
+        test.assertTrue(Push.of(left, 1, 1234).equals(Push.of(left, 1, 1234)), "the same seed, another push");
+        test.assertTrue(IntStream.range(0, 16).mapToObj(i -> Push.of(0, 1, i).flip()).distinct().count() == 2, "the head always turns the same way");
+        float first = 1.35f, second = Push.of(0, first, 3).after(Push.of(0, first, 3).strength()).strength();
+        test.assertTrue(second >= Push.LEAST && second + first <= Push.BOTH + 0.2f, "two hits " + second);
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "stings")
     public static void beesLeaveStingers(GameTestHelper test) {
         var level = test.getLevel();

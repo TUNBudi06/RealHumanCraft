@@ -39,6 +39,10 @@ final class GoreScenes {
         return new String[] {DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "summon villager ~ ~ ~1.6 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", DevChecks.DRAW + words};
     }
 
+    private static Scene film(String name, int ticks, String cause) {
+        return new Scene(name, ticks, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "attribute @s minecraft:generic.knockback_resistance base set 1", "item replace entity @s weapon.mainhand with minecraft:iron_sword", cause);
+    }
+
     static final List<Scene> ALL = List.of(
             new Scene("gore_clean", 6, "gore ALL", "time set 2000", "kill @e[type=!player]", ARM_OFF, "bodysim amputate right_shin"),
             new Scene("gore_torn", 10, "bodysim hit left_forearm blast 60", "bodysim hit right_upper_arm blast 60"),
@@ -106,6 +110,13 @@ final class GoreScenes {
             new Scene("saw_body", 50, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "summon piglin ~-0.6 ~ ~0.7 {NoAI:1b,Silent:1b,IsImmuneToZombification:1b,Tags:[\"d\"],Rotation:[-90f,0f]}", "kill @e[tag=d]"),
             new Scene("saw_corpse", 80, "saw corpse"),
             // For a film with -Prhc.film.
+            film("film_light", 22, "bodysim hit chest blunt 1"),
+            film("film_heavy", 22, "bodysim hit chest blunt 7"),
+            film("film_side", 22, "damage @s 6 minecraft:player_attack at ~-3 ~1.2 ~"),
+            film("film_leg", 22, "bodysim hit left_thigh blunt 6"),
+            film("film_stagger", 28, "bodysim hit chest blast 4"),
+            film("film_fall", 32, DevChecks.REACT + "hard_fall"),
+            new Scene("film_fall_then", 56, DevChecks.REACT + "get_up"),
             new Scene("saw_film", 414, "close", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient piglin", "near", TREAT + "bone_saw other"),
             new Scene("treat_tweezers", 34, DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "patient", "tip", TREAT + "tweezers other"),
             new Scene("stretcher", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "stretcher ground", "down"),

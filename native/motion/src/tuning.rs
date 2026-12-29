@@ -34,6 +34,13 @@ pub const LEAN_MOST: f32 = 0.17;
 /// Pushes of a sudden change of speed against head and arms.
 pub const HEAD_LAG: f32 = 26.0;
 pub const ARM_LAG: f32 = 34.0;
+/// What a blow of strength 1 adds to the speed of trunk, head and arms (radians per second) and hips (pixels per
+/// second), and the furthest a trunk is thrown.
+pub const KNOCK_TRUNK: f32 = 4.0;
+pub const KNOCK_HEAD: f32 = 7.0;
+pub const KNOCK_ARM: f32 = 8.0;
+pub const KNOCK_DIP: f32 = 30.0;
+pub const KNOCK_MOST: f32 = 0.4;
 /// Pixels per second the body sinks for every block per tick it landed with, and the deepest.
 pub const LANDING: f32 = 95.0;
 pub const DEEPEST: f32 = 5.0;
