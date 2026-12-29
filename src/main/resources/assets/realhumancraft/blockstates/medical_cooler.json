@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "filled=false,lit=false": {
+      "model": "realhumancraft:block/cooler_open"
+    },
+    "filled=true,lit=false": {
+      "model": "realhumancraft:block/cooler_closed"
+    },
+    "filled=false,lit=true": {
+      "model": "realhumancraft:block/cooler_open_cold"
+    },
+    "filled=true,lit=true": {
+      "model": "realhumancraft:block/cooler_closed_cold"
+    }
+  }
+}

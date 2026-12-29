@@ -362,9 +362,23 @@ public final class Works {
 
     static void draw(PlayerModel<?> model, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
         var w = of(player);
+        if (w != null && w.drawn && hides(player) && w.what.kind() == Actions.Kind.TRANSPLANT) holdLimb(w, pose, buffers, light, player);
         // A splint takes a second thing into the hand: the cloth that ties it.
         if (w == null || !w.drawn || !hides(player) || w.now[SHOWN] != 1 && !((w.what.kind() == Actions.Kind.SPLINT || w.what.kind() == Actions.Kind.CAST) && w.now[SHOWN] == 2)) return;
         new Drawing(w, pose, buffers, light, model, player).draw();
+    }
+
+    /** The limb that is being sewn on lies at the place where the hands work. */
+    private static void holdLimb(Work w, PoseStack pose, MultiBufferSource buffers, int light, AbstractClientPlayer player) {
+        var stack = player.getMainHandItem().is(Things.SEVERED) ? player.getMainHandItem() : player.getOffhandItem();
+        if (!stack.is(Things.SEVERED)) return;
+        pose.pushPose();
+        pose.translate(w.site.x / 16, w.site.y / 16, w.site.z / 16);
+        // Models have y down, and the limb is drawn the right way up.
+        pose.mulPose(Axis.ZP.rotationDegrees(180));
+        pose.mulPose(Axis.ZP.rotationDegrees(60));
+        Minecraft.getInstance().getItemRenderer().renderStatic(stack, net.minecraft.world.item.ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers, player.level(), 0);
+        pose.popPose();
     }
 
     /** One picture of a tool. Everything is in the pixels of the model. */
@@ -392,7 +406,7 @@ public final class Works {
                 // The same syringe goes into the arm.
                 case LOCAL -> "painkiller";
                 case MASK -> "anaesthetic_mask";
-                case SURGERY -> "surgical_kit";
+                case SURGERY, TRANSPLANT -> "surgical_kit";
                 case SAW -> "bone_saw";
                 case EXAMINE -> "stethoscope";
                 default -> w.what.kind().name().toLowerCase(java.util.Locale.ROOT);

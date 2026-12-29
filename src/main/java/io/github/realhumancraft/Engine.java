@@ -143,6 +143,38 @@ final class Engine {
         return quality >= Actions.FAIR ? Surgery.FULL : Surgery.FLAW;
     }
 
+    /** A float that Rust sends as its bits; below 0 it is an error, and {@code plain} has to do. */
+    private static float value(int result, float plain) {
+        if (result >= 0) return Float.intBitsToFloat(result);
+        if (Part.VITALS.ready()) Part.VITALS.failed(result);
+        return plain;
+    }
+
+    /** What a limb for a donor is worth; see native/physiology/src/transplant.rs. Without Rust only its age counts. */
+    static float donor(float age, float bone, float open, float ragged, float infection, float rot, boolean undead) {
+        float plain = Math.clamp((1200 - age) / 900, 0, 1);
+        return Part.VITALS.ready() ? value(NativeEngine.donor(age, bone, open, ragged, infection, rot, undead), plain) : plain;
+    }
+
+    /** How joining a limb ends; without Rust the hands alone decide. */
+    static Surgery transplant(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood,
+            float donor, boolean sterileLimb, boolean sterileTools, boolean makeshift, boolean own, float roll) {
+        int result = Part.VITALS.ready() ? NativeEngine.transplant(quality, patient, self, light, table, clean, pain, blood, donor, sterileLimb, sterileTools, makeshift, own, roll) : -1;
+        if (result >= 0 && result < Surgery.values().length) return Surgery.values()[result];
+        if (Part.VITALS.ready()) Part.VITALS.failed(result);
+        return quality >= Actions.FAIR ? Surgery.FULL : Surgery.FLAW;
+    }
+
+    static float graftWeak(float weak, boolean resting, boolean fed, float seconds) {
+        float plain = Math.max(0, weak - seconds / 2400);
+        return Part.VITALS.ready() ? value(NativeEngine.graftWeak(weak, resting, fed, seconds), plain) : plain;
+    }
+
+    static float graftReject(float reject, boolean foreign, boolean medicine, float seconds) {
+        float plain = Math.clamp(reject + (foreign && !medicine ? seconds / 2400 : -seconds / 600), 0, 1);
+        return Part.VITALS.ready() ? value(NativeEngine.graftReject(reject, foreign, medicine, seconds), plain) : plain;
+    }
+
     /** Tells players once about every part that failed; client and server both ask. */
     static void report(Consumer<Component> tell) {
         for (Part part; (part = TROUBLE.poll()) != null; ) tell.accept(Component.translatable("realhumancraft.trouble", part.title(), REST));

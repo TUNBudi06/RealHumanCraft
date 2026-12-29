@@ -1,5 +1,7 @@
 package io.github.realhumancraft;
 
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -241,7 +243,7 @@ final class DevChecks {
                 mc.player.setXRot(outside ? -30 : scene.name.equals("blood_wall") ? 55 : 28);
                 if (outside) mc.player.setYRot(45);
             }
-            mc.options.fov().set(outside && scene.name.startsWith("gore") ? 35 : 70);
+            mc.options.fov().set(outside && scene.name.startsWith("gore") ? 35 : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
             if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
             RealHumanCraftClient.panelOpen = scene.name.equals("blind_eye") || scene.name.equals("hud_hurt") && !outside;
@@ -558,8 +560,66 @@ final class DevChecks {
         });
     }
 
+    /** A limb freshly cut off a creature of this type, as one holds it. */
+    private static ItemStack donorLimb(ServerPlayer p, String type, String region) {
+        var level = p.serverLevel();
+        var donor = (LivingEntity) EntityType.byString(type).orElseThrow().create(level);
+        donor.moveTo(p.position().add(0, 0, 6));
+        if (donor instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(true);
+        level.addFreshEntity(donor);
+        Injuries.hit(donor, new Injuries.Blow(Injuries.Kind.SEVER, 0, region, null, null));
+        var piece = level.getEntitiesOfClass(LivingEntity.class, donor.getBoundingBox().inflate(3), e -> e != donor && Pieces.is(e)).getFirst();
+        var stack = Pieces.stack(piece, 2);
+        level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(16), e -> e != p && Pieces.is(e)).forEach(Entity::discard);
+        donor.discard();
+        Grafts.sterilise(stack, level);
+        return stack;
+    }
+
+    /** Takes the player's own limb off and sews another one on. */
+    private static void graftSelf(ServerPlayer p, String type, String region) {
+        Injuries.hit(p, new Injuries.Blow(Injuries.Kind.SEVER, 0, region, null, null));
+        p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3), Pieces::is).forEach(Entity::discard);
+        // Operating on oneself may fail; the photo wants it to have worked.
+        for (int i = 0; i < 30 && Vitals.get(p, region + ".lost") > 0; i++) {
+            var kit = new ItemStack(Things.SURGICAL_KIT);
+            Grafts.sterilise(kit, p.serverLevel());
+            p.setItemInHand(InteractionHand.MAIN_HAND, kit);
+            p.setItemInHand(InteractionHand.OFF_HAND, donorLimb(p, type, region));
+            Grafts.join(p, InteractionHand.MAIN_HAND, p, region, 1);
+        }
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        Vitals.stabilise(p);
+    }
+
+    /** Three of a box side by side ahead: empty and open, filled, and at work. */
+    private static void clinic(ServerPlayer p, boolean cool) {
+        var level = p.serverLevel();
+        var limb = donorLimb(p, "minecraft:zombie", "left_forearm");
+        for (int i = 0; i < 3; i++) {
+            var at = p.blockPosition().offset(1 - i, 0, 2);
+            level.setBlockAndUpdate(at.below(), i == 2 && !cool ? Blocks.MAGMA_BLOCK.defaultBlockState() : Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(at, (cool ? Clinic.COOLER : Clinic.AUTOCLAVE).defaultBlockState());
+            var store = (Clinic.Store) level.getBlockEntity(at);
+            if (i == 2) {
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(cool ? Items.PACKED_ICE : Items.WATER_BUCKET));
+                store.use(p, InteractionHand.MAIN_HAND);
+            }
+            if (i > 0 && !(cool && i == 2)) {
+                var copy = limb.copy();
+                copy.remove(Grafts.STERILE);
+                p.setItemInHand(InteractionHand.MAIN_HAND, copy);
+                store.use(p, InteractionHand.MAIN_HAND);
+            }
+        }
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+    }
+
     private static int drawTicks, drawnClicks;
     private static float[] drawnFrom;
+    private static Steps drawn;
+    private static int drawnAt;
 
     /**
      * Opens the body screen on the patient ahead in the step of "draw item region phase", and works half of that phase
@@ -575,11 +635,18 @@ final class DevChecks {
             server.execute(() -> {
                 var p = server.getPlayerList().getPlayers().getFirst();
                 Actions.clear();
-                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1]))));
+                boolean graft = words[1].equals("transplant");
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(graft ? "surgical_kit" : words[1]))));
+                p.setItemInHand(InteractionHand.OFF_HAND, graft ? donorLimb(p, "minecraft:zombie", words[2]) : ItemStack.EMPTY);
                 for (var body : p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(4), e -> e.getTags().contains("d"))) {
                     var state = Injuries.copy(Injuries.of(body));
                     if (words[1].equals("surgical_kit")) state.putAll(Map.of(Anatomy.of(body).organsIn(words[2]).getFirst(), 0.8f, "vital.out", 1000f));
                     body.setData(Injuries.STATE, state);
+                    if (graft) {
+                        Injuries.hit(body, new Injuries.Blow(Injuries.Kind.SEVER, 0, words[2], null, null));
+                        p.serverLevel().getEntitiesOfClass(LivingEntity.class, body.getBoundingBox().inflate(3), Pieces::is).forEach(Entity::discard);
+                        Vitals.stabilise(body);
+                    }
                     if (words[1].equals("tweezers")) Stuck.set(body, List.of(new Stuck(new ItemStack(Items.ARROW), words[2], Vec3.ZERO, new Vec3(0, 0, 1), 0.3f, false, false)));
                 }
             });
@@ -592,14 +659,33 @@ final class DevChecks {
             open.choices().stream().filter(c -> c.region().equals(words[2])).findFirst().ifPresent(open::choose);
         }
         if (!(mc.screen instanceof BodyScreen screen)) {
-            if (t < 6 || t % 4 != 0 || near.isEmpty() || mc.player.getMainHandItem().isEmpty()) return;
+            if (words[1].equals("transplant") && phase == 2 && drawTicks > 0 && t % 100 == 0 && !near.isEmpty()) {
+                int id = near.getFirst().getId();
+                server.execute(() -> RealHumanCraft.LOG.info("Transplant played: {}, {}", Grafts.of((LivingEntity) server.overworld().getEntity(id)), Injuries.of((LivingEntity) server.overworld().getEntity(id))));
+            }
+            if (t < 6 || t % 4 != 0 || near.isEmpty() || mc.player.getMainHandItem().isEmpty() || words[1].equals("transplant") && mc.player.getOffhandItem().isEmpty()) return;
+            if (words[1].equals("transplant") && phase == 2) {
+                // Played from the click to the end; then it says what came of it.
+                if (drawTicks == 0) {
+                    if (!mc.options.keyUse.isDown()) KeyMapping.click(mc.options.keyUse.getKey());
+                    mc.options.keyUse.setDown(true);
+                }
+                return;
+            }
             var open = new BodyScreen(near.getFirst(), InteractionHand.MAIN_HAND, mc.player.getMainHandItem());
             mc.setScreen(open);
             return;
         }
         var step = screen.step;
         if (step == null || !step.placed) return;
+        mc.options.keyUse.setDown(false);
         int now = drawTicks++;
+        if (step != drawn) {
+            if (drawn != null) RealHumanCraft.LOG.info("Step {} after {} ticks, the last one was worth {}", step.kind, now, drawn.quality);
+            drawn = step;
+            drawnAt = now;
+        }
+        now -= drawnAt;
         switch (step.kind) {
             case MASK -> {
                 if (now == 0) screen.mouseClicked(step.cx, step.cy, 0);
@@ -629,11 +715,24 @@ final class DevChecks {
                     screen.mouseMoved(x, y);
                     if (phase == 2 || step.progress < 0.5f) screen.mouseClicked(x, y, 0);
                     else screen.mouseReleased(x, y, 0);
-                } else if (step.phase == 2 && phase == 2 && drawnClicks < 2 && now % 4 == 0) {
+                } else if (step.phase == 2 && phase == 2 && drawnClicks < (words[1].equals("transplant") ? 5 : 2) && now % 4 == 0) {
                     var spot = step.ideal(drawnClicks++);
                     screen.mouseClicked(spot[0], spot[1], 0);
                     screen.mouseReleased(spot[0], spot[1], 0);
                 }
+            }
+            // Of a transplant the cleaning, half done.
+            case ANTISEPTIC -> {
+                if (now == 0) screen.mouseClicked(step.cx - 14, step.cy - 20, 0);
+                else if (phase == 0 && now < 12) screen.mouseMoved(step.cx - 14 + now, step.cy - 20 + 3 * now);
+                else if (phase == 2 && now < 60) screen.mouseMoved(step.cx + 25 * Math.sin(now * 1.3), step.cy - 40 + now * 1.35);
+                else if (phase == 2) screen.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0);
+            }
+            case SPLINT -> {
+                float y = step.cy + step.h * 0.38f;
+                if (now == 0) screen.mouseClicked(step.cx + 30, y, 0);
+                else if (now < 31) screen.mouseMoved(step.cx + 30 - now, y);
+                else screen.mouseReleased(step.cx, y, 0);
             }
             default -> {}
         }
@@ -673,6 +772,15 @@ final class DevChecks {
                         new ItemStack(BuiltInRegistries.ITEM.get(Injuries.id(words[1])))));
                 continue;
             }
+            if (command.startsWith("graft ")) {
+                String[] words = command.split(" ");
+                server.execute(() -> graftSelf(server.getPlayerList().getPlayers().getFirst(), words[1], words[2]));
+                continue;
+            }
+            if (command.equals("autoclaves") || command.equals("coolers")) {
+                server.execute(() -> clinic(server.getPlayerList().getPlayers().getFirst(), command.equals("coolers")));
+                continue;
+            }
             // Opened by drawStep, once the patient has arrived on this side.
             if (command.startsWith(DRAW)) continue;
             if (command.startsWith(TREAT)) {
@@ -693,6 +801,8 @@ final class DevChecks {
             }
             switch (command) {
                 case "look" -> KeyMapping.click(WatchView.LOOK.getKey());
+                case "down" -> player.setXRot(mc.options.getCameraType().isFirstPerson() ? 55 : 30);
+                case "feet" -> player.setXRot(mc.options.getCameraType().isFirstPerson() ? 85 : -12);
                 case "low" -> player.setXRot(mc.options.getCameraType().isFirstPerson() ? 5 : -28);
                 case "forward" -> mc.options.keyUp.setDown(true);
                 case "walk", "run" -> {

@@ -164,6 +164,15 @@ final class NativeEngine {
     /** In thousandths. */
     static native int anaestheticDose(float strength, float kilos, float blood);
 
+    static native int donor(float age, float bone, float open, float ragged, float infection, float rot, boolean undead);
+
+    static native int transplant(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood,
+            float donor, boolean sterileLimb, boolean sterileTools, boolean makeshift, boolean own, float roll);
+
+    static native int graftWeak(float weak, boolean resting, boolean fed, float seconds);
+
+    static native int graftReject(float reject, boolean foreign, boolean medicine, float seconds);
+
     static native int surgery(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood, float roll);
 
     /** Bytes: 0 held by Rust now, 1 the most ever, 2 compiled data on disk. */

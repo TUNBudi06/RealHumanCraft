@@ -103,6 +103,12 @@ final class GoreScenes {
             new Scene("step_close", 110, step("surgical_kit chest 2")),
             new Scene("step_saw", 60, step("bone_saw left_forearm 0")),
             new Scene("step_tweezers", 50, step("tweezers left_thigh 0")),
+            new Scene("step_transplant", 60, step("transplant left_forearm 0")),
+            new Scene("step_transplant_all", 900, step("transplant left_forearm 2")),
+            new Scene("transplant_zombie_arm", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "graft minecraft:zombie left_forearm", "item replace entity @s weapon.mainhand with minecraft:filled_map", "down"),
+            new Scene("transplant_player_leg", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "graft realhumancraft:remains left_shin", "item replace entity @s weapon.mainhand with minecraft:air", "feet"),
+            new Scene("autoclave", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "autoclaves", "down"),
+            new Scene("medical_cooler", 40, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "coolers", "down"),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 

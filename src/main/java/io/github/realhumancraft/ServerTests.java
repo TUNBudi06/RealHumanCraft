@@ -2455,4 +2455,171 @@ public final class ServerTests {
             test.succeed();
         });
     }
+
+    // --- Limbs for someone else --------------------------------------------
+
+    /** Cuts the left forearm off and returns what one would pick up. */
+    private static ItemStack limb(GameTestHelper test, LivingEntity from) {
+        Injuries.hit(from, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_forearm", null, null));
+        var piece = test.getLevel().getEntitiesOfClass(LivingEntity.class, from.getBoundingBox().inflate(3), Pieces::is).stream()
+                .filter(p -> from.getType() == p.getType()).findFirst().orElseThrow();
+        var stack = Pieces.stack(piece, 2);
+        piece.discard();
+        return stack;
+    }
+
+    private static LivingEntity amputee(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        limb(test, villager);
+        Vitals.stabilise(villager);
+        return villager;
+    }
+
+    /** Sews the limb on by the whole way a client takes, the patient asleep and everything clean. */
+    private static boolean transplant(GameTestHelper test, ServerPlayer healer, LivingEntity patient, ItemStack limb, String region) {
+        var state = Injuries.copy(Injuries.of(patient));
+        state.put("vital.out", 1000f);
+        state.put("left_upper_arm.iodine", 1f);
+        patient.setData(Injuries.STATE, state);
+        var kit = new ItemStack(Things.SURGICAL_KIT);
+        Grafts.sterilise(kit, test.getLevel());
+        Grafts.sterilise(limb, test.getLevel());
+        healer.setItemInHand(InteractionHand.MAIN_HAND, kit);
+        healer.setItemInHand(InteractionHand.OFF_HAND, limb);
+        int now = test.getLevel().getServer().getTickCount();
+        if (!Actions.ask(healer, new Actions.Ask(false, patient.getId(), region, -1, true))) return false;
+        test.assertTrue(Actions.step(healer, new Actions.Step(patient.getId(), region, 1, 0.5f, false), now + 200), "the step was not taken");
+        Actions.tick(now + 4000);
+        test.assertTrue(!Actions.busy(healer) && healer.getOffhandItem().isEmpty(), "the limb was not used");
+        return true;
+    }
+
+    @GameTest(template = "empty", batch = "graft1")
+    public static void aLimbComesBackAndStaysTheDonors(GameTestHelper test) {
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        var limb = limb(test, husk);
+        husk.discard();
+        test.assertTrue(Grafts.read(limb, test.getLevel()) != null, "a husk's arm is no donor");
+        var patient = amputee(test);
+        var healer = person(test);
+        test.assertTrue(!transplant(test, healer, patient, limb, "right_forearm"), "sewn on the wrong side");
+        test.assertTrue(transplant(test, healer, patient, limb, "left_forearm"), "refused: " + Injuries.of(patient));
+        test.assertTrue(Vitals.get(patient, "left_forearm.lost") == 0 && Vitals.get(patient, "left_forearm.graft") == 1 && Vitals.get(patient, "left_forearm.foreign") == 1, "not back: " + Injuries.of(patient));
+
+        var back = EntityType.VILLAGER.create(test.getLevel());
+        back.load(patient.saveWithoutId(new CompoundTag()));
+        test.assertTrue(Grafts.of(back).equals(Grafts.of(patient)) && Grafts.of(back).getFirst().type().equals("minecraft:husk") && Vitals.get(back, "left_forearm.graft") == 1,
+                "saving lost it: " + Grafts.of(back) + Injuries.of(back));
+
+        // Cut off again it is the husk's arm.
+        Injuries.hit(patient, new Injuries.Blow(Injuries.Kind.SEVER, 0, "left_forearm", null, null));
+        var piece = test.getLevel().getEntitiesOfClass(Villager.class, patient.getBoundingBox().inflate(3), Pieces::is).stream().filter(p -> !Grafts.of(p).isEmpty()).findFirst().orElse(null);
+        test.assertTrue(piece != null && Grafts.of(patient).isEmpty() && Vitals.get(patient, "left_forearm.foreign") == 0, "the graft stayed: " + Grafts.of(patient));
+        piece.discard();
+        patient.discard();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "graft2")
+    public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
+        var healer = person(test);
+        // A villager's arms are folded and textured differently: no donor.
+        var own = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        var mine = limb(test, own);
+        test.assertTrue(Grafts.read(mine, test.getLevel()) == null, "a villager's arm fits a player's layout");
+        // A limb remembers whose it was, and one's own is never rejected.
+        var donor = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        var back = limb(test, donor);
+        var tag = back.get(net.minecraft.core.component.DataComponents.ENTITY_DATA).copyTag();
+        test.assertTrue(tag.getCompound("NeoForgeData").getUUID(Grafts.FROM).equals(donor.getUUID()), "the limb forgot whose it was: " + tag);
+        donor.discard();
+        // No villager's limb is a donor, so this one is told that it was the patient's.
+        var self = amputee(test);
+        tag.getCompound("NeoForgeData").putUUID(Grafts.FROM, self.getUUID());
+        back.set(net.minecraft.core.component.DataComponents.ENTITY_DATA, net.minecraft.world.item.component.CustomData.of(tag));
+        test.assertTrue(transplant(test, healer, self, back, "left_forearm"), "own arm refused: " + Injuries.of(self));
+        Vitals.live(List.of(self), 1200, 2, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(self, "left_forearm.lost") == 0 && Vitals.get(self, "left_forearm.reject") == 0 && Vitals.get(self, "left_forearm.foreign") == 0, "own arm rejected: " + Injuries.of(self));
+        self.discard();
+
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        var theirs = limb(test, husk);
+        husk.discard();
+        var patient = amputee(test);
+        var other = person(test);
+        test.assertTrue(transplant(test, other, patient, theirs, "left_forearm"), "refused: " + Injuries.of(patient));
+        Vitals.live(List.of(patient), 1200, 2, Vitals.NOTHING);
+        float reject = Vitals.get(patient, "left_forearm.reject");
+        test.assertTrue(reject > 0.3f, "not rejected: " + Injuries.of(patient));
+        Grafts.suppress(patient);
+        Vitals.live(List.of(patient), 300, 2, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(patient, "left_forearm.reject") < reject, "medicine does nothing: " + Injuries.of(patient));
+        own.discard();
+        patient.discard();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "graft3", timeoutTicks = 600)
+    public static void theColdKeepsADonorFresh(GameTestHelper test) {
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        var warm = limb(test, husk);
+        husk.discard();
+        var cold = warm.copy();
+        var pos = new BlockPos(1, 1, 3);
+        test.setBlock(pos.below(), Blocks.STONE);
+        test.setBlock(pos, Clinic.COOLER);
+        var store = (Clinic.Store) test.getLevel().getBlockEntity(test.absolutePos(pos));
+        var player = person(test);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.PACKED_ICE));
+        store.use(player, InteractionHand.MAIN_HAND);
+        player.setItemInHand(InteractionHand.MAIN_HAND, cold);
+        store.use(player, InteractionHand.MAIN_HAND);
+        test.assertTrue(player.getMainHandItem().isEmpty(), "not stored");
+        var area = new net.minecraft.world.phys.AABB(test.absolutePos(pos)).inflate(3);
+        test.startSequence().thenWaitUntil(() -> {
+            long outside = Pieces.age(warm, test.getLevel());
+            store.settle();
+            var inside = store.items.stream().filter(s -> s.is(Things.SEVERED)).findFirst().orElseThrow();
+            test.assertTrue(outside >= 200, "waiting");
+            test.assertTrue(Pieces.age(inside, test.getLevel()) < outside / 2, "ages in the cold: " + Pieces.age(inside, test.getLevel()) + " of " + outside);
+        }).thenExecute(() -> {
+            var saved = store.saveWithoutMetadata(test.getLevel().registryAccess());
+            test.assertTrue(saved.getList("Items", 10).size() == 1, "not saved: " + saved);
+            test.getLevel().destroyBlock(test.absolutePos(pos), false);
+        }).thenWaitUntil(() -> {
+            // A limb that falls out lies there as a part of a body again.
+            var fallen = test.getLevel().getEntitiesOfClass(LivingEntity.class, area, Pieces::is);
+            test.assertTrue(!fallen.isEmpty(), "not dropped");
+            fallen.forEach(LivingEntity::discard);
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = "graft4")
+    public static void theAutoclaveNeedsWaterAndHeat(GameTestHelper test) {
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        var limb = limb(test, husk);
+        husk.discard();
+        var pos = new BlockPos(1, 2, 3);
+        test.setBlock(pos.below(), Blocks.STONE);
+        test.setBlock(pos, Clinic.AUTOCLAVE);
+        var store = (Clinic.Store) test.getLevel().getBlockEntity(test.absolutePos(pos));
+        test.assertTrue(store.put(limb) && limb.isEmpty(), "not taken");
+        Runnable round = () -> {
+            for (int i = 0; i < Clinic.BOILS; i++) store.tick();
+        };
+        java.util.function.BooleanSupplier sterile = () -> store.items.stream().anyMatch(s -> Grafts.sterile(s, test.getLevel()));
+        test.setBlock(pos.below(), Blocks.MAGMA_BLOCK);
+        round.run();
+        test.assertTrue(!sterile.getAsBoolean(), "sterile without water");
+        test.setBlock(pos.below(), Blocks.STONE);
+        var player = person(test);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        store.use(player, InteractionHand.MAIN_HAND);
+        round.run();
+        test.assertTrue(!sterile.getAsBoolean() && player.getMainHandItem().is(Items.BUCKET), "sterile without heat");
+        test.setBlock(pos.below(), Blocks.MAGMA_BLOCK);
+        round.run();
+        test.assertTrue(sterile.getAsBoolean(), "never sterile");
+        test.succeed();
+    }
 }

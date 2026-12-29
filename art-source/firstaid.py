@@ -203,5 +203,44 @@ def half(e, z):
 
 model('operating_table', [half(e, 0) for e in table(True)] + [half(e, 8) for e in table(False)], view([30, 45, 0], 1.1, 0.5))
 
+# Sterilizer: a small steel spray can with a blue band and a nozzle.
+model('sterilizer', [box(5.5, 0, 5.5, 10.5, 10, 10.5, STEEL), box(5.4, 3, 5.4, 10.6, 7, 10.6, ETHER), box(6.5, 10, 6.5, 9.5, 11.5, 9.5, ROD),
+                     box(7, 11.5, 7, 9, 13, 9, CLIP), box(9, 11.8, 7.5, 11, 12.6, 8.5, CLIP)], view([20, -30, 0], 0.95))
+# Immunosuppressant: a white bottle with a red cap and a label with a cross.
+model('immunosuppressant', [box(5, 0, 5, 11, 9, 11, CAP), box(4.9, 2, 4.9, 11.1, 7, 11.1, CROSS), box(6, 9, 6, 10, 10.5, 10, CAP),
+                            box(6.2, 10.5, 6.2, 9.8, 13, 9.8, CLIP)], view([20, -30, 0], 0.95))
+
+
+def block(name, elements):
+    data = {'credit': 'art-source/firstaid.py', 'textures': {'0': 'realhumancraft:item/firstaid', 'particle': 'realhumancraft:item/firstaid'}, 'elements': elements}
+    with open(OUT + 'models/block/' + name + '.json', 'w') as f: f.write(json.dumps(data) + '\n')
+
+
+def hollow(tile, top):
+    """A box open at the top."""
+    return [box(1, 0, 1, 15, 2, 15, tile), box(1, 2, 1, 15, top, 3, tile), box(1, 2, 13, 15, top, 15, tile),
+            box(1, 2, 3, 3, top, 13, tile), box(13, 2, 3, 15, top, 13, tile)]
+
+
+# Autoclave: a steel pot with a dial; its lid stands open, lies closed, or shows a red lamp while it boils.
+dial = [box(5, 4, 0.6, 11, 8, 1, CAP), box(7.4, 5, 0.4, 8.6, 7, 0.6, THREAD)]
+lid = [box(0.5, 12, 0.5, 15.5, 14, 15.5, ROD), box(6, 14, 7, 10, 15.5, 9, CLIP)]
+open_lid = [box(0.5, 12, 14, 15.5, 16, 15.5, ROD)]
+block('autoclave_open', hollow(STEEL, 12) + dial + open_lid)
+block('autoclave_closed', hollow(STEEL, 12) + dial + lid)
+block('autoclave_lit', hollow(STEEL, 12) + dial + lid + [box(12, 9, 0.5, 14, 11, 1, AMBER)])
+# Cooler: a white chest with a green cross; blue ice at the rim while it is cold.
+cross_front = [box(4, 2, 0.7, 12, 9, 1, LABEL)]
+shut = [box(0.8, 10, 0.8, 15.2, 12.5, 15.2, CAP), box(6, 12.5, 7, 10, 13.5, 9, STRAP)]
+up = [box(1, 10, 14, 15, 16, 15.5, CAP)]
+ice = [box(3, 7, 3, 7, 9.5, 8, ETHER), box(8, 6, 6, 13, 9, 11, ETHER), box(4, 5, 9, 8, 8.5, 13, ETHER)]
+frost = [box(0.7, 9.4, 0.7, 15.3, 10, 15.3, ETHER)]
+block('cooler_open', hollow(CAP, 10) + cross_front + up)
+block('cooler_closed', hollow(CAP, 10) + cross_front + shut)
+block('cooler_open_cold', hollow(CAP, 10) + cross_front + up + ice)
+block('cooler_closed_cold', hollow(CAP, 10) + cross_front + shut + frost)
+model('autoclave', hollow(STEEL, 12) + dial + lid, view([30, 225, 0], 0.625, 0.375, turn=(75, 45, 0)))
+model('medical_cooler', hollow(CAP, 10) + cross_front + shut, view([30, 225, 0], 0.625, 0.375, turn=(75, 45, 0)))
+
 png('textures/item/firstaid.png')
 png('textures/entity/wear.png')

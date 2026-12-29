@@ -420,3 +420,7 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Cabut dengan pinset | FPP + TPP | Klik kanan dengan pinset | 2.5-11 | ya | 6 | jadi, memakai gerak cabut panah dengan item pinset; difoto |
 | Berbaring di meja operasi | FPP + TPP | Klik kanan meja dengan tangan kosong | seketika | ya | 6 | jadi, memakai pose berbaring di lantai; belum difoto |
 | Baringkan tubuh gendongan di meja | dunia | Klik kanan meja sambil menggendong | seketika | - | 6 | jadi (ragdoll ditahan lurus di meja); difoto |
+| Sterilkan anggota donor dengan alat kecil | FPP + TPP | Tahan klik kanan dengan alat sterilisasi, anggota di tangan lain | 3.0 | ya | 6 | jadi, memakai gerak kuas bawaan Minecraft; belum difoto |
+| Autoclave: tutup, lampu, uap | dunia | Isi air, panas di bawah, anggota di dalam | 20.0 | - | 6 | jadi (model blok dan partikel); difoto |
+| Pendingin medis: tutup, es, embun beku | dunia | Klik kanan untuk mengisi dan mengambil | seketika | - | 6 | jadi (model blok); difoto |
+| Transplantasi: bersihkan, sambung tulang, sambung pembuluh, jahit; anggota donor dipegang di tempatnya | FPP + TPP | Layar tubuh pada puntung, anggota donor di satu tangan | 30.0 | ya | 6 | jadi, memakai gerak operasi ditambah anggota donor di tempat sambungan; layar langkah difoto |

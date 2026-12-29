@@ -87,7 +87,7 @@ final class Net {
             "vital.pressure", "vital.hurt", "vital.bites", "vital.trauma", "vital.zombie",
             "vital.numb", "vital.boost", "vital.saline", "vital.transfused",
             "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
-            "vital.anaesthesia", "vital.inhaled");
+            "vital.anaesthesia", "vital.inhaled", "vital.immune");
 
     /** What limbs look like that are not whole. */
     private static final List<String> SHAPE = List.of("at", "digits", "hang");

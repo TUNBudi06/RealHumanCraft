@@ -178,6 +178,8 @@ final class Hints {
             case "stuck" -> !Stuck.of(aimed).isEmpty();
             case "stuck_whole" -> Actions.next(aimed, ItemStack.EMPTY) != null;
             case "stuck_tip" -> Actions.next(aimed, stack) != null;
+            case "transplant" -> Grafts.pair(Minecraft.getInstance().player, player.getMainHandItem() == stack ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND) != null;
+            case "sterilize" -> player.getMainHandItem().is(Things.SEVERED) || player.getOffhandItem().is(Things.SEVERED);
             case "torn" -> Clothes.torn(player) != null;
             case "bloody" -> Clothes.bloody(player);
             case "body" -> aimed != player && Anatomy.of(aimed) != null && player.getOffhandItem().isEmpty();

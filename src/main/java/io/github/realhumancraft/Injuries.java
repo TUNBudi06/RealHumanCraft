@@ -255,6 +255,7 @@ final class Injuries {
         LAST_HIT.put(victim, result.region);
         Marks.add(victim, anatomy, result, blow.claws, state, after);
         Pieces.drop(victim, anatomy, state, after, blow);
+        Grafts.cut(victim, anatomy, state, after);
         if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
         if (after.keySet().stream().anyMatch(k -> k.endsWith(".lost"))) Stuck.loseWith(victim);
         Bodies.afterHit(victim, blow.kind, result, blow.damage * 20 / victim.getMaxHealth());
@@ -288,7 +289,7 @@ final class Injuries {
         state.keySet().stream().sorted(order).forEach(key -> {
             float value = state.get(key);
             int percent = Math.round(value * 100);
-            if (percent == 0 || key.endsWith(".at")) return;
+            if (percent == 0 || key.endsWith(".at") || key.endsWith(".foreign")) return;
             if (key.startsWith("vital.")) return;
             int dot = key.indexOf('.');
             if (key.endsWith(Anatomy.LASTING)) {

@@ -81,6 +81,8 @@ public final class BodyScreen extends Screen {
     private final LivingEntity subject;
     private final InteractionHand hand;
     private final ItemStack held;
+    /** What it is held for, which for a transplant takes the other hand too; null for bare hands. */
+    private final Actions.Kind use;
     private final float health;
     private final List<Cell> cells = new ArrayList<>();
     /** The dots of the arrows and wounds in the last picture. */
@@ -122,7 +124,7 @@ public final class BodyScreen extends Screen {
         var player = mc.player;
         if (!e.isUseItem() || player.isSpectator()) return;
         var held = player.getItemInHand(e.getHand());
-        var kind = Actions.kindOf(held);
+        var kind = Actions.kindOf(player, e.getHand());
         var hit = mc.hitResult;
         // Bare hands examine: sneaking, at a body, or at nothing for your own.
         boolean bare = kind == null && e.getHand() == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getMainHandItem().isEmpty()
@@ -179,6 +181,7 @@ public final class BodyScreen extends Screen {
         this.subject = subject;
         this.hand = hand;
         this.held = held;
+        use = held.isEmpty() ? null : Actions.kindOf(Minecraft.getInstance().player, hand);
         health = Minecraft.getInstance().player.getHealth();
     }
 
@@ -200,7 +203,7 @@ public final class BodyScreen extends Screen {
     /** Everything the item can go to, the most urgent first. */
     List<Choice> choices() {
         List<Choice> all = new ArrayList<>();
-        var kind = Actions.kindOf(held);
+        var kind = use;
         if (held.isEmpty()) {
             // Joints that are out come first, then where a pulse can be felt.
             for (String region : Anatomy.of(subject).regions()) {
@@ -235,7 +238,7 @@ public final class BodyScreen extends Screen {
 
     /** Nobody bandages their own back: neither while looking at it nor when that is where the wounds are. */
     boolean behind(String region) {
-        var kind = Actions.kindOf(held);
+        var kind = use;
         return subject == minecraft.player && (kind == Actions.Kind.BANDAGE || kind == Actions.Kind.KIT || kind == Actions.Kind.SURGERY) && (region.equals("chest") || region.equals("belly"))
                 && (Math.cos(turn) > 0.3 || Actions.onBack(subject, region));
     }
@@ -413,7 +416,7 @@ public final class BodyScreen extends Screen {
     public void tick() {
         var player = minecraft.player;
         // Danger, a patient out of reach and an empty hand all end it.
-        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive() && !held.isEmpty() && Actions.kindOf(held) != Actions.Kind.SAW
+        if (!player.isAlive() || Vitals.down(player) || player.getHealth() <= health - 4 || subject.isRemoved() || !subject.isAlive() && !held.isEmpty() && use != Actions.Kind.SAW
                 || subject != player && subject.distanceTo(player) > 3.5 || !ItemStack.isSameItem(held, player.getItemInHand(hand))) {
             onClose();
             return;
@@ -425,7 +428,9 @@ public final class BodyScreen extends Screen {
         step.tick();
         boolean works = Works.busy(player);
         started |= works;
-        if (step.done && !step.sent && step.age >= Steps.SHOWS) {
+        if (step.done && !step.sent && step.age >= Steps.SHOWS && step.next() instanceof Steps next) {
+            step = next;
+        } else if (step.done && !step.sent && step.age >= Steps.SHOWS) {
             step.sent = true;
             PacketDistributor.sendToServer(new Actions.Step(subject.getId(), focus.region, step.quality, step.tight, false));
             onClose();
@@ -525,7 +530,7 @@ public final class BodyScreen extends Screen {
     /** The way out of the arrow as this picture shows it, or null when it points at the eye. */
     private float[] way() {
         var stuck = Stuck.of(subject);
-        if (Actions.kindOf(held) != Actions.Kind.PULL || focus.wound < 0 || focus.wound >= stuck.size()) return null;
+        if (use != Actions.Kind.PULL || focus.wound < 0 || focus.wound >= stuck.size()) return null;
         var out = view.transformDirection(stuck.get(focus.wound).way().scale(-1).toVector3f()).normalize();
         float flat = (float) Math.hypot(out.x, out.y);
         return flat < 0.4f ? null : new float[] {out.x / flat, out.y / flat};
@@ -625,9 +630,28 @@ public final class BodyScreen extends Screen {
             }
         }
         var stuck = Stuck.of(subject);
-        boolean tongs = Actions.kindOf(held) == Actions.Kind.PULL;
+        boolean tongs = use == Actions.Kind.PULL;
+        if (use == Actions.Kind.TRANSPLANT) ghosts(anatomy, size.width(), size.height());
         for (int i = 0; i < stuck.size(); i++) {
             if (tongs || focus != null && stuck.get(i).region().equals(focus.region)) dots.put(view.transformPosition(stuck.get(i).point().toVector3f()), i);
+        }
+    }
+
+    /** What is gone has no model to point at, so where it was can be chosen instead. */
+    private void ghosts(Anatomy anatomy, float wide, float tall) {
+        for (int i = 0; i < anatomy.regions().size(); i++) {
+            String region = anatomy.regions().get(i);
+            if (!Actions.fits(use, subject, region)) continue;
+            float[][] corner = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+            float[] x = new float[4], y = new float[4];
+            float z = 0;
+            for (int k = 0; k < 4; k++) {
+                var at = view.transformPosition(anatomy.point(i, new Vec3(corner[k][0], corner[k][1], 0.5), wide, tall).toVector3f());
+                x[k] = at.x;
+                y[k] = at.y;
+                z += at.z / 4;
+            }
+            cells.add(new Cell(region, x, y, z));
         }
     }
 
@@ -657,7 +681,8 @@ public final class BodyScreen extends Screen {
         var out = g.bufferSource().getBuffer(RenderType.gui());
         for (var c : cells) {
             boolean pointed = step == null && focus != null && c.region.equals(focus.region), can = usable.contains(c.region);
-            int color = !can ? pointed ? 0x90603030 : 0x90000000 : pointed ? 0x80FFF2B0 : c.region.equals(worst) ? 0x60FFA030 : 0x01000000;
+            // The place of a missing limb shows as a faint shape.
+            int color = !can ? pointed ? 0x90603030 : 0x90000000 : pointed ? 0x80FFF2B0 : c.region.equals(worst) || use == Actions.Kind.TRANSPLANT && Vitals.get(subject, c.region + ".lost") > 0 ? 0x60FFA030 : 0x01000000;
             float area = 0;
             for (int i = 0; i < 4; i++) area += c.x[i] * c.y[(i + 1) % 4] - c.x[(i + 1) % 4] * c.y[i];
             // Only one way round is drawn.
@@ -854,7 +879,7 @@ public final class BodyScreen extends Screen {
             PacketDistributor.sendToServer(new Care.Feel(subject.getId(), c.region));
             return;
         }
-        var kind = held.isEmpty() ? Actions.Kind.RESET : Actions.kindOf(held);
+        var kind = held.isEmpty() ? Actions.Kind.RESET : use;
         // Read now: the server moves the chosen arrow to the end of the list.
         out = way();
         boolean steps = Actions.stepped(kind, subject, c.region);
@@ -863,7 +888,7 @@ public final class BodyScreen extends Screen {
             onClose();
             return;
         }
-        step = new Steps(kind, ClientConfig.SIMPLE_STEPS.get(), shake());
+        step = kind == Actions.Kind.TRANSPLANT ? Steps.transplant(ClientConfig.SIMPLE_STEPS.get(), shake()) : new Steps(kind, ClientConfig.SIMPLE_STEPS.get(), shake());
         step.tweezers = held.is(Things.TWEEZERS);
         renderables.forEach(r -> ((AbstractWidget) r).visible = false);
         felt = null;

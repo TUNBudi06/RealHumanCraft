@@ -69,6 +69,7 @@ public final class RealHumanCraft {
             e.register(Armor.Plate.MAP);
         });
         modBus.addListener(Things::register);
+        modBus.addListener(Clinic::register);
         modBus.addListener((EntityAttributeCreationEvent e) -> e.put(Things.REMAINS, Mob.createMobAttributes().build()));
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
@@ -105,6 +106,8 @@ public final class RealHumanCraft {
                 }));
         modBus.addListener((RegisterEvent e) -> {
             e.register(Registries.DATA_COMPONENT_TYPE, Injuries.id("dents"), () -> Armor.DENTS);
+            e.register(Registries.DATA_COMPONENT_TYPE, Injuries.id("sterile"), () -> Grafts.STERILE);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("grafts"), () -> Grafts.GRAFTS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);

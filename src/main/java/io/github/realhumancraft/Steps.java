@@ -19,6 +19,9 @@ final class Steps {
     private static final int ROUNDS = 5, STITCHES = 5, HOLDS = 30, PRESSES = 40, DRAWS = 60, PULLED = 24;
 
     final Actions.Kind kind;
+    /** A transplant is several steps in a row: which one this is, or -1 for anything else. */
+    private int part = -1;
+    private float earlier;
     /** A pull with tweezers: the small thing has to be found and gripped in the wound itself. */
     boolean tweezers;
     /** Strokes of a saw, which end the hand is heading for, and the ticks of this stroke and the last. */
@@ -62,6 +65,26 @@ final class Steps {
         this.shake = shake;
     }
 
+    /** Clean the stump, then line up the bone, then join vessels and muscle and close the skin as in an operation. */
+    static Steps transplant(boolean simple, float shake) {
+        var first = new Steps(Actions.Kind.ANTISEPTIC, simple, shake);
+        first.part = 0;
+        return first;
+    }
+
+    /** The step that follows a finished one of a transplant, or null when this was the last. */
+    Steps next() {
+        if (part < 0 || part > 1) return null;
+        var next = new Steps(part == 0 ? Actions.Kind.SPLINT : Actions.Kind.SURGERY, simple, shake);
+        next.part = part + 1;
+        next.earlier = part == 0 ? quality : (earlier + quality) / 2;
+        if (part == 1) {
+            next.phase = 1;
+            next.cutScore = next.earlier;
+        }
+        return next;
+    }
+
     /** @param out the way the arrow has to go on the screen, or null */
     void place(float x, float y, float wide, float high, float[] out) {
         placed = true;
@@ -76,6 +99,7 @@ final class Steps {
     }
 
     Component line() {
+        if (!simple && part >= 0) return Component.translatable("realhumancraft.step.transplant_" + (part == 0 ? "clean" : part == 1 ? "bone" : phase == 1 ? "join" : "close"));
         String name = simple ? "simple" : switch (kind) {
             case BANDAGE -> "bandage";
             case TOURNIQUET -> "tourniquet";
@@ -684,7 +708,9 @@ final class Steps {
         line(g, cx, cy, cx + lift, low, 16, 0xFFD8A888);
         ring(g, cx, cy, 5, 2, BAD);
         ring(g, cx + lift, low, 7, 2, grabbed ? GOLD : age % 12 < 6 ? GOLD : WHITE);
-        if (done && kind == Actions.Kind.CAST) line(g, cx, cy - 24, cx + lift / 2, cy + 24, 26, 0xFFE8E4DC);
+        if (part >= 0) {
+            // Only the bone ends meet.
+        } else if (done && kind == Actions.Kind.CAST) line(g, cx, cy - 24, cx + lift / 2, cy + 24, 26, 0xFFE8E4DC);
         else if (done) {
             for (int side = -1; side < 2; side += 2) line(g, cx + side * 13, cy - 24, cx + side * 13 + lift / 2, cy + 24, 5, 0xFF8A6030);
             for (int y = -18; y <= 18; y += 18) line(g, cx - 16 + lift / 4, cy + y, cx + 16 + lift / 4, cy + y, 5, 0xFFE4DDCD);

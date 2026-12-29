@@ -43,6 +43,8 @@ final class Actions {
         MASK(13, 120), SURGERY(14, 400),
         /** A bone saw takes an arm or a leg off. */
         SAW(15, 240),
+        /** A limb of someone else, or one's own, onto a stump; it moves as an operation does. */
+        TRANSPLANT(14, 600),
         /** Nothing in the hand: a joint is pulled back into its place. */
         RESET(6, 60),
         /** Quick, and an animation of its own. */
@@ -174,6 +176,8 @@ final class Actions {
         final Component item;
         /** What was in the hand; an operation wears it out even when it is broken off. */
         final ItemStack tool;
+        /** What the other hand held, for what takes both. */
+        ItemStack other;
         /** Where the patient lay or stood when it began. */
         final Vec3 patientPlace;
         /** An operation has cut the body open, and how it then ended. */
@@ -235,7 +239,7 @@ final class Actions {
         return switch (kind) {
             case TOURNIQUET -> Vitals.get(body, region + ".tourniquet") == 0;
             case SAW -> body.isAlive();
-            case BANDAGE, KIT, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, LOCAL, MASK, SURGERY, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
+            case BANDAGE, KIT, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, LOCAL, MASK, SURGERY, TRANSPLANT, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
             default -> false;
         };
     }
@@ -266,7 +270,7 @@ final class Actions {
         // A mask can't have been held longer than the work has run.
         if (r.what.kind == Kind.MASK) r.quality = Math.min(r.quality, spent / (float) HOLD_FULL);
         // Nor can anyone operate well in a moment.
-        if ((r.what.kind == Kind.SURGERY && spent < OPENS) || (r.what.kind == Kind.SAW && spent < SAWS)) r.quality = Math.min(r.quality, FAIR);
+        if (((r.what.kind == Kind.SURGERY || r.what.kind == Kind.TRANSPLANT) && spent < OPENS) || (r.what.kind == Kind.SAW && spent < SAWS)) r.quality = Math.min(r.quality, FAIR);
         if (needle(r.what.kind) && r.quality < MISSED) {
             add(r.target, r.what.region + ".bruise", 0.3f, 1);
             record(player, r, "missed");
@@ -320,6 +324,11 @@ final class Actions {
         return stack.getItem() instanceof Things.Treatment t ? t.kind : stack.is(Things.TONGS) || stack.is(Things.TWEEZERS) ? Kind.PULL : null;
     }
 
+    /** What the item in this hand would do with what the other one holds. */
+    static Kind kindOf(net.minecraft.world.entity.player.Player player, InteractionHand hand) {
+        return Grafts.pair(player, hand) != null ? Kind.TRANSPLANT : kindOf(player.getItemInHand(hand));
+    }
+
     /**
      * Whether an item makes sense on a region. The one rule for this: the body screen darkens what it refuses and the
      * server refuses it too.
@@ -334,6 +343,8 @@ final class Actions {
             // One tied on what is left of a sawn limb can still come off.
             case TOURNIQUET, UNTIE -> limb && (!lost || Vitals.get(body, region + ".tourniquet") > 0);
             case SAW -> limb && !lost && severable(body);
+            // Which limb fits depends on what is in the hand: see Grafts.
+            case TRANSPLANT -> flesh(body) && Grafts.stump(body, region);
             case SPLINT -> !lost && limb && Vitals.get(body, region + ".splint") == 0 && Vitals.get(body, region + ".cast") == 0;
             case CAST -> !lost && limb && Vitals.get(body, region + ".cast") == 0;
             case ANTISEPTIC, SALVE, SUTURE, RESET, KIT -> need(kind, body, region) > 0;
@@ -368,6 +379,7 @@ final class Actions {
 
     /** How much a region calls for this item, to order the choices; 0 when nothing there asks for it. */
     static float urgency(Kind kind, LivingEntity body, String region) {
+        if (kind == Kind.TRANSPLANT) return 1;
         if (kind.atEnd() || kind == Kind.LOCAL) return need(kind, body, region);
         if (kind == Kind.BANDAGE && Vitals.get(body, region + ".bandage") > 0.6f) return 0;
         float open = 0;
@@ -386,7 +398,7 @@ final class Actions {
     /** A wish from a client, or a tap. Everything in it is checked; a wrong one changes nothing. */
     static boolean ask(ServerPlayer player, Ask ask) {
         var hand = ask.offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-        var kind = kindOf(player.getItemInHand(hand));
+        var kind = kindOf(player, hand);
         var target = reached(player, ask.target);
         // An empty hand has one thing to do by itself, and only by hand.
         if (kind == null && player.getItemInHand(hand).isEmpty() && ask.steps && !ask.region.isEmpty()) kind = Kind.RESET;
@@ -395,6 +407,13 @@ final class Actions {
         if (region != null && !fits(kind, target, region)) return false;
         // Aiming counts only where there is something for the item to do, or a healthy part would swallow it.
         // A living limb is never taken off by aim alone.
+        if (kind == Kind.TRANSPLANT) {
+            if (region == null || !ask.steps) {
+                player.displayClientMessage(Component.translatable("realhumancraft.transplantScreen"), true);
+                return false;
+            }
+            if (!Grafts.fits(player, hand, target, region)) return false;
+        }
         if (region == null && ask.wound < 0 && target != player && (kind != Kind.SAW || !target.isAlive()) && Hitboxes.aimed(target, player) instanceof String aimed && takes(kind, target, aimed)) region = aimed;
         if (kind == Kind.PULL) {
             var all = new ArrayList<>(Stuck.of(target));
@@ -447,6 +466,7 @@ final class Actions {
             return false;
         }
         // Nobody saws off the arm that holds the saw.
+        if (kind == Kind.TRANSPLANT && target == player && region.contains("arm") && region.startsWith(left ? "left_" : "right_")) left = !left;
         if (kind == Kind.SAW && target == player && region.contains("arm") && region.startsWith(left ? "left_" : "right_")) {
             player.displayClientMessage(Component.translatable("realhumancraft.sawOwnArm"), true);
             return false;
@@ -469,6 +489,7 @@ final class Actions {
                 : kind == Kind.SAW && !target.isAlive() ? CORPSE_SAWS : kind.ticks, pace = Vitals.pace(player) * Gait.pace(player);
         var what = new Working(player.getId(), target.getId(), kind, region, Math.round(ticks / pace), left, arrow == null ? 0 : arrow.depth(), steps);
         var running = new Running(player, target, what, hand);
+        if (kind == Kind.TRANSPLANT) running.other = player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
         running.waiting = running.byHand = steps;
         running.next = running.start + Care.FIRST;
         RUNNING.put(player, running);
@@ -587,6 +608,19 @@ final class Actions {
         Vitals.watch(body);
     }
 
+    /** The end of the stump is cut fresh, so that there is something to join to. */
+    private static void freshen(ServerPlayer player, Running r) {
+        var body = r.target;
+        float pain = dulled(body, r.what.region, 0.5f);
+        r.opened = true;
+        open(body, r.what.region, 0.15f);
+        Map<String, Float> state = Injuries.copy(Injuries.of(body));
+        state.merge("vital.blood", 0.04f, Float::sum);
+        shock(player, body, state, pain);
+        body.setData(Injuries.STATE, state);
+        Vitals.watch(body);
+    }
+
     private static void shock(ServerPlayer player, LivingEntity body, Map<String, Float> state, float pain) {
         if (pain <= 0.1f) return;
         state.merge("vital.pain", pain, (a, b) -> Math.min(1, a + b));
@@ -682,6 +716,10 @@ final class Actions {
         String region = r.what.region;
         if (r.what.kind == Kind.SAW) {
             amputate(player, r);
+            return;
+        }
+        if (r.what.kind == Kind.TRANSPLANT) {
+            r.how = Grafts.join(player, r.hand, body, region, r.quality);
             return;
         }
         Map<String, Float> state = Injuries.copy(Injuries.of(body));
@@ -783,6 +821,7 @@ final class Actions {
             r.time = Math.min(1, (now - r.start) / (float) r.what.ticks);
             hear(player, r.what.kind, before, r.time);
             if (r.what.kind == Kind.SURGERY && !r.opened && now - r.start >= OPENS) incise(player, r);
+            if (r.what.kind == Kind.TRANSPLANT && !r.opened && now - r.start >= OPENS) freshen(player, r);
             if (r.what.kind == Kind.SAW && !r.opened && r.target.isAlive() && now - r.start >= SAWS) sawIn(player, r);
             // Nothing arrives before the step is done.
             if (r.waiting) {
@@ -799,7 +838,7 @@ final class Actions {
                         }
                     }
                 }
-                if (now - r.start > (r.what.kind == Kind.SURGERY ? 2 * MOST : MOST)) stop(player, r);
+                if (now - r.start > (r.what.kind == Kind.TRANSPLANT ? 4 * MOST : r.what.kind == Kind.SURGERY ? 2 * MOST : MOST)) stop(player, r);
                 continue;
             }
             float done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
@@ -812,7 +851,8 @@ final class Actions {
             if (r.time < 1) continue;
             RUNNING.remove(player);
             if (r.what.kind.atEnd()) {
-                if (r.what.kind.isItem()) use(player, r);
+                // A transplant takes the limb and wears the tools itself.
+                if (r.what.kind.isItem() && r.what.kind != Kind.TRANSPLANT) use(player, r);
                 finish(player, r);
             }
             record(player, r, r.how != null ? r.how : !r.byHand || r.what.kind == Kind.MASK ? "done" : r.quality >= WELL ? "well" : r.quality >= FAIR ? "fair" : "badly");
@@ -829,15 +869,17 @@ final class Actions {
         if ((r.what.kind == Kind.MASK || r.what.kind == Kind.SAW) && r.target != player && r.target.isAlive() && (r.target.hurtTime >= 9
                 || r.target instanceof ServerPlayer && !Vitals.out(r.target) && (r.target.swinging || r.target.position().distanceTo(r.patientPlace) > 1))) return true;
         // Nobody walks about while operating.
-        if ((r.what.kind == Kind.SURGERY || r.what.kind == Kind.SAW) && (player.position().distanceTo(r.place) > 0.25 || player.getItemInHand(r.hand) != r.tool)) return true;
+        if ((r.what.kind == Kind.SURGERY || r.what.kind == Kind.SAW || r.what.kind == Kind.TRANSPLANT) && (player.position().distanceTo(r.place) > 0.25 || player.getItemInHand(r.hand) != r.tool)) return true;
+        if (r.what.kind == Kind.TRANSPLANT && player.getItemInHand(r.hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND) != r.other) return true;
         // Just hit, and not before it began: Minecraft counts down from ten.
         return player.hurtTime >= 9 && player.server.getTickCount() > r.start + 2 || player.position().distanceTo(r.place) > 0.6 || player.getInventory().selected != r.slot
-                || !r.used && r.what.kind.isItem() && !(player.getItemInHand(r.hand).getItem() instanceof Things.Treatment);
+                || !r.used && r.what.kind.isItem() && r.what.kind != Kind.TRANSPLANT && !(player.getItemInHand(r.hand).getItem() instanceof Things.Treatment);
     }
 
     private static void stop(ServerPlayer player, Running r) {
         RUNNING.remove(player);
-        if (r.opened) use(player, r);
+        // A limb that was not sewn on is still in the hand.
+        if (r.opened && r.what.kind != Kind.TRANSPLANT) use(player, r);
         // Half a pull still tears, but not at a stinger, which sits in the skin.
         if (r.what.kind.work == 0 && r.what.depth > Stings.DEPTH && !r.waiting && r.done == 0 && r.time > 0.2f) open(r.target, r.what.region, r.time * 0.25f);
         if (r.used) record(player, r, "partly");

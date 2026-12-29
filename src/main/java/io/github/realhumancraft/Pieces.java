@@ -82,6 +82,7 @@ final class Pieces {
     private static void make(LivingEntity body, Anatomy anatomy, Map<String, Float> before, Set<String> parts, float at, float rough, int missing, Injuries.Blow blow) {
         var piece = copy(body);
         if (piece == null) return;
+        Grafts.keep(body, piece, parts);
         boolean bleeds = anatomy.blood() != Anatomy.NONE && Bodies.of(body) != Bodies.Kind.BONE && Bodies.of(body) != Bodies.Kind.METAL;
         Map<String, Float> state = Injuries.copy(Map.of());
         String root = parts.contains("head") ? "head" : parts.iterator().next();
@@ -132,6 +133,7 @@ final class Pieces {
         piece.moveTo(body.getX(), body.getY(), body.getZ(), body.getYRot(), 0);
         piece.yBodyRot = piece.yBodyRotO = piece.yHeadRot = piece.yHeadRotO = body.yBodyRot;
         piece.setHealth(0);
+        if (!piece.getPersistentData().hasUUID(Grafts.FROM)) piece.getPersistentData().putUUID(Grafts.FROM, body.getUUID());
         died(piece, body.level());
         return piece;
     }
@@ -160,6 +162,17 @@ final class Pieces {
 
     private static long age(CompoundTag data, Level level) {
         return data.contains(DIED) ? Math.max(0, level.getGameTime() - data.getLong(DIED)) : 0;
+    }
+
+    /** Makes what an item holds {@code ticks} older, or younger for a negative number. */
+    static void older(ItemStack stack, long ticks) {
+        var data = stack.get(DataComponents.ENTITY_DATA);
+        if (data == null) return;
+        var tag = data.copyTag();
+        var notes = tag.getCompound("NeoForgeData");
+        if (!notes.contains(DIED)) return;
+        notes.putLong(DIED, notes.getLong(DIED) - ticks);
+        stack.set(DataComponents.ENTITY_DATA, CustomData.of(tag));
     }
 
     // --- In the hand --------------------------------------------------------

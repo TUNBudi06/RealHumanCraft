@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "filled=false,lit=false": {
+      "model": "realhumancraft:block/autoclave_open"
+    },
+    "filled=true,lit=false": {
+      "model": "realhumancraft:block/autoclave_closed"
+    },
+    "lit=true": {
+      "model": "realhumancraft:block/autoclave_lit"
+    }
+  }
+}

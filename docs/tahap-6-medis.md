@@ -98,6 +98,15 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - **Alergi:** 5% pemain (`beeAllergyPercent` di config server, 0 mematikan), tetap untuk tiap pemain di tiap world. Separuhnya ringan (sesak lalu reda sendiri), separuhnya parah: napas menutup dan tekanan darah turun, pingsan sekitar 1,5 menit, mati kalau tidak disuntik epinefrin. Epinefrin menghentikannya; sengatan baru memulainya lagi. Reaksinya tercatat di riwayat pasien.
 - Angkanya di `native/physiology/src/tuning.rs`; kodenya `Stings.java`. Belum pernah dicoba dengan lebah sungguhan di permainan, dan sengat di badan belum difoto.
 
+## Transplantasi anggota tubuh
+
+- **Donor:** satu lengan atau satu kaki (dari bahu/pinggul atau lebih ke ujung) milik pemain (mayatnya), zombie, husk, atau drowned. Mutunya turun karena lama mati (segar sampai 5 menit, tidak berguna setelah 20 menit; lebih cepat di tempat panas), tulang patah, luka tusuk/sayat/bakar, ujung hancur, infeksi, busuk, dan asal mayat hidup. Keterangan item menulisnya dengan kata.
+- **Persiapan:** alat sterilisasi (satu kali pakai, anggota di tangan lain), autoclave (air + panas di bawahnya, 20 detik; satu anggota atau empat alat), pendingin medis (6 anggota dan kantong darah; es atau salju menahan pembusukan). Isinya tersimpan dan jatuh kalau bloknya dihancurkan.
+- **Operasi:** anggota di satu tangan, medkit bedah (atau pedang/gunting dan benang) di tangan lain, pilih puntung di layar tubuh. Langkahnya: bersihkan, sambung tulang, sambung pembuluh dan otot, jahit. Sisi harus sama dan donor tidak boleh terlalu pendek.
+- **Hasil:** berhasil, berhasil tetapi lemah menetap, berhasil tetapi infeksi, atau gagal (anggota terbuang, puntung berdarah). Meja operasi, bius, cahaya, antiseptik, steril, mutu donor, darah pasien, dan mutu langkah semuanya mengubah peluang. Angkanya di `native/physiology/src/transplant.rs` dan `tuning.rs`.
+- **Sesudahnya:** anggota baru lemah kira-kira dua hari (lebih cepat kalau istirahat dan kenyang). Anggota orang lain ditolak pelan-pelan (nyeri, demam, lalu jaringannya mati) kecuali minum obat imunosupresan (satu dosis sehari, infeksi jadi lebih mudah). Anggota sendiri tidak pernah ditolak. Anggota zombie yang tidak steril bisa membawa infeksinya.
+- **Tampilan:** kulit donor dengan jahitan di sambungan. Bertahan setelah respawn seperti cacat lain; kalau dipotong lagi, potongannya masih tampak milik donor.
+
 ## Belum ada
 
 - Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
@@ -107,8 +116,8 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Sengatan: gerak mengibas lebah dan menggaruk, epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
-- Prostetik, autoclave, pendingin, obat imunosupresan.
-- Transplantasi, kursi roda, tas medis, tandu.
+- Prostetik, kursi roda, tas medis, tandu.
+- Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Pilihan bonus/kutukan untuk anggota zombie tidak dibuat. Lengan penduduk desa dan kerangka tidak bisa jadi donor. Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
 - Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 
@@ -124,5 +133,6 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 | Klik kanan pemain atau mob luka dengan item | Kamu mengobatinya |
 | Klik kanan meja operasi dengan tangan kosong | Kamu berbaring; lompat untuk bangun |
 | Gendong tubuh pingsan, klik kanan meja | Dia terbaring lurus di meja |
+| Potong lengan bawah, pegang lengan zombie di satu tangan dan medkit bedah di tangan lain, pilih puntung di layar tubuh | Setelah empat langkah lengan hijau tersambung dengan jahitan |
 | `/bodysim hit left_forearm bite 6`, gergaji di layar tubuh pada lengan atas | Lengan putus, pasang torniket agar tidak banyak berdarah |
 | `/bodysim embed arrow chest`, patahkan (jongkok + cabut), pakai pinset | Ujungnya tercabut |

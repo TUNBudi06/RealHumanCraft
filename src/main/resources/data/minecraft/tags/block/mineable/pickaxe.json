@@ -1,5 +1,7 @@
 {
   "values": [
-    "realhumancraft:operating_table"
+    "realhumancraft:operating_table",
+    "realhumancraft:autoclave",
+    "realhumancraft:medical_cooler"
   ]
 }

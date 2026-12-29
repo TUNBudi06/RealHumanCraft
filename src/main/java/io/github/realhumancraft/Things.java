@@ -168,6 +168,56 @@ final class Things {
 
     static final Item WATCH = new Watches.Watch(Watches.Kind.TIME, 60), DIGITAL = new Watches.Watch(Watches.Kind.PULSE, 120), SMART = new Watches.Watch(Watches.Kind.SMART, 90);
 
+    /** Cleans one limb in the other hand before it is sewn on; used up. */
+    static final Item STERILIZER = new Thing(new Item.Properties().stacksTo(16)) {
+        @Override
+        public UseAnim getUseAnimation(ItemStack stack) {
+            return UseAnim.BRUSH;
+        }
+
+        @Override
+        public int getUseDuration(ItemStack stack, LivingEntity user) {
+            return 60;
+        }
+
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            if (other(player, hand).is(SEVERED)) return ItemUtils.startUsingInstantly(level, player, hand);
+            if (!level.isClientSide) player.displayClientMessage(Component.translatable("realhumancraft.sterilizeWhat"), true);
+            return InteractionResultHolder.fail(player.getItemInHand(hand));
+        }
+
+        @Override
+        public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity user) {
+            if (user instanceof Player player && !level.isClientSide) {
+                var limb = other(player, player.getUsedItemHand());
+                if (!limb.is(SEVERED)) return stack;
+                Grafts.sterilise(limb, level);
+                player.displayClientMessage(Component.translatable("realhumancraft.sterilized"), true);
+                stack.consume(1, user);
+            }
+            return stack;
+        }
+
+        private ItemStack other(Player player, InteractionHand hand) {
+            return player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        }
+    };
+
+    /** Keeps the body from turning against someone else's limb for a day, and fighting germs a little less well. */
+    static final Item IMMUNOSUPPRESSANT = new Medicine(UseAnim.DRINK, Grafts::suppress);
+
+    static final Item AUTOCLAVE = block(Clinic.AUTOCLAVE), COOLER = block(Clinic.COOLER);
+
+    private static Item block(net.minecraft.world.level.block.Block block) {
+        return new net.minecraft.world.item.BlockItem(block, new Item.Properties()) {
+            @Override
+            public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+                lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
+            }
+        };
+    }
+
     /** A part of a body, as it was when someone picked it up. */
     static final Item SEVERED = new Item(new Item.Properties().stacksTo(1)) {
         @Override
@@ -182,7 +232,14 @@ final class Things {
 
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-            if (context.level() != null) lines.add(Component.translatable("realhumancraft.piece." + (Pieces.age(stack, context.level()) < Pieces.FRESH ? "fresh" : "old")).withStyle(ChatFormatting.GRAY));
+            if (context.level() == null) return;
+            if (Grafts.tooltip(stack, context.level(), lines)) return;
+            lines.add(Component.translatable("realhumancraft.piece." + (Pieces.age(stack, context.level()) < Pieces.FRESH ? "fresh" : "old")).withStyle(ChatFormatting.GRAY));
+        }
+
+        @Override
+        public void inventoryTick(ItemStack stack, Level level, Entity holder, int slot, boolean selected) {
+            if (!level.isClientSide && level.getGameTime() % Grafts.EVERY == 0) Grafts.weather(stack, level, holder.blockPosition());
         }
     };
     static final EntityType<Remains> REMAINS = EntityType.Builder.<Remains>of(Remains::new, MobCategory.MISC).sized(0.6f, 1.8f).eyeHeight(1.62f).clientTrackingRange(8).build("remains");
@@ -210,6 +267,10 @@ final class Things {
         use.accept("bone_saw", BONE_SAW);
         use.accept("tweezers", TWEEZERS);
         use.accept("operating_table", OPERATING_TABLE);
+        use.accept("sterilizer", STERILIZER);
+        use.accept("autoclave", AUTOCLAVE);
+        use.accept("medical_cooler", COOLER);
+        use.accept("immunosuppressant", IMMUNOSUPPRESSANT);
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);

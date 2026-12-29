@@ -139,3 +139,14 @@ pub(crate) const SLEEPS_ON: f32 = 6.0;
 /// Weight a dose is meant for, and how much more a lighter body makes of it.
 pub(crate) const ADULT_KG: f32 = 70.0;
 pub(crate) const BY_WEIGHT: f32 = 0.35;
+
+/// Seconds after death until a limb for a donor is past its best, and until it is no use; Grafts.java says the same in words.
+pub(crate) const DONOR_FRESH: f32 = 300.0;
+pub(crate) const DONOR_GONE: f32 = 1200.0;
+/// Seconds until a new limb has its strength back (two days of the game), and how much faster with rest or food.
+pub(crate) const GRAFT_HEALS: f32 = 2400.0;
+pub(crate) const RESTED_HEALS: f32 = 1.5;
+pub(crate) const FED_HEALS: f32 = 1.25;
+/// Seconds until a limb of someone else is fully rejected, and until medicine has calmed it again.
+pub(crate) const REJECTS: f32 = 2400.0;
+pub(crate) const CALMS: f32 = 600.0;

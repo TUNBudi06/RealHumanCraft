@@ -12,11 +12,13 @@ mod organ;
 mod oxygen;
 mod poison;
 mod surgery;
+mod transplant;
 mod tuning;
 mod vitals;
 mod wounds;
 
 pub use surgery::{dose, surgery, Operation, Outcome, AWAKE, NUMBED, SLEEPING};
+pub use transplant::{donor, reject, transplant, weak, Donor, Limb};
 pub use tuning::{FINGER, SLIPS_FROM, SLIPS_MOST, SLIPS_PER};
 
 use body::{Body, Now};

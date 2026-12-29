@@ -34,7 +34,7 @@ final class Save {
     }
 
     /** Everything the mod stores with a creature. */
-    static final Supplier<List<AttachmentType<?>>> TYPES = () -> List.of(Injuries.STATE, Marks.MARKS, Stuck.STUCK, Exam.LAST, Watches.WORN, Care.FLAGS);
+    static final Supplier<List<AttachmentType<?>>> TYPES = () -> List.of(Injuries.STATE, Marks.MARKS, Stuck.STUCK, Exam.LAST, Watches.WORN, Care.FLAGS, Grafts.GRAFTS);
 
     /** Bytes this creature takes in the save, before the world file is compressed. */
     static long size(LivingEntity entity) {

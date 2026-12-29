@@ -468,6 +468,62 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_surgery(
     guarded(Part::Vitals, || Some(rhc_physiology::surgery(&operation, roll) as jint))
 }
 
+/// What a limb for a donor is worth, as the bits of a float: rhc_physiology::donor.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_donor(
+    _: JNIEnv,
+    _: JClass,
+    age: jfloat,
+    bone: jfloat,
+    open: jfloat,
+    ragged: jfloat,
+    infection: jfloat,
+    rot: jfloat,
+    undead: jboolean,
+) -> jint {
+    let limb = rhc_physiology::Limb { age, bone, open, ragged, infection, rot, undead: undead != 0 };
+    guarded(Part::Vitals, || Some(rhc_physiology::donor(&limb).to_bits() as jint))
+}
+
+/// How joining a limb ends: rhc_physiology::transplant. Returns the number of its outcome.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_transplant(
+    _: JNIEnv,
+    _: JClass,
+    quality: jfloat,
+    patient: jint,
+    on_self: jboolean,
+    light: jfloat,
+    on_table: jboolean,
+    clean: jfloat,
+    pain: jfloat,
+    blood: jfloat,
+    donor: jfloat,
+    sterile_limb: jboolean,
+    sterile_tools: jboolean,
+    makeshift: jboolean,
+    own: jboolean,
+    roll: jfloat,
+) -> jint {
+    let operation = rhc_physiology::Operation { quality, patient: patient as u32, on_self: on_self != 0, light, on_table: on_table != 0, clean, pain, blood };
+    let limb = rhc_physiology::Donor { quality: donor, sterile_limb: sterile_limb != 0, sterile_tools: sterile_tools != 0, makeshift: makeshift != 0, own: own != 0 };
+    guarded(Part::Vitals, || Some(rhc_physiology::transplant(&operation, &limb, roll) as jint))
+}
+
+/// The weakness of a new limb later on, as the bits of a float: rhc_physiology::weak.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graftWeak(_: JNIEnv, _: JClass, weak: jfloat, resting: jboolean, fed: jboolean, seconds: jfloat) -> jint {
+    guarded(Part::Vitals, || Some(rhc_physiology::weak(weak, resting != 0, fed != 0, seconds).to_bits() as jint))
+}
+
+/// How far a limb is rejected later on, as the bits of a float: rhc_physiology::reject.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_graftReject(_: JNIEnv, _: JClass, reject: jfloat, foreign: jboolean, medicine: jboolean, seconds: jfloat) -> jint {
+    guarded(Part::Vitals, || Some(rhc_physiology::reject(reject, foreign != 0, medicine != 0, seconds).to_bits() as jint))
+}
+
 /// Notes the wounds of one player for painting; see rhc_wounds::skin::plan.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinAdd(

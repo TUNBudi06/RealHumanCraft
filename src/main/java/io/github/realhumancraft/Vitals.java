@@ -141,7 +141,7 @@ final class Vitals {
     /** Anything worse than a bruise. */
     static boolean injured(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
-                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && e.getValue() > 0.1f);
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && !e.getKey().endsWith(".graft") && !e.getKey().endsWith(".foreign") && e.getValue() > 0.1f);
     }
 
     /** How badly someone wants to vomit and sways, 0 to 1. */
@@ -346,6 +346,7 @@ final class Vitals {
             float dried = seconds / 90;
             after.replaceAll((k, v) -> k.endsWith(".iodine") ? v - dried : v);
             after.entrySet().removeIf(e -> e.getKey().endsWith(".iodine") && e.getValue() <= 0);
+            Grafts.live(job.entity, after, seconds);
             Marks.heal(job.entity, after, seconds);
             apply(job.entity, after, result[at], (int) result[at + 1], result[at + 2]);
             at += 3;
@@ -489,6 +490,8 @@ final class Vitals {
             if (key.endsWith(".lost")) kept.put(key, GROWN_OVER);
             if (key.endsWith(".at") || key.endsWith(".digits")) kept.put(key, value);
             if (key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
+            // A new limb stays what it is, and so does its trouble.
+            if (key.endsWith(".graft") || key.endsWith(".flaw") || key.endsWith(".foreign") || key.endsWith(".reject")) kept.put(key, value);
             // A damaged brain or heart would kill again at once.
             if (key.endsWith(Anatomy.LASTING) && !key.startsWith("brain") && !key.startsWith("heart")) {
                 kept.put(key, value);
@@ -497,6 +500,7 @@ final class Vitals {
         });
         if (!kept.isEmpty()) to.setData(Injuries.STATE, kept);
         Marks.keepScars(from, to);
+        Grafts.keepAll(from, to);
     }
 
     /** Whoever has just lost consciousness or their life here on the client, and is not on the ground yet. */
@@ -589,6 +593,7 @@ final class Vitals {
         for (String open : new String[] {"cut", "hole", "bite", "burn"}) skin = Math.max(skin, 0.75f * of(state, region, open));
         float bone = of(state, region, "bone"), deep = Math.max(0.5f * of(state, region, "muscle"), bone >= 0.5f ? 0.4f + 0.6f * bone : 0);
         float sick = Math.max(0.8f * of(state, region, "infection"), 0.6f * Math.max(of(state, region, "wither"), of(state, region, "rot")));
+        sick = Math.max(sick, 0.7f * of(state, region, "reject"));
         return Math.clamp(Math.max(Math.max(skin, deep), Math.max(sick, 0.6f * of(state, region, "stuck"))), 0, 1) * (1 - 0.9f * of(state, region, "numb"));
     }
 

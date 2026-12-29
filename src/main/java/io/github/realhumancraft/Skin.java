@@ -62,7 +62,9 @@ public final class Skin {
         /** Where the upper and lower half of each part was drawn last, in pixels, seen from {@link #eyes}. */
         final Matrix4f[] places = new Matrix4f[12];
         Vec3 eyes = Vec3.ZERO;
-        Object state, marks;
+        Object state, marks, grafts;
+        /** Skin of donors and the seams, under all wounds; null without a graft. */
+        int[] base;
         LivingEntity owner;
         int when = -FORGET, seen;
         boolean blank = true, waiting;
@@ -84,9 +86,10 @@ public final class Skin {
         var state = Injuries.of(player);
         var marks = Marks.of(player);
         var picture = PICTURES.get(player.getUUID());
+        var grafts = Grafts.of(player);
         if (picture == null) {
-            boolean clean = marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
-            if (clean || !Engine.Part.SKIN.ready()) return null;
+            boolean clean = grafts.isEmpty() && marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
+            if (clean || !Engine.Part.SKIN.ready() && grafts.isEmpty()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
         int now = player.tickCount;
@@ -94,13 +97,20 @@ public final class Skin {
         picture.owner = player;
         // From far away nobody sees that a wound changed a second ago.
         int every = ClientConfig.skinTicks() * (player.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > FAR * FAR ? 4 : 1);
-        if (Math.abs(now - picture.when) < every || !Engine.Part.SKIN.ready()) return picture;
+        if (Math.abs(now - picture.when) < every) return picture;
         boolean turned = false;
         for (int i = 0; i < 6; i++) turned |= picture.pulls[i].dot(picture.painted[i]) < 0.95f;
-        if (picture.state != state || picture.marks != marks || turned && Vitals.bleeding(player)) {
+        if (picture.state != state || picture.marks != marks || picture.grafts != grafts || turned && Vitals.bleeding(player)) {
             picture.when = now;
             picture.state = state;
             picture.marks = marks;
+            picture.grafts = grafts;
+            picture.base = grafts.isEmpty() ? null : donated(grafts, of(player).model() == PlayerSkin.Model.SLIM);
+            // Without Rust there are no wounds to paint, only the new limb.
+            if (!Engine.Part.SKIN.ready()) {
+                show(picture, null);
+                return picture;
+            }
             paint(player, picture, state, marks);
         }
         return picture;
@@ -191,16 +201,127 @@ public final class Skin {
             result = NativeEngine.skinTake(picture.number, OUT, SIZE * SIZE);
             if (result != SIZE * SIZE) continue;
             picture.waiting = false;
-            NativeImage image = picture.texture.getPixels();
-            picture.blank = true;
-            for (int i = 0; i < SIZE * SIZE; i++) {
-                int color = OUT.getInt(i * 4);
-                picture.blank &= color == 0;
-                image.setPixelRGBA(i % SIZE, i / SIZE, color);
-            }
-            picture.texture.upload();
+            show(picture, OUT);
         }
         if (result < 0) Engine.Part.SKIN.failed(result);
+    }
+
+    /** Uploads the wounds over the donated skin. */
+    private static void show(Picture picture, ByteBuffer wounds) {
+        NativeImage image = picture.texture.getPixels();
+        picture.blank = true;
+        for (int i = 0; i < SIZE * SIZE; i++) {
+            int color = wounds == null ? 0 : wounds.getInt(i * 4);
+            if (picture.base != null && picture.base[i] != 0) color = over(color, picture.base[i]);
+            picture.blank &= color == 0;
+            image.setPixelRGBA(i % SIZE, i / SIZE, color);
+        }
+        picture.texture.upload();
+    }
+
+    private static int over(int top, int under) {
+        int a = top >>> 24, result = 0xFF000000;
+        for (int shift = 0; shift < 24; shift += 8) result |= ((top >> shift & 255) * a + (under >> shift & 255) * (255 - a)) / 255 << shift;
+        return result;
+    }
+
+    // --- Skin of donors ----------------------------------------------------
+
+    /** Per part as in native/wounds/src/skin.rs: where it starts on a skin, its depth, and the way to its outer layer. */
+    private static final int[][] LAYOUT = {{0, 0, 8, 32, 0}, {16, 16, 4, 0, 16}, {32, 48, 4, 16, 0}, {40, 16, 4, 0, 16}, {16, 48, 4, -16, 0}, {0, 16, 4, 0, 16}};
+    private static final int STITCH = 0xFF161420;
+    private static final Map<ResourceLocation, NativeImage> DONORS = new HashMap<>();
+
+    private record Donor(NativeImage image, boolean slim) {}
+
+    private static Donor donor(Grafts.Graft graft) {
+        var mc = Minecraft.getInstance();
+        ResourceLocation texture;
+        boolean slim = false;
+        if (graft.owner().isPresent() || graft.type().equals(Injuries.id("remains").toString())) {
+            var skin = graft.owner().isPresent() ? mc.getSkinManager().getInsecureSkin(graft.owner().get().gameProfile()) : net.minecraft.client.resources.DefaultPlayerSkin.get(graft.donor());
+            texture = skin.texture();
+            slim = skin.model() == PlayerSkin.Model.SLIM;
+        } else {
+            var like = net.minecraft.world.entity.EntityType.byString(graft.type()).map(t -> t.create(mc.level)).orElse(null);
+            if (like == null) return null;
+            texture = mc.getEntityRenderDispatcher().getRenderer(like).getTextureLocation(like);
+        }
+        var image = DONORS.computeIfAbsent(texture, t -> {
+            mc.getTextureManager().getTexture(t).bind();
+            int wide = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+            int high = GlStateManager._getTexLevelParameter(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+            if (wide < 64 || high < wide) return null;
+            var read = new NativeImage(wide, high, false);
+            read.downloadTexture(0, false);
+            return read;
+        });
+        return image == null ? null : new Donor(image, slim);
+    }
+
+    /** A face of a part's box on a skin: its corner, its width and its height. Order: top, bottom, right, front, left, back. */
+    private static int[] face(int part, int face, boolean slim, boolean outer) {
+        int[] l = LAYOUT[part];
+        int u = l[0] + (outer ? l[3] : 0), v = l[1] + (outer ? l[4] : 0), d = l[2], h = part == 0 ? 8 : 12;
+        int w = part < 2 ? 8 : slim && part < 4 ? 3 : 4;
+        return switch (face) {
+            case 0 -> new int[] {u + d, v, w, d};
+            case 1 -> new int[] {u + d + w, v, w, d};
+            case 2 -> new int[] {u, v + d, d, h};
+            case 3 -> new int[] {u + d, v + d, w, h};
+            case 4 -> new int[] {u + d + w, v + d, d, h};
+            default -> new int[] {u + 2 * d + w, v + d, w, h};
+        };
+    }
+
+    /** The donor's pixel that lies at a share of a face, or 0 where there is none. */
+    private static int pixel(Donor donor, int part, int face, boolean outer, float across, float down) {
+        var image = donor.image;
+        int scale = image.getWidth() / 64;
+        // Old skins such as a zombie's have only the right arm and leg, mirrored for the left.
+        int[] front = face(part, 3, donor.slim, false);
+        boolean mirror = (part == 2 || part == 4) && image.getPixelRGBA((front[0] + 1) * scale, (front[1] + 6) * scale) >>> 24 == 0;
+        if (mirror) {
+            part++;
+            face = face == 2 ? 4 : face == 4 ? 2 : face;
+            across = 0.999f - across;
+        }
+        int[] from = face(part, face, donor.slim, outer);
+        int color = image.getPixelRGBA((from[0] * scale + (int) (across * from[2] * scale)), from[1] * scale + (int) (down * from[3] * scale));
+        return color >>> 24 < 128 ? 0 : color | 0xFF000000;
+    }
+
+    /** The parts of the skin that are someone else's, with a seam where they were joined. */
+    private static int[] donated(List<Grafts.Graft> grafts, boolean slimPatient) {
+        int[] base = new int[SIZE * SIZE];
+        for (var graft : grafts) {
+            int part = Marks.PARTS.indexOf(Works.partOf(graft.region()));
+            var area = areas.stream().filter(a -> a.region().equals(graft.region())).findFirst().orElse(null);
+            var donor = donor(graft);
+            if (part < 0 || area == null || donor == null) continue;
+            // In fine pixels from the top of the sides.
+            int high = face(part, 3, false, false)[3] * 2;
+            int top = Math.round((1 - area.top()) * high), bottom = Math.round((1 - area.bottom()) * high);
+            int seam = graft.from() < 0 ? -9 : top + Math.round(graft.from() * (bottom - top)), first = Math.max(top, seam);
+            for (boolean outer : new boolean[] {false, true}) {
+                for (int face = 0; face < 6; face++) {
+                    if (face == 0 && first > 0 || face == 1 && bottom < high) continue;
+                    int[] to = face(part, face, slimPatient, outer);
+                    for (int y = 0; y < to[3] * 2; y++) {
+                        if (face > 1 && (y < first || y >= bottom)) continue;
+                        for (int x = 0; x < to[2] * 2; x++) {
+                            float across = (x + 0.5f) / (to[2] * 2), down = (y + 0.5f) / (to[3] * 2);
+                            int color = outer ? pixel(donor, part, face, true, across, down) : 0;
+                            if (color == 0) color = pixel(donor, part, face, false, across, down);
+                            // A thread along the joint with a stitch across it every few pixels.
+                            if (face > 1 && seam >= 0 && (y == first || y <= first + 2 && x % 3 == 1)) color = STITCH;
+                            base[(to[1] * 2 + y) * SIZE + to[0] * 2 + x] = color;
+                        }
+                    }
+                }
+            }
+        }
+        return base;
     }
 
     private static float of(Map<String, Float> state, String region, String channel) {
