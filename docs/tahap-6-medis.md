@@ -91,7 +91,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 
 | Coba | Yang harus terjadi |
 |---|---|
-| `/bodysim set left_thigh.bleed 60`, pakai torniket | Darah berhenti |
+| `/bodysim bleed left_thigh`, pakai torniket | Darah berhenti |
 | Pakai torniket lagi | Dilepas, itemnya kembali |
 | Jatuh sampai tulang patah, pakai bidai | Tulang tidak bengkok |
 | Pakai gips, lalu kena pukulan keras dua kali | Retak, lalu lepas |

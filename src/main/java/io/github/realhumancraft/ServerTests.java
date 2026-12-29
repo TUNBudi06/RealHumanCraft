@@ -847,6 +847,11 @@ public final class ServerTests {
         Actions.tick(level.getServer().getTickCount() + 13);
         test.assertTrue(Stuck.of(victim).size() == 1 && Vitals.worst(victim, ".hole") == 0 && Vitals.worst(victim, ".bleed") == 0, "half a pull tore: " + Injuries.of(victim));
 
+        // The way a bee itself attacks, with the poison it brings.
+        var other = person(test);
+        test.assertTrue(bee.doHurtTarget(other) && Stuck.of(other).size() == 1 && Vitals.get(other, "vital.venom") == venom
+                && !other.hasEffect(net.minecraft.world.effect.MobEffects.POISON), "a real attack: " + Stuck.of(other) + Injuries.of(other));
+
         var golem = EntityType.IRON_GOLEM.create(level);
         golem.setPos(victim.position());
         golem.hurt(level.damageSources().sting(bee), 2);

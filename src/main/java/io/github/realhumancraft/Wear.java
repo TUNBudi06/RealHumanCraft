@@ -180,6 +180,13 @@ final class Wear {
         box(pose, out, light, l.x0 - o, y, l.z0 - o, l.x1 + o, y + tall, l.z1 + o, tile, -1);
     }
 
+    /** A bee's stinger: a dark barb in the skin with the sac of venom on it; the way in is +z. */
+    static void stinger(PoseStack pose, MultiBufferSource buffers, int light) {
+        var out = buffers.getBuffer(RenderType.entityCutoutNoCull(PICTURE));
+        box(pose, out, light, -0.2f, -0.2f, -1.2f, 0.2f, 0.2f, 0.4f, WHITE, 0xFF2A1A10);
+        box(pose, out, light, -0.45f, -0.45f, -2, 0.45f, 0.45f, -1, WHITE, 0xFFD8B040);
+    }
+
     /** Six sides, each with the whole tile on it. */
     private static void box(PoseStack pose, VertexConsumer out, int light, float x0, float y0, float z0, float x1, float y1, float z1, int tile, int color) {
         float[][] p = {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};

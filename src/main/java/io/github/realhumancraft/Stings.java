@@ -11,7 +11,6 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.phys.Vec3;
 
 /** A bee leaves its stinger behind: a little venom, more while it stays in, and for a few people an allergy. */
 final class Stings {
@@ -31,12 +30,14 @@ final class Stings {
         var random = body.getRandom();
         String region = regions.get(random.nextInt(regions.size()));
         // A tiny bruise is the swelling and the red skin, and the body flinches. Armour is no help against a bee.
-        Injuries.hit(body, new Injuries.Blow(Injuries.Kind.BLUNT, 0.8f, region, null, null), false);
+        var hit = Injuries.hit(body, new Injuries.Blow(Injuries.Kind.BLUNT, 0.8f, region, null, null), false);
+        if (hit == null) return;
+        // The stinger sits where the skin swells.
+        region = hit.region();
         var size = body.getDimensions(Pose.STANDING);
-        boolean front = random.nextBoolean();
-        var point = anatomy.point(anatomy.regions().indexOf(region), new Vec3(0.2 + 0.6 * random.nextFloat(), 0.2 + 0.6 * random.nextFloat(), front ? 1 : 0), size.width(), size.height());
+        var point = anatomy.point(anatomy.regions().indexOf(region), hit.entry(), size.width(), size.height());
         List<Stuck> all = new ArrayList<>(Stuck.of(body));
-        all.add(new Stuck(new ItemStack(Stuck.STINGER), region, point, new Vec3(0, 0, front ? -1 : 1), DEPTH, true, false));
+        all.add(new Stuck(new ItemStack(Stuck.STINGER), region, point, hit.way(), DEPTH, true, false));
         Stuck.cut(all);
         Stuck.set(body, all);
         Journal.note(body, "note.sting", Injuries.name(region));

@@ -15,8 +15,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.ThrownTrident;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -38,7 +36,7 @@ final class Embedded {
         }
     }
 
-    /** Place and direction in the part's own space, in blocks. */
+    /** Place and direction in the part's own space, in blocks; a stinger is no entity to show. */
     private record Spot(ModelPart part, Vector3f at, Quaternionf turn, Entity shown) {}
 
     private static final Map<Key, Spot> SPOTS = new HashMap<>();
@@ -55,14 +53,13 @@ final class Embedded {
                 if (SPOTS.containsKey(key)) continue;
                 if (parts == null) parts = Ragdoll.standing(body);
                 var shown = shown(body, s);
-                if (shown != null && !parts.isEmpty()) SPOTS.put(key, locate(body, s, parts, shown));
+                if ((shown != null || s.sting()) && !parts.isEmpty()) SPOTS.put(key, locate(body, s, parts, shown));
             }
         }
     }
 
     private static Entity shown(LivingEntity body, Stuck s) {
-        // A stinger looks like a very small arrow.
-        if (s.sting()) return ((ProjectileItem) Items.ARROW).asProjectile(body.level(), body.position(), new ItemStack(Items.ARROW), Direction.UP);
+        if (s.sting()) return null;
         if (s.item().getItem() instanceof ProjectileItem p) return p.asProjectile(body.level(), body.position(), s.item(), Direction.UP);
         return new ThrownTrident(body.level(), body.getX(), body.getY(), body.getZ(), s.item());
     }
@@ -129,9 +126,11 @@ final class Embedded {
                 pose.mulPose(spot.turn);
                 pose.translate(0, 0, -Works.slide(body, s) / 16);
                 if (s.sting()) {
-                    pose.translate(0, 0, s.depth() - TIP * 0.15f);
-                    pose.scale(0.15f, 0.15f, 0.15f);
-                } else if (s.whole()) pose.translate(0, 0, s.depth() - TIP);
+                    Wear.stinger(pose, buffers, light);
+                    pose.popPose();
+                    break;
+                }
+                if (s.whole()) pose.translate(0, 0, s.depth() - TIP);
                 else {
                     // Only a stump of the shaft looks out.
                     pose.translate(0, 0, 0.15);

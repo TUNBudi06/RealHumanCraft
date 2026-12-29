@@ -1547,7 +1547,18 @@ final class DevChecks {
         if (aidSince < 0) {
             var mobs = java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false)
                     .filter(e -> e instanceof LivingEntity l && l != player && Marks.of(l).stream().anyMatch(Marks.Mark::stitched)).count();
-            if (mobs < 2 || Marks.of(player).stream().noneMatch(Marks.Mark::stitched) || Vitals.get(player, "left_shin.splint") == 0) return;
+            if (mobs < 2 || Marks.of(player).stream().noneMatch(Marks.Mark::stitched) || Vitals.get(player, "left_shin.splint") == 0) {
+                if (n == 60) {
+                    RealHumanCraft.LOG.warn("The first aid scene still waits: {} stitched mobs, player {}, {}", mobs, Marks.of(player), Injuries.of(player));
+                    for (var e : mc.level.entitiesForRendering()) if (e instanceof LivingEntity l) RealHumanCraft.LOG.warn("  {} at {}: {}", l.getType(), l.position(), Marks.of(l).size());
+                    server.execute(() -> {
+                        for (var l : server.getPlayerList().getPlayers().getFirst().serverLevel().getAllEntities()) {
+                            if (l instanceof LivingEntity b) RealHumanCraft.LOG.warn("  server: {} at {}: {} {}", b.getType(), b.position(), Marks.of(b), Injuries.of(b));
+                        }
+                    });
+                }
+                return;
+            }
             aidSince = n;
             END += n;
             for (var e : mc.level.entitiesForRendering()) if (e.getType() == EntityType.HUSK) aidPatient = e.getId();

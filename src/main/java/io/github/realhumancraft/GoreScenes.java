@@ -80,7 +80,11 @@ final class GoreScenes {
             new Scene("zombie_bitten", 40, "kill @e[tag=z]"),
             new Scene("zombie_looks", 30, "kill @e[tag=z]", "bodysim heal", CLEAR, "bodysim corpses clear",
                     "summon zombie ^-1.5 ^ ^3 {NoAI:1b,Silent:1b,Tags:[\"z\"],Rotation:[180f,0f],UUID:[I;1,2,3,4]}", "summon husk ^ ^ ^3 {NoAI:1b,Silent:1b,Tags:[\"z\"],Rotation:[180f,0f]}", "summon zombie ^1.5 ^ ^3 {NoAI:1b,Silent:1b,Tags:[\"z\"],Rotation:[180f,0f]}"),
-            new Scene("first_aid", 45, "respawn", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "give @s realhumancraft:tourniquet", "give @s realhumancraft:splint", "give @s realhumancraft:antiseptic", "give @s realhumancraft:suture_kit", "bodysim set left_thigh.bleed 60"),
+            new Scene("first_aid", 45, "respawn", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "give @s realhumancraft:tourniquet", "give @s realhumancraft:splint", "give @s realhumancraft:antiseptic", "give @s realhumancraft:suture_kit", "bodysim bleed left_thigh"),
+            new Scene("bee_stingers", 12, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "gamemode survival", "bodysim heal", "summon bee ~ ~1 ~1 {NoAI:1b}", "damage @s 1 minecraft:sting by @e[type=bee,limit=1]", "inventory"),
+            new Scene("treat_salve", 45, CLEAN, "bodysim heal", "bodysim hit left_forearm burn 5", TREAT + "burn_salve"),
+            new Scene("treat_cast", 90, "bodysim heal", "bodysim hit left_forearm blunt 14", TREAT + "cast"),
+            new Scene("treat_kit", 110, "bodysim heal", "bodysim hit left_forearm cut 5", TREAT + "first_aid_kit"),
             new Scene("look_pale", 6, "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "respawn", "bodysim heal", "bodysim set blood 72", "bodysim set oxygen 66"),
             new Scene("look_pain", 30, "bodysim heal", "bodysim hit chest cut 8", "bodysim hit left_forearm blunt 14", "bodysim hit left_thigh cut 8"));
 
