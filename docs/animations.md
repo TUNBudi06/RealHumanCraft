@@ -513,3 +513,14 @@ Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, kli
 | Kuda-kuda per golongan senjata, dengan napas | FPP + TPP | Musuh dekat atau baru memakai senjata | difoto |
 | Mencabut senjata | FPP + TPP | Ganti slot | belum difoto |
 | Ayunan mob (zombie, skeleton, piglin, illager) | TPP | Mob menyerang | vindicator difoto, lainnya belum |
+
+## Tangkis dan menghindar (tahap 7b)
+
+Gerak dari `strike.rs` juga, jadi FPP dan TPP sama.
+
+| Gerak | Nomor | Isi |
+|---|---|---|
+| Tangkis | 9 | senjata (atau kepalan) menyilang di bawah mata, ditahan selama tombol ditahan |
+| Terpental | 10 | lengan terlempar ke atas dan belakang, berat ke kaki belakang |
+| Serangan balik | 11 | tarik rendah lalu tusuk panjang dengan seluruh badan |
+| Menghindar mundur, kiri, kanan | 12, 13, 14 | badan condong atau memutar menjauh dengan lutut menekuk |

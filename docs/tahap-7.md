@@ -33,20 +33,20 @@ Jangkauan dalam balok dari mata. Damage memakai bahan besi. Kena: dada, kepala, 
 
 | Golongan | Ancang | Tebas | Lanjut | Pulih | Jangkauan | Damage | Villager | Zombie | Pemain |
 |---|---|---|---|---|---|---|---|---|---|
-| Pedang | 5,0 | 4,0 | 1,6 | 6,0 | 3,0 | 6 | 10/60, 3/4, 10/40 | >99, 2/2, >99 | 10/60, 3/4, 11/28 |
-| Kapak | 8,0 | 6,2 | 2,9 | 6,0 | 2,8 | 9 | 9/59, 2/2, 9/26 | >99, 1/1, 10/10 | 8/59, 1/2, 9/19 |
-| Tangan | 5,0 | 4,0 | 1,3 | 6,0 | 2,2 | 1 | 36/>99, 12/50, 36/>99 | >99, 24/24, >99 | 36/>99, 12/55, 36/>99 |
-| Tombak | 6,5 | 5,1 | 2,4 | 6,0 | 3,8 | 9 | 8/58, 1/1, 8/>99 | >99, 1/1, >99 | 8/58, 1/1, 8/>99 |
+| Pedang | 5,0 | 4,0 | 1,6 | 6,0 | 3,0 | 6 | 3/6, 1/3, 10/36 | >99, 2/2, >99 | 3/7, 1/3, 10/37 |
+| Kapak | 8,0 | 6,2 | 2,9 | 6,0 | 2,8 | 9 | 2/4, 1/2, 5/14 | >99, 1/1, 21/21 | 2/3, 1/2, 9/11 |
+| Tangan | 5,0 | 4,0 | 1,3 | 6,0 | 2,2 | 1 | 36/>99, 12/45, 36/>99 | >99, 23/23, >99 | 36/>99, 12/52, 36/>99 |
+| Tombak | 6,5 | 5,1 | 2,4 | 6,0 | 3,8 | 9 | 2/58, 1/1, 8/>99 | >99, 1/1, >99 | 2/58, 1/1, 8/>99 |
 | Gada | 11,5 | 9,0 | 4,2 | 7,4 | 2,8 | 6 | 10/>99, 1/4, 10/>99 | >99, 3/3, >99 | 10/>99, 1/4, 10/>99 |
-| Perisai | 5,0 | 4,0 | 1,3 | 6,0 | 2,2 | 1 | 36/>99, 12/44, 36/>99 | >99, 24/24, >99 | 36/>99, 12/50, 36/>99 |
+| Perisai | 5,0 | 4,0 | 1,3 | 6,0 | 2,2 | 1 | 36/>99, 12/49, 36/>99 | >99, 25/25, >99 | 36/>99, 12/50, 36/>99 |
 | Seadanya | 7,2 | 5,6 | 2,6 | 6,0 | 2,6 | 4,5 | 12/>99, 4/5, 12/>99 | >99, 3/3, >99 | 12/>99, 4/5, 12/>99 |
-| Busur | 5,0 | 4,0 | 1,3 | 6,0 | 2,4 | 1 | 36/>99, 12/47, 36/>99 | >99, 27/27, >99 | 36/>99, 12/53, 36/>99 |
+| Busur | 5,0 | 4,0 | 1,3 | 6,0 | 2,4 | 1 | 36/>99, 12/45, 36/>99 | >99, 24/24, >99 | 36/>99, 12/45, 36/>99 |
 
-Angkanya dari tes `blowsuntildownanddead`; sedikit berubah tiap jalan karena luka memakai acak.
+Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); sedikit berubah tiap jalan karena luka memakai acak. Pedang besi ke dada polos: roboh 3 sampai 4 kali, dibiarkan mati sekitar 28 detik kemudian; baju besi kira-kira 6, berlian 10. Kedalaman luka ikut bagian bilah dan kecepatannya: ujung menyerempet dangkal, tengah bilah dalam.
 
 ## Yang tersisa
 
-- 7b: tangkis, benturan bilah, senjata terlepas atau tertancap, mob yang pintar, hit stop dan rasa pukulan. Sambungannya di `Fighting.sweep` / `Fighting.land`.
+- 7b yang belum: senjata tertancap (badan, perisai, kayu) dan mencabutnya; mob pintar (membaca ancang-ancang, menangkis, mengitari, bergiliran, kabur pincang) di crate `mind`.
 - 7c: melempar, gulat, cekik, pukulan penghabisan (`Fighting.press`).
 - 7d: jongkok, tiarap, duduk, panjat.
 - 7e: item 3D. Tahap ini memakai model item yang ada.
@@ -55,3 +55,20 @@ Angkanya dari tes `blowsuntildownanddead`; sedikit berubah tiap jalan karena luk
 - Serangan vanilla pemain ke makhluk bertubuh hanya lewat bilah. Mod yang memanggil `Player.attack` sendiri akan ditolak, kecuali fake player.
 - Tusukan ke lengan yang jauh dari tangan pemegang senjata bisa kena dada dulu, karena jalur bilahnya melintang.
 - Tendangan singkat dan kaku; gerak kaki saat memutari lawan masih langkah biasa.
+
+
+# Tahap 7b (sebagian)
+
+| Yang dilakukan | Hasil |
+|---|---|
+| Tahan R (tanpa perisai) | senjata atau kepalan menyilang di depan badan; menahan serangan dari depan, memakan napas; jebol kalau kehabisan napas |
+| Tekan R sesaat sebelum kena (6 tick + jeda jaringan, paling banyak 4) | parry: lawan terpental dan tidak bisa apa-apa sebentar (lebih lama kalau ia berlari) |
+| Klik kiri dalam 25 tick setelah parry | serangan balik, 1,6 kali lebih kuat |
+| R sambil S, A, atau D | menghindar mundur atau ke samping, memakan napas |
+
+- Ancang-ancang bisa dibatalkan ke tangkis.
+- Dua bilah yang bertemu: keduanya terpental, ada percikan dan dentang; yang jauh lebih lemah senjatanya lepas.
+- Pukulan keras ke lengan bawah yang memegang senjata, atau patah, menjatuhkannya sebagai barang biasa.
+- Jeda sekejap saat kena, pandangan tersentak, bunyi daging, tulang, kayu, logam, atau zirah (`hitStop`, `hitSounds`, `shake` di pengaturan klien).
+- Kena dari belakang atau saat tidur lebih parah. Mob lebih sering meleset dalam gelap.
+- Pukulan tidak lagi melempar orang: dorongan dibatasi, hanya ledakan yang melempar.

@@ -185,7 +185,7 @@ mod tests {
         let from = if aimed < 0 { [0.12, high, 5.0] } else { [f32::NAN, 0.0, 0.0] };
         let mut input = vec![kind as f32, damage, 0.0, 0.0, 0.6, 1.8, 7.0, aimed as f32];
         input.extend(from);
-        input.extend([0.0, 0.0, if aimed < 0 { -1.0 } else { 0.0 }, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        input.extend([0.0, 0.0, if aimed < 0 { -1.0 } else { 0.0 }, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
         input.extend(REGIONS.concat());
         input.extend([0.0; 25]);
         input.extend(state);

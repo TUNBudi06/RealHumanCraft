@@ -1,6 +1,7 @@
 //! Pain, and what makes a person lose consciousness.
 
 use crate::body::{toward, Body};
+use crate::organ::Organ;
 use crate::tuning::*;
 use crate::vitals::*;
 
@@ -35,6 +36,8 @@ impl Body<'_> {
     }
 
     pub(crate) fn faint(&mut self, pain_before: f32, brain: f32) {
+        // A heart that no longer pumps or lungs that are gone drop someone long before the air runs out.
+        let gone = self.average(Organ::Heart) >= HEART_STOPS || self.average(Organ::Lung) >= LUNGS_FAIL;
         let v = &mut *self.v;
         let was_out = v[OUT] > 0.0;
         // Adrenaline wakes whoever has enough blood and air left.
@@ -45,6 +48,9 @@ impl Body<'_> {
 
         v[OUT] = (v[OUT] - if awake { 8.0 * STEP } else { STEP }).max(0.0);
         if v[BLOOD] >= FAINT_BLOOD + if awake { 0.05 } else { 0.0 } || v[OXYGEN] >= FAINT_OXYGEN {
+            v[OUT] = v[OUT].max(3.0);
+        }
+        if gone {
             v[OUT] = v[OUT].max(3.0);
         }
         if pain_before < FAINT_PAIN && v[PAIN] >= FAINT_PAIN {

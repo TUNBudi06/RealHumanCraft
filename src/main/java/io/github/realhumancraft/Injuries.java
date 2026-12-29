@@ -50,9 +50,14 @@ final class Injuries {
 
     /**
      * @param aimed region to hit, or null; origin, direction and arrow may be null
+     * @param deep  how squarely an edge or point met: -1 the very tip grazing, 1 the middle of a blade at speed
      * @param sawn  for an amputation by hand how ragged the stump is, 0 for clean; else below 0
      */
-    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws, float sawn) {
+    record Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws, float sawn, float deep) {
+        Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws, float sawn) {
+            this(kind, damage, aimed, origin, direction, arrow, claws, sawn, 0);
+        }
+
         Blow(Kind kind, float damage, String aimed, Vec3 origin, Vec3 direction, Stuck.Arrow arrow, boolean claws) {
             this(kind, damage, aimed, origin, direction, arrow, claws, -1);
         }
@@ -154,7 +159,7 @@ final class Injuries {
         float harm = 0;
         if (kind != null) {
             // The blade knows where it went in and which way.
-            var blow = met != null ? new Blow(kind, amount, met.region(), met.origin(), met.way(), null, met.attacker().getType().is(CLAWS)) : blow(kind, victim, source, amount);
+            var blow = met != null ? new Blow(kind, amount, met.region(), met.origin(), met.way(), null, met.attacker().getType().is(CLAWS), -1, met.deep()) : blow(kind, victim, source, amount);
             if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
             boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, source);
             var pegs = Prosthetics.worn(of(victim));
@@ -323,6 +328,7 @@ final class Injuries {
         if (blow.arrow != null) Stuck.land(victim, anatomy, blow.arrow, result, blow.damage * 20 / victim.getMaxHealth());
         if (after.keySet().stream().anyMatch(k -> k.endsWith(".lost"))) Stuck.loseWith(victim);
         Bodies.afterHit(victim, blow.kind, result, blow.damage * 20 / victim.getMaxHealth());
+        if (blow.kind != Kind.BURN) Fighting.wounded(victim, result.region, blow.damage * 20 / victim.getMaxHealth(), state, after);
         if (victim instanceof Player && victim.isAlive()) {
             Watches.afterHit(victim, result.region, blow.damage);
             if (victim instanceof Player p) Gait.letGo(p, state);

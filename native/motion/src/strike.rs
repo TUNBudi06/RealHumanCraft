@@ -41,6 +41,14 @@ const DRAW: i32 = 7;
 /// An elbow, for what is too close for a fist.
 const ELBOW: i32 = 8;
 
+/// Not blows: the weapon held across the body, thrown back off a parry, the answer to one, and getting out of the way.
+const GUARD: i32 = 9;
+const RECOIL: i32 = 10;
+const RIPOSTE: i32 = 11;
+const DODGE_BACK: i32 = 12;
+const DODGE_LEFT: i32 = 13;
+const DODGE_RIGHT: i32 = 14;
+
 /// What a move does with the body.
 #[derive(Clone, Copy, PartialEq)]
 enum Shape {
@@ -57,6 +65,12 @@ enum Shape {
     Shove,
     Bash,
     Elbow,
+    Guard,
+    Recoil,
+    Riposte,
+    DodgeBack,
+    DodgeLeft,
+    DodgeRight,
 }
 
 /// The whole body at one moment.
@@ -104,22 +118,22 @@ impl Key {
         let (p0, p1) = (2.0 * u3 - 3.0 * u2 + 1.0, -2.0 * u3 + 3.0 * u2);
         // The speed in the middle points from the start to the end.
         let m = if first { u3 - u2 } else { u3 - 2.0 * u2 + u };
-        let f = |x0: f32, x1: f32, a: f32, b: f32| p0 * x0 + p1 * x1 + m * (b - a) * 0.5;
+        // Feet and hips lead: most of their turn is done before the arm arrives.
+        let lead = if first { u * (2.0 - u) } else { smooth(u) };
+        let f = |x0: f32, x1: f32| x0 + (x1 - x0) * lead;
         let p = |x0: V3, x1: V3, a: V3, b: V3| x0 * p0 + x1 * p1 + (b - a) * (m * 0.5);
         Key {
             hand: p(from.hand, to.hand, a.hand, b.hand),
             blade: turned(from.blade, to.blade, u),
             other: p(from.other, to.other, a.other, b.other),
-            twist: f(from.twist, to.twist, a.twist, b.twist),
-            lean: f(from.lean, to.lean, a.lean, b.lean),
-            drop: f(from.drop, to.drop, a.drop, b.drop),
-            lunge: f(from.lunge, to.lunge, a.lunge, b.lunge),
-            feet: [
-                f(from.feet[0], to.feet[0], a.feet[0], b.feet[0]),
-                f(from.feet[1], to.feet[1], a.feet[1], b.feet[1]),
-            ],
-            leg: f(from.leg, to.leg, a.leg, b.leg),
-            knee: f(from.knee, to.knee, a.knee, b.knee),
+            twist: f(from.twist, to.twist),
+            lean: f(from.lean, to.lean),
+            drop: f(from.drop, to.drop),
+            lunge: f(from.lunge, to.lunge),
+            feet: [f(from.feet[0], to.feet[0]), f(from.feet[1], to.feet[1])],
+            // A leg is what strikes in a kick, so it goes through like a hand.
+            leg: p0 * from.leg + p1 * to.leg + m * (b.leg - a.leg) * 0.5,
+            knee: p0 * from.knee + p1 * to.knee + m * (b.knee - a.knee) * 0.5,
         }
     }
 }
@@ -154,9 +168,9 @@ fn blade(class: usize) -> f32 {
 /// How a weapon is held while nothing happens.
 fn guard(class: usize) -> Key {
     let mut k = Key {
-        hand: v(5.0, 15.0, 7.0),
+        hand: v(5.0, 17.0, 8.0),
         blade: v(0.1, 0.65, 0.75),
-        other: v(-5.5, 13.0, 2.5),
+        other: v(-4.5, 17.0, 5.0),
         twist: 0.2,
         lean: 0.1,
         drop: 0.9,
@@ -166,13 +180,13 @@ fn guard(class: usize) -> Key {
         knee: 0.0,
     };
     match class {
-        AXE => (k.hand, k.blade, k.other) = (v(5.0, 14.0, 7.0), v(-0.15, 0.85, 0.45), v(0.0, 13.0, 7.0)),
-        KNIFE => (k.hand, k.blade, k.lean, k.drop) = (v(5.0, 13.0, 6.0), v(-0.2, 0.25, 1.0), 0.2, 1.4),
-        SPEAR => (k.hand, k.blade, k.other, k.twist, k.feet) = (v(5.0, 14.0, 2.0), v(-0.15, 0.15, 1.0), v(0.0, 15.0, 9.0), 0.5, [-3.0, 3.5]),
+        AXE => (k.hand, k.blade, k.other) = (v(5.0, 16.0, 8.0), v(-0.15, 0.85, 0.45), v(0.0, 15.0, 8.0)),
+        KNIFE => (k.hand, k.blade, k.lean, k.drop) = (v(5.0, 16.0, 8.0), v(-0.2, 0.25, 1.0), 0.2, 1.4),
+        SPEAR => (k.hand, k.blade, k.other, k.twist, k.feet) = (v(5.0, 17.0, 3.0), v(-0.15, 0.15, 1.0), v(0.0, 18.0, 10.0), 0.5, [-3.0, 3.5]),
         MACE => (k.hand, k.blade) = (v(6.0, 16.0, 6.0), v(0.1, 1.0, 0.2)),
-        GREAT => (k.hand, k.blade, k.other, k.drop) = (v(3.0, 14.0, 7.0), v(-0.35, 0.8, 0.5), v(0.5, 13.0, 7.0), 1.3),
+        GREAT => (k.hand, k.blade, k.other, k.drop) = (v(3.0, 16.0, 8.0), v(-0.35, 0.8, 0.5), v(0.5, 15.0, 8.0), 1.3),
         SHIELD => (k.hand, k.blade, k.twist) = (v(3.0, 17.0, 8.0), v(0.0, 1.0, 0.2), -0.1),
-        HANDS => (k.hand, k.blade, k.other) = (v(3.5, 20.0, 7.0), v(0.0, 0.2, 1.0), v(-3.0, 20.0, 8.0)),
+        HANDS => (k.hand, k.blade, k.other) = (v(3.5, 22.0, 8.0), v(0.0, 0.2, 1.0), v(-3.0, 22.0, 9.0)),
         IMPROVISED => k.blade = v(0.0, 0.8, 0.6),
         BOW => (k.hand, k.blade) = (v(5.0, 14.0, 7.0), v(0.0, 1.0, 0.3)),
         _ => {}
@@ -183,8 +197,15 @@ fn guard(class: usize) -> Key {
 /// Which body shape a class answers a move with.
 fn shape(class: usize, m: i32) -> Shape {
     use Shape::*;
-    if m == ELBOW {
-        return Elbow;
+    match m {
+        ELBOW => return Elbow,
+        GUARD => return Guard,
+        RECOIL => return Recoil,
+        RIPOSTE => return Riposte,
+        DODGE_BACK => return DodgeBack,
+        DODGE_LEFT => return DodgeLeft,
+        DODGE_RIGHT => return DodgeRight,
+        _ => {}
     }
     let six = match class {
         KNIFE => [SlashRight, SlashLeft, Over, Thrust, Thrust, Over, Thrust],
@@ -214,75 +235,116 @@ fn keys(class: usize, m: i32) -> [Key; 3] {
         leg: 0.0,
         knee: 0.0,
     };
+    // High and far enough forward that your own eyes see each of them, and the arm is straight at contact.
     let mut all = match shape(class, m) {
         Shape::SlashRight => [
-            key(v(10.0, 22.0, 0.0), v(0.7, 0.6, -0.4), 0.65, -0.05, 0.8, -0.5, [-2.5, 2.0]),
-            key(v(2.0, 19.0, 10.0), v(0.0, 0.0, 1.0), -0.05, 0.22, 1.2, 2.0, [-1.0, 4.0]),
-            key(v(-6.0, 14.0, 6.0), v(-1.0, -0.25, 0.1), -0.55, 0.3, 1.8, 2.0, [-1.0, 4.0]),
+            key(v(8.0, 24.0, 7.0), v(0.75, 0.65, -0.1), 0.7, -0.05, 0.8, -1.0, [0.0, 0.0]),
+            key(v(2.0, 23.0, 14.5), v(0.0, 0.0, 1.0), -0.3, 0.2, 1.4, 2.5, [0.0, 3.0]),
+            key(v(-7.0, 20.0, 11.5), v(-1.0, -0.15, 0.4), -0.65, 0.28, 1.8, 3.0, [0.0, 3.0]),
         ],
         Shape::SlashLeft => [
-            key(v(-5.0, 22.0, 4.0), v(-0.8, 0.55, -0.2), -0.55, 0.0, 0.8, -0.5, [-1.0, 1.5]),
-            key(v(3.0, 19.0, 10.0), v(0.0, 0.0, 1.0), 0.05, 0.2, 1.2, 2.0, [2.5, 0.5]),
-            key(v(10.0, 15.0, 4.0), v(1.0, -0.25, 0.1), 0.55, 0.25, 1.6, 1.5, [2.5, 0.5]),
+            key(v(-5.0, 24.0, 9.0), v(-0.3, 0.9, -0.2), -0.6, 0.0, 0.8, -0.5, [0.0, 0.0]),
+            key(v(2.0, 24.0, 15.0), v(0.0, 0.0, 1.0), 0.15, 0.2, 1.4, 2.5, [0.0, 3.0]),
+            key(v(8.0, 21.5, 11.5), v(1.0, -0.15, 0.4), 0.6, 0.22, 1.6, 2.0, [0.0, 3.0]),
         ],
         Shape::Over => [
-            key(v(6.0, 29.0, -1.0), v(0.0, 0.35, -1.0), 0.3, -0.18, 0.0, -1.0, [-2.5, 2.0]),
-            key(v(4.0, 22.0, 10.0), v(0.0, 0.0, 1.0), -0.1, 0.25, 1.5, 2.0, [-1.0, 4.0]),
-            key(v(2.0, 12.0, 8.0), v(0.0, -0.7, 0.65), -0.25, 0.5, 2.8, 2.5, [-1.0, 4.0]),
+            key(v(6.5, 29.0, 6.5), v(0.1, 0.7, -0.7), 0.4, -0.2, 0.0, -1.5, [0.0, 0.0]),
+            key(v(3.0, 24.0, 14.5), v(0.0, 0.0, 1.0), -0.2, 0.25, 1.6, 2.5, [0.0, 3.0]),
+            key(v(2.0, 19.0, 13.0), v(0.0, -0.55, 0.85), -0.3, 0.48, 2.8, 3.0, [0.0, 3.0]),
         ],
         Shape::Thrust => [
-            key(v(7.0, 17.0, -2.0), v(-0.1, 0.05, 1.0), 0.65, 0.0, 1.0, -1.5, [-3.0, 2.0]),
-            key(v(3.0, 19.0, 11.0), v(0.0, 0.0, 1.0), -0.35, 0.26, 2.0, 3.5, [-2.0, 5.0]),
-            key(v(2.5, 18.5, 11.5), v(0.0, 0.0, 1.0), -0.4, 0.28, 2.2, 3.5, [-2.0, 5.0]),
+            key(v(7.0, 23.0, 6.5), v(-0.1, 0.05, 1.0), 0.75, -0.02, 1.0, -1.5, [0.0, 0.0]),
+            key(v(2.5, 23.0, 15.5), v(0.0, 0.0, 1.0), -0.45, 0.24, 2.0, 3.5, [0.0, 3.5]),
+            key(v(2.5, 22.5, 15.5), v(0.0, 0.0, 1.0), -0.5, 0.26, 2.2, 3.5, [0.0, 3.5]),
         ],
         Shape::LowSweep => [
-            key(v(10.0, 14.0, 0.0), v(0.9, 0.1, -0.4), 0.6, 0.2, 3.0, 0.0, [-2.5, 3.0]),
-            key(v(2.0, 13.0, 10.0), v(0.0, 0.0, 1.0), 0.0, 0.4, 3.5, 2.0, [-2.5, 4.0]),
-            key(v(-6.0, 12.0, 6.0), v(-1.0, -0.1, 0.1), -0.55, 0.4, 3.5, 2.0, [-2.5, 4.0]),
+            key(v(10.0, 17.0, 4.0), v(0.9, 0.1, -0.4), 0.65, 0.2, 3.0, -0.5, [0.0, 0.0]),
+            key(v(2.0, 16.0, 13.5), v(0.0, 0.0, 1.0), -0.15, 0.4, 3.5, 2.0, [0.0, 3.0]),
+            key(v(-6.0, 15.0, 10.0), v(-1.0, -0.1, 0.1), -0.6, 0.4, 3.5, 2.0, [0.0, 3.0]),
         ],
         Shape::Straight => [
-            key(v(4.5, 20.0, 4.0), v(0.0, 0.0, 1.0), 0.35, 0.05, 0.8, -0.5, [-2.5, 2.0]),
-            key(v(2.0, 22.0, 12.0), v(0.0, 0.0, 1.0), -0.5, 0.22, 1.2, 3.0, [-1.5, 4.0]),
-            key(v(3.0, 21.0, 10.0), v(0.0, 0.0, 1.0), -0.35, 0.18, 1.2, 2.0, [-1.5, 4.0]),
+            key(v(5.5, 24.0, 7.0), v(0.0, 0.0, 1.0), 0.5, 0.05, 0.8, -1.0, [0.0, 0.0]),
+            key(v(1.5, 25.0, 15.5), v(0.0, 0.0, 1.0), -0.55, 0.22, 1.4, 3.0, [0.0, 3.0]),
+            key(v(3.0, 23.0, 12.0), v(0.0, 0.0, 1.0), -0.3, 0.16, 1.2, 2.0, [0.0, 3.0]),
         ],
         Shape::Hook => [
-            key(v(10.0, 20.0, 2.0), v(0.3, 0.0, 1.0), 0.6, 0.05, 1.0, -0.5, [-2.5, 2.0]),
-            key(v(3.0, 21.5, 11.0), v(-1.0, 0.0, 0.3), -0.2, 0.2, 1.4, 2.0, [-1.5, 3.5]),
-            key(v(-4.0, 20.0, 7.0), v(-1.0, 0.0, -0.2), -0.65, 0.18, 1.4, 1.0, [-1.5, 3.5]),
+            key(v(8.0, 23.5, 7.5), v(0.3, 0.0, 1.0), 0.7, 0.05, 1.0, -0.5, [0.0, 0.0]),
+            key(v(2.0, 24.5, 14.0), v(-1.0, 0.0, 0.3), -0.35, 0.2, 1.5, 2.5, [0.0, 2.0]),
+            key(v(-5.0, 23.5, 11.0), v(-1.0, 0.0, -0.2), -0.7, 0.18, 1.4, 1.5, [0.0, 2.0]),
         ],
         Shape::Uppercut => [
-            key(v(5.5, 13.0, 4.0), v(0.0, 0.7, 0.7), 0.4, 0.25, 3.0, -0.5, [-2.5, 2.5]),
-            key(v(2.5, 20.0, 10.0), v(0.0, 1.0, 0.2), -0.15, 0.15, 1.2, 2.0, [-1.5, 3.5]),
-            key(v(1.0, 27.0, 7.0), v(0.0, 1.0, -0.2), -0.4, -0.05, 0.2, 1.5, [-1.5, 3.5]),
+            key(v(5.5, 19.0, 8.0), v(0.0, 0.7, 0.7), 0.5, 0.25, 3.0, -0.5, [0.0, 0.0]),
+            key(v(2.5, 23.0, 13.5), v(0.0, 1.0, 0.2), -0.25, 0.14, 1.2, 2.0, [0.0, 2.0]),
+            key(v(1.0, 28.0, 10.0), v(0.0, 1.0, -0.2), -0.45, -0.05, 0.2, 1.5, [0.0, 2.0]),
         ],
         Shape::Kick | Shape::Knee => {
             // The hips go after the foot.
-            let k = |leg: f32, knee: f32, lean: f32| Key { leg, knee, ..key(g.hand, g.blade, 0.0, lean, 0.8, if lean < 0.0 { 4.0 } else { 1.0 }, [0.0, 0.0]) };
+            // Chamber, extension, return: the weight stays back over the standing leg, out of the way of your eyes.
+            // The arms swing out low for balance, and leave the view to the foot.
+            let k = |leg: f32, knee: f32, lean: f32, lunge: f32| Key {
+                leg,
+                knee,
+                other: v(-9.0, 16.0, 2.0),
+                ..key(v(9.0, 16.0, 2.0), g.blade, 0.0, lean, 0.8, lunge, [0.0, -g.feet[1]])
+            };
             if shape(class, m) == Shape::Kick {
-                [k(1.0, 1.9, -0.05), k(1.55, 0.05, -0.28), k(1.0, 1.3, -0.1)]
+                [k(1.35, 2.2, -0.05, -1.0), k(1.75, 0.05, -0.35, 1.5), k(1.65, 0.4, -0.3, 1.0)]
             } else {
-                [k(0.3, 1.2, 0.1), k(1.75, 2.2, 0.05), k(0.9, 1.6, 0.1)]
+                [k(0.3, 1.2, 0.1, 0.0), k(1.75, 2.2, 0.05, 2.0), k(0.9, 1.6, 0.1, 0.0)]
             }
         }
         // Across the body with the forearm folded.
         Shape::Elbow => [
-            key(v(8.0, 21.0, 1.0), v(0.0, 0.0, 1.0), 0.6, 0.05, 1.0, 0.0, [-2.0, 2.0]),
-            key(v(-2.0, 22.0, 5.0), v(-1.0, 0.0, 0.3), -0.45, 0.22, 1.6, 3.0, [-1.0, 4.0]),
-            key(v(-5.0, 21.0, 2.0), v(-1.0, 0.0, -0.3), -0.7, 0.2, 1.4, 2.0, [-1.0, 4.0]),
+            key(v(8.0, 23.0, 3.0), v(0.0, 0.0, 1.0), 0.6, 0.05, 1.0, 0.0, [0.0, 0.0]),
+            key(v(-2.0, 24.0, 7.0), v(-1.0, 0.0, 0.3), -0.45, 0.22, 1.6, 3.0, [0.0, 2.0]),
+            key(v(-5.0, 23.0, 5.0), v(-1.0, 0.0, -0.3), -0.7, 0.2, 1.4, 2.0, [0.0, 2.0]),
         ],
         Shape::Shove => [
-            key(v(4.5, 18.0, 3.0), v(0.0, 1.0, 0.2), 0.1, -0.08, 1.0, -2.0, [-3.0, 1.0]),
-            key(v(3.0, 20.0, 12.0), v(0.0, 0.6, 0.8), -0.1, 0.3, 1.8, 4.0, [-3.0, 5.0]),
-            key(v(3.0, 19.0, 11.0), v(0.0, 0.6, 0.8), -0.1, 0.28, 1.6, 3.0, [-3.0, 5.0]),
+            key(v(4.5, 21.0, 4.0), v(0.0, 1.0, 0.2), 0.2, -0.1, 1.0, -2.0, [0.0, 0.0]),
+            key(v(3.0, 23.0, 13.0), v(0.0, 0.6, 0.8), -0.15, 0.3, 1.8, 3.5, [0.0, 3.5]),
+            key(v(3.0, 22.0, 12.0), v(0.0, 0.6, 0.8), -0.1, 0.28, 1.6, 3.0, [0.0, 3.5]),
         ],
+        // The weapon across the face of whoever comes, the point over to the other side.
+        Shape::Guard => {
+            // Below the eyes, so the other's arm is still seen over it.
+            let mut k = key(v(6.5, 19.5, 11.0), v(-0.9, 0.3, 0.2), 0.15, 0.08, 1.6, -0.5, [0.0, 0.0]);
+            k.other = if class == HANDS { v(-2.5, 25.0, 9.0) } else { v(-5.0, 17.0, 8.0) };
+            if class == HANDS {
+                (k.hand, k.blade) = (v(2.5, 25.0, 9.0), v(0.0, 1.0, 0.3));
+            }
+            [k; 3]
+        }
+        // Thrown back off the other's steel: the arm flies out and the weight goes to the back foot.
+        Shape::Recoil => {
+            let mut k = key(v(11.0, 26.0, 2.0), v(0.5, 0.6, -0.6), 0.55, -0.3, 1.4, -3.0, [-2.0, 0.0]);
+            k.other = v(-10.0, 20.0, 1.0);
+            [k; 3]
+        }
+        // From the parry straight in under their arm with the whole body behind it.
+        Shape::Riposte => [
+            key(v(8.0, 20.0, 4.0), v(-0.2, 0.2, 1.0), 0.9, 0.05, 2.4, -1.5, [0.0, 0.0]),
+            key(v(1.5, 22.0, 16.0), v(0.0, 0.0, 1.0), -0.6, 0.35, 3.0, 4.5, [0.0, 4.5]),
+            key(v(1.0, 22.0, 16.0), v(0.0, 0.1, 1.0), -0.65, 0.36, 3.0, 4.5, [0.0, 4.5]),
+        ],
+        Shape::DodgeBack | Shape::DodgeLeft | Shape::DodgeRight => {
+            let (twist, lean, drop, lunge, feet) = match shape(class, m) {
+                Shape::DodgeBack => (0.1, -0.3, 2.0, -4.0, [-4.0, -1.0]),
+                Shape::DodgeLeft => (-0.6, 0.25, 3.0, 0.0, [1.0, -3.0]),
+                _ => (0.7, 0.25, 3.0, 0.0, [-3.0, 1.0]),
+            };
+            let k = Key { twist, lean, drop, lunge, feet, ..g };
+            [Key { feet: [feet[0] - g.feet[0], feet[1] - g.feet[1]], ..k }; 3]
+        }
         Shape::Bash => [
-            key(v(8.0, 18.0, 3.0), v(0.3, 1.0, 0.0), 0.5, 0.0, 1.0, -1.0, [-2.5, 2.0]),
-            key(v(1.0, 19.0, 11.0), v(0.0, 0.4, 1.0), -0.3, 0.25, 1.5, 3.0, [-1.5, 4.0]),
-            key(v(-4.0, 18.0, 8.0), v(-0.6, 0.5, 0.6), -0.5, 0.22, 1.5, 2.0, [-1.5, 4.0]),
+            key(v(8.0, 22.0, 7.0), v(0.3, 1.0, 0.0), 0.6, 0.0, 1.0, -1.0, [0.0, 0.0]),
+            key(v(1.0, 23.0, 12.0), v(0.0, 0.4, 1.0), -0.35, 0.25, 1.5, 3.0, [0.0, 3.0]),
+            key(v(-4.0, 21.0, 9.0), v(-0.6, 0.5, 0.6), -0.55, 0.22, 1.5, 2.0, [0.0, 3.0]),
         ],
     };
     let thrusts = shape(class, m) == Shape::Thrust;
     for (i, k) in all.iter_mut().enumerate() {
+        // Feet are written as steps from the stance: what does not step stays where it stands.
+        k.feet = [g.feet[0] + k.feet[0], g.feet[1] + k.feet[1]];
         match class {
             // Short and close to the body.
             KNIFE if !thrusts => k.hand = k.hand + (g.hand - k.hand) * 0.3,
@@ -301,7 +363,8 @@ fn keys(class: usize, m: i32) -> [Key; 3] {
             k.lunge += [0.0, 1.5, 1.5][i];
         }
     }
-    if two {
+    // Flung and dodging arms keep where they were put.
+    if two && !matches!(shape(class, m), Shape::Recoil) {
         for k in all.iter_mut() {
             k.other = k.hand - k.blade.unit_or(v(0.0, 0.0, 1.0)) * if class == SPEAR { -8.0 } else { 3.0 } + v(-1.0, 0.0, 0.0);
         }
@@ -337,6 +400,16 @@ impl Plan {
     fn new(class: usize, m: i32, speed: f32, clumsy: f32, charge: f32, pitch: f32, dist: f32, seed: f32) -> Plan {
         let g = guard(class);
         let mut keys = keys(class, m);
+        // What is no blow is aimed at nothing and takes its own time, whatever is held.
+        let posed = match shape(class, m) {
+            Shape::Guard => Some([3.0, 0.5, 0.5, 4.0]),
+            Shape::Recoil => Some([2.0, 5.0, 2.0, 7.0 * (1.0 + 0.8 * charge)]),
+            Shape::DodgeBack | Shape::DodgeLeft | Shape::DodgeRight => Some([2.0, 3.0, 1.0, 5.0]),
+            _ => None,
+        };
+        if let Some(lengths) = posed {
+            return Plan { class, keys, guard: g, lengths };
+        }
         // No two blows are quite the same, and a bad hand makes them wide.
         let wobble = |n: f32| v((seed * 37.0 + n).sin(), (seed * 71.0 + n).sin(), (seed * 53.0 + n).sin()) * (0.7 + 2.0 * clumsy);
         for (i, k) in keys.iter_mut().enumerate() {
@@ -358,7 +431,8 @@ impl Plan {
         let shape = shape(class, m);
         if shape == Shape::Kick {
             let to = mark - v(2.0, 12.0, 0.0);
-            hit.leg = to.z.max(1.0).atan2(-to.y).clamp(0.6, 2.2);
+            // To the belly at the least, or the foot is under your own chin and inside the other's legs.
+            hit.leg = (to.z.max(1.0).atan2(-to.y) + 0.3).clamp(1.7, 2.2);
         } else {
             let way = mark - hit.hand;
             hit.hand = hit.hand + way.unit_or(v(0.0, 0.0, 1.0)) * (way.len() - blade(class)).clamp(-3.0, 4.0);
@@ -377,7 +451,7 @@ impl Plan {
                     }
                     hit.blade = way.unit_or(v(0.0, 0.0, 1.0));
                 }
-                if shape == Shape::Thrust {
+                if matches!(shape, Shape::Thrust | Shape::Riposte) {
                     keys[2].blade = keys[1].blade;
                     keys[2].hand = keys[1].hand + keys[1].blade * 0.7;
                     keys[0].blade = turned(keys[0].blade, keys[1].blade, 0.8);
@@ -386,6 +460,8 @@ impl Plan {
         }
         // A leg is not as quick as a fist.
         let slow = if matches!(shape, Shape::Kick | Shape::Knee) { 1.6 } else { 1.0 };
+        // An answer to a parry comes quicker than any blow of your own.
+        let slow = if shape == Shape::Riposte { 0.75 } else { slow };
         Plan { class, keys, guard: g, lengths: lengths(speed, clumsy, charge).map(|t| t * slow) }
     }
 
@@ -426,7 +502,7 @@ pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
         return None;
     }
     let pitch = pitch.clamp(-FRAC_PI_2, FRAC_PI_2);
-    let plan = Plan::new(class, if m == ELBOW { m } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
+    let plan = Plan::new(class, if m >= ELBOW { m.min(DODGE_RIGHT) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
     let mut key = if m < 0 {
         let mut g = plan.guard;
         // Weight goes from foot to foot, and the point is never quite still.
@@ -516,8 +592,9 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
     for i in 0..2 {
         let s = if i == 0 { 1.0 } else { -1.0 };
         let at = 23 + i * 7;
-        let pivot = v(-1.9 * s, 12.0 + k.drop, 0.0);
-        let mut rot = v(hips - (k.feet[i] / 12.0).clamp(-0.9, 0.9).asin(), 0.0, 0.07 * s);
+        // The hips go with the weight and the feet stay.
+        let pivot = v(-1.9 * s, 12.0 + k.drop, -k.lunge);
+        let mut rot = v(hips - ((k.feet[i] - k.lunge) / 12.0).clamp(-0.9, 0.9).asin(), 0.0, 0.07 * s);
         let mut bent = knee;
         if i == 0 && k.leg > 0.02 {
             rot = v(-k.leg, 0.0, 0.0);
@@ -593,7 +670,7 @@ mod tests {
     #[test]
     fn every_class_and_move_is_finite_in_every_condition() {
         for class in 0..CLASSES {
-            for m in -1..=ELBOW {
+            for m in -1..=DODGE_RIGHT {
                 for (clumsy, charge, pitch, side) in [(0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.5, -1.0), (0.5, 0.0, -1.5, 1.0)] {
                     for t in 0..80 {
                         let mut i = input(class, m, t as f32 * 0.7);

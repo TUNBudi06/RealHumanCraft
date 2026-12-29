@@ -88,6 +88,8 @@ pub(crate) const FAINT_PAIN: f32 = 0.8;
 
 /// A heart torn this far pumps nothing any more.
 pub(crate) const HEART_STOPS: f32 = 0.45;
+pub(crate) const LUNGS_FAIL: f32 = 0.75;
+pub(crate) const CHEST_GONE: f32 = 0.9;
 /// Harm to the brain each second from a vessel that bleeds inside the skull: about ten minutes to death.
 pub(crate) const PRESSES: f32 = 0.0015;
 /// The core of a golem, a fire creature or a slime is gone, and so is what is left of a slime.

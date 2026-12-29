@@ -4,7 +4,7 @@ use rhc_core::wound::{BONE, CHANNELS, LOST, MUSCLE};
 
 use crate::body::{Body, BONES, HARD, SLIME, UNDEAD};
 use crate::organ::Organ;
-use crate::tuning::{CUT_SPINE, DEAD_BLOOD, DEAD_BONES, DEAD_BRAIN, DEAD_CORE, DEAD_OXYGEN, DEAD_SLIME, HEART_STOPS, ROT_WAITS};
+use crate::tuning::{CHEST_GONE, CUT_SPINE, DEAD_BLOOD, DEAD_BONES, DEAD_BRAIN, DEAD_CORE, DEAD_OXYGEN, DEAD_SLIME, HEART_STOPS, ROT_WAITS};
 use crate::vitals::*;
 
 impl Body<'_> {
@@ -22,6 +22,9 @@ impl Body<'_> {
         }
         if self.v[ZOMBIE] >= 1.0 {
             5
+        // Nothing is left in the chest that could keep anyone alive.
+        } else if self.average(Organ::Heart) >= CHEST_GONE && self.average(Organ::Lung) >= CHEST_GONE {
+            2
         } else if self.v[BLOOD] >= DEAD_BLOOD {
             1
         } else if self.v[OXYGEN] >= DEAD_OXYGEN {

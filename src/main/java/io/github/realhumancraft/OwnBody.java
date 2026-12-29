@@ -35,6 +35,8 @@ public final class OwnBody {
     private static final boolean OTHERS = ModList.get().isLoaded("firstperson") || ModList.get().isLoaded("realcamera");
     /** Eyes in the pixels of the head, whose cube ends 4 ahead of the neck. */
     private static final float EYE_UP = 4, EYE_AHEAD = 4.2f;
+    /** Pixels the camera draws back while the arms fight. */
+    private static final float FIGHT_BACK = 5.5f;
     /** Seconds in which the calm head catches up with the moving one, and how far the crosshair's ray may move. */
     private static final double CALM = 0.15, ASIDE = 0.6;
     /** Right, up and ahead of the eyes. */
@@ -108,7 +110,9 @@ public final class OwnBody {
             m.head.xRot = nod;
             var at = pose.last().pose();
             neck = new Vec3(at.transformPosition(new Vector3f())).subtract(feet);
-            eyes = new Vec3(at.transformPosition(new Vector3f(0, -EYE_UP / 16, -EYE_AHEAD / 16))).subtract(feet);
+            // Fighting, the camera draws back behind the eyes, or what is wound up beside you could never be seen.
+            float back = FightingView.kicks(player) ? 0 : FIGHT_BACK * FightingView.weight(player);
+            eyes = new Vec3(at.transformPosition(new Vector3f(0, -EYE_UP / 16, (back - EYE_AHEAD) / 16))).subtract(feet);
             pose.popPose();
         }
         // Without size, whatever sits on the head is gone with it: hat, helmet, a pumpkin, its wounds.
@@ -125,7 +129,7 @@ public final class OwnBody {
         float low = Motion.crawling(player, partial), busy = Works.hides(player) ? 1 : Motion.holding(player, partial);
         // The eyes are over the chest, which would hide the rest. Looking down, the legs come forward and the trunk
         // stays back, so that you see yourself as you would by leaning your head out.
-        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.hides(player) || FightingView.holds(player) ? 0
+        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.hides(player) || FightingView.holds(player) && !FightingView.kicks(player) ? 0
                 : Mth.clamp((player.getViewXRot(partial) - 20) / 25, 0, 1) * (1 - low);
         if (down > 0) {
             if (Float.isNaN(trunk)) trunk = m.body.z;
@@ -139,6 +143,8 @@ public final class OwnBody {
             arm.z += 5 * down;
             arm.xRot -= 0.35f * down;
         }
+        // Your own chest would hide the foot that kicks.
+        if (FightingView.kicks(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
         hold(player, m, pose, partial);
         for (var pair : new ModelPart[][] {{m.rightSleeve, m.rightArm}, {m.leftSleeve, m.leftArm}}) {
             pair[0].copyFrom(pair[1]);
@@ -150,7 +156,10 @@ public final class OwnBody {
 
     /** All players share the model, so the head comes back at once. */
     public static void done(Object model) {
-        if (headless && model instanceof PlayerModel<?> m) size(m, 1);
+        if (headless && model instanceof PlayerModel<?> m) {
+            size(m, 1);
+            m.body.xScale = m.body.yScale = m.body.zScale = m.jacket.xScale = m.jacket.yScale = m.jacket.zScale = 1;
+        }
         if (!Float.isNaN(trunk) && model instanceof PlayerModel<?> m) m.jacket.z = m.body.z = trunk;
         trunk = Float.NaN;
         headless = false;

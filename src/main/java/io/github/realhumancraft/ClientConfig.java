@@ -99,7 +99,7 @@ final class ClientConfig {
 
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Preset> PRESET;
-    static final ModConfigSpec.IntValue EFFECTS, SHAKE, BODY_SOUNDS;
+    static final ModConfigSpec.IntValue EFFECTS, SHAKE, BODY_SOUNDS, HIT_SOUNDS;
     static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY, FPS;
     static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN, LENS, DEPTH;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
@@ -111,7 +111,7 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
     static final ModConfigSpec.EnumValue<Hinting> HINTS;
-    static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY;
+    static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY, HIT_STOP;
     static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
     static final ModConfigSpec.EnumValue<Guard> STANCE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> NO_STANCE;
@@ -133,6 +133,10 @@ final class ClientConfig {
         EFFECTS = b.comment("Blur, faded colours, moments of black and swaying when your body is in trouble, in percent; 0 for none").defineInRange("viewEffects", 100, 0, 100);
         b.translation("realhumancraft.configuration.shake");
         SHAKE = b.comment("How much blows shake your view, in percent; 0 for not at all").defineInRange("shake", 100, 0, 100);
+        b.translation("realhumancraft.configuration.hitStop");
+        HIT_STOP = b.comment("Whether the picture stands for an instant when a blow lands").define("hitStop", true);
+        b.translation("realhumancraft.configuration.hitSounds");
+        HIT_SOUNDS = b.comment("Sounds of flesh, bone, wood, metal and armour when a blow lands, in percent; 0 for none").defineInRange("hitSounds", 100, 0, 100);
         b.translation("realhumancraft.configuration.bodySounds");
         BODY_SOUNDS = b.comment("Your own heartbeat and ringing ears, in percent; 0 for none").defineInRange("bodySounds", 100, 0, 100);
         b.translation("realhumancraft.configuration.strongMemory");

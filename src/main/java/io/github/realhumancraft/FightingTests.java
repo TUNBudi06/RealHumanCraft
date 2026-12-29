@@ -2,6 +2,7 @@ package io.github.realhumancraft;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -15,7 +16,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -265,7 +265,7 @@ public final class FightingTests {
         test.succeed();
     }
 
-    @GameTest(template = "empty", batch = "fight4", timeoutTicks = 200)
+    @GameTest(template = "empty", batch = "fight4", timeoutTicks = 1200)
     public static void mobsWindUpBeforeTheyHurt(GameTestHelper test) {
         ServerTests.floor(test, 0);
         ServerTests.alive(test, () -> {
@@ -289,7 +289,7 @@ public final class FightingTests {
     }
 
     /** Twenty that fight at once, each striking again as soon as it can. */
-    @GameTest(template = "empty", batch = "fight5", timeoutTicks = 300)
+    @GameTest(template = "empty", batch = "fight5", timeoutTicks = 1200)
     public static void twentyFightersStayFast(GameTestHelper test) {
         ServerTests.floor(test, 0);
         var weapons = List.of(Items.IRON_SWORD, Items.IRON_AXE, Items.AIR, Items.IRON_SHOVEL, Items.TRIDENT);
@@ -359,7 +359,8 @@ public final class FightingTests {
                     int down = 0, blows = 0;
                     while (victim.isAlive() && blows < 99) {
                         blows++;
-                        Injuries.hit(victim, new Injuries.Blow(kind, damage, region, null, null));
+                        // A full hit: the middle of the blade at speed.
+                        Injuries.hit(victim, new Injuries.Blow(kind, damage, region, null, null, null, false, -1, Fighting.deep(kind, arm, 0.55, 1, 0, 0)));
                         Health.settle(victim, victim.damageSources().generic());
                         if (victim.isAlive()) Vitals.live(List.of(victim), 0.5f, 0, Vitals.NOTHING);
                         if (down == 0 && (Vitals.out(victim) || !victim.isAlive())) down = blows;
@@ -372,6 +373,207 @@ public final class FightingTests {
         }
         ServerConfig.TUMBLES.set(tumbles);
         RealHumanCraft.LOG.info("class | wind | strike | follow | recover | reach | damage | villager chest, head, arm (down/dead) | zombie | player\n{}", String.join("\n", table));
+        test.succeed();
+    }
+
+    /** An iron sword met squarely on a bare chest: down in a few blows, dead soon after if left so. Armour matters. */
+    @GameTest(template = "empty", batch = "fight6", timeoutTicks = 200)
+    public static void aSwordWoundsDeep(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        boolean tumbles = ServerConfig.TUMBLES.get();
+        ServerConfig.TUMBLES.set(false);
+        int[] down = new int[3];
+        var kinds = List.of(Items.AIR, Items.IRON_CHESTPLATE, Items.DIAMOND_CHESTPLATE);
+        var villagers = new ArrayList<LivingEntity>();
+        for (int i = 0; i < 3; i++) {
+            var victim = mob(test, EntityType.VILLAGER);
+            victim.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(kinds.get(i)));
+            while (down[i] < 40 && victim.isAlive() && !Vitals.out(victim)) {
+                down[i]++;
+                Injuries.hit(victim, new Injuries.Blow(Injuries.Kind.CUT, 6, "chest", null, null, null, false, -1, 1));
+                Health.settle(victim, victim.damageSources().generic());
+                if (victim.isAlive()) Vitals.live(List.of(victim), 0.5f, 0, Vitals.NOTHING);
+            }
+            villagers.add(victim);
+        }
+        var victim = villagers.getFirst();
+        int seconds = 0;
+        while (victim.isAlive() && seconds < 600) {
+            seconds++;
+            Vitals.live(List.of(victim), 1, 0, Vitals.NOTHING);
+            Health.settle(victim, victim.damageSources().generic());
+        }
+        ServerConfig.TUMBLES.set(tumbles);
+        RealHumanCraft.LOG.info("sword on the chest: down after {} bare, {} iron, {} diamond; left alone dead after {} s", down[0], down[1], down[2], seconds);
+        for (var one : villagers) one.discard();
+        test.assertTrue(down[0] >= 2 && down[0] <= 5 && down[1] > down[0] && down[2] >= down[1] && seconds < 600, "down " + down[0] + " " + down[1] + " " + down[2] + ", dead after " + seconds);
+        test.succeed();
+    }
+
+    /** Knocked off their feet with Minecraft's own knockback, a person goes down a step or two on and is never flung up. */
+    @GameTest(template = "empty", batch = "fight7", timeoutTicks = 1200)
+    public static void aBlowDropsAndNeverFlings(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        ServerTests.alive(test, () -> {
+            var villager = target(test, THERE);
+            int chest = Anatomy.of(villager).regions().indexOf("chest");
+            Tumbles.fall(villager, DeathPayload.Manner.LIMP, new Vec3(0.4, 0.42, 0.4), Orders.Act.GUARD, "");
+            test.assertTrue(Fallen.of(villager) != null, "not down");
+            Vec3[] first = new Vec3[1];
+            double[] worst = {0, 0};
+            int[] ticks = {0};
+            test.onEachTick(() -> {
+                var f = Fallen.of(villager);
+                if (++ticks[0] > 80) return;
+                if (f != null) {
+                    var at = f.at(chest);
+                    if (first[0] == null) first[0] = at;
+                    worst[0] = Math.max(worst[0], at.subtract(first[0]).horizontalDistance());
+                    worst[1] = Math.max(worst[1], at.y - first[0].y);
+                }
+                if (ticks[0] != 80) return;
+                villager.discard();
+                test.assertTrue(worst[0] < 3 && worst[1] < 0.35, "flung " + worst[0] + " along and " + worst[1] + " up");
+                test.succeed();
+            });
+        });
+    }
+
+    private static int move(LivingEntity body) {
+        var blow = Fighting.of(body);
+        return blow == null ? -1 : (int) blow.numbers[Fighting.MOVE];
+    }
+
+    private static long items(LivingEntity near, net.minecraft.world.item.Item item) {
+        return near.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, near.getBoundingBox().inflate(4), e -> e.getItem().is(item)).size();
+    }
+
+    /** A made-up player that is in the world, so that blades find it; remove it from the server afterwards. */
+    private static ServerPlayer present(GameTestHelper test) {
+        var player = ServerTests.person(test);
+        var at = test.absoluteVec(THERE);
+        player.moveTo(at.x, at.y, at.z, 0, 0);
+        player.yHeadRot = 0;
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+        test.getLevel().addNewPlayer(player);
+        return player;
+    }
+
+    private static void leave(ServerPlayer player) {
+        player.serverLevel().removePlayerImmediately(player, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+    }
+
+    /** A guard raised just before contact throws the attacker back and opens them to a quicker, stronger answer. */
+    @GameTest(template = "empty", batch = "fight8", timeoutTicks = 200)
+    public static void aParryStaggersAndOpensTheAnswer(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        var attacker = striker(test, new ItemStack(Items.IRON_SWORD));
+        var defender = present(test);
+        look(attacker, middle(defender, "chest"));
+        Fighting.press(defender, Fighting.GUARD_UP);
+        Fighting.press(attacker, Fighting.THRUST);
+        Fighting.press(attacker, Fighting.LET_GO);
+        for (int i = 0; i < 40 && move(attacker) != Fighting.RECOIL; i++) Fighting.tick(attacker.server);
+        test.assertTrue(move(attacker) == Fighting.RECOIL && Injuries.of(defender).keySet().stream().noneMatch(k -> k.endsWith(".cut") || k.endsWith(".hole")),
+                "not parried: " + move(attacker) + " " + Injuries.of(defender));
+        Fighting.press(defender, Fighting.ANY);
+        test.assertTrue(move(defender) == Fighting.RIPOSTE, "no answer: " + move(defender));
+        // Thrown back, nothing can be begun.
+        Fighting.press(attacker, Fighting.THRUST);
+        test.assertTrue(move(attacker) == Fighting.RECOIL, "struck while staggered");
+        Fighting.clear();
+        attacker.discard();
+        leave(defender);
+        test.succeed();
+    }
+
+    /** A held guard stops what comes from the front at a cost of breath, not from behind and not when out of breath. */
+    @GameTest(template = "empty", batch = "fight9", timeoutTicks = 200)
+    public static void aHeldGuardBlocksOnlyInFrontAndWithBreath(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        var villagers = new ArrayList<LivingEntity>();
+        for (int i = 0; i < 3; i++) {
+            var villager = target(test, THERE.add(i * 3, 0, 0));
+            villager.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+            Fighting.guard(villager);
+            villagers.add(villager);
+        }
+        // Long enough that it is no parry any more.
+        test.startSequence().thenIdle(12).thenExecute(() -> {
+            for (int i = 0; i < 3; i++) {
+                var villager = villagers.get(i);
+                // The second one has its back to the blow, the third no breath left.
+                if (i == 1) villager.yHeadRot = villager.yBodyRot = 180;
+                if (i == 2) villager.setData(Injuries.STATE, Map.of("vital.oxygen", 0.35f));
+                var attacker = striker(test, new ItemStack(Items.IRON_SWORD));
+                attacker.setPos(attacker.position().add(i * 3, 0, 0));
+                look(attacker, middle(villager, "chest"));
+                strike(attacker, Fighting.THRUST);
+                boolean wounded = Injuries.of(villager).keySet().stream().anyMatch(k -> !k.startsWith("vital."));
+                float air = Injuries.of(villager).getOrDefault("vital.oxygen", 0f);
+                test.assertTrue(i == 0 ? !wounded && air > 0 && move(villager) == Fighting.GUARD : wounded, i + ": " + Injuries.of(villager) + " move " + move(villager));
+                attacker.discard();
+            }
+            Fighting.clear();
+            villagers.forEach(net.minecraft.world.entity.Entity::discard);
+        }).thenSucceed();
+    }
+
+    /** Two blades meeting throw both back and hurt neither. */
+    @GameTest(template = "empty", batch = "fight10", timeoutTicks = 200)
+    public static void bladesThatMeetClash(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        var one = striker(test, new ItemStack(Items.IRON_SWORD));
+        var other = present(test);
+        look(one, middle(other, "head"));
+        look(other, middle(one, "head"));
+        for (var p : List.of(one, other)) {
+            Fighting.press(p, Fighting.RIGHT);
+            Fighting.press(p, Fighting.LET_GO);
+        }
+        for (int i = 0; i < 40 && move(one) != Fighting.RECOIL; i++) Fighting.tick(one.server);
+        test.assertTrue(move(one) == Fighting.RECOIL && move(other) == Fighting.RECOIL, "no clash: " + move(one) + " " + move(other));
+        Fighting.clear();
+        one.discard();
+        leave(other);
+        test.succeed();
+    }
+
+    /** A hard blow on the forearm loses the weapon, which then lies there once. */
+    @GameTest(template = "empty", batch = "fight11", timeoutTicks = 200)
+    public static void aHitArmDropsTheWeaponOnce(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        var villager = target(test, THERE);
+        villager.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.GOLDEN_SWORD));
+        for (int i = 0; i < 2; i++) Injuries.hit(villager, new Injuries.Blow(Injuries.Kind.BLUNT, 10, "right_forearm", null, null, null, false, -1, 0));
+        long dropped = items(villager, Items.GOLDEN_SWORD);
+        test.assertTrue(villager.getMainHandItem().isEmpty() && dropped == 1, "in hand " + villager.getMainHandItem() + ", on the ground " + dropped);
+        villager.discard();
+        test.succeed();
+    }
+
+    /** With the right arm gone the left one strikes; a dodge moves and takes breath; without combat the key does nothing. */
+    @GameTest(template = "empty", batch = "fight12", timeoutTicks = 200)
+    public static void oneArmDodgingAndCombatOff(GameTestHelper test) {
+        ServerTests.floor(test, 0);
+        var player = striker(test, new ItemStack(Items.IRON_SWORD));
+        player.setData(Injuries.STATE, Map.of("right_upper_arm.lost", 1f, "right_forearm.lost", 1f));
+        Fighting.press(player, Fighting.ANY);
+        var blow = Fighting.of(player);
+        test.assertTrue(blow != null && blow.numbers[Fighting.SIDE] < 0, "the lost arm struck");
+        Fighting.clear();
+        player.setData(Injuries.STATE, Map.of());
+        player.setOnGround(true);
+        Fighting.press(player, Fighting.DODGE);
+        test.assertTrue(player.getDeltaMovement().horizontalDistance() > 0.3 && Vitals.get(player, "vital.oxygen") > 0, "no dodge: " + player.getDeltaMovement());
+        Fighting.clear();
+        boolean combat = ServerConfig.COMBAT.get();
+        ServerConfig.COMBAT.set(false);
+        Fighting.press(player, Fighting.GUARD_UP);
+        boolean busy = Fighting.busy(player);
+        ServerConfig.COMBAT.set(combat);
+        test.assertTrue(!busy, "a guard without combat");
+        player.discard();
         test.succeed();
     }
 

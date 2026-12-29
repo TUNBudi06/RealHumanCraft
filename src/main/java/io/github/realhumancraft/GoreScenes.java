@@ -46,7 +46,7 @@ final class GoreScenes {
     /** A blow or a stance against a husk: {@code what} is held, {@code strikes} asked one after the other. */
     private static Scene fight(String name, int ticks, String what, String strikes) {
         return new Scene("fight_" + name, ticks, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with " + what,
-                "summon husk ~ ~ ~1.5 {NoAI:1b,Silent:1b,Rotation:[180f,0f]}", "summon armor_stand ~-3 ~1.2 ~0.7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}",
+                "summon husk ~ ~ ~" + (strikes.length() == 1 || what.endsWith("air") && strikes.equals("-1") ? "2" : "1.5") + " {NoAI:1b,Silent:1b,Rotation:[180f,0f]}", "summon armor_stand ~-3 ~1.2 ~0.7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}",
                 strikes.isEmpty() ? "gore ALL" : DevChecks.STRIKE + strikes);
     }
 
@@ -72,6 +72,9 @@ final class GoreScenes {
             fight("sword", 80, "minecraft:iron_sword", "0 1 2"), fight("axe", 80, "minecraft:iron_axe", "0 1"), fight("knife", 44, "minecraft:shears", "3"),
             fight("spear", 46, "minecraft:trident", "3"), fight("mace", 56, "minecraft:mace", "2"), fight("hook", 44, "minecraft:air", "0"), fight("kick", 44, "minecraft:air", "-1"),
             fight("bash", 44, "minecraft:shield", "-1"),
+            // One blow each, short enough to film every tick.
+            fight("cut", 42, "minecraft:iron_sword", "0"), fight("hew", 46, "minecraft:iron_axe", "0"), fight("stab", 42, "minecraft:trident", "3"), fight("punch", 40, "minecraft:air", "-1"),
+            fight("guard", 34, "minecraft:iron_sword", "5"), fight("dodge", 34, "minecraft:iron_sword", "7"),
             new Scene("fight_mob", 90, "close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival", "summon vindicator ~ ~ ~2 {Silent:1b,Johnny:1b,HandItems:[{id:\"minecraft:iron_axe\",count:1},{}]}",
                     "summon armor_stand ~-3 ~1.2 ~0.7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}"),
             fight("stance_sword", 40, "minecraft:iron_sword", ""), fight("stance_axe", 40, "minecraft:iron_axe", ""), fight("stance_spear", 40, "minecraft:trident", ""),

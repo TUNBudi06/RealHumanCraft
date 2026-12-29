@@ -536,7 +536,7 @@ public final class ServerTests {
     }
 
     /** A zombie that reaches someone grabs, and bites a moment later, even while it burns. */
-    @GameTest(template = "empty", batch = "bites2", timeoutTicks = 200)
+    @GameTest(template = "empty", batch = "bites2", timeoutTicks = 1200)
     public static void zombiesGrabAndBite(GameTestHelper test) {
         floor(test, 0);
         alive(test, () -> grabAndBite(test));

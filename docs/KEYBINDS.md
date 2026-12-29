@@ -18,6 +18,7 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 | Berbaring di meja operasi / baringkan tubuh gendongan | Klik kanan meja | tangan kosong / sedang menggendong | bangun: Z atau lompat |
 | Lirik jam tangan | B | memakai jam, tidak rebah, tidak sibuk | |
 | Panel info mesin | F7 | selalu | |
+| Tangkis atau parry (tahan); dengan S, A, atau D: menghindar | R | tanpa perisai di tangan kedua, pertarungan menyala | |
 
 Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya terpenuhi di antara aksi pada tombol itu. Kalau tidak ada yang terpenuhi, aksi pertama di tombol itu tetap dikirim dan server yang menolak dengan pesannya sendiri. Aksi yang diberi tombol sendiri jalan di tombol itu saja. Server selalu memeriksa ulang.
 
@@ -53,7 +54,7 @@ Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya t
 
 Vanilla memakai W A S D, Spasi, Shift kiri, Ctrl kiri, E, F, Q, 1–9, ketiga tombol tetikus, T, `/`, Tab, P, L, C dan X (simpan/muat hotbar di kreatif), F2, F5, F11, serta yang tidak bisa diganti: Esc, F1, F3 (dan kombinasinya), Ctrl+B (narator).
 
-G, B, Z, dan F7 tidak dipakai vanilla. Satu bentrok:
+G, B, Z, R, dan F7 tidak dipakai vanilla (R di layar tubuh punya arti sendiri, tidak bentrok). Satu bentrok:
 
 - **Ctrl+B** (narator) dan **B** (lirik jam): kalau melirik jam sambil menahan Ctrl untuk lari, narator ikut berganti mode, asalkan narator tersedia di komputer itu dan "Narrator Hotkey" menyala di Accessibility Settings.
 
@@ -103,7 +104,7 @@ Dengan **Mode sederhana saat mengobati** (menu Mods → RealHumanCraft, `simpleS
 
 ## Tombol yang masih kosong
 
-H, I, J, K, M, N, O, R, U, V, Y (N dan T dipakai di layar tubuh saja); F4, F6, F8, F9, F10; `[ ] ; ' , . - = \` dan `` ` ``; Alt kiri, Caps Lock.
+H, I, J, K, M, N, O, U, V, Y (N dan T dipakai di layar tubuh saja); F4, F6, F8, F9, F10; `[ ] ; ' , . - = \` dan `` ` ``; Alt kiri, Caps Lock.
 
 ## Petunjuk tombol di layar
 

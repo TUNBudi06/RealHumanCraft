@@ -12,6 +12,7 @@ import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -33,6 +34,8 @@ import org.joml.Quaternionf;
 public final class FightingView {
     /** Only for those who choose to raise their guard by hand. */
     static final KeyMapping STANCE = new Keys.Shared("stance", -1);
+    /** Held: the weapon across the body. With a direction of walking: out of the way. */
+    static final KeyMapping GUARD = new Keys.Shared("guard", org.lwjgl.glfw.GLFW.GLFW_KEY_R);
     /** Ticks the stance stays after a blow, and takes to come up or go down. */
     private static final int STAYS = 160, RISES = 6;
     /** Blocks from which an enemy puts someone on guard. */
@@ -50,16 +53,19 @@ public final class FightingView {
         /** What was drawn last, and how much of it shows. */
         float[] out;
         float weight;
+        /** Ticks the picture still stands after a hit, and whether it did this tick. */
+        float frozen;
+        boolean stopped;
     }
 
     private static final Map<LivingEntity, View> VIEWS = new HashMap<>();
     private static final float[][] LOOKS = new float[5][2];
-    private static boolean pressed, raised, bashed;
+    private static boolean pressed, raised, bashed, guarding;
     private static int ticks;
 
     static void clear() {
         VIEWS.clear();
-        pressed = raised = false;
+        pressed = raised = guarding = false;
     }
 
     static void receive(Level level, Fighting.Strikes told) {
@@ -80,6 +86,37 @@ public final class FightingView {
         }
         view.blow = new Fighting.Blow(numbers, told.released(), told.step());
         view.struck = ticks;
+    }
+
+    /** Something met something: both stand for a moment, it is heard, and your own view is knocked. */
+    static void felt(Level level, Fighting.Felt told) {
+        var mc = Minecraft.getInstance();
+        LivingEntity attacker = level.getEntity(told.attacker()) instanceof LivingEntity a ? a : null, victim = level.getEntity(told.victim()) instanceof LivingEntity v ? v : null;
+        if (attacker == null || victim == null) return;
+        if (ClientConfig.HIT_STOP.get()) {
+            // 50 to 90 ms. Only the picture stands; the server goes on.
+            for (var body : new LivingEntity[] {attacker, victim}) {
+                var view = VIEWS.get(body);
+                if (view != null) view.frozen = Mth.clamp(told.strength(), 1, 1.8f);
+            }
+        }
+        float volume = ClientConfig.HIT_SOUNDS.get() / 100f;
+        if (volume > 0) {
+            var sound = switch (told.material()) {
+                case Fighting.Felt.BONE -> SoundEvents.SKELETON_HURT;
+                case Fighting.Felt.WOOD -> SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR;
+                case Fighting.Felt.METAL -> SoundEvents.ANVIL_LAND;
+                case Fighting.Felt.ARMOR -> SoundEvents.ARMOR_EQUIP_IRON.value();
+                default -> SoundEvents.PLAYER_ATTACK_STRONG;
+            };
+            boolean rings = told.material() == Fighting.Felt.METAL;
+            level.playLocalSound(victim.getX(), victim.getY(0.6), victim.getZ(), sound, victim.getSoundSource(), volume * (rings ? 0.35f : 0.6f), rings ? 1.7f : 0.9f, false);
+        }
+        if (mc.player == attacker || mc.player == victim) {
+            // Which way across your own view the blow went.
+            float side = Mth.wrapDegrees((float) Math.toDegrees(Mth.atan2(-(victim.getX() - attacker.getX()), victim.getZ() - attacker.getZ())) - mc.player.getYRot());
+            Senses.jolt(side, mc.player == victim);
+        }
     }
 
     // --- Input ---------------------------------------------------------------
@@ -126,6 +163,13 @@ public final class FightingView {
             send(Fighting.LET_GO);
         }
         while (STANCE.consumeClick()) raised = !raised;
+        boolean guard = GUARD.isDown() && mc.screen == null && Fighting.enabled();
+        if (guard != guarding) {
+            var walks = mc.options;
+            int dodge = walks.keyDown.isDown() ? 0 : walks.keyLeft.isDown() ? 1 : walks.keyRight.isDown() ? 2 : -1;
+            send(!guard ? Fighting.GUARD_DOWN : dodge < 0 ? Fighting.GUARD_UP : Fighting.DODGE + dodge);
+            guarding = guard;
+        }
     }
 
     private static void send(int direction) {
@@ -183,7 +227,10 @@ public final class FightingView {
                 var step = blow.stepNow(body);
                 if (step.lengthSqr() > 0) body.move(MoverType.SELF, step);
             }
-            blow.numbers[Fighting.TIME] = blow.next();
+            float stop = Math.min(1, view.frozen);
+            view.frozen -= stop;
+            view.stopped = stop > 0;
+            blow.numbers[Fighting.TIME] = Mth.lerp(stop, blow.next(), blow.time());
             if (blow.time() >= blow.end()) view.blow = null;
             else if (blow.numbers[Fighting.MOVE] != Fighting.DRAW) {
                 // The body faces where the blow goes.
@@ -235,6 +282,18 @@ public final class FightingView {
         return view != null && Fighting.enabled() && (view.blow != null || view.up > 0 || view.was > 0);
     }
 
+    /** Whether a leg is what strikes: then the view is to see the legs, not the arms. */
+    static boolean kicks(LivingEntity body) {
+        var view = VIEWS.get(body);
+        return view != null && view.blow != null && view.blow.numbers[Fighting.CLASS] == Fighting.Arm.HANDS.ordinal() && view.blow.numbers[Fighting.MOVE] == Fighting.JUMP;
+    }
+
+    /** How much of the fighting pose shows on a body, 0 to 1. */
+    static float weight(LivingEntity body) {
+        var view = VIEWS.get(body);
+        return view != null && holds(body) ? view.weight : 0;
+    }
+
     /** The turn of the wrist that points what {@code arm} holds where the blade is, or null. */
     public static Quaternionf wrist(LivingEntity body, HumanoidArm arm) {
         var view = VIEWS.get(body);
@@ -255,6 +314,7 @@ public final class FightingView {
         if (blow != null) {
             numbers = blow.numbers.clone();
             float w = blow.lengths()[0];
+            if (view.stopped) partial = 0;
             // A held button waits wound up.
             numbers[Fighting.TIME] = !blow.released ? Math.min(w, blow.time() + partial) : blow.time() + partial;
             // In and out of it softly, from and back to whatever the body was doing.

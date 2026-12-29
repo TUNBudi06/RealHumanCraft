@@ -104,6 +104,7 @@ public final class RealHumanCraft {
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
                 .playToServer(Fighting.Press.TYPE, Fighting.Press.CODEC, (p, c) -> Fighting.press((ServerPlayer) c.player(), p.direction()))
                 .playToClient(Fighting.Strikes.TYPE, Fighting.Strikes.CODEC, (p, c) -> FightingView.receive(c.player().level(), p))
+                .playToClient(Fighting.Felt.TYPE, Fighting.Felt.CODEC, (p, c) -> FightingView.felt(c.player().level(), p))
                 .playToServer(Carry.Ask.TYPE, Carry.Ask.CODEC, (p, c) -> Carry.ask((ServerPlayer) c.player(), p.toss()))
                 .playToClient(Carry.Told.TYPE, Carry.Told.CODEC, (p, c) -> Carry.receive(c.player().level(), p))
                 .playToClient(Undead.Gripped.TYPE, Undead.Gripped.CODEC, (p, c) -> {

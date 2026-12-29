@@ -1,6 +1,7 @@
 {"hints": [
   {"items": ["#minecraft:swords"], "key": "key.attack", "label": "strike"},
   {"items": ["#minecraft:axes"], "key": "key.attack", "label": "chop"},
+  {"items": ["#minecraft:swords", "#minecraft:axes"], "key": "key.realhumancraft.guard", "label": "guard"},
   {"items": ["minecraft:shield"], "key": "key.attack", "label": "bash"},
   {"items": ["#minecraft:axes"], "key": "key.use", "label": "strip", "block": "#minecraft:logs"},
   {"items": ["#minecraft:pickaxes"], "key": "key.attack", "label": "mine"},

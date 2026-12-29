@@ -13,11 +13,14 @@ use crate::sever::{Comes, FIVE};
 use crate::stance::{self, Pose, Stance};
 
 /// Floats per section of the buffers; must match Anatomy.java.
-const HEADER: usize = 22;
+const HEADER: usize = 23;
 const REGION: usize = 13;
 const ORGAN: usize = 10;
 /// Floats in front of the state in the output of a blow.
 pub const RESULT: usize = 16;
+/// Share of what each layer holds back that a full, deep blow of an edge or point gets past, and of the muscle a graze spares.
+const DEEP: f32 = 0.5;
+const GRAZE: f32 = 0.5;
 /// Floats of a pose: a quaternion xyzw and a place.
 const POSE: usize = 7;
 
@@ -89,6 +92,8 @@ pub(crate) struct Body<'a> {
     width: f32,
     /// Limbs come off wherever they were hit, instead of only in the middle.
     pub(crate) all_places: bool,
+    /// How squarely an edge or point met, -1 the very tip grazing, 0 as usual, 1 the middle of the blade at speed.
+    pub(crate) deep: f32,
 }
 
 fn add(value: &mut f32, amount: f32) {
@@ -105,6 +110,9 @@ impl Body<'_> {
         let most = if kind.skin[0] == 1.0 && !skull { energy / DULL_FULL } else { 1.0 };
         let (wounds, organs) = self.state.split_at_mut(self.regions.len() * CHANNELS);
         let own = &mut wounds[r * CHANNELS..][..CHANNELS];
+        // What goes in deep is held back less by each layer; a graze stays in the skin and what is just under it.
+        let edge = if kind.skin[0] == 1.0 || kind.skin[3] > 0.0 { 0.0 } else { self.deep };
+        let (held, flesh) = (1.0 - DEEP * edge, 1.0 + GRAZE * edge.min(0.0));
 
         // Open skin and torn muscle no longer hold a blow back.
         if layers[0] > 0.0 {
@@ -124,12 +132,12 @@ impl Body<'_> {
                     + 0.03 * energy * open * (kind.skin[1] + kind.skin[2] + kind.skin[4]),
             );
             add(&mut own[INFECTION], kind.dirt * fresh.iter().sum::<f32>());
-            energy = (energy - kind.costs[0] * layers[0] * (1.0 - open)).max(0.0);
+            energy = (energy - kind.costs[0] * held * layers[0] * (1.0 - open)).max(0.0);
         }
         if layers[1] > 0.0 {
             let torn = own[MUSCLE];
-            add(&mut own[MUSCLE], energy * kind.tears[1] / layers[1]);
-            energy = (energy - kind.costs[1] * layers[1] * (1.0 - torn)).max(0.0);
+            add(&mut own[MUSCLE], energy * flesh * kind.tears[1] / layers[1]);
+            energy = (energy - kind.costs[1] * held * layers[1] * (1.0 - torn)).max(0.0);
         }
         let mut reached: Vec<(f32, usize)> = self
             .organs
@@ -146,7 +154,7 @@ impl Body<'_> {
             if !shallow && layers[2] > 0.0 {
                 let broken = own[BONE];
                 add(&mut own[BONE], energy * kind.tears[2] / layers[2]);
-                energy = (energy - kind.costs[2] * layers[2] * (1.0 - broken)).max(0.0);
+                energy = (energy - kind.costs[2] * held * layers[2] * (1.0 - broken)).max(0.0);
             }
             for &(_, i) in reached.iter().filter(|(_, i)| self.organs[*i].shallow == shallow) {
                 let strength = self.organs[i].strength;
@@ -348,7 +356,7 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let regions = parts.len();
     let state = output.get_mut(RESULT..RESULT + old.len())?;
     state.copy_from_slice(old);
-    let mut body = Body { regions: parts, organs, state, width, all_places: head[21] > 0.0 };
+    let mut body = Body { regions: parts, organs, state, width, all_places: head[21] > 0.0, deep: head[22].clamp(-1.0, 1.0) };
 
     let aimed = usize::try_from(head[7] as i32).ok().filter(|&i| i < regions);
     let mut dice = Dice(head[6].to_bits().wrapping_mul(0x9e37_79b9) | 1);
@@ -540,11 +548,12 @@ mod tests {
         stance: [f32; 5],
         /// The region under iron.
         armor: i32,
+        deep: f32,
     }
 
     impl Default for Blow {
         fn default() -> Blow {
-            Blow { kind: 0, damage: 6.0, aimed: -1, yaw: 0.0, posture: 0.0, from: UNKNOWN, dir: NONE, stance: [0.0; 5], armor: -1 }
+            Blow { kind: 0, damage: 6.0, aimed: -1, yaw: 0.0, posture: 0.0, from: UNKNOWN, dir: NONE, stance: [0.0; 5], armor: -1, deep: 0.0 }
         }
     }
 
@@ -567,6 +576,7 @@ mod tests {
             input.extend([4.0, 3.0]);
             input.extend(self.stance);
             input.push(1.0);
+            input.push(self.deep);
             input.extend(REGIONS);
             input.extend(ORGANS);
             (0..4).for_each(|r| input.extend(if self.armor == r { [15.0, 0.0, 0.0, 1.0, 1.0] } else { [0.0; 5] }));
@@ -661,6 +671,16 @@ mod tests {
     }
 
     #[test]
+    fn a_full_blade_goes_deeper_than_its_tip() {
+        let state = [0.0; 4 * CHANNELS + 6];
+        let [graze, usual, full] = [-1.0, 0.0, 1.0].map(|deep| Blow { kind: CUT, aimed: CHEST as i32, deep, ..Blow::default() }.on(&state));
+        let (muscle, heart) = (CHEST * CHANNELS + MUSCLE, 4 * CHANNELS + 1);
+        let at = |out: &[f32], i: usize| out[RESULT + i];
+        assert!(at(&graze, muscle) < at(&usual, muscle) && at(&usual, muscle) <= at(&full, muscle));
+        assert!(at(&graze, heart) == 0.0 && at(&full, heart) >= at(&usual, heart));
+    }
+
+    #[test]
     fn a_blow_tells_where_it_went_in_and_out() {
         let shot = Blow { kind: 3, damage: 40.0, from: v(0.0, 1.1, 5.0), dir: v(0.0, 0.0, -1.0), ..Default::default() }.once();
         assert_eq!((shot[0] as usize, shot[1], shot[8] as usize), (CHEST, 1.0, CHEST));
@@ -730,7 +750,7 @@ mod tests {
         let mut blows = 0;
         while state[LEFT_ARM * CHANNELS + LOST] == 0.0 {
             let mut input = vec![0.0, 5.0, 0.0, 0.0, 0.6, 1.8, 7.0, LEFT_ARM as f32, f32::NAN, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0];
-            input.extend([0.0; 6]);
+            input.extend([0.0; 7]);
             input.extend(&bones);
             input.extend([0.0; 4 * SHELL]);
             input.extend(&state);
@@ -789,7 +809,7 @@ mod tests {
         // The whole body lies on its back with the head to the north, one block up.
         let lying = Pose { turn: Quat::from_axes(v(1.0, 0.0, 0.0), v(0.0, 0.0, -1.0), v(0.0, 1.0, 0.0)), at: v(0.0, 1.0, 0.0) };
         let mut input =
-            vec![1.0, 6.0, 5.0, 77.0, 0.6, 1.8, 7.0, -1.0, 0.0, 3.0, -1.6, 0.0, -1.0, 0.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+            vec![1.0, 6.0, 5.0, 77.0, 0.6, 1.8, 7.0, -1.0, 0.0, 3.0, -1.6, 0.0, -1.0, 0.0, 4.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
         input.extend(REGIONS);
         input.extend(ORGANS);
         input.extend([0.0; 4 * SHELL]);

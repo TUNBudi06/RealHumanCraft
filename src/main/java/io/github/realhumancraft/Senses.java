@@ -38,7 +38,7 @@ public final class Senses {
     /** Ticks the ears ring after a blast. */
     private static final int RINGS = 120;
     private static final SoundEvent RINGING = SoundEvent.createVariableRangeEvent(Injuries.id("ringing"));
-    private static float shake, shakeBefore, beat;
+    private static float shake, shakeBefore, push, aside, beat;
     private static int ringing;
     /** Takes the colour out of the picture; null until it is needed, or when the card can't do it. */
     private static PostChain pale;
@@ -58,6 +58,8 @@ public final class Senses {
         var player = mc.player;
         shakeBefore = shake;
         shake *= SHAKE_STAYS;
+        push *= SHAKE_STAYS;
+        aside *= SHAKE_STAYS;
         if (ringing > 0) ringing--;
         beat(mc, player);
         darkBefore = dark;
@@ -82,6 +84,13 @@ public final class Senses {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(RINGING, 1, 0.5f * ClientConfig.BODY_SOUNDS.get() / 100));
     }
 
+    /** A blow given or taken: the view is knocked the way it went, {@code side} degrees from ahead. */
+    static void jolt(float side, boolean taken) {
+        float much = (taken ? SHAKE_HIT : SHAKE_HIT * 0.4f) * ClientConfig.SHAKE.get() / 100f;
+        push = much * (Math.abs(side) > 90 && taken ? -1 : 1) * SHAKES_BY;
+        aside = much * Mth.sin(side * Mth.DEG_TO_RAD) * SHAKES_BY;
+    }
+
     /** The heart, once the body is in trouble. */
     private static void beat(Minecraft mc, Player player) {
         float worry = Math.max(Vitals.get(player, "vital.blood") * 2, Math.max(Vitals.get(player, "vital.oxygen"), Math.max(Vitals.get(player, "vital.pain") * 0.8f, Vitals.get(player, "vital.adrenaline") * 0.7f))) - 0.25f;
@@ -96,6 +105,7 @@ public final class Senses {
     static void view(Player player, Vector3f angles, float partial) {
         float hard = Mth.lerp(partial, shakeBefore, shake) * SHAKES_BY;
         double t = Motion.now();
+        angles.add(aside, push, 0);
         if (hard > 0.02f) angles.add(hard * Mth.sin((float) (t * 71)), hard * Mth.sin((float) (t * 83 + 1)), hard * 0.7f * Mth.sin((float) (t * 59 + 2)));
         float dizzy = Mth.clamp(Math.max(Vitals.get(player, "vital.fever") - 0.35f, Math.max(Vitals.sick(player) * 0.8f, Math.max(Vitals.get(player, "vital.numb") - 1, 2 * Vitals.get(player, "vital.anaesthesia")))), 0, 1) * ClientConfig.EFFECTS.get() / 100f * SWAYS_BY;
         if (dizzy > 0) angles.add(dizzy * 0.6f * Mth.sin((float) (t * 0.7)), dizzy * 0.5f * Mth.sin((float) (t * 0.53 + 1)), dizzy * Mth.sin((float) (t * 0.41)));

@@ -70,6 +70,7 @@ public final class RealHumanCraftClient {
             e.register(WatchView.LOOK);
             e.register(OnLens.WIPE);
             e.register(FightingView.STANCE);
+            e.register(FightingView.GUARD);
         });
         modBus.addListener((ModConfigEvent.Loading e) -> noteConfig(e.getConfig()));
         modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));

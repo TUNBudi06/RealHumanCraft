@@ -5,6 +5,9 @@ use rhc_core::math::{v, Quat, V3};
 
 /// Floats before the parts; must match Ragdoll.java.
 pub const HEADER: usize = 19;
+/// The fastest, in blocks per second, that whatever is no blast sends a body up and along.
+const THROWN_UP: f32 = 1.0;
+const THROWN_AWAY: f32 = 3.5;
 /// Floats per part.
 pub const PART: usize = 44;
 
@@ -154,6 +157,20 @@ impl Part {
     }
 }
 
+/// The speed a body goes down with. Minecraft's knockback is a hop upwards, which carries a limp body through the
+/// air: a blow only pushes a person back a step or two or drops them, and only a blast (kind 2) throws.
+fn thrown(mut velocity: V3, kind: u32) -> V3 {
+    if kind != 2 {
+        velocity.y = velocity.y.min(THROWN_UP);
+        let flat = velocity.x.hypot(velocity.z);
+        if flat > THROWN_AWAY {
+            velocity.x *= THROWN_AWAY / flat;
+            velocity.z *= THROWN_AWAY / flat;
+        }
+    }
+    velocity
+}
+
 /// Returns `None` for input that describes no usable body.
 pub fn build(data: &[f32]) -> Option<Rig> {
     if data.len() < HEADER || data.iter().any(|f| !f.is_finite()) {
@@ -166,7 +183,7 @@ pub fn build(data: &[f32]) -> Option<Rig> {
     let flags = data[3] as u32;
     let mut parts: Vec<Part> = data[HEADER..].chunks_exact(PART).take(count).map(read).collect();
     let mass = rhc_core::bodies::mass(data[1], data[2]).clamp(0.3, 200_000.0);
-    let velocity = V3::from(&data[4..]) * 20.0;
+    let velocity = thrown(V3::from(&data[4..]) * 20.0, data[7] as u32);
 
     let biggest = (0..count).max_by(|&a, &b| parts[a].volume().total_cmp(&parts[b].volume()))?;
     let mut rig = if flags & SOFT != 0 {
@@ -469,5 +486,20 @@ fn hit(rig: &mut Rig, mass: f32, data: &[f32]) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_blow_never_flings_and_a_blast_does() {
+        let hit = v(6.0, 8.0, 8.0);
+        let blow = thrown(hit, 1);
+        assert!(blow.y <= THROWN_UP && blow.x.hypot(blow.z) <= THROWN_AWAY + 1e-4);
+        assert_eq!(thrown(hit, 2).y, 8.0);
+        // Falling stays as fast as it was.
+        assert_eq!(thrown(v(0.0, -20.0, 0.0), 0).y, -20.0);
     }
 }
