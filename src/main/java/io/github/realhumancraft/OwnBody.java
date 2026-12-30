@@ -151,6 +151,12 @@ public final class OwnBody {
             arm.z += 5 * down;
             arm.xRot -= 0.35f * down;
         }
+        // On the belly the forearms are put a little ahead, where they can be seen low in the view.
+        if (low > 0 && !player.isUsingItem()) for (var arm : new ModelPart[] {m.rightArm, m.leftArm}) {
+            arm.y -= 7 * low;
+            arm.z += 2.5f * low;
+            arm.x += (arm == m.rightArm ? -1.5f : 1.5f) * low;
+        }
         // Your own chest would hide the foot that kicks, or what you pull out of whoever lies there.
         // Bent right over someone, the chest would be all you see.
         if (FightingView.kicks(player) || Posture.move(player) >= Posture.TYING || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;

@@ -23,6 +23,7 @@ import org.joml.Vector3f;
 /** What you see, hear and can still do yourself with a hurt body. */
 public final class Senses {
     static final KeyMapping LIE = new Keys.Shared("lie", InputConstants.KEY_Z);
+    static final KeyMapping PRONE = new Keys.Shared("prone", InputConstants.KEY_V);
     static final KeyMapping GRAB = new Keys.Shared("grab", InputConstants.KEY_G);
     /** Drags a limp body, then takes it on the shoulder, then puts it down. Not "carry" any more, so a saved V does not stay. */
     static final KeyMapping CARRY = new Keys.Shared("body", InputConstants.KEY_G);

@@ -3,6 +3,8 @@
 /// How far a zombie sees someone who walks upright, and someone who sneaks.
 pub const SEES: f32 = 24.0;
 pub const SEES_SNEAKING: f32 = 9.0;
+/// And someone flat on their belly.
+pub const SEES_PRONE: f32 = 5.0;
 /// How far it hears someone who runs or fights, and smells someone who bleeds hard.
 pub const HEARS: f32 = 32.0;
 pub const SMELLS: f32 = 24.0;

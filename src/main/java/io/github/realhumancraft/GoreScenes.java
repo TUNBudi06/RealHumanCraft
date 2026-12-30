@@ -58,6 +58,17 @@ final class GoreScenes {
                 DevChecks.STRIKE + words);
     }
 
+    /** How one moves oneself, seen from the side: what is held, a script of keys, and what is set up before. */
+    private static Scene moves(String name, int ticks, String what, String words, String... before) {
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival",
+                "item replace entity @s weapon.mainhand with " + what,
+                // Whoever goes somewhere needs more room to be seen in.
+                "summon armor_stand " + (name.equals("crawl_top") ? "~-2.8 ~1.7 ~1.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,34f]}" : (name.equals("jump_run") || name.equals("land_roll") ? "~-7 ~1 ~5" : "~-3.4 ~0.3 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,6f]}")));
+        all.addAll(List.of(before));
+        all.add(DevChecks.STRIKE + words);
+        return new Scene("fight_" + name, ticks, all.toArray(String[]::new));
+    }
+
     /** Seen from your own eyes: what is held, how the body moves and what it lacks. */
     private static Scene own(String name, int ticks, String... commands) {
         List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal"));
@@ -77,6 +88,14 @@ final class GoreScenes {
     }
 
     static final List<Scene> ALL = List.of(
+            moves("crouch", 50, "minecraft:air", "sneak w w w off"), moves("crouch_sword", 50, "minecraft:iron_sword", "sneak w w w off"), moves("crouch_look", 60, "minecraft:air", "look w sneak w w go w w off"), moves("creep", 66, "minecraft:air", "sneak w go w w w w w w off"), moves("crouch_half", 50, "minecraft:iron_sword", "stance w sneak w w off"),
+            moves("crouch_stairs", 44, "minecraft:air", "sneak w w w off", "setblock ~ ~ ~ minecraft:stone_stairs[facing=east]", "tp @s ~ ~1.05 ~"),
+            moves("crouch_hurt", 50, "minecraft:air", "sneak w w w off", "bodysim hit left_thigh blunt 30"),
+            moves("prone", 66, "minecraft:air", "prone w w w w prone"), moves("crawl", 72, "minecraft:air", "prone w w go w w w w off prone"),
+            moves("crawl_top", 72, "minecraft:air", "prone w w go w w w w w w off"),
+            moves("crawl_bow", 66, "minecraft:bow", "prone w w w aim w w w cancel", QUIVER), moves("prone_roll", 60, "minecraft:air", "prone w w w rolls w w w rolls"),
+            moves("jump_stand", 30, "minecraft:air", "hop off"), moves("jump_run", 36, "minecraft:iron_sword", "sprint hop w w off"),
+            moves("land_soft", 30, "minecraft:air", "up2"), moves("land_hard", 56, "minecraft:air", "up5"), moves("land_roll", 66, "minecraft:air", "sprint up5 w w w off"),
             fight("sword", 80, "minecraft:iron_sword", "0 1 2"), fight("axe", 80, "minecraft:iron_axe", "0 1"), fight("knife", 44, "minecraft:shears", "3"),
             fight("spear", 46, "minecraft:trident", "3"), fight("mace", 56, "minecraft:mace", "2"), fight("hook", 44, "minecraft:air", "0"), fight("kick", 44, "minecraft:air", "-1"),
             fight("bash", 44, "minecraft:shield", "-1"),

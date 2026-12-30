@@ -43,7 +43,28 @@ pub const KNOCK_DIP: f32 = 30.0;
 pub const KNOCK_MOST: f32 = 0.4;
 /// Pixels per second the body sinks for every block per tick it landed with, and the deepest.
 pub const LANDING: f32 = 95.0;
-pub const DEEPEST: f32 = 5.0;
+pub const DEEPEST: f32 = 6.5;
+
+/// Creeping, the half crouch of a fight and the kneel: pixels the hips go down, the lean forward, and the hips back.
+pub const CROUCHED: (f32, f32, f32) = (4.6, 0.45, 2.4);
+pub const HALF_CROUCHED: (f32, f32, f32) = (2.6, 0.22, 1.4);
+pub const LOWERING: (f32, f32, f32) = (5.5, 0.9, 2.5);
+pub const CROUCH: (f32, f32) = (12.0, 0.8);
+/// A creeping step: pixels the foot goes forward and back, and how high.
+pub const CREEP_STEP: (f32, f32) = (4.0, 3.5);
+/// Seconds a hard landing keeps the body down and slowly up again, at the least and from the greatest heights.
+pub const TAKES: (f32, f32) = (1.0, 1.3);
+/// On elbows and knees: how far an upper arm swings either way, how far a thigh is drawn out beside the hip, and
+/// how far the chest is propped up, in radians.
+pub const ELBOW_SWING: f32 = 0.55;
+pub const KNEE_DRAWN: f32 = 1.35;
+pub const PROPPED: f32 = 0.42;
+/// Seconds a roll takes, and the blocks per tick downward and forward from which a landing ends in one.
+pub const ROLLS: f32 = 0.7;
+pub const ROLL_FROM: (f32, f32) = (0.62, 0.15);
+/// A jump: the knees give as the body leaves the ground, and the arms are thrown back and then up.
+pub const JUMP_DIP: f32 = 45.0;
+pub const JUMP_ARMS: f32 = 7.0;
 
 /// Seconds between two shifts of weight, and how far the hips tilt.
 pub const SHIFT_EVERY: (f32, f32) = (3.0, 9.0);

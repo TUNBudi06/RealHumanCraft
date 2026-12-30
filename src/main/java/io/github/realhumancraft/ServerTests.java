@@ -728,6 +728,17 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** New players can't be hurt for three seconds, and made-up ones never tick. */
+    static void hurtable(ServerPlayer player) {
+        try {
+            var protection = ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");
+            protection.setAccessible(true);
+            protection.setInt(player, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static ServerPlayer person(GameTestHelper test) {
         // Has no connection, so nothing can refuse the mod's packets.
         var player = new FakePlayer(test.getLevel(), new GameProfile(UUID.randomUUID(), "test")) {
@@ -743,14 +754,7 @@ public final class ServerTests {
             }
         };
         player.moveTo(test.absoluteVec(new Vec3(1, 1, 1)));
-        try {
-            // New players can't be hurt for three seconds, and this one never ticks.
-            var protection = ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");
-            protection.setAccessible(true);
-            protection.setInt(player, 0);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
+        hurtable(player);
         return player;
     }
 

@@ -84,6 +84,7 @@ public final class RealHumanCraft {
                 .playToClient(Anatomy.Files.TYPE, Anatomy.Files.CODEC, (p, c) -> Anatomy.FILES.receive(p.pages()))
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
+                .playToServer(Prone.Ask.TYPE, Prone.Ask.CODEC, (p, c) -> Prone.ask((ServerPlayer) c.player(), p.side()))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
                 .playToServer(Actions.Ask.TYPE, Actions.Ask.CODEC, (p, c) -> Actions.ask((ServerPlayer) c.player(), p))
@@ -127,6 +128,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("posture"), () -> Posture.TYPE);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("prone"), () -> Prone.TYPE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("bound"), () -> Grapple.BOUND);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("given_up"), () -> Grapple.GIVEN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
@@ -318,6 +320,7 @@ public final class RealHumanCraft {
             if (e.getEntity() instanceof LivingEntity l && l.tickCount > 0) e.setNewSize(Vitals.size(l, e.getNewSize()));
         });
         NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) Prone.tick(p);
             Vitals.checkSize(e.getEntity());
             Drips.tick(e.getEntity());
         });
@@ -332,6 +335,24 @@ public final class RealHumanCraft {
             Poison.onMeal(p, e.getItem());
         });
         NeoForge.EVENT_BUS.addListener(Poison::onEffect);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
+            if (!e.getLevel().isClientSide) Prone.shot(e.getEntity());
+        });
+        // Flat on the belly there is little to see.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingEvent.LivingVisibilityEvent e) -> {
+            if (Prone.flat(e.getEntity())) e.modifyVisibility(0.5);
+        });
+        // A hurt leg pays for every jump; how high it goes is Gait's business.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent e) -> {
+            if (!(e.getEntity() instanceof ServerPlayer p)) return;
+            var gait = Gait.of(p);
+            float bad = Math.max(gait.right(), gait.left());
+            if (bad < 0.2f) return;
+            var state = Injuries.copy(Injuries.of(p));
+            state.merge("vital.pain", 0.06f * bad, (a, b) -> Math.min(1, a + b));
+            p.setData(Injuries.STATE, state);
+            Vitals.watch(p);
+        });
         NeoForge.EVENT_BUS.addListener(Watches::onDrops);
         NeoForge.EVENT_BUS.addListener(Bags::onDrops);
         // The night that is skipped still counts for the bodies in the beds.

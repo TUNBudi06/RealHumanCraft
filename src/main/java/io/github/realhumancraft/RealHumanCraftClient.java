@@ -65,6 +65,7 @@ public final class RealHumanCraftClient {
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.register(PANEL);
             e.register(Senses.LIE);
+            e.register(Senses.PRONE);
             e.register(Senses.GRAB);
             e.register(Senses.CARRY);
             e.register(WatchView.LOOK);

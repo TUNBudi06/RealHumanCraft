@@ -317,6 +317,11 @@ final class DevChecks {
                 }
             }
             if (mc.getCameraEntity() != camera) mc.setCameraEntity(camera);
+            // Minecraft takes no steps from the keys while the camera is another's: the film moves them itself.
+            if (camera != mc.player && scene.name.startsWith("fight_") && mc.options.keyUp.isDown() && !scene.name.startsWith("fight_wedge")) {
+                double pace = Prone.down(mc.player) ? 0.035 : mc.player.isShiftKeyDown() ? 0.065 : mc.player.isSprinting() ? 0.28 : 0.2;
+                mc.player.setDeltaMovement(0, mc.player.getDeltaMovement().y, pace);
+            }
             mc.options.fov().set(outside && (scene.name.startsWith("gore") || scene.name.startsWith("saw_")) ? (List.of("saw_self_leg", "saw_body", "saw_corpse").contains(scene.name) ? 55 : 35) : outside && scene.name.startsWith("work_") ? 62 : outside && scene.name.startsWith("transplant_") ? 25 : 70);
             play(mc, scene, n);
             if (scene.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, scene, n - PAUSE - 10);
@@ -444,7 +449,8 @@ final class DevChecks {
                 boolean organ = state.keySet().stream().anyMatch(k -> !k.contains("."));
                 step("layers", state.getOrDefault("chest.hole", 0f) > 0 && state.getOrDefault("chest.muscle", 0f) > 0 && state.getOrDefault("chest.bone", 0f) > 0,
                         "stab in the chest" + (organ ? " reached an organ: " : " passed between the organs: ") + state + ", %.1f us per hit, panel shows %d lines".formatted(Injuries.micros, RealHumanCraftClient.linesDrawn));
-                step("feelings", Feelings.sore >= 1 && Feelings.lines(player).size() >= 1, "instead of hearts, the figure shows %d sore parts".formatted(Feelings.sore));
+                // The stab may reach an organ by chance, and whoever is knocked out by it feels nothing.
+                step("feelings", Vitals.out(player) || Feelings.sore >= 1 && Feelings.lines(player).size() >= 1, "instead of hearts, the figure shows %d sore parts".formatted(Feelings.sore));
                 player.connection.sendCommand("bodysim status");
                 player.connection.sendCommand("bodysim embed arrow left_arm");
             }
@@ -844,6 +850,9 @@ final class DevChecks {
             mc.options.keyDown.setDown(false);
             mc.options.keyShift.setDown(false);
             mc.options.keyAttack.setDown(false);
+            mc.options.keyJump.setDown(false);
+            FightingView.raised = false;
+            if (Prone.down(player)) PacketDistributor.sendToServer(new Prone.Ask(0));
             player.connection.sendCommand("bodysim heal");
             player.connection.sendCommand("clear");
             server.execute(() -> {
@@ -1235,8 +1244,30 @@ final class DevChecks {
                 keys.keyAttack.setDown(false);
                 keys.keyShift.setDown(false);
                 keys.keyDown.setDown(false);
+                keys.keyUp.setDown(false);
+                keys.keyJump.setDown(false);
             }
             case "walk" -> keys.keyDown.setDown(true);
+            case "go" -> keys.keyUp.setDown(true);
+            case "stance" -> FightingView.raised = true;
+            case "look" -> mc.player.setXRot(65);
+            case "sprint" -> {
+                keys.keyUp.setDown(true);
+                mc.player.setSprinting(true);
+            }
+            case "hop" -> {
+                keys.keyJump.setDown(true);
+                if (mc.getCameraEntity() != mc.player) mc.player.jumpFromGround();
+            }
+            case "prone" -> PacketDistributor.sendToServer(new Prone.Ask(0));
+            case "rolls" -> {
+                PacketDistributor.sendToServer(new Prone.Ask(1));
+                mc.player.addDeltaMovement(net.minecraft.world.phys.Vec3.directionFromRotation(0, mc.player.getYRot() + 90).scale(0.25));
+            }
+            case "up2", "up5" -> server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                p.teleportTo(p.getX(), p.getY() + (word.equals("up2") ? 2 : 4.5), p.getZ());
+            });
             case "stamp" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.STRUGGLE, Fighting.OVER));
             case "backbutt" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.STRUGGLE, Fighting.THRUST));
             case "sneak" -> keys.keyShift.setDown(true);
@@ -1543,7 +1574,7 @@ final class DevChecks {
         var server = mc.getSingleplayerServer();
         if (n > 420 && phase < 99) {
             var p = mc.level.getEntity(patient) instanceof LivingEntity l ? l : null;
-            step("body screen", false, "stuck in phase %d since %d, patient %s, hurt %d, busy %s, hand %s".formatted(phase, since, p == null ? null : Injuries.of(p), player.hurtTime, Works.busy(player), player.getMainHandItem()));
+            step("body screen", false, "stuck in phase %d since %d, patient %s, player %s, hurt %d, busy %s, hand %s".formatted(phase, since, p == null ? null : Injuries.of(p), Injuries.of(player), player.hurtTime, Works.busy(player), player.getMainHandItem()));
             RealHumanCraftClient.panelOpen = true;
             mc.options.keyUse.setDown(false);
             if (mc.screen instanceof BodyScreen) mc.setScreen(null);
@@ -1568,6 +1599,8 @@ final class DevChecks {
                 case 0 -> {
                     if (n < 2) return;
                     RealHumanCraftClient.panelOpen = false;
+                    // Whatever the random blows before this did to the player, these hands must hold and work.
+                    player.connection.sendCommand("bodysim heal");
                     there.accept(p -> {
                         var villager = EntityType.VILLAGER.create(p.serverLevel());
                         villager.moveTo(p.position().add(0, 0, 1.7), 180, 0);
@@ -1619,6 +1652,8 @@ final class DevChecks {
                 case 6 -> {
                     if (!pictured) return;
                     var leg = scan(screen, mc).get("left_thigh");
+                    // The body is still turning back to the front, or an arm hangs before it.
+                    if (leg == null) return;
                     screen.mouseClicked(leg[1], leg[2], 0);
                     screen.mouseReleased(leg[1], leg[2], 0);
                 }
@@ -1941,6 +1976,10 @@ final class DevChecks {
                 player.connection.sendCommand("bodysim hit left_forearm cut 5");
                 hold.accept(Things.BANDAGE);
                 there.accept(p -> Watches.put(p, HumanoidArm.LEFT, new ItemStack(Things.SMART)));
+            }
+            case 134 -> {
+                // The cut can take a finger off, which then lies under the crosshair and picking it up comes first.
+                there.accept(p -> p.serverLevel().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(8), Pieces::is).forEach(Entity::discard));
             }
             case 139 -> {
                 expect("treat_self", true);

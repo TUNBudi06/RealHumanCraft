@@ -10,7 +10,7 @@ use std::f32::consts::{PI, TAU};
 
 /// Where the numbers of someone on the belly begin in the output, and how many there are.
 pub const CRAWL: usize = 31;
-pub const CRAWL_OUT: usize = 18;
+pub const CRAWL_OUT: usize = 21;
 
 /// What Java says about it, the last numbers of a body.
 pub struct Legs {
@@ -50,6 +50,8 @@ pub struct Hobble {
     crutch: Spring,
     belly: Spring,
     stroke: f32,
+    /// How much someone on elbows and knees is on the way.
+    going: Spring,
     /// The legs of someone who drags them follow every turn late.
     trail: Spring,
 }
@@ -112,6 +114,51 @@ impl Hobble {
         }
     }
 
+    /// Chest propped on the forearms, elbows under the shoulders. One knee is drawn up beside the hip while the other
+    /// side's forearm reaches ahead, then both push and the sides swap; what is planted moves back as far as the body
+    /// moves on.
+    fn elbows(&mut self, velocity: f32, breath: f32, out: &mut [f32]) {
+        let going = self.going.step(f32::from(velocity.abs() > 0.004), BLEND, 0.0).clamp(0.0, 1.0);
+        let reach = ELBOW_SWING.sin();
+        // Half a stroke carries the body as far as a planted elbow swings.
+        self.stroke = (self.stroke + velocity.clamp(-0.2, 0.2) * PIXELS / (4.0 * UPPER_ARM * reach)).rem_euclid(1.0);
+        for i in 0..2 {
+            let sign = if i == 0 { 1.0 } else { -1.0 };
+            let s = (self.stroke + 0.5 * i as f32).fract();
+            let (ahead, lift) = if s < 0.5 {
+                (1.0 - 4.0 * s, 0.0)
+            } else {
+                let u = (s - 0.5) * 2.0;
+                (-1.0 + 2.0 * u * u * (3.0 - 2.0 * u), (u * PI).sin())
+            };
+            let swing = (ahead * reach).asin() * going;
+            let lift = lift * going;
+            let arm = [-PI / 2.0 - swing, 0.45 * lift * sign, 0.35 * (1.0 - 0.6 * going) * sign, PI / 2.0 - swing - 0.25 * lift];
+            out[1 + i * 4..5 + i * 4].copy_from_slice(&arm);
+            // The knee goes with the other side's elbow.
+            let s = (self.stroke + 0.5 * (1 - i) as f32).fract();
+            let drawn = if s < 0.5 {
+                1.0 - 2.0 * s
+            } else {
+                let u = (s - 0.5) * 2.0;
+                u * u * (3.0 - 2.0 * u)
+            };
+            let rest = if i == 0 { 0.35 } else { 0.0 };
+            let drawn = rest + (drawn - rest) * going;
+            // Linear in how far forward the knee is, so that it does not slide.
+            let thigh = (1.0 - drawn * (1.0 - KNEE_DRAWN.cos())).acos();
+            let sway = 0.1 * (self.stroke * TAU).sin() * going;
+            out[9 + i * 3..12 + i * 3].copy_from_slice(&[0.0, (0.12 + thigh) * sign + sway, 0.08 + 1.3 * drawn]);
+            // Toes out; a knee out to the side bends along the floor.
+            out[18 + i] = (0.5 + (PI / 2.0 - 0.5) * drawn) * sign;
+        }
+        let wave = (self.stroke * TAU).sin() * going;
+        out[15] = -1.05;
+        out[16] = 0.09 * wave;
+        out[17] = 0.12 * wave;
+        out[20] = PROPPED + breath * 1.2;
+    }
+
     /// Someone on the belly. Everything here is a whole pose, not a change: see Motion.crawl for the order.
     pub fn crawl(&mut self, legs: &Legs, velocity: f32, turn: f32, ground: [f32; 2], breath: f32, out: &mut [f32]) {
         let lies = legs.way >= Way::Crawl;
@@ -123,6 +170,11 @@ impl Hobble {
             return;
         }
         let both = legs.arms[0] && legs.arms[1];
+        // Whoever went down of their own will has all four limbs to go on.
+        if both && legs.bad[0] < USELESS && legs.bad[1] < USELESS {
+            self.elbows(velocity, breath, out);
+            return;
+        }
         let planted = if both { PLANTED.0 } else { PLANTED.1 };
         // A hand on the ground stays there while the body goes past it.
         let cycle = (STROKE.0 - STROKE.1) / planted;
@@ -258,6 +310,30 @@ mod tests {
         }
         assert!(held > 60 && slips < 0.25, "held {held} slips {slips}");
         assert!(out[CRAWL] > 0.99);
+    }
+
+    #[test]
+    fn elbows_and_knees_take_turns_and_stay_where_they_are_planted() {
+        let mut h = Hobble::default();
+        let mut out = [0.0; CRAWL + CRAWL_OUT];
+        let (mut slips, mut held, mut body, mut last) = (0.0_f32, 0, 0.0, None::<f32>);
+        for tick in 0..200 {
+            h.crawl(&legs(Way::Crawl, [0.0; 2]), 0.03, 0.0, [0.0; 2], 0.0, &mut out);
+            body += 0.03 * PIXELS;
+            if tick > 60 && h.stroke > 0.02 && h.stroke < 0.48 {
+                // Forward is up along the body: how far the right elbow is ahead of its shoulder.
+                let world = body - UPPER_ARM * out[CRAWL + 1].cos();
+                slips = slips.max(last.map_or(0.0, |l| (world - l).abs()));
+                (last, held) = (Some(world), held + 1);
+            } else {
+                last = None;
+            }
+        }
+        assert!(held > 40 && slips < 0.25, "held {held} slips {slips}");
+        // The other side's knee is up when the right elbow reaches.
+        h.stroke = 0.999;
+        h.crawl(&legs(Way::Crawl, [0.0; 2]), 0.03, 0.0, [0.0; 2], 0.0, &mut out);
+        assert!(out[CRAWL + 14] > 1.2 && out[CRAWL + 11] < 0.2, "{:?}", &out[CRAWL + 9..CRAWL + 15]);
     }
 
     #[test]

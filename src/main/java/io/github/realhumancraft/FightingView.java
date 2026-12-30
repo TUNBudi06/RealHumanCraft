@@ -70,7 +70,8 @@ public final class FightingView {
 
     private static final Map<LivingEntity, View> VIEWS = new HashMap<>();
     private static final float[][] LOOKS = new float[5][2];
-    private static boolean pressed, raised, bashed, guarding;
+    static boolean raised;
+    private static boolean pressed, bashed, guarding;
     private static int ticks;
 
     static void clear() {
@@ -385,6 +386,9 @@ public final class FightingView {
     /** A shake of your own view from what is done to you in a hold, in degrees of yaw, pitch and roll. */
     public static void jolt(net.minecraft.world.entity.Entity entity, org.joml.Vector3f angles, float partial) {
         if (!(entity instanceof LivingEntity body)) return;
+        // Rolling, the eyes pitch forward and come back; they do not go all the way around.
+        float rolled = Motion.rolled(body, partial);
+        if (rolled != 0) angles.add(0, 30 * Mth.sin(rolled / 2) * ClientConfig.SHAKE.get() / 100f, 0);
         var view = VIEWS.get(body);
         if (view == null || view.posture == null || view.leaving) return;
         var p = view.posture;
@@ -458,13 +462,14 @@ public final class FightingView {
         float legs = weight * (1 - walks * (blow == null ? 1 : 0.5f));
         boolean crouched = view.posture == null && body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
         float full = weight, fullLegs = legs;
+        float[] low = crouched ? Motion.crouched(body) : null;
         if (over < 1) {
             weight *= over;
             legs *= over;
         }
         if (model instanceof HumanoidModel<?> m) {
-            if (over < 1) put(view.before, full, fullLegs, crouched, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
-            put(out, weight, legs, crouched, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
+            if (over < 1) put(view.before, full, fullLegs, low, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
+            put(out, weight, legs, low, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
             m.hat.copyFrom(m.head);
             if (m instanceof PlayerModel<?> p) {
                 p.jacket.copyFrom(p.body);
@@ -480,7 +485,7 @@ public final class FightingView {
             var right = root.getChild("right_arm");
             var left = root.getChild("left_arm");
             right.visible = left.visible = true;
-            put(out, full, fullLegs, false, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
+            put(out, full, fullLegs, null, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
         } else if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) {
             var root = villager.root();
             // The arms are ours to start from nothing each time.
@@ -489,28 +494,29 @@ public final class FightingView {
                 arm.setPos(arm == VillagerArms.RIGHT ? -5 : 5, 2, 0);
                 PartPoser.bend(arm, 0);
             }
-            put(out, full, fullLegs, false, root.getChild("head"), root.getChild("body"), VillagerArms.RIGHT, VillagerArms.LEFT, root.getChild("right_leg"), root.getChild("left_leg"));
+            put(out, full, fullLegs, null, root.getChild("head"), root.getChild("body"), VillagerArms.RIGHT, VillagerArms.LEFT, root.getChild("right_leg"), root.getChild("left_leg"));
         }
     }
 
-    private static void put(float[] o, float w, float legs, boolean crouched, ModelPart head, ModelPart body, ModelPart right, ModelPart left, ModelPart rightLeg, ModelPart leftLeg) {
-        // Minecraft lowers whoever crouches.
-        float low = crouched ? 3 : 0;
+    private static void put(float[] o, float w, float legs, float[] low, ModelPart head, ModelPart body, ModelPart right, ModelPart left, ModelPart rightLeg, ModelPart leftLeg) {
+        // Whoever crouches is lower, and keeps the legs that are under them.
+        boolean crouched = low != null;
+        float down = crouched ? low[0] : 0, back = crouched ? low[1] : 0;
         head.x = Mth.lerp(w, head.x, o[Fighting.HEAD]);
-        head.y = Mth.lerp(w, head.y, o[Fighting.HEAD + 1] + low);
-        head.z = Mth.lerp(w, head.z, o[Fighting.HEAD + 2]);
+        head.y = Mth.lerp(w, head.y, o[Fighting.HEAD + 1] + down);
+        head.z = Mth.lerp(w, head.z, o[Fighting.HEAD + 2] + back);
         head.yRot *= 1 - w;
         head.xRot += w * o[Fighting.NOD];
         body.x = Mth.lerp(w, body.x, o[Fighting.BODY]);
-        body.y = Mth.lerp(w, body.y, o[Fighting.BODY + 1] + low);
-        body.z = Mth.lerp(w, body.z, o[Fighting.BODY + 2]);
+        body.y = Mth.lerp(w, body.y, o[Fighting.BODY + 1] + down);
+        body.z = Mth.lerp(w, body.z, o[Fighting.BODY + 2] + back);
         turn(body, o, Fighting.BODY + 3, w);
         for (int i = 0; i < 2; i++) {
             var arm = i == 0 ? right : left;
             int at = Fighting.ARMS + i * 7;
             arm.x = Mth.lerp(w, arm.x, o[at]);
-            arm.y = Mth.lerp(w, arm.y, o[at + 1] + low);
-            arm.z = Mth.lerp(w, arm.z, o[at + 2]);
+            arm.y = Mth.lerp(w, arm.y, o[at + 1] + down);
+            arm.z = Mth.lerp(w, arm.z, o[at + 2] + back);
             turn(arm, o, at + 3, w);
             PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[at + 6]));
             var leg = i == 0 ? rightLeg : leftLeg;

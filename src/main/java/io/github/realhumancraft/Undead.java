@@ -1,5 +1,10 @@
 package io.github.realhumancraft;
 
+import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.tags.BlockTags;
 import io.netty.buffer.ByteBuf;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -91,6 +96,7 @@ final class Undead {
         UNWASHED.clear();
         GUARDED.clear();
         NOISES.clear();
+        STOOD.clear();
         Paths.HEADING.clear();
     }
 
@@ -104,6 +110,40 @@ final class Undead {
         // The newest is what they turn to.
         if (NOISES.size() >= 16) NOISES.removeFirst();
         NOISES.add(new Noise(level, at, level.getGameTime() + ticks));
+    }
+
+    private record Stood(Vec3 at, long time) {}
+
+    private static final Map<LivingEntity, Stood> STOOD = new WeakHashMap<>();
+
+    /** How loud someone's steps have been since the last think, 0 to 1 of how far a zombie hears at all. */
+    private static float heard(LivingEntity body, long now) {
+        var last = STOOD.put(body, new Stood(body.position(), now));
+        if (last == null || now <= last.time || now - last.time > 40) return 0;
+        double pace = Math.hypot(body.getX() - last.at.x, body.getZ() - last.at.z) / (now - last.time);
+        return pace < 0.015 || !body.onGround() && !body.isInWater() ? 0 : loudness(body);
+    }
+
+    /** What one step of this body sounds like, on what is under it and with what is on it. */
+    static float loudness(LivingEntity body) {
+        var level = body.level();
+        var at = body.blockPosition();
+        var under = level.getBlockState(at);
+        // A carpet lies in the space of the feet.
+        if (!under.is(BlockTags.WOOL_CARPETS)) under = level.getBlockState(at = body.getOnPos());
+        var sound = under.getSoundType(level, at, body);
+        float ground = body.isInWater() || under.is(Blocks.GRAVEL) || under.is(BlockTags.LEAVES) || sound == SoundType.WOOD || sound == SoundType.LADDER ? 1 : 0.6f;
+        boolean soft = !body.isInWater() && (under.is(BlockTags.WOOL_CARPETS) || under.is(BlockTags.WOOL) || under.is(BlockTags.DIRT));
+        boolean creeps = body.isShiftKeyDown() || Prone.flat(body);
+        // Soft ground swallows a careful step altogether, and only muffles an upright one.
+        float loud = soft ? creeps ? 0.02f : 0.3f : ground * (creeps ? 0.4f : 0.75f);
+        for (var piece : body.getArmorSlots()) {
+            if (piece.getItem() instanceof ArmorItem a && (a.getMaterial() == ArmorMaterials.IRON || a.getMaterial() == ArmorMaterials.GOLD
+                    || a.getMaterial() == ArmorMaterials.CHAIN || a.getMaterial() == ArmorMaterials.NETHERITE)) loud += 0.04f;
+        }
+        var gait = Gait.of(body);
+        loud += 0.2f * Math.max(gait.right(), gait.left()) + (Vitals.get(body, "vital.oxygen") > 0.15f ? 0.15f : 0);
+        return Math.min(1, loud);
     }
 
     static String bitePlace(LivingEntity victim) {
@@ -348,7 +388,7 @@ final class Undead {
             float bleeds = 0;
             for (var e : Injuries.of(t).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
             f.put((float) t.getX()).put((float) t.getY()).put((float) t.getZ()).put(Math.min(1, bleeds)).put(Vitals.out(t) ? 1 : 0)
-                    .put(t.isSprinting() || t.swinging ? 1 : 0).put(t.isShiftKeyDown() ? 1 : 0);
+                    .put(t.isSprinting() || t.swinging ? 1 : heard(t, now)).put(Prone.flat(t) ? 2 : t.isShiftKeyDown() ? 1 : 0);
         }
         for (var s : scents) f.put(s);
         int written = NativeEngine.mindThink(in, used, out, zombies.size() * OUT);

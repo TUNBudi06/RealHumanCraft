@@ -574,7 +574,7 @@ final class Vitals {
     /** Runs on both sides, since the state may arrive at any moment. */
     static void checkSize(Player player) {
         // Minecraft's own crawling, for its box and its eyes.
-        boolean crawls = crawls(player) && !down(player) && !(player.getVehicle() instanceof Wheelchair);
+        boolean crawls = (crawls(player) || Prone.flat(player)) && !down(player) && !(player.getVehicle() instanceof Wheelchair);
         if (crawls != (player.getForcedPose() == Pose.SWIMMING)) player.setForcedPose(crawls ? Pose.SWIMMING : null);
         // Turning the head must not turn someone who lies on the floor.
         if (down(player)) {

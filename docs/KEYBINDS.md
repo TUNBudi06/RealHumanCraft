@@ -17,10 +17,14 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 | Pesan "butuh alat" (tinggal mata panah) | G | hanya mata panah yang tertinggal dan tidak ada yang lain | 5 |
 | Buka tas medis di punggung | G | tas digendong, tangan utama kosong, melihat makhluk terluka atau diri sendiri terluka | 6 |
 | Berbaring / bangun | Z | tidak pingsan | |
+| Tiarap / bangun | V | di tanah, tidak pingsan, tidak di air, tidak menunggang, tidak sedang memegang atau dipegang orang; bangun hanya kalau ada ruang | |
+| Berguling ke samping (saat tiarap) | A atau D dua kali cepat | tiarap | |
 | Berbaring di meja operasi / baringkan tubuh gendongan | Klik kanan meja | tangan kosong / sedang menggendong | bangun: Z atau lompat |
 | Lirik jam tangan | B | memakai jam, tidak rebah, tidak sibuk | |
 | Panel info mesin | F7 | selalu | |
 | Tangkis atau parry (tahan); dengan S, A, atau D: menghindar | R | tanpa perisai di tangan kedua, pertarungan menyala | |
+
+V bawaan vanilla tidak dipakai apa pun (C dan X dipakai toolbar kreatif, Z untuk berbaring).
 
 Dengan perisai, klik kanan yang baru diangkat sesaat sebelum kena juga parry.
 

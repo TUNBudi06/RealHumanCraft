@@ -393,6 +393,24 @@ Orang pertama memakai badan yang sama dengan orang ketiga (lihat `tahap-k2.md`):
 | Lepas jam (kiri / kanan) | FPP + TPP | Slot pergelangan | 1.3 | ya | A | dites |
 | Jantung berdenyut di layar jam | HUD (AniCraft) | Mengikuti detak jantung | loop | - | A | dites |
 
+## Jongkok, tiarap, dan lompat (tahap 7d)
+
+Semua dihitung `native/motion` (`crouch.rs`, `mover.rs`, `hobble.rs`), satu pose untuk FPP dan TPP.
+
+| Nama | FPP/TPP | Pemicu | Isi gerak | Status |
+|---|---|---|---|---|
+| Jongkok (menggantikan pose vanilla) | FPP + TPP | Sneak | lutut menekuk, pinggul turun dan mundur, punggung condong, kaki menapak (IK dua tulang, juga di tangga); bangkit lebih lambat kalau lelah | difilmkan |
+| Jongkok setengah | FPP + TPP | Sneak saat kuda-kuda terangkat | lebih tinggi | difilmkan |
+| Mengendap | FPP + TPP | Sneak sambil jalan | kaki diangkat tinggi, diletakkan pelan, kaki tumpu diam di tanah, berat pindah, lengan agak terbuka | difilmkan |
+| Jongkok dengan kaki sakit | TPP | Kaki terluka | berat ke kaki sehat, kaki sakit dijulurkan; patah tidak bisa turun penuh | difilmkan |
+| Turun ke tiarap dan bangun | FPP + TPP | V | berlutut, tangan ke depan, lalu rebah mengikuti putaran badan; bangun kebalikannya | difilmkan |
+| Merayap | FPP + TPP | Tiarap (diam dan jalan) | bertumpu dua siku, satu lutut ditarik ke samping pinggul saat lengan seberang menjulur, seirama jarak; diam: napas. Kaki atau lengan rusak: merayap lama | difilmkan |
+| Membidik busur sambil tiarap | FPP + TPP | Tarik busur | busur lurus ke arah pandang, dimiringkan; tangan penarik ke pipi | difilmkan |
+| Berguling ke samping | FPP + TPP | A/D dua kali | satu putaran, lengan di atas kepala, kaki rapat | difilmkan |
+| Ancang-ancang dan melayang | FPP + TPP | Lompat | lutut dan lengan mengumpul saat lepas tanah (lompatan tidak ditunda), lengan naik lalu melebar | difilmkan |
+| Mendarat | FPP + TPP | Kaki menyentuh tanah | ringan: lutut meredam; keras tanpa lari: jongkok dalam, ditahan, bangkit pelan dengan langkah penyeimbang (20-26 tick) | difilmkan |
+| Guling depan | FPP + TPP | Mendarat keras sambil berlari | badan menggulung di tanah lewat bahu lalu berdiri; FPP: pandangan menunduk lalu kembali (ikut setelan guncangan) | difilmkan |
+
 ## Zombie (tahap 5)
 
 | Nama | FPP/TPP | Pemicu | Durasi | Bisa diputus | T | Status |

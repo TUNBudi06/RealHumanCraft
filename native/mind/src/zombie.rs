@@ -6,7 +6,7 @@ use crate::tuning::*;
 pub const HEAD: usize = 3;
 /// Where (x y z), thinks it has held someone, which target it holds (-1 none), has lost its legs, is in water, block light.
 pub const ZOMBIE: usize = 8;
-/// Where, how hard it bleeds, lies on the floor, makes noise, sneaks.
+/// Where, how hard it bleeds, lies on the floor, how loud (0 to 1), sneaks (2 flat on the belly).
 pub const TARGET: usize = 7;
 /// Where, how far it reaches, 1 if it can be eaten.
 pub const SCENT: usize = 5;
@@ -30,7 +30,11 @@ fn far(a: &[f32], b: &[f32]) -> f32 {
 /// How strongly a zombie is drawn to someone: nearer is stronger, and nothing if it cannot notice them.
 fn notices(z: &[f32], t: &[f32]) -> Option<f32> {
     let d = far(z, t);
-    let sight = if t[6] > 0.0 { SEES_SNEAKING } else { SEES };
+    let sight = match t[6] as u8 {
+        0 => SEES,
+        1 => SEES_SNEAKING,
+        _ => SEES_PRONE,
+    };
     let reach = sight.max(HEARS * t[5]).max(SMELLS * t[3]);
     (d <= reach).then(|| d - 4.0 * t[3] - 4.0 * t[4])
 }
@@ -132,6 +136,11 @@ mod tests {
         assert_eq!(act(someone(15.0, 0.0, 0.0, 0.0)), Act::Chase as u8 as f32);
         assert_eq!(act(someone(15.0, 0.0, 0.0, 1.0)), Act::Wander as u8 as f32);
         assert_eq!(act(someone(30.0, 0.0, 1.0, 1.0)), Act::Chase as u8 as f32);
+        // A soft step carries less far, and someone flat is only seen close by.
+        assert_eq!(act(someone(12.0, 0.0, 0.05, 1.0)), Act::Wander as u8 as f32);
+        assert_eq!(act(someone(12.0, 0.0, 0.45, 1.0)), Act::Chase as u8 as f32);
+        assert_eq!(act(someone(7.0, 0.0, 0.0, 2.0)), Act::Wander as u8 as f32);
+        assert_eq!(act(someone(4.0, 0.0, 0.0, 2.0)), Act::Chase as u8 as f32);
         assert_eq!(act(someone(20.0, 1.0, 0.0, 1.0)), Act::Chase as u8 as f32);
     }
 

@@ -101,3 +101,14 @@ Tombol dan aturan klik kanan ada di KEYBINDS.md; daftar gerak di animations.md.
 - **Tali**: lead atau benang (tag `realhumancraft:ties_hands`). Tersimpan di save, pelan-pelan longgar. Untuk pemain: config server `tiePlayers`.
 
 Belum: borgol (menyusul), reputasi, penjara, dan saksi (tahap 10). Mob tidak mencengkeram atau melempar atas kemauannya sendiri. Belum dicoba dengan dua pemain sungguhan.
+
+# Tahap 7d (bagian pertama): jongkok, tiarap, lompat
+
+Tombol ada di KEYBINDS.md, daftar gerak di animations.md.
+
+- **Jongkok** menggantikan pose vanilla. Aturan sneak vanilla (berhenti di tepi, kotak badan, klik sambil jongkok) tetap.
+- **Langkah:** server menilai seberapa keras langkah dari tanah di bawahnya (wol, karpet, tanah, rumput: nyaris senyap kalau mengendap atau tiarap, teredam kalau berjalan tegak; kerikil, daun, kayu, air paling keras), jongkok atau tidak, zirah logam, pincang, dan terengah, lalu memberikannya ke pendengaran zombie yang sudah ada. Dihitung hanya untuk sasaran zombie, sekali tiap pikir.
+- **Tiarap** (`Prone`): server yang memutuskan; setinggi perenang sehingga muat di celah satu blok, dan tidak pernah berdiri ke langit-langit (juga setelah relog atau siuman). Berakhir saat mati, pingsan, rebah, menunggang, masuk air, elytra, dipegang atau diikat. Jauh lebih lambat, tidak bisa lompat, zombie baru melihatnya dari 5 blok, bidikan busur lebih lurus. Merayap dengan luka di lengan bawah, tulang kering, dada, atau perut: sakit, lebih lambat, berdarah lagi, dan di tanah atau kerikil bisa infeksi (perban mencegah dua yang terakhir).
+- **Lompat:** tinggi dan jauhnya tetap vanilla; kaki terluka menurunkan tinggi (sudah ada) dan sekarang juga sakit.
+
+Belum: memanjat tepian, bergelantungan, duduk, villager dan mob yang tiarap, pengalihan perhatian, baju kotor, ditarik kaki atau diinjak secara khusus saat tiarap. Kotak kena mob lain (`Hitboxes`) belum dirapikan untuk tiarap. Belum dicoba dengan dua pemain sungguhan.

@@ -1,7 +1,8 @@
 //! One body that stands, walks, lands and gets tired.
 
+use crate::crouch::{Body, Crouch, CROUCH_OUT};
 use crate::fall::{self, Fall, LIES};
-use crate::hobble::{Hobble, Legs, Step};
+use crate::hobble::{Hobble, Legs, Step, CRAWL, CRAWL_OUT};
 use crate::limbs::{reach, reach_down, stand};
 use crate::pose::Poser;
 use crate::spring::Spring;
@@ -37,6 +38,12 @@ impl Now<'_> {
     }
     fn strain(&self) -> f32 {
         self.0[24].clamp(0.0, 1.0)
+    }
+    fn crouch(&self) -> Body {
+        let v = self.velocity();
+        let worse = [self.0[26], self.0[27]];
+        let ground = [self.0[14], self.0[15]];
+        Body { kind: self.0[33], upright: self.0[1] > 0.0, speed: v[0].hypot(v[1]).min(0.2) * if v[0] < -0.01 { -1.0 } else { 1.0 }, ground, bad: worse, tired: (self.weak() + self.0[8]).min(1.0) }
     }
     fn hobbles(&self) -> Legs {
         Legs::read(&self.0[25..])
@@ -79,6 +86,8 @@ pub struct Mover {
     /// How much of a held breath is in the chest.
     held: Spring,
     hobble: Hobble,
+    crouch: Crouch,
+    in_air: bool,
 }
 
 impl Mover {
@@ -137,6 +146,7 @@ impl Mover {
         out[..20].iter_mut().for_each(|x| *x *= strength);
         self.reach(&now, strength, breath, out);
         self.hobble.crawl(&hobbles, v[0], input[5], [input[14], input[15]], breath, out);
+        self.crouch.tick(&now.crouch(), &mut out[CRAWL + CRAWL_OUT..CRAWL + CRAWL_OUT + CROUCH_OUT]);
         self.last = v;
     }
 
@@ -269,8 +279,11 @@ impl Mover {
             let loose = (0.35 + 0.65 * limp) * free;
             // Every step gives a limp arm another push.
             let step = limp * amount * (phase * 2.0).sin() * 6.0;
-            arm.pitch.step(0.0, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
-            arm.roll.step(out * breath * 0.8, spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
+            // In the air they swing forward and up, and out for balance on the way down.
+            let air = if now.on_ground() { 0.0 } else { free * (1.0 - limp) };
+            let (up, wide) = if now.0[4] > 0.0 { (-0.8, 0.15) } else { (-0.35, 0.6) };
+            arm.pitch.step(up * air, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
+            arm.roll.step(out * (breath * 0.8 + wide * air), spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
             arm.pitch.within(1.2);
             arm.roll.within(0.8);
             let forward = out * phase.cos();
@@ -296,12 +309,34 @@ impl Mover {
     }
 
     fn land(&mut self, now: &Now) {
+        let was = std::mem::replace(&mut self.in_air, !now.on_ground());
         if !now.on_ground() {
-            self.fell = self.fell.max(-now.velocity()[2]);
+            let up = now.velocity()[2];
+            // Minecraft has already left the ground: the gathering is blended into the take-off.
+            if !was && up > 0.2 {
+                self.dip.speed += JUMP_DIP;
+                for arm in &mut self.arms {
+                    arm.pitch.speed += JUMP_ARMS;
+                }
+                self.lean[0].speed += now.velocity()[0].max(0.0) * 4.0;
+            }
+            self.fell = self.fell.max(-up);
         } else {
             let fell = std::mem::take(&mut self.fell);
-            if fell > 0.2 {
-                self.dip.speed += fell.min(1.5) * LANDING;
+            let fell = fell.min(1.5);
+            let runs = now.velocity()[0] > ROLL_FROM.1 && now.hobbles().worse().1 < 0.2;
+            if fell > ROLL_FROM.0 && runs {
+                self.crouch.roll();
+            } else if fell > ROLL_FROM.0 {
+                // Hard on the feet: all the way down, and a stagger to one side.
+                self.crouch.land((fell - ROLL_FROM.0) / 0.6);
+                self.lean[1].speed += self.between((1.0, 2.0)) * if self.tilt > 0.0 { -1.0 } else { 1.0 };
+            } else if fell > 0.2 {
+                self.dip.speed += fell * LANDING;
+                self.lean[0].speed += fell * 3.0;
+                for arm in &mut self.arms {
+                    arm.pitch.speed -= fell * 7.0;
+                }
             }
         }
         self.dip.step(0.0, DIP, 0.0);
@@ -323,7 +358,9 @@ impl Mover {
             let swing = if side == 0 { 1.0 } else { -1.0 };
             // The leg without weight on it is a little loose.
             let rest = (self.shift.at * -swing).max(0.0) * 4.0;
-            let air = if now.on_ground() { 0.0 } else { KNEE_AIR * (1.0 - 0.4 * swing) };
+            // Tucked on the way up, reaching for the ground on the way down.
+            let tuck = if now.0[4] > 0.0 { 1.5 } else { 0.7 };
+            let air = if now.on_ground() { 0.0 } else { KNEE_AIR * tuck * (1.0 - 0.4 * swing) };
             let walk = amount * (0.12 + KNEE_SWING * (phase.sin() * swing).max(0.0));
             let extra = walk.max(air).max(rest) + self.fall.as_ref().map_or(0.0, |f| f.knee(side));
             let stride = swing * phase.cos() * SWING * amount;

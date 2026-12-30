@@ -41,6 +41,8 @@ final class Keys {
             new Action("drag", Senses.CARRY, Keys::reach, p -> PacketDistributor.sendToServer(new Carry.Ask(false))),
             new Action("lie", Senses.LIE, p -> Vitals.out(p) ? null : Vitals.get(p, Vitals.REST) > 0 ? "get_up" : "",
                     p -> PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(p, Vitals.REST) == 0))),
+            new Action("prone", Senses.PRONE, p -> Vitals.down(p) || Vitals.out(p) || p.isPassenger() ? null : Prone.down(p) ? "rise" : "",
+                    p -> PacketDistributor.sendToServer(new Prone.Ask(0))),
             new Action("wipe", OnLens.WIPE, p -> OnLens.bloodied() && !Vitals.out(p) ? "wipe" : null, p -> OnLens.wipe(p)),
             // Only tips are left: nothing to show, but the server says what is needed.
             new Action("tips", Senses.GRAB, p -> Stuck.of(p).isEmpty() ? null : "", p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
@@ -54,7 +56,35 @@ final class Keys {
     static String last = "";
     static int ran;
 
+    /** Which side keys are down, and when each was pressed last. */
+    private static final boolean[] held = new boolean[2];
+    private static final long[] tapped = new long[2];
+
+    /** A side key tapped twice rolls someone who lies on their belly. */
+    private static void roll(Minecraft mc) {
+        var keys = new KeyMapping[] {mc.options.keyLeft, mc.options.keyRight};
+        long now = mc.player.level().getGameTime();
+        for (int i = 0; i < 2; i++) {
+            boolean down = keys[i].isDown();
+            if (down && !held[i] && Prone.flat(mc.player)) {
+                if (now - tapped[i] <= TWICE) {
+                    int side = i == 0 ? -1 : 1;
+                    PacketDistributor.sendToServer(new Prone.Ask(side));
+                    // The player's own movement is the client's to decide.
+                    var left = net.minecraft.world.phys.Vec3.directionFromRotation(0, mc.player.getYRot() - 90);
+                    mc.player.addDeltaMovement(left.scale(-side * ROLL_PUSH));
+                    tapped[i] = 0;
+                } else tapped[i] = now;
+            }
+            held[i] = down;
+        }
+    }
+
+    private static final int TWICE = 6;
+    private static final double ROLL_PUSH = 0.25;
+
     static void tick(Minecraft mc) {
+        roll(mc);
         List<Object> pressed = new ArrayList<>();
         // Drained all together, so none of the others on a key fires later.
         for (var a : ALL) while (a.key.consumeClick()) if (!pressed.contains(a.key.getKey())) pressed.add(a.key.getKey());

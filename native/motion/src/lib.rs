@@ -1,6 +1,7 @@
 //! What makes a body look alive between its recorded animations: breath, weight, swing, feet on uneven ground and a
 //! hand that finds its target. Only for the eye; the server never sees any of it.
 
+mod crouch;
 mod fall;
 mod gait;
 mod hobble;
@@ -23,8 +24,8 @@ use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 33;
-pub const OUTPUT: usize = hobble::CRAWL + hobble::CRAWL_OUT;
+pub const INPUT: usize = 34;
+pub const OUTPUT: usize = hobble::CRAWL + hobble::CRAWL_OUT + crouch::CROUCH_OUT;
 
 /// Everyone in view, by the number of their entity.
 #[derive(Default)]

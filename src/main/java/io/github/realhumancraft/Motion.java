@@ -24,6 +24,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -34,7 +35,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 33, OUTPUT = 49;
+    static final int INPUT = 34, OUTPUT = 64;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -47,6 +48,8 @@ public final class Motion {
     /** How far ahead of the middle of the body the hands of someone on the belly find the ground, in blocks. */
     private static final double AHEAD = 0.75;
     private static final float HIP = 12;
+    /** From which of Rust's numbers on someone low on the legs is described; see native/motion/src/crouch.rs. */
+    private static final int CROUCH = 52;
     /** Where Minecraft puts the feet of a model, in blocks. */
     private static final float FEET = 1.501f;
 
@@ -54,6 +57,12 @@ public final class Motion {
     private record Moves(float[] before, float[] now, boolean left, float health) {
         float at(int i, float partial) {
             return Mth.lerp(partial, before[i], now[i]);
+        }
+
+        /** The angle of a roll goes on forward into the 0 that ends it. */
+        float rolled(float partial) {
+            float from = before[CROUCH + 4];
+            return from + (float) Math.IEEEremainder(now[CROUCH + 4] - from, Math.PI * 2) * partial;
         }
     }
 
@@ -129,9 +138,11 @@ public final class Motion {
                 Vitals.limp(body, "right"), Vitals.limp(body, "left"), aims || body.swinging && rightHand ? 1 : 0, aims || body.swinging && !rightHand ? 1 : 0));
         boolean stands = upright && body.onGround() && !body.isBaby() && dx * dx + dz * dz < 1e-4;
         var gait = Gait.of(body);
-        boolean crawls = gait.way().low() && body.isAlive() && !Vitals.down(body) && !body.isInWater() && !body.isPassenger() && !body.isSleeping();
-        to.add(crawls ? ahead(body, yaw, -FOOT * 2) : stands ? ground(body, yaw, -FOOT) : 0);
-        to.add(crawls ? ahead(body, yaw, FOOT * 2) : stands ? ground(body, yaw, FOOT) : 0);
+        var way = Prone.flat(body) && body.getPose() == Pose.SWIMMING ? Gait.Way.CRAWL : gait.way();
+        boolean crawls = way.low() && body.isAlive() && !Vitals.down(body) && !body.isInWater() && !body.isPassenger() && !body.isSleeping();
+        boolean feels = stands || upright && body.onGround() && body.isCrouching();
+        to.add(crawls ? ahead(body, yaw, -FOOT * 2) : feels ? ground(body, yaw, -FOOT) : 0);
+        to.add(crawls ? ahead(body, yaw, FOOT * 2) : feels ? ground(body, yaw, FOOT) : 0);
         var hand = hand(body, player, yaw);
         if (hand == null) to.addAll(FloatArrayList.of(0, 0, 0, 0));
         else to.addAll(FloatArrayList.of(hand.which, hand.at.x + (hand.which % 2 == 0 ? -5 : 5), hand.at.y - 2, hand.at.z));
@@ -140,9 +151,11 @@ public final class Motion {
         to.add(falls ? (body.isAlive() ? 1 : 2) + 10 * Ragdolls.manner(body).ordinal() : Ragdolls.of(body) != null ? 3 : 0);
         to.add(body.isAlive() ? Vitals.get(body, "vital.weak") : 0);
         to.add(Works.strain(body));
-        to.addAll(FloatArrayList.of(gait.way().low() && !crawls ? 0 : gait.way().ordinal(), gait.right(), gait.left(), Gait.crutch(body),
+        to.addAll(FloatArrayList.of(way.low() && !crawls ? 0 : way.ordinal(), gait.right(), gait.left(), Gait.crutch(body),
                 Vitals.armLost(body, HumanoidArm.RIGHT) ? 1 : 0, Vitals.armLost(body, HumanoidArm.LEFT) ? 1 : 0));
         knock(body, player, to);
+        // Creeping, half down with a weapon up, or on the knees on the way to the belly.
+        to.add(Prone.kneeling(body) ? 3 : player == null || !body.isCrouching() ? 0 : FightingView.weight(body) > 0.5f ? 2 : 1);
     }
 
     /**
@@ -240,9 +253,29 @@ public final class Motion {
             pose.scale(-1, -1, 1);
             pose.translate(0, -FEET, 0);
         }
-        pose.mulPose(Axis.YP.rotation(low * o.at(CRAWL + 16, partial)));
+        float rolls = 0;
+        var prone = body.getExistingData(Prone.TYPE).orElse(null);
+        if (prone != null && prone.rolled() > 0) {
+            float t = (body.level().getGameTime() - prone.rolled() + partial) / Prone.ROLLS;
+            if (t > 0 && t < 1) rolls = prone.side() * Mth.TWO_PI * t * t * (3 - 2 * t);
+        }
+        // A body on its side is wider than one on its belly is thick.
+        pose.translate(0, 0, 0.12f * Math.abs(Mth.sin(rolls)));
+        pose.mulPose(Axis.YP.rotation(low * o.at(CRAWL + 16, partial) + rolls));
         m.head.xRot = Mth.lerp(low, m.head.xRot, o.at(CRAWL + 15, partial) + 0.6f * (float) Math.toRadians(body.getXRot()));
         m.body.yRot = Mth.lerp(low, m.body.yRot, o.at(CRAWL + 17, partial));
+        // Propped on the forearms: the chest comes up off the hips, and head and shoulders with it.
+        float up = o.at(CRAWL + 20, partial) * (1 - Math.abs(Mth.sin(rolls / 2)));
+        if (up > 0.001f) {
+            float neck = HIP * (1 - Mth.cos(up)), back = HIP * Mth.sin(up);
+            m.head.y = m.body.y = Mth.lerp(low, m.body.y, neck);
+            m.head.z = m.body.z = Mth.lerp(low, m.body.z, back);
+            m.body.xRot = Mth.lerp(low, m.body.xRot, -up);
+            for (var arm : new ModelPart[] {m.rightArm, m.leftArm}) {
+                arm.y = Mth.lerp(low, arm.y, neck + 2 * Mth.cos(up));
+                arm.z = Mth.lerp(low, arm.z, back - 2 * Mth.sin(up));
+            }
+        }
         float strikes = Mth.sin(body.getAttackAnim(partial) * Mth.PI);
         for (int i = 0; i < 2; i++) {
             var arm = i == 0 ? m.rightArm : m.leftArm;
@@ -254,10 +287,48 @@ public final class Motion {
             arm.zRot = Mth.lerp(low, arm.zRot, o.at(a + 2, partial));
             PartPoser.bend(arm, Mth.lerp(low, PartPoser.bendOf(arm), -o.at(a + 3, partial)));
             leg.xRot = Mth.lerp(low, leg.xRot, o.at(l, partial));
-            leg.yRot = Mth.lerp(low, leg.yRot, 0);
+            leg.yRot = Mth.lerp(low, leg.yRot, o.at(CRAWL + 18 + i, partial));
             leg.zRot = Mth.lerp(low, leg.zRot, o.at(l + 1, partial));
             PartPoser.bend(leg, Mth.lerp(low, PartPoser.bendOf(leg), o.at(l + 2, partial)));
         }
+        if (rolls != 0) {
+            // Arms over the head, legs together.
+            for (var arm : new ModelPart[] {m.rightArm, m.leftArm}) {
+                arm.xRot = -2.9f;
+                arm.yRot = arm.zRot = 0;
+                PartPoser.bend(arm, -0.2f);
+            }
+            for (var leg : new ModelPart[] {m.rightLeg, m.leftLeg}) {
+                leg.xRot = leg.yRot = leg.zRot = 0;
+                PartPoser.bend(leg, 0);
+            }
+        } else if (body.isUsingItem()) {
+            aim(body, m, low);
+        }
+    }
+
+    /**
+     * On the elbows with something in use. A bow or the like is held straight ahead where one looks, rolled on its side
+     * to clear the ground, and the other hand draws to the cheek; anything else comes to the mouth.
+     */
+    private static void aim(LivingEntity body, HumanoidModel<?> m, float low) {
+        boolean right = body.getMainArm() == HumanoidArm.RIGHT == (body.getUsedItemHand() == InteractionHand.MAIN_HAND);
+        var use = body.getUseItem().getUseAnimation();
+        boolean shoots = use == UseAnim.BOW || use == UseAnim.CROSSBOW || use == UseAnim.SPEAR;
+        var holds = right ? m.rightArm : m.leftArm;
+        var draws = right ? m.leftArm : m.rightArm;
+        float side = right ? 1 : -1, look = Mth.clamp((float) Math.toRadians(body.getXRot()), -1.2f, 0.1f);
+        var hand = shoots ? draws : holds;
+        float inward = shoots ? -0.7f * side : 0.7f * side;
+        hand.xRot = Mth.lerp(low, hand.xRot, -1.77f);
+        hand.yRot = Mth.lerp(low, hand.yRot, 0);
+        hand.zRot = Mth.lerp(low, hand.zRot, inward);
+        PartPoser.bend(hand, Mth.lerp(low, PartPoser.bendOf(hand), -2.3f));
+        if (!shoots) return;
+        holds.xRot = Mth.lerp(low, holds.xRot, look - Mth.PI);
+        holds.yRot = Mth.lerp(low, holds.yRot, 1.3f * side);
+        holds.zRot = Mth.lerp(low, holds.zRot, 0);
+        PartPoser.bend(holds, Mth.lerp(low, PartPoser.bendOf(holds), 0));
     }
 
     /** After every other animation: the last touch before the model is drawn. */
@@ -267,6 +338,8 @@ public final class Motion {
         if (o == null || PartPoser.drawingRagdoll()) return;
         float breath = o.at(0, partial), tilt = o.at(1, partial), lean = o.at(2, partial), side = o.at(3, partial) + tilt * 0.5f;
         m.body.zScale = 1 + breath;
+        boolean sneaks = m.crouching && body instanceof AbstractClientPlayer;
+        if (sneaks) stoodUp(m);
         m.body.xScale = 1 + breath * 0.4f;
         // All of the upper body turns around the hips, which move over the leg that carries it.
         for (var part : new ModelPart[] {m.head, m.body, m.rightArm, m.leftArm}) around(part, lean, side, -HIP * tilt);
@@ -297,8 +370,12 @@ public final class Motion {
             leg.xRot += o.at(15 + i * 2, partial);
             PartPoser.bend(leg, o.at(16 + i * 2, partial) + (keyed == null ? 0 : Reactions.bend(keyed, i == 0 ? "rightLeg" : "leftLeg", partial)));
         }
+        // How far Minecraft has turned a player onto the belly, out of water.
+        float turns = body instanceof AbstractClientPlayer && !body.isInWater() && !body.isFallFlying() ? body.getSwimAmount(partial) : 0;
+        crouch(body, m, o, pose, sneaks ? 2 : 0, 1 - turns, partial);
         float low = o.at(CRAWL, partial);
         if (low > 0.005f) crawl(body, m, o, pose, low, partial);
+        if (turns > 0) overKnees(m, turns);
         Works.arms(body, m, partial);
         Works.flinch(body, m);
         Works.move(body, pose);
@@ -312,6 +389,103 @@ public final class Motion {
             p.rightPants.copyFrom(p.rightLeg);
             p.leftPants.copyFrom(p.leftLeg);
         }
+    }
+
+    /** Takes Minecraft's own sneaking off again, so that there is only one. */
+    private static void stoodUp(HumanoidModel<?> m) {
+        m.body.xRot -= 0.5f;
+        m.head.y -= 4.2f;
+        m.body.y -= 3.2f;
+        m.rightArm.y -= 3.2f;
+        m.leftArm.y -= 3.2f;
+        for (var leg : new ModelPart[] {m.rightLeg, m.leftLeg}) {
+            leg.y -= 0.2f;
+            leg.z -= 4;
+        }
+    }
+
+    /** On the way between the knees and the belly, over hands and knees. */
+    private static void overKnees(HumanoidModel<?> m, float turns) {
+        float bent = 4 * turns * (1 - turns);
+        for (int i = 0; i < 2; i++) {
+            var arm = i == 0 ? m.rightArm : m.leftArm;
+            arm.xRot = Mth.lerp(bent, arm.xRot, -1.7f);
+            PartPoser.bend(arm, Mth.lerp(bent, PartPoser.bendOf(arm), -0.6f));
+            var leg = i == 0 ? m.rightLeg : m.leftLeg;
+            leg.xRot = Mth.lerp(bent, leg.xRot, -0.6f);
+            PartPoser.bend(leg, Mth.lerp(bent, PartPoser.bendOf(leg), 1.5f));
+        }
+    }
+
+    /**
+     * Low on the legs. Minecraft draws whoever sneaks {@code sunk} pixels further down, so that much less is done here
+     * and the feet stay on the ground.
+     */
+    private static void crouch(LivingEntity body, HumanoidModel<?> m, Moves o, PoseStack pose, float sunk, float keeps, float partial) {
+        float w = o.at(CROUCH, partial) * keeps, drop = o.at(CROUCH + 1, partial) * keeps;
+        if (w <= 0.001f && sunk == 0) return;
+        float lean = o.at(CROUCH + 2, partial) * keeps, back = o.at(CROUCH + 3, partial) * keeps, tilt = o.at(CROUCH + 5, partial), reach = o.at(CROUCH + 10, partial) * keeps, out = o.at(CROUCH + 11, partial);
+        m.head.xRot += 0.45f * reach;
+        for (var part : new ModelPart[] {m.head, m.body, m.rightArm, m.leftArm}) {
+            around(part, lean, tilt, 0);
+            part.y += drop - sunk;
+            part.z += back;
+        }
+        m.body.xRot += lean;
+        m.body.zRot += tilt;
+        m.head.zRot += tilt * 0.4f;
+        for (int i = 0; i < 2; i++) {
+            var arm = i == 0 ? m.rightArm : m.leftArm;
+            arm.xRot = Mth.lerp(reach, arm.xRot, -0.45f);
+            arm.zRot += (i == 0 ? out : -out) * keeps;
+            PartPoser.bend(arm, Mth.lerp(reach, PartPoser.bendOf(arm), -0.5f));
+            var leg = i == 0 ? m.rightLeg : m.leftLeg;
+            leg.y = HIP + drop - sunk;
+            leg.z = back;
+            leg.xRot = Mth.lerp(w, leg.xRot, o.at(CROUCH + 6 + i * 2, partial));
+            leg.yRot *= 1 - w;
+            PartPoser.bend(leg, Mth.lerp(w, PartPoser.bendOf(leg), o.at(CROUCH + 7 + i * 2, partial)));
+        }
+        float angle = o.rolled(partial);
+        var mc = Minecraft.getInstance();
+        if (angle != 0 && !(body == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson())) tumble(m, pose, angle, sunk);
+    }
+
+    /**
+     * Once around, forward and a little over one shoulder, about the middle of the tucked body, which goes up and down
+     * just so much that its lowest point stays on the ground.
+     */
+    private static void tumble(HumanoidModel<?> m, PoseStack pose, float angle, float sunk) {
+        var leg = m.rightLeg;
+        float thigh = leg.xRot, shin = thigh + PartPoser.bendOf(leg), knee = leg.y + HIP / 2 * Mth.cos(thigh), ahead = leg.z + HIP / 2 * Mth.sin(thigh);
+        // Head, neck, hips, knees and feet: down, back, and how thick the body is there.
+        float[][] points = {
+                {m.head.y - 4 * Mth.cos(m.head.xRot), m.head.z - 4 * Mth.sin(m.head.xRot), 4.5f}, {m.head.y, m.head.z, 2},
+                {leg.y, leg.z, 2.5f}, {knee, ahead, 2}, {knee + HIP / 2 * Mth.cos(shin), ahead + HIP / 2 * Mth.sin(shin), 0}};
+        float down = 0, back = 0, lowest = -100;
+        for (var p : points) {
+            down += p[0] / points.length;
+            back += p[1] / points.length;
+        }
+        for (var p : points) lowest = Math.max(lowest, down + (p[0] - down) * Mth.cos(angle) - (p[1] - back) * Mth.sin(angle) + p[2]);
+        pose.mulPose(Axis.YP.rotation(0.35f * Mth.sin(angle / 2)));
+        pose.translate(0, (down - (lowest - (24 - sunk))) / 16, back / 16);
+        pose.mulPose(Axis.XP.rotation(angle));
+        pose.translate(0, -down / 16, -back / 16);
+    }
+
+    /** How far around someone is in a roll after a hard landing, in radians, 0 outside one. */
+    static float rolled(LivingEntity body, float partial) {
+        var o = moves.get(body.getId());
+        return o == null ? 0 : o.rolled(partial);
+    }
+
+    /** How far down the head of someone crouching has come, in pixels, and how far back, for what is drawn over it. */
+    static float[] crouched(LivingEntity body) {
+        var o = moves.get(body.getId());
+        if (o == null) return new float[] {3, 0};
+        float lean = o.now[CROUCH + 2];
+        return new float[] {o.now[CROUCH + 1] + HIP * (1 - Mth.cos(lean)) - 2, o.now[CROUCH + 3] - HIP * Mth.sin(lean)};
     }
 
     /** The moment of the picture that is being drawn. */
