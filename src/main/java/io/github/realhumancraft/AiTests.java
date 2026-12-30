@@ -1425,7 +1425,7 @@ public final class AiTests {
                 () -> "still about" + ServerTests.where(fish));
     }
 
-    /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. */
+    /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. The first to run is slow, Java being cold. */
     @GameTestGenerator
     public static Collection<TestFunction> aiBench() {
         List<TestFunction> tests = new ArrayList<>();

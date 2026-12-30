@@ -94,7 +94,7 @@ Drowned, phantom, blaze, ghast, vex, slime, magma cube, silverfish, dan endermit
 - **Silverfish:** memanggil yang bersembunyi sesudah dipukul, masuk ke batu kalau menganggur (sedetik sesudah diambil alih).
 - Mob yang badannya lebih dari 8 blok (skala besar) tetap vanilla, supaya Rust tidak menolak seluruh kumpulan.
 
-**Waktu tick 100 mob campur.** Pemeriksaan garis lurus di `drive.rs` sekarang melihat tiap sel sekali: `RustAi.tick` turun dari 0,68-0,82 ms ke 0,58-0,70 ms (tiga kali jalan). Tick utuh masih lebih lambat dari vanilla: 3,5-3,9 ms lawan 2,3-2,6 ms (sebelumnya 3,1-3,7 lawan 2,8-3,3); deraunya besar. Pengukuran per bagian: MIND 0,81 lawan 0,07 (AI vanilla tidak ikut terhitung di sana) dan FALLEN 0,40 lawan 0,24; sisanya belum terurai. Pada 300 dan 500 mob Rust tetap lebih cepat (5,2 lawan 6,7; 7,8-8,6 lawan 11,6-12,2).
+**Waktu tick 100 mob campur.** Dulu tercatat Rust lebih lambat dari vanilla. Itu salah ukur: ukuran itu selalu berjalan pertama, saat Java belum panas. Dengan urutan lain (tiga kali jalan): Rust 2,3-2,9 ms, vanilla 2,8-2,9 ms. Pada 300: 4,9-5,2 lawan 6,6-6,9. Pada 500: 9,1-9,2 lawan 10,4-11,5. Ukuran yang berjalan pertama jangan dipercaya.
 
 **Masih lemah:** blaze tidak terbang di jalur 3D (ia berjalan dan naik seperti vanilla); vex dan phantom tanpa jalur.
 
