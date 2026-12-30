@@ -58,12 +58,32 @@ final class GoreScenes {
                 DevChecks.STRIKE + words);
     }
 
+    /** Five hundred swords on the ground in view, to see what drawing them costs. */
+    private static String[] heap() {
+        String[] all = new String[501];
+        for (int i = 0; i < 500; i++) {
+            all[i] = String.format(Locale.ROOT, "summon item ~%.2f ~0.3 ~%.2f {PickupDelay:999,Item:{id:\"minecraft:iron_sword\"}}", (i % 25 - 12) * 0.45, 2.5 + (i / 25) * 0.5);
+        }
+        all[500] = "low";
+        return all;
+    }
+
+    /** Items hung in the air, as an item frame draws them. */
+    private static String[] row3d(double far, String... items) {
+        String[] all = new String[items.length];
+        for (int i = 0; i < items.length; i++) {
+            all[i] = String.format(Locale.ROOT, "summon item_display ~%.2f ~1.45 ~%.2f {item:{id:\"minecraft:%s\",count:1},item_display:\"fixed\",transformation:{left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f],translation:[0f,0f,0f],scale:[0.6f,0.6f,0.6f]}}",
+                    (items.length - 1) * 0.33 - i * 0.66, far, items[i]);
+        }
+        return all;
+    }
+
     /** How one moves oneself, seen from the side: what is held, a script of keys, and what is set up before. */
     private static Scene moves(String name, int ticks, String what, String words, String... before) {
         List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival",
                 "item replace entity @s weapon.mainhand with " + what,
                 // Whoever goes somewhere needs more room to be seen in.
-                "summon armor_stand " + (name.equals("crawl_top") ? "~-2.8 ~1.7 ~1.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,34f]}" : (name.equals("jump_run") || name.equals("land_roll") ? "~-7 ~1 ~5" : "~-3.4 ~0.3 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,6f]}")));
+                "summon armor_stand " + (name.equals("crawl_top") ? "~-2.8 ~1.7 ~1.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,34f]}" : (name.equals("jump_run") || name.equals("land_roll") ? "~-7 ~1 ~5" : name.startsWith("side_") ? "~-2.2 ~1.1 ~0.6" : "~-3.4 ~0.3 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,6f]}")));
         all.addAll(List.of(before));
         all.add(DevChecks.STRIKE + words);
         return new Scene("fight_" + name, ticks, all.toArray(String[]::new));
@@ -166,6 +186,19 @@ final class GoreScenes {
             own("drink", 20, DevChecks.USE + "minecraft:potion"),
             own("block", 20, held("cobblestone")), own("torch_left", 20, left("torch")), own("bucket", 20, held("water_bucket")),
             own("rod", 20, held("fishing_rod")), own("brush", 20, held("brush")), own("horn", 24, DevChecks.USE + "minecraft:goat_horn"),
+            // The 3D weapons and tools: in either hand, side by side, on the ground and in the slots.
+            moves("side_sword", 14, "minecraft:iron_sword", "w"), moves("side_axe", 14, "minecraft:iron_axe", "w"), moves("side_pick", 14, "minecraft:iron_pickaxe", "w"), moves("side_mace", 14, "minecraft:mace", "w"),
+            moves("side_crossbow", 14, "minecraft:crossbow", "w"),
+            own("item_axe", 20, held("iron_axe"), left("iron_sword")), own("item_shovel", 20, held("iron_shovel"), left("iron_pickaxe")),
+            own("item_hoe", 20, held("iron_hoe"), left("mace")), own("item_shears", 20, held("shears"), left("flint_and_steel")),
+            own("item_arrow", 20, held("arrow"), left("torch")), own("item_bow", 7, QUIVER, DevChecks.USE + "minecraft:bow"),
+            own("item_row", 20, row3d(2.1, "wooden_sword", "stone_sword", "iron_sword", "golden_sword", "diamond_sword", "netherite_sword")),
+            own("item_row2", 20, row3d(1.9, "iron_axe", "iron_pickaxe", "iron_shovel", "iron_hoe", "mace", "trident")),
+            own("item_row3", 20, row3d(1.9, "bow", "crossbow", "arrow", "shears", "flint_and_steel", "fishing_rod", "torch")),
+            own("item_ground", 40, "down", "summon item ~-1 ~0.3 ~1.6 {PickupDelay:999,Item:{id:\"minecraft:iron_sword\"}}", "summon item ~ ~0.3 ~1.4 {PickupDelay:999,Item:{id:\"minecraft:iron_axe\"}}",
+                    "summon item ~1 ~0.3 ~1.6 {PickupDelay:999,Item:{id:\"minecraft:bow\"}}", "item replace entity @s hotbar.1 with minecraft:diamond_sword", "item replace entity @s hotbar.2 with minecraft:trident",
+                    "item replace entity @s hotbar.3 with minecraft:crossbow", "item replace entity @s hotbar.4 with minecraft:golden_pickaxe", "item replace entity @s hotbar.5 with minecraft:torch"),
+            new Scene("crowd_items", 300, java.util.stream.Stream.concat(java.util.stream.Stream.of("close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal"), java.util.Arrays.stream(heap())).toArray(String[]::new)),
             own("walk", 24, held("iron_sword"), "walk"), own("run", 24, "run"), own("sneak", 20, held("iron_sword"), "sneak"),
             own("swim", 40, "swim"),
             own("wheelchair", 30, "chair sit iron", "forward"), own("wheelchair_down", 30, "chair sit iron"), own("wheelchair_push_down", 30, "chair push iron", "forward"),

@@ -77,6 +77,7 @@ public final class RealHumanCraftClient {
         modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
+        ItemPack.register(modBus);
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
         NeoForge.EVENT_BUS.addListener(HandsView::use);

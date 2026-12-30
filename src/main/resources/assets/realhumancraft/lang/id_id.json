@@ -814,5 +814,6 @@
   "realhumancraft.configuration.throwLine.full": "Penuh",
   "realhumancraft.configuration.tiePlayers": "Pemain bisa diikat",
   "realhumancraft.configuration.throwLine.tooltip": "Garis lintasan selama ancang-ancang; hanya kamu yang melihat",
-  "realhumancraft.configuration.tiePlayers.tooltip": "Apakah pemain yang pingsan atau dicekal bisa diikat tangannya"
+  "realhumancraft.configuration.tiePlayers.tooltip": "Apakah pemain yang pingsan atau dicekal bisa diikat tangannya",
+  "realhumancraft.pack.item_models": "RealHumanCraft: senjata dan alat 3D"
 }

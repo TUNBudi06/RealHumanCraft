@@ -48,7 +48,7 @@ Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); 
 
 - 7c: melempar, gulat, cekik, pukulan penghabisan (`Fighting.press`).
 - 7d: jongkok, tiarap, duduk, panjat.
-- 7e: item 3D. Tahap ini memakai model item yang ada.
+- 7e: item 3D. Irisan pertama (senjata dan alat vanilla) ada di bagian 7e di bawah.
 - Menyarungkan senjata belum ada, hanya mencabut.
 - Kuda-kuda manual hanya terlihat di layar sendiri; orang lain melihat yang otomatis.
 - Serangan vanilla pemain ke makhluk bertubuh hanya lewat bilah. Mod yang memanggil `Player.attack` sendiri akan ditolak, kecuali fake player.
@@ -123,3 +123,15 @@ Hanya pemain. Tombol ada di KEYBINDS.md, gerak di animations.md, logika di `Perc
 - Server yang memutuskan; klien pemain mengikuti jalur yang sama dari angka yang sama.
 
 Belum: villager memanjat atau duduk sendiri (juga mengobrol dan makan sambil duduk), klik kanan untuk duduk, bertumpu ke dinding atau kursi, menghadap selain empat arah, tepi di sudut luar (geser berhenti di ujung), kaki yang benar-benar menyentuh tonjolan blok. Duduk di tepi hanya menggeser gambar badan, kotak badannya tetap di tempat berdiri. Belum dicoba di server terpisah dengan jeda jaringan dan belum dengan dua pemain.
+
+# Tahap 7e (irisan pertama): senjata dan alat vanilla dalam 3D
+
+Pedang, kapak, beliung, sekop, cangkul (keenam bahan), trisula, gada, busur, busur silang, panah, gunting, pemantik, joran, dan obor tampil 3D di tangan, di tanah, dilempar, tertancap, di bingkai, dan di kepala. Inventaris dan hotbar tetap memakai ikon datar.
+
+- **Pembuat:** `python3 art-source/items3d.py` menulis model dan tekstur (digambar sendiri) ke `src/main/resources/resourcepacks/item_models`. Jangan diedit tangan.
+- **Bentuk:** tiap model berbaring di tempat gambar datar vanilla (pegangan, panjang, bidang, transformasi tampilan sama), jadi pose, sapuan bilah, jangkauan, lemparan, dan senjata tertancap tidak berubah.
+- **Paket resource:** dinyalakan sekali saat pertama jalan (catatan di `config/realhumancraft-item-models.seen`); pemain mematikannya di layar paket resource. Paket lain yang membawa model item ini menang. Paket yang hanya mengganti tekstur hanya mengubah ikon.
+- **Tanah:** model tanah lebih sederhana (sekitar 40 sisi). Dengan 500 pedang besi di tanah, semuanya terlihat (satu kali ukur, 1280x720, dua klien berjalan bersamaan): tanpa Sodium 134 FPS (vanilla 116), dengan Sodium dan Iris 396 FPS (vanilla 504). Atlas blok tetap 1024x512.
+- **Trisula di tangan** memakai model 3D bawaan Minecraft; model mod ini untuk di tanah, bingkai, dan tertancap.
+
+Belum: makanan, buku, ember, item mod, fisika item di tanah, item di rak, instancing, ikon datar untuk yang sangat jauh, bagian item yang bergerak, ukur FPS dengan 50 villager pemegang alat.

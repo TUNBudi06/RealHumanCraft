@@ -330,7 +330,9 @@ public final class OwnBody {
             var stack = player.getMainArm() == HumanoidArm.LEFT == left ? player.getMainHandItem() : player.getOffhandItem();
             // The trident stands furthest out of all.
             float in = Math.max(0, 0.56f - 0.2f * mc.getWindow().getWidth() / mc.getWindow().getHeight()) + (stack.getUseAnimation() == UseAnim.SPEAR ? 0.2f : 0);
-            boolean cube = mc.getItemRenderer().getModel(stack, player.level(), player, 0).isGui3d();
+            var model = mc.getItemRenderer().getModel(stack, player.level(), player, 0);
+            // Not the weapons drawn in 3D: those lie as flat pictures do, and are lit as such.
+            boolean cube = model.isGui3d() && (model.isCustomRenderer() || model.usesBlockLight());
             pose.translate(left ? in : -in, cube ? 0.2f : 0.08f, 0);
         }
         pose.last().pose().getTranslation(anchors[left ? 1 : 0]).rotate(camera.rotation().conjugate(new Quaternionf()));

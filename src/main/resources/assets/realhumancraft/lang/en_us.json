@@ -814,5 +814,6 @@
   "realhumancraft.configuration.throwLine.full": "Whole line",
   "realhumancraft.configuration.tiePlayers": "Players can be tied",
   "realhumancraft.configuration.throwLine.tooltip": "The line a throw will fly while winding up; only you see it",
-  "realhumancraft.configuration.tiePlayers.tooltip": "Whether players who are knocked out or held can have their hands tied"
+  "realhumancraft.configuration.tiePlayers.tooltip": "Whether players who are knocked out or held can have their hands tied",
+  "realhumancraft.pack.item_models": "RealHumanCraft: 3D weapons and tools"
 }

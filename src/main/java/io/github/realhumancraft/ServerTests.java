@@ -88,6 +88,39 @@ public final class ServerTests {
 
     /** Fails every part of Rust on purpose: each must answer with a code, and the game must go on with the fallback. */
     /** The serum early on, and the test that shows it. */
+    /** The resource pack that art-source/items3d.py draws: a model for each item, its own textures there, legal boxes. */
+    @GameTest(template = "empty")
+    public static void theWeaponModelsAreWhole(GameTestHelper test) {
+        var names = new java.util.ArrayList<>(java.util.List.of("mace", "trident", "bow", "bow_pulling_0", "bow_pulling_1", "bow_pulling_2", "crossbow", "crossbow_pulling_0",
+                "crossbow_pulling_1", "crossbow_pulling_2", "crossbow_arrow", "crossbow_firework", "arrow", "shears", "flint_and_steel", "fishing_rod", "fishing_rod_cast", "torch"));
+        for (var material : new String[] {"wooden", "stone", "iron", "golden", "diamond", "netherite"}) {
+            for (var kind : new String[] {"sword", "axe", "pickaxe", "shovel", "hoe"}) names.add(material + "_" + kind);
+        }
+        var pack = "/resourcepacks/item_models/assets/";
+        for (var name : names) {
+            var in = ServerTests.class.getResourceAsStream(pack + "minecraft/models/item/" + name + ".json");
+            test.assertTrue(in != null, "no model for " + name);
+            var whole = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in)).getAsJsonObject();
+            var base = whole.getAsJsonObject("base");
+            for (var texture : base.getAsJsonObject("textures").entrySet()) {
+                var id = texture.getValue().getAsString().split(":");
+                // Minecraft's own icons are not on a server.
+                test.assertTrue(id[0].equals("minecraft") || ServerTests.class.getResource(pack + id[0] + "/textures/" + id[1] + ".png") != null, name + " lacks " + texture.getValue());
+            }
+            var boxes = base.getAsJsonArray("elements").deepCopy();
+            boxes.addAll(whole.getAsJsonObject("perspectives").getAsJsonObject("ground").getAsJsonArray("elements"));
+            for (var one : boxes) {
+                var element = one.getAsJsonObject();
+                for (var end : new String[] {"from", "to"}) {
+                    for (var at : element.getAsJsonArray(end)) test.assertTrue(at.getAsDouble() >= -16 && at.getAsDouble() <= 32, name + " reaches " + at);
+                }
+                var turn = element.getAsJsonObject("rotation");
+                test.assertTrue(turn == null || Math.abs(turn.get("angle").getAsDouble()) <= 45 && turn.get("angle").getAsDouble() % 22.5 == 0, name + " turns " + turn);
+            }
+        }
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "bites3")
     public static void theSerumCuresAnEarlyInfection(GameTestHelper test) {
         var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
