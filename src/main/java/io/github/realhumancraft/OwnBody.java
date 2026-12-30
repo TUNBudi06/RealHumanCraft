@@ -37,6 +37,7 @@ public final class OwnBody {
     private static final float EYE_UP = 4, EYE_AHEAD = 4.2f;
     /** Pixels the camera draws back while the arms fight. */
     private static final float FIGHT_BACK = 5.5f;
+    private static final float WALL_BACK = 8;
     /** Seconds in which the calm head catches up with the moving one, and how far the crosshair's ray may move. */
     private static final double CALM = 0.15, ASIDE = 0.6;
     /** Right, up and ahead of the eyes. */
@@ -120,6 +121,8 @@ public final class OwnBody {
             // Fighting, the camera draws back behind the eyes, or what is wound up beside you could never be seen.
             // Wrestling, behind the eyes is the floor or whoever is there.
             float back = FightingView.kicks(player) || Posture.move(player) >= Posture.ASTRIDE ? 0 : FIGHT_BACK * FightingView.weight(player);
+            // Against a wall the eyes would be in it, and the hands on the rim out of sight.
+            back += WALL_BACK * PerchView.against(player, partial);
             eyes = new Vec3(at.transformPosition(new Vector3f(0, -EYE_UP / 16, (back - EYE_AHEAD) / 16))).subtract(feet);
             pose.popPose();
         }
@@ -137,7 +140,7 @@ public final class OwnBody {
         float low = Motion.crawling(player, partial), busy = Works.over(player) ? 1 : Motion.holding(player, partial);
         // The eyes are over the chest, which would hide the rest. Looking down, the legs come forward and the trunk
         // stays back, so that you see yourself as you would by leaning your head out.
-        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || Works.over(player) || FightingView.holds(player) && !FightingView.kicks(player) ? 0
+        float down = player.isPassenger() || player.isVisuallySwimming() || player.isSleeping() || PerchView.holds(player) || Works.over(player) || FightingView.holds(player) && !FightingView.kicks(player) ? 0
                 : Mth.clamp((player.getViewXRot(partial) - 20) / 25, 0, 1) * (1 - low);
         if (down > 0) {
             if (Float.isNaN(trunk)) trunk = m.body.z;
@@ -159,7 +162,8 @@ public final class OwnBody {
         }
         // Your own chest would hide the foot that kicks, or what you pull out of whoever lies there.
         // Bent right over someone, the chest would be all you see.
-        if (FightingView.kicks(player) || Posture.move(player) >= Posture.TYING || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
+        // On a wall the chest is against the eyes, and sitting it hides the legs.
+        if (PerchView.holds(player) && (!Perch.sitting(player) || player.getViewXRot(partial) > 30) || FightingView.kicks(player) || Posture.move(player) >= Posture.TYING || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
         hold(player, m, pose, partial);
         for (var pair : new ModelPart[][] {{m.rightSleeve, m.rightArm}, {m.leftSleeve, m.leftArm}}) {
             pair[0].copyFrom(pair[1]);
@@ -234,7 +238,7 @@ public final class OwnBody {
         boolean bow = m.rightArmPose == HumanoidModel.ArmPose.BOW_AND_ARROW || m.leftArmPose == HumanoidModel.ArmPose.BOW_AND_ARROW;
         boolean crossbow = aimed(m, HumanoidModel.ArmPose.CROSSBOW_CHARGE) || aimed(m, HumanoidModel.ArmPose.CROSSBOW_HOLD);
         // Fighting arms are where the blade is.
-        if (FightingView.holds(player)) return;
+        if (FightingView.holds(player) || PerchView.holds(player)) return;
         for (int i = 0; i < 2; i++) {
             var side = i == 0 ? HumanoidArm.RIGHT : HumanoidArm.LEFT;
             // An animation or a chair has the arm.

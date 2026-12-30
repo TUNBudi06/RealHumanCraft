@@ -154,6 +154,9 @@ final class NativeEngine {
     /** Turns an arm so that its hand is at x, y, z from the shoulder, side 1 for the right one: becomes x, y, z, elbow. */
     static native int armReach(ByteBuffer buffer);
 
+    /** The pose on a ledge or a seat: kind, ticks, clock, weak, depth, moving become the twelve numbers of perch.rs. */
+    static native int motionPerch(ByteBuffer buffer);
+
     /** The end of a severed limb; see native/gore/src/lib.rs. Returns the floats written. */
     static native int mindThink(ByteBuffer input, int used, ByteBuffer output, int room);
 

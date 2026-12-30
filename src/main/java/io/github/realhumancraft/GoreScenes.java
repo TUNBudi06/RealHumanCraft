@@ -69,6 +69,20 @@ final class GoreScenes {
         return new Scene("fight_" + name, ticks, all.toArray(String[]::new));
     }
 
+    /** Up walls, off them and onto seats, seen from the side; whatever an earlier one built goes first. */
+    private static Scene perch(String name, int ticks, double eyes, String words, String... before) {
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP,
+                "fill ~-9 ~-5 ~-9 ~9 ~6 ~9 minecraft:air replace minecraft:stone_bricks", "fill ~-9 ~-5 ~-9 ~9 ~6 ~9 minecraft:air replace #minecraft:stairs",
+                "fill ~-9 ~-5 ~-9 ~9 ~6 ~9 minecraft:air replace #minecraft:slabs", "execute at @s positioned over motion_blocking align xz run tp @s ~0.5 ~ ~0.5", CLEAR,
+                "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with minecraft:air", "item replace entity @s armor.chest with minecraft:air",
+                "item replace entity @s armor.legs with minecraft:air"));
+        all.addAll(List.of(before));
+        // After whatever lifted the player, so that the camera is level with what happens.
+        all.add("summon armor_stand ~-4.8 ~" + eyes + " ~0.6 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,0f]}");
+        all.add(DevChecks.STRIKE + words);
+        return new Scene("fight_" + name, ticks, all.toArray(String[]::new));
+    }
+
     /** Seen from your own eyes: what is held, how the body moves and what it lacks. */
     private static Scene own(String name, int ticks, String... commands) {
         List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal"));
@@ -96,6 +110,17 @@ final class GoreScenes {
             moves("crawl_bow", 66, "minecraft:bow", "prone w w w aim w w w cancel", QUIVER), moves("prone_roll", 60, "minecraft:air", "prone w w w rolls w w w rolls"),
             moves("jump_stand", 30, "minecraft:air", "hop off"), moves("jump_run", 36, "minecraft:iron_sword", "sprint hop w w off"),
             moves("land_soft", 30, "minecraft:air", "up2"), moves("land_hard", 56, "minecraft:air", "up5"), moves("land_roll", 66, "minecraft:air", "sprint up5 w w w off"),
+            perch("climb2", 92, 1.7, "go hop w w w w w w w w off", "fill ~ ~ ~1 ~1 ~1 ~2 minecraft:stone_bricks"),
+            perch("climb15", 86, 1.4, "go hop w w w w w w w off", "fill ~ ~ ~1 ~1 ~ ~2 minecraft:stone_bricks", "fill ~ ~1 ~1 ~1 ~1 ~2 minecraft:stone_brick_slab"),
+            perch("climb_heavy", 104, 1.7, "go hop w w w w w w w w w w off", "fill ~ ~ ~1 ~1 ~1 ~2 minecraft:stone_bricks", "item replace entity @s armor.chest with minecraft:netherite_chestplate", "item replace entity @s armor.legs with minecraft:netherite_leggings"),
+            perch("climb_hurt", 56, 1.5, "go hop w w w off", "fill ~ ~ ~1 ~1 ~1 ~2 minecraft:stone_bricks", "bodysim hit right_forearm blunt 30"),
+            perch("hang", 150, -1.0, "w sneak lower off w w w w w w w w left w w off w w sneak off w", "fill ~ ~ ~ ~1 ~2 ~ minecraft:stone_bricks", "tp @s ~ ~3 ~-0.35"),
+            perch("hang_up", 140, -0.6, "w sneak lower off w w w w w w w w hop off w w w w w w w w", "fill ~ ~ ~ ~1 ~2 ~ minecraft:stone_bricks", "tp @s ~ ~3 ~-0.35"),
+            perch("grab", 80, 1.0, "aim up5 w w w w w w off", "fill ~ ~ ~1 ~1 ~2 ~2 minecraft:stone_bricks"),
+            perch("sit", 110, 0.4, "w sit w w w w w w w stand w w w"),
+            perch("sit_weak", 120, 0.4, "w sit w w w w w w w stand w w w w w", "bodysim hit left_thigh blunt 8"),
+            perch("sit_edge", 100, -0.6, "w w sit w w w w look w w w", "fill ~ ~ ~ ~1 ~2 ~ minecraft:stone_bricks", "tp @s ~ ~3 ~0.35"),
+            perch("sit_stairs", 90, 0.2, "w w sit w w w w w stand w w", "setblock ~ ~ ~ minecraft:stone_brick_stairs[facing=north]", "tp @s ~ ~1 ~-0.25"),
             fight("sword", 80, "minecraft:iron_sword", "0 1 2"), fight("axe", 80, "minecraft:iron_axe", "0 1"), fight("knife", 44, "minecraft:shears", "3"),
             fight("spear", 46, "minecraft:trident", "3"), fight("mace", 56, "minecraft:mace", "2"), fight("hook", 44, "minecraft:air", "0"), fight("kick", 44, "minecraft:air", "-1"),
             fight("bash", 44, "minecraft:shield", "-1"),

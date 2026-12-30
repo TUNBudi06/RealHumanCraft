@@ -85,6 +85,7 @@ public final class RealHumanCraft {
                 .playToClient(Skeletons.Payload.TYPE, Skeletons.Payload.CODEC, (p, c) -> Skeletons.receive(p))
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Prone.Ask.TYPE, Prone.Ask.CODEC, (p, c) -> Prone.ask((ServerPlayer) c.player(), p.side()))
+                .playToServer(Perch.Ask.TYPE, Perch.Ask.CODEC, (p, c) -> Perch.ask((ServerPlayer) c.player(), p.what()))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
                 .playToServer(Actions.Ask.TYPE, Actions.Ask.CODEC, (p, c) -> Actions.ask((ServerPlayer) c.player(), p))
@@ -129,6 +130,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("posture"), () -> Posture.TYPE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("prone"), () -> Prone.TYPE);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("perch"), () -> Perch.TYPE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("bound"), () -> Grapple.BOUND);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("given_up"), () -> Grapple.GIVEN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
@@ -318,9 +320,12 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {
             // Asked for the first time from inside the constructor, before there is any data.
             if (e.getEntity() instanceof LivingEntity l && l.tickCount > 0) e.setNewSize(Vitals.size(l, e.getNewSize()));
+            // Sitting, there is less of anyone to hit.
+            if (e.getEntity() instanceof Player p && p.tickCount > 0 && Perch.sitting(p)) e.setNewSize(e.getNewSize().scale(1, 0.7f).withEyeHeight(1.05f));
         });
         NeoForge.EVENT_BUS.addListener((PlayerTickEvent.Post e) -> {
             if (e.getEntity() instanceof ServerPlayer p) Prone.tick(p);
+            if (e.getEntity() instanceof Player p) Perch.tick(p);
             Vitals.checkSize(e.getEntity());
             Drips.tick(e.getEntity());
         });
@@ -338,6 +343,10 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
             if (!e.getLevel().isClientSide) Prone.shot(e.getEntity());
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) Perch.hit(p, e.getNewDamage());
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerChangedDimensionEvent e) -> Perch.stop(e.getEntity()));
         // Flat on the belly there is little to see.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingEvent.LivingVisibilityEvent e) -> {
             if (Prone.flat(e.getEntity())) e.modifyVisibility(0.5);

@@ -112,3 +112,14 @@ Tombol ada di KEYBINDS.md, daftar gerak di animations.md.
 - **Lompat:** tinggi dan jauhnya tetap vanilla; kaki terluka menurunkan tinggi (sudah ada) dan sekarang juga sakit.
 
 Belum: memanjat tepian, bergelantungan, duduk, villager dan mob yang tiarap, pengalihan perhatian, baju kotor, ditarik kaki atau diinjak secara khusus saat tiarap. Kotak kena mob lain (`Hitboxes`) belum dirapikan untuk tiarap. Belum dicoba dengan dua pemain sungguhan.
+
+# Tahap 7d (bagian kedua): memanjat tepi, bergelantungan, duduk
+
+Hanya pemain. Tombol ada di KEYBINDS.md, gerak di animations.md, logika di `Perch.java`.
+
+- **Panjat** baru mulai setelah lompatan gagal: lompat masih ditahan, masih menekan maju ke dinding, sudah lewat puncak, dan tepinya 1 sampai 2 blok dari tanah tempat melompat (dari air juga bisa). Butuh napas; ditolak kalau lengan rusak atau hilang, kaki tidak bisa berjalan, dua tangan penuh, atau tidak ada ruang di atas. Tidak bisa di es, blok yang melukai, pagar, dan tembok.
+- **Bergelantungan:** dari jongkok di tepi lalu lompat, atau meraih saat jatuh (makin tinggi jatuhnya dan makin buruk lengannya makin sering meleset). Lama bertahan dari napas, lengan, dan zirah. Blok hilang, pukulan keras, pingsan, mati, keluar, atau pindah dimensi membuat jatuh; jarak jatuh dihitung dari tempat lepas.
+- **Duduk:** jongkok + Z. Di tanah, di tepi (kaki menggantung), di slab atau tangga. Napas pulih lebih cepat. Kena pukul, masuk air, pingsan, atau alas hilang langsung berdiri. Kotak badan jadi lebih pendek. Tidak disimpan: sesudah memuat ulang sudah berdiri.
+- Server yang memutuskan; klien pemain mengikuti jalur yang sama dari angka yang sama.
+
+Belum: villager memanjat atau duduk sendiri (juga mengobrol dan makan sambil duduk), klik kanan untuk duduk, bertumpu ke dinding atau kursi, menghadap selain empat arah, tepi di sudut luar (geser berhenti di ujung), kaki yang benar-benar menyentuh tonjolan blok. Duduk di tepi hanya menggeser gambar badan, kotak badannya tetap di tempat berdiri. Belum dicoba di server terpisah dengan jeda jaringan dan belum dengan dua pemain.

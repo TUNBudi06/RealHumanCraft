@@ -101,6 +101,8 @@ public final class RealHumanCraftClient {
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
+        NeoForge.EVENT_BUS.addListener(PerchView::input);
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> PerchView.tick(net.minecraft.client.Minecraft.getInstance()));
         NeoForge.EVENT_BUS.addListener((RenderGuiLayerEvent.Pre e) -> {
             if (e.getName().equals(VanillaGuiLayers.PLAYER_HEALTH)) e.setCanceled(true);
             // Nor does anyone see what a mount has left.

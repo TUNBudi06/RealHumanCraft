@@ -18,6 +18,11 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 | Buka tas medis di punggung | G | tas digendong, tangan utama kosong, melihat makhluk terluka atau diri sendiri terluka | 6 |
 | Berbaring / bangun | Z | tidak pingsan | |
 | Tiarap / bangun | V | di tanah, tidak pingsan, tidak di air, tidak menunggang, tidak sedang memegang atau dipegang orang; bangun hanya kalau ada ruang | |
+| Duduk / berdiri | Z sambil jongkok; Z atau gerak atau lompat untuk berdiri | di tanah, tidak di air, tidak menunggang | Z tanpa jongkok tetap berbaring |
+| Memanjat tepi | tahan lompat + maju ke dinding | tepi 1 sampai 2 blok dari tanah, lompatan biasa tidak sampai, satu tangan kosong | naik anak tangga satu blok tetap lompat biasa |
+| Turun bergelantungan | jongkok di tepi, lalu lompat | jurang minimal 2 blok di belakang | |
+| Meraih tepi saat jatuh | tahan lompat atau klik kanan, menghadap dinding | jatuh, tepi setinggi jangkauan | bisa meleset |
+| Saat bergelantungan | lompat: naik; jongkok atau mundur: lepas; kiri/kanan: geser | | |
 | Berguling ke samping (saat tiarap) | A atau D dua kali cepat | tiarap | |
 | Berbaring di meja operasi / baringkan tubuh gendongan | Klik kanan meja | tangan kosong / sedang menggendong | bangun: Z atau lompat |
 | Lirik jam tangan | B | memakai jam, tidak rebah, tidak sibuk | |

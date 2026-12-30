@@ -39,9 +39,12 @@ final class Keys {
             new Action("grapple", Senses.CARRY, p -> HandsView.holds(p) ? "let_go" : Grapple.reach(p) != null ? "grab" : null,
                     p -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.GRAB, 0))),
             new Action("drag", Senses.CARRY, Keys::reach, p -> PacketDistributor.sendToServer(new Carry.Ask(false))),
-            new Action("lie", Senses.LIE, p -> Vitals.out(p) ? null : Vitals.get(p, Vitals.REST) > 0 ? "get_up" : "",
+            // Before lying down: sneaking, the same key sits.
+            new Action("sit", Senses.LIE, p -> Perch.sitting(p) ? "stand_up" : p.isShiftKeyDown() && p.onGround() && !Vitals.down(p) && !Vitals.out(p) && !p.isPassenger() && !Prone.down(p) ? "sit_down" : null,
+                    p -> PacketDistributor.sendToServer(new Perch.Ask(Perch.sitting(p) ? Perch.ASK_STAND : Perch.ASK_SIT))),
+            new Action("lie", Senses.LIE, p -> Vitals.out(p) || Perch.of(p) != null ? null : Vitals.get(p, Vitals.REST) > 0 ? "get_up" : "",
                     p -> PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(p, Vitals.REST) == 0))),
-            new Action("prone", Senses.PRONE, p -> Vitals.down(p) || Vitals.out(p) || p.isPassenger() ? null : Prone.down(p) ? "rise" : "",
+            new Action("prone", Senses.PRONE, p -> Vitals.down(p) || Vitals.out(p) || p.isPassenger() || Perch.of(p) != null ? null : Prone.down(p) ? "rise" : "",
                     p -> PacketDistributor.sendToServer(new Prone.Ask(0))),
             new Action("wipe", OnLens.WIPE, p -> OnLens.bloodied() && !Vitals.out(p) ? "wipe" : null, p -> OnLens.wipe(p)),
             // Only tips are left: nothing to show, but the server says what is needed.

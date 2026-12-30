@@ -358,6 +358,17 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_armReach(env: 
     })
 }
 
+/// The pose on a ledge or a seat, in place: kind, ticks, clock, weak, depth, moving.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPerch(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let [kind, ticks, clock, weak, depth, moving] = floats(&env, &buffer, 6)?.try_into().ok()?;
+        let body = rhc_motion::Perching { kind: kind as u8, ticks, clock, weak, depth, moving: moving > 0.0 };
+        floats_mut(&env, &buffer, rhc_motion::PERCH_OUT)?.copy_from_slice(&rhc_motion::perch(&body));
+        rhc_motion::PERCH_OUT.try_into().ok()
+    })
+}
+
 /// How a body gets about with what it has left, in place: rhc_motion::gait. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyGait(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {

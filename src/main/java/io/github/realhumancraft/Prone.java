@@ -75,7 +75,7 @@ record Prone(boolean down, long since, long rolled, int side) {
 
     private static boolean can(Player p) {
         return p.isAlive() && !Vitals.down(p) && !Vitals.out(p) && !p.isPassenger() && !p.isSleeping() && !p.isInWater() && !p.isFallFlying()
-                && !p.isSpectator() && !p.getAbilities().flying && Posture.move(p) < Posture.CLINCH && Carry.by(p) == null && Carry.of(p) == null;
+                && !p.isSpectator() && !p.getAbilities().flying && Perch.of(p) == null && Posture.move(p) < Posture.CLINCH && Carry.by(p) == null && Carry.of(p) == null;
     }
 
     private static boolean fits(Player p, Pose pose) {

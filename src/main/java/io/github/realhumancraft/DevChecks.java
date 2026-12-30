@@ -317,6 +317,11 @@ final class DevChecks {
                 }
             }
             if (mc.getCameraEntity() != camera) mc.setCameraEntity(camera);
+            // With another's camera Minecraft tells the server nothing of where the player is, and a ledge is judged there.
+            if (camera != mc.player && scene.name.matches("fight_(climb|hang|grab|sit).*")) {
+                mc.player.connection.send(new net.minecraft.network.protocol.game.ServerboundMovePlayerPacket.PosRot(
+                        mc.player.getX(), mc.player.getY(), mc.player.getZ(), mc.player.getYRot(), mc.player.getXRot(), mc.player.onGround()));
+            }
             // Minecraft takes no steps from the keys while the camera is another's: the film moves them itself.
             if (camera != mc.player && scene.name.startsWith("fight_") && mc.options.keyUp.isDown() && !scene.name.startsWith("fight_wedge")) {
                 double pace = Prone.down(mc.player) ? 0.035 : mc.player.isShiftKeyDown() ? 0.065 : mc.player.isSprinting() ? 0.28 : 0.2;
@@ -1246,6 +1251,9 @@ final class DevChecks {
                 keys.keyDown.setDown(false);
                 keys.keyUp.setDown(false);
                 keys.keyJump.setDown(false);
+                keys.keyUse.setDown(false);
+                keys.keyLeft.setDown(false);
+                keys.keyRight.setDown(false);
             }
             case "walk" -> keys.keyDown.setDown(true);
             case "go" -> keys.keyUp.setDown(true);
@@ -1259,6 +1267,12 @@ final class DevChecks {
                 keys.keyJump.setDown(true);
                 if (mc.getCameraEntity() != mc.player) mc.player.jumpFromGround();
             }
+            case "sit" -> PacketDistributor.sendToServer(new Perch.Ask(Perch.ASK_SIT));
+            case "stand" -> PacketDistributor.sendToServer(new Perch.Ask(Perch.ASK_STAND));
+            // The jump key without the leap: sneaking at a drop it lets one down.
+            case "lower" -> keys.keyJump.setDown(true);
+            case "left" -> keys.keyLeft.setDown(true);
+            case "right" -> keys.keyRight.setDown(true);
             case "prone" -> PacketDistributor.sendToServer(new Prone.Ask(0));
             case "rolls" -> {
                 PacketDistributor.sendToServer(new Prone.Ask(1));

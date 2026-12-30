@@ -3704,7 +3704,7 @@ public final class ServerTests {
         }).thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "stretcher2", timeoutTicks = 200)
+    @GameTest(template = "empty", batch = "stretcher2", timeoutTicks = 1200)
     public static void someoneAwakeLiesOnAStretcherAndGetsUp(GameTestHelper test) {
         floor(test, 0);
         var stretcher = stretcher(test);

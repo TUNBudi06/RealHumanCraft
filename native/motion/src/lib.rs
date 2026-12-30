@@ -8,6 +8,8 @@ mod hobble;
 mod limbs;
 pub use limbs::hold_reach;
 mod mover;
+mod perch;
+pub use perch::{perch, Body as Perching, PERCH_OUT};
 mod pose;
 mod spring;
 mod strike;

@@ -569,3 +569,16 @@ Gerak dari `strike.rs` dan `hold.rs`, jadi FPP dan TPP sama. "difoto" berarti su
 | Berlutut angkat tangan | 23 | TPP | menyerah | difoto |
 | Terikat (berdiri atau berlutut) | 24 | TPP | pergelangan di belakang, sesekali menarik | difoto sebagian |
 | Mengikat / melepas ikatan | 25 | FPP + TPP | tali dililit, disimpul, ditarik | difoto |
+
+## Tepi, bergelantungan, duduk (tahap 7d)
+
+Pose dari `native/motion/src/perch.rs`, jalur badan dari `Perch.java`, tangan di bibir tepi dengan IK dua tulang (`PerchView.java`).
+
+| Gerak | Tick | Dilihat | Isi | Film |
+|---|---|---|---|---|
+| Memanjat tepi | 40 (lebih lama dengan zirah dan lelah) | FPP + TPP | turun ke pegangan, kaki mencari pijakan bergantian, perut melewati bibir, lutut naik, berdiri | `fight_climb2`, `fight_climb15`, `fight_climb_heavy`, `fight_climb_hurt` |
+| Turun bergelantungan | 40 | FPP + TPP | kebalikan panjat | `fight_hang` |
+| Bergelantungan dan geser | terus | FPP + TPP | badan berayun lalu tenang, bernapas, tangan bergantian saat geser | `fight_hang`, `fight_hang_up` |
+| Meraih tepi saat jatuh | sekitar 8 lalu gantung | TPP | tertangkap, berayun | `fight_grab` |
+| Duduk dan berdiri | 16 (sampai 30 kalau lemah atau sakit) | FPP + TPP | condong dulu, turun, mengendap; yang lemah menumpu tangan | `fight_sit`, `fight_sit_weak` |
+| Duduk di tepi atau anak tangga | terus | TPP | kaki menggantung dan berayun, atau kaki di anak bawah | `fight_sit_edge`, `fight_sit_stairs` |

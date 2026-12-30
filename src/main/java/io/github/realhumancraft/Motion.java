@@ -381,6 +381,7 @@ public final class Motion {
         Works.move(body, pose);
         pose.translate(0, o.at(19, partial) / 16, 0);
         smooth(body, m, pose, partial);
+        PerchView.pose(body, m, partial);
         m.hat.copyFrom(m.head);
         if (m instanceof PlayerModel<?> p) {
             p.jacket.copyFrom(p.body);
@@ -537,7 +538,7 @@ public final class Motion {
         m.body.xScale = m.body.zScale = 1;
     }
 
-    private static void around(ModelPart part, float lean, float side, float shift) {
+    static void around(ModelPart part, float lean, float side, float shift) {
         float y = part.y - HIP, up = y * Mth.cos(lean) - part.z * Mth.sin(lean);
         part.z = y * Mth.sin(lean) + part.z * Mth.cos(lean);
         part.y = part.x * Mth.sin(side) + up * Mth.cos(side) + HIP;

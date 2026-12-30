@@ -95,6 +95,13 @@ final class Hints {
                 add(all, taken, new Row(keys.keyAttack, false, "hit_it", true));
             }
             hands(mc, player, all, taken);
+            if (Perch.kind(player) == Perch.HANG) {
+                add(all, taken, new Row(keys.keyJump, false, "climb_up", true));
+                add(all, taken, new Row(keys.keyShift, false, "drop_off", true));
+                add(all, taken, new Row(keys.keyLeft, false, "shuffle", true));
+            } else if (player.isShiftKeyDown() && PerchView.canLower(player)) {
+                add(all, taken, new Row(keys.keyJump, true, "hang_down", false));
+            }
             var held = Carry.by(player);
             if (held != null) add(all, taken, new Row(keys.keyAttack, false, held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go", false));
             if (held != null && (OperatingTable.looked(player) != null || mc.crosshairPickEntity instanceof Stretcher)) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
