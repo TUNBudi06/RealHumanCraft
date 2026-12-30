@@ -21,6 +21,24 @@ Skeleton, stray, bogged, wither skeleton, creeper, spider, dan cave spider sekar
 
 - **Masih lemah:** pada 100 mob campur Rust lebih lambat dari vanilla pada jalan yang satu itu; penyergapan spider sederhana dan belum punya tes game; skeleton tidak menghindari jalan yang kena matahari (hanya kabur sesudah terbakar); berlindung hanya dicari sesudah menembak; creeper di ruang sempit datang dari depan.
 
+## Irisan 5: evoker, ravager, shulker, zoglin, hoglin, piglin brute
+
+Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**. Breeze dan warden tetap vanilla.
+
+- **Evoker:** menjauhi pemain yang lebih dekat dari 8 blok, diam selama merapal. Mantra (taring, memanggil vex, wololo) memakai goal mantra milik game sebagai "tangan": syarat, jeda, suara, dan partikelnya persis vanilla; jalan dan pemilihan target dari mod ini.
+- **Ravager:** mengejar dan menyeruduk lewat Rust; kalau ada daun di antara dia dan target (dan `mobGriefing` menyala) ia menerobos lurus, daun hancur oleh kode entitinya. Pingsan sesaat dan raungan tetap milik entitinya. Selama ditunggangi mob, ia dikembalikan ke AI game, karena penunggang mengendalikannya lewat goal game.
+- **Shulker:** tidak pernah berjalan. Buka-tutup dan peluru memakai goal game sebagai tangan; teleport dan armor tetap dari entitinya.
+- **Zoglin, hoglin, brute (mob "brain"):** sensor dan ingatan brain tetap jalan, tetapi semua behavior-nya dibekukan (`mixin/BrainMixin`), jadi tidak ada dua AI. Keputusannya di `RustAiBrutes.java` dari ingatan itu. Hoglin: takut jamur warped/portal/respawn anchor, kawin, anak mengikuti induk, menjaga jarak dari piglin, kabur kalau kalah jumlah; zombifikasi tidak tersentuh. Brute: musuh yang membuatnya marah, pemain dalam 12 blok, lalu wither; berkeliling di rumah; membuka pintu kayu. Tidak ada barter.
+- **Sakelar:** sama seperti jenis lain. Pindah ke vanilla cukup melepas pembekuan brain; targetnya tetap.
+- **Raid dan patroli:** evoker dan ravager yang ikut raid atau patroli tetap vanilla.
+- **Perbaikan yang ketahuan lewat tes:** drowned sekarang mau terjun ke air yang dalam dari tepi (dulu jalur menolaknya).
+
+**Tetap vanilla dan sebabnya:** breeze (lompat jauh, meluncur, wind charge, dan pose-nya semuanya ada di behavior brain) dan warden (marah, getaran, mengendus, keluar-masuk tanah, raungan, sonic boom, dan pose-nya saling terkait di brain). Menulis ulang setengahnya akan menghasilkan warden setengah jadi, jadi belum dikerjakan.
+
+**Masih lemah:** brute tidak menutup lagi pintu yang dibukanya; hoglin dan zoglin tidak punya gerakan menoleh iseng; keputusan ketiga mob brain ada di Java, belum di Rust; ingatan target brute dan hoglin dibaca seperti vanilla tetapi batas "tidak bisa dijangkau" (`CANT_REACH_WALK_TARGET_SINCE`) tidak dihitung.
+
+**Tes tambahan irisan 4:** drowned menuju air siang hari dan naik malam hari, kucing menahan phantom, vex mengambil target pemiliknya, silverfish masuk batu.
+
 ## Pembagian kerja
 
 | Bagian | Tempat |
@@ -76,11 +94,9 @@ Drowned, phantom, blaze, ghast, vex, slime, magma cube, silverfish, dan endermit
 - **Silverfish:** memanggil yang bersembunyi sesudah dipukul, masuk ke batu kalau menganggur (sedetik sesudah diambil alih).
 - Mob yang badannya lebih dari 8 blok (skala besar) tetap vanilla, supaya Rust tidak menolak seluruh kumpulan.
 
-**Tetap vanilla:** hoglin, zoglin, dan piglin brute memakai brain, bukan goal. Menggantinya berarti menulis ulang jamur warped, anak, kawin, dan rumah brute; belum dikerjakan, supaya tidak ada dua AI. Evoker, ravager, shulker, breeze, warden juga belum.
-
 **Waktu tick 100 mob campur.** Pemeriksaan garis lurus di `drive.rs` sekarang melihat tiap sel sekali: `RustAi.tick` turun dari 0,68-0,82 ms ke 0,58-0,70 ms (tiga kali jalan). Tick utuh masih lebih lambat dari vanilla: 3,5-3,9 ms lawan 2,3-2,6 ms (sebelumnya 3,1-3,7 lawan 2,8-3,3); deraunya besar. Pengukuran per bagian: MIND 0,81 lawan 0,07 (AI vanilla tidak ikut terhitung di sana) dan FALLEN 0,40 lawan 0,24; sisanya belum terurai. Pada 300 dan 500 mob Rust tetap lebih cepat (5,2 lawan 6,7; 7,8-8,6 lawan 11,6-12,2).
 
-**Masih lemah:** drowned malam, menuju air siang hari, kucing lawan phantom, pasang anak dari pemilik vex, dan silverfish masuk batu belum punya tes; blaze tidak terbang di jalur 3D (ia berjalan dan naik seperti vanilla); vex dan phantom tanpa jalur.
+**Masih lemah:** blaze tidak terbang di jalur 3D (ia berjalan dan naik seperti vanilla); vex dan phantom tanpa jalur.
 
 ## Jarak dan anggaran
 
@@ -124,4 +140,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Hoglin, zoglin, piglin brute, evoker, ravager, shulker, breeze, warden, lalu tingkat penuh lainnya, lalu tingkat port (hewan).
+Breeze, warden, lalu tingkat penuh lainnya, lalu tingkat port (hewan).

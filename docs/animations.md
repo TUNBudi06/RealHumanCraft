@@ -540,7 +540,7 @@ Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, kli
 | Enderman marah (AI Rust) | TPP | Dipukul; pemain menatapnya | difoto (`fight_ai_enderman`): diam selama ditatap seperti vanilla, lalu maju tanpa sentakan |
 | Golem membela (AI Rust) | TPP | Ada monster | difoto (`fight_ai_golem`): berbalik dan mengejar halus, pukulan memakai animasi vanilla |
 | Drowned berenang dan naik ke darat (AI Rust) | TPP | Ada lawan di darat, malam | difoto (`fight_ai_drowned`): berenang ke tepi tanpa sentakan atau patah arah; dorongan lemah yang membuatnya diam di kolam sudah diperbaiki |
-| Phantom berputar dan menukik (AI Rust) | TPP | Ada pemain | difoto sebagian (`fight_ai_phantom`): naik dan miring halus, lalu keluar bingkai; tukikan belum terlihat di film (hanya dites) |
+| Phantom berputar dan menukik (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_phantom`, di lantai tinggi): berputar, menukik, mengenai, naik lagi, halus. Di dunia datar ia berputar di atas permukaan laut seperti vanilla |
 | Blaze melayang dan menembak (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_blaze`): bola api beruntun, diam di tempat tanpa getar |
 | Slime melompat (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_slime`): lompatan dan putaran arah halus |
 
@@ -606,3 +606,7 @@ Tidak ada pose baru: kaki, badan, dan kepala tetap digerakkan `MoveControl`, `Lo
 | Lewat pintu terbuka | TPP | masuk lurus lewat celah | `fight_ai_door` |
 | Naik tangga | TPP | naik dengan lompatan kecil bawaan per anak tangga | `fight_ai_stairs` |
 | Gerombolan lewat celah | TPP | berdesakan, saling memberi jalan | `fight_ai_horde` |
+| Evoker merapal dan menjauh (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_evoker`): angkat tangan, vex keluar, deretan taring, tanpa sentakan; ada bidang gambar tinggi aneh di atas kepala (bukan dari AI, belum dicari) |
+| Ravager menerobos daun (AI Rust) | TPP | Daun di antara ia dan target | difoto (`fight_ai_ravager`): menerobos daun lalu menyeruduk, gerak halus |
+| Shulker membuka dan menembak (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_shulker`): terbuka dan menembak, diam di tempat; tutupnya tampak melayang terlalu tinggi (bukan dari AI, belum dicari) |
+| Zoglin, hoglin, brute menyerbu (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_zoglin`, `fight_ai_hoglin`, `fight_ai_brute`): berjalan halus, berhenti di dekat pemain, ayunan kepala tanpa berputar di tempat |

@@ -71,10 +71,13 @@ public final class AiTests {
         void run(GameTestHelper test, java.util.function.LongPredicate step, Runnable end) {
             long[] tick = {0};
             boolean[] done = {false};
+            // Until every chunk ticks: in those that already do, a mob would wander, burn or be crushed before the test begins.
+            still(true);
             test.onEachTick(() -> {
                 if (done[0]) return;
                 hold(level, chunks);
                 if (!ticks(level, chunks) && test.getTick() < LOADS) return;
+                if (tick[0] == 0) still(false);
                 if (!step.test(++tick[0])) return;
                 done[0] = true;
                 RustAi.fullDetail = false;
@@ -84,6 +87,13 @@ public final class AiTests {
                 place(level, from, -2, -6, -4, 12, 4, 4, Blocks.AIR.defaultBlockState());
                 chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
                 end.run();
+            });
+        }
+
+        private void still(boolean still) {
+            mobs.forEach(m -> {
+                m.setNoAi(still);
+                m.setInvulnerable(still);
             });
         }
 
@@ -139,7 +149,8 @@ public final class AiTests {
     /** Fails the test if it is not Rust's, or a goal of the game's own is back. */
     private static void onlyRust(GameTestHelper test, Mob husk) {
         test.assertTrue(RustAi.runs(husk) && husk.goalSelector.getAvailableGoals().stream().allMatch(g -> Clever.ours(g.getGoal())) && husk.targetSelector.getAvailableGoals().isEmpty(),
-                "not Rust's alone: " + husk.goalSelector.getAvailableGoals().size() + " goals");
+                "not Rust's alone: " + husk.getType().toShortString() + " runs " + RustAi.runs(husk) + " goals " + husk.goalSelector.getAvailableGoals().stream().map(g -> g.getGoal().getClass().getSimpleName()).toList()
+                        + " targets " + husk.targetSelector.getAvailableGoals().size() + " alive " + husk.isAlive() + " riding " + husk.getVehicle() + " tick " + husk.tickCount + " removed " + husk.getRemovalReason() + " health " + husk.getHealth() + " by " + (husk.getLastDamageSource() == null ? null : husk.getLastDamageSource().getMsgId()) + " at " + husk.position());
     }
 
     private static TestFunction function(String name, boolean required, java.util.function.Consumer<GameTestHelper> run) {
@@ -297,7 +308,7 @@ public final class AiTests {
     }
 
     /** A wall put across the way while it walks: it looks again and goes round. */
-    @GameTest(template = "empty", batch = "ai", timeoutTicks = 1600)
+    @GameTest(template = "empty", batch = "achangedblockiswalkedround", timeoutTicks = 1600)
     public static void aChangedBlockIsWalkedRound(GameTestHelper test) {
         var arena = Arena.build(test, (level, from) -> {});
         var husk = arena.husk(test);
@@ -321,7 +332,7 @@ public final class AiTests {
     }
 
     /** By command to the game's own and back at once, with the same target and wounds; then it goes on and strikes. */
-    @GameTest(template = "empty", batch = "ai", timeoutTicks = 1600)
+    @GameTest(template = "empty", batch = "theswitchkeepstargetandwounds", timeoutTicks = 1600)
     public static void theSwitchKeepsTargetAndWounds(GameTestHelper test) {
         var arena = Arena.build(test, (level, from) -> {});
         var husk = arena.husk(test);
@@ -620,13 +631,15 @@ public final class AiTests {
 
     /** Every further kind: Rust's alone, back to the game's own with its goals, and to Rust again. */
     @GameTest(template = "empty", batch = "thefurtherkindsswitchbothways", timeoutTicks = 1600)
-    public static void theFurtherKindsSwitchBothWaystheFurtherKindsSwitchBothWays(GameTestHelper test) {
+    public static void theFurtherKindsSwitchBothWays(GameTestHelper test) {
         var arena = Arena.build(test, (level, from) -> {});
         List<Mob> mobs = new ArrayList<>();
         for (int i = 0; i < MORE.length; i++) {
             @SuppressWarnings("unchecked")
             var type = (EntityType<? extends Mob>) MORE[i];
             mobs.add(arena.mob(test, type, i % 11, i % 3 - 1));
+            // The golem strikes the monsters beside it.
+            mobs.getLast().addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, -1, 4));
         }
         arena.until(test, 10, tick -> {
             if (tick < 5) return false;
@@ -1037,6 +1050,379 @@ public final class AiTests {
             if (arena.level.players().contains(player)) arena.level.getServer().getPlayerList().remove(player);
             return "did not turn on the villain" + ServerTests.where(golem);
         });
+    }
+
+    // --- Spell casters, the ravager, the shulker, and those with brains ------
+
+    private static <E extends net.minecraft.world.entity.Entity> E still(GameTestHelper test, Arena arena, EntityType<E> type, int x, int z) {
+        var e = test.spawn(type, 1, 1, 1);
+        e.setPos(arena.at(x, 0, z));
+        if (e instanceof Mob m) m.setNoAi(true);
+        return e;
+    }
+
+    private static net.minecraft.server.level.ServerPlayer player(GameTestHelper test, Arena arena, int x, int z) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var at = arena.at(x, 0, z);
+        player.moveTo(at.x, at.y, at.z, 90, 0);
+        return player;
+    }
+
+    private static void gone(Arena arena, net.minecraft.server.level.ServerPlayer player) {
+        if (arena.level.players().contains(player)) arena.level.getServer().getPlayerList().remove(player);
+    }
+
+    /** Its brain senses on, but nothing of it moves, aims or strikes. */
+    @SuppressWarnings("deprecation")
+    private static void quiet(GameTestHelper test, Mob z) {
+        test.assertTrue(RustAi.runs(z) && z.getBrain().getRunningBehaviors().isEmpty()
+                && !z.getBrain().hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET),
+                "its brain still has a say: Rust's " + RustAi.runs(z) + " running " + z.getBrain().getRunningBehaviors() + " walk " + z.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET));
+    }
+
+    @GameTest(template = "empty", batch = "anevokercastsfangsandvexes", timeoutTicks = 1600)
+    public static void anEvokerCastsFangsAndVexes(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var chunks = wide(arena);
+        var evoker = fighter(test, arena, EntityType.EVOKER, 1, 0);
+        var foe = arena.foe(test, 8, 0);
+        var fangs = new java.util.HashSet<Integer>();
+        var vexes = new java.util.HashSet<net.minecraft.world.entity.monster.Vex>();
+        arena.until(test, 800, tick -> {
+            hold(arena.level, chunks);
+            evoker.setTarget(foe);
+            if (tick == 3) onlyRust(test, evoker);
+            vexes.addAll(arena.level.getEntitiesOfClass(net.minecraft.world.entity.monster.Vex.class, new AABB(arena.from).inflate(24), v -> v.getOwner() == evoker));
+            boolean done = seen(arena, net.minecraft.world.entity.projectile.EvokerFangs.class, fangs) >= 8 && vexes.size() >= 3;
+            if (done || tick >= 799) {
+                vexes.forEach(net.minecraft.world.entity.Entity::discard);
+                chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
+            }
+            return done;
+        }, () -> "fangs " + fangs.size() + ", vexes " + vexes.size() + ", casting " + evoker.isCastingSpell() + ServerTests.where(evoker));
+    }
+
+    @GameTest(template = "empty", batch = "anevokergetsawayfromwhoisnear", timeoutTicks = 1600)
+    public static void anEvokerGetsAwayFromWhoIsNear(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var evoker = arena.mob(test, EntityType.EVOKER, 4, 0);
+        var player = player(test, arena, 2, 0);
+        arena.until(test, 200, tick -> {
+            boolean done = evoker.distanceTo(player) > 6;
+            if (done) gone(arena, player);
+            return done;
+        }, () -> {
+            gone(arena, player);
+            return "stayed, " + evoker.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(evoker);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "anevokerturnsabluesheepred", timeoutTicks = 1600)
+    public static void anEvokerTurnsABlueSheepRed(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        arena.mob(test, EntityType.EVOKER, 1, 0);
+        var sheep = still(test, arena, EntityType.SHEEP, 6, 0);
+        sheep.setColor(net.minecraft.world.item.DyeColor.BLUE);
+        arena.until(test, 300, tick -> sheep.getColor() == net.minecraft.world.item.DyeColor.RED, () -> "still " + sheep.getColor());
+    }
+
+    @GameTest(template = "empty", batch = "aravagergoesthroughleavestostrike", timeoutTicks = 1600)
+    public static void aRavagerGoesThroughLeavesToStrike(GameTestHelper test) {
+        var leaves = Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+        var arena = Arena.build(test, (level, from) -> place(level, from, 4, 0, -3, 4, 2, 3, leaves));
+        var ravager = fighter(test, arena, EntityType.RAVAGER, 1, 0);
+        var foe = arena.foe(test, 8, 0);
+        arena.until(test, 400, tick -> {
+            ravager.setTarget(foe);
+            if (tick == 3) onlyRust(test, ravager);
+            return foe.getLastHurtByMob() == ravager;
+        }, () -> "did not strike, at " + ravager.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(ravager));
+    }
+
+    @GameTest(template = "empty", batch = "astunnedravagerstandsthenroars", timeoutTicks = 1600)
+    public static void aStunnedRavagerStandsThenRoars(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var ravager = fighter(test, arena, EntityType.RAVAGER, 2, 0);
+        var foe = arena.foe(test, 6, 0);
+        var near = arena.foe(test, 2, 2);
+        near.removeAllEffects();
+        Vec3[] stood = {null};
+        arena.until(test, 300, tick -> {
+            ravager.setTarget(foe);
+            if (tick == 3) {
+                ravager.handleEntityEvent((byte) 39);
+                stood[0] = ravager.position();
+            }
+            if (ravager.getStunnedTick() > 2) test.assertTrue(ravager.position().distanceTo(stood[0]) < 0.5, "walked while stunned");
+            return tick > 3 && near.getLastHurtByMob() == ravager && foe.getLastHurtByMob() == ravager;
+        }, () -> "near " + near.getHealth() + ", foe struck by " + foe.getLastHurtByMob());
+    }
+
+    @GameTest(template = "empty", batch = "aridravagerisleftasitwas", timeoutTicks = 1600)
+    public static void aRiddenRavagerIsLeftAsItWas(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var ravager = arena.mob(test, EntityType.RAVAGER, 2, 0);
+        var rider = still(test, arena, EntityType.VINDICATOR, 2, 0);
+        rider.setNoAi(false);
+        arena.until(test, 100, tick -> {
+            if (tick == 5) {
+                test.assertTrue(RustAi.runs(ravager), "not Rust's");
+                rider.startRiding(ravager, true);
+            }
+            if (tick == 10) {
+                test.assertTrue(!RustAi.runs(ravager) && !ravager.goalSelector.getAvailableGoals().isEmpty(), "still Rust's under a rider");
+                rider.stopRiding();
+                rider.discard();
+            }
+            return tick > 15 && RustAi.runs(ravager);
+        }, () -> "not taken back");
+    }
+
+    @GameTest(template = "empty", batch = "ashulkeropensshootsandneverwalks", timeoutTicks = 1600)
+    public static void aShulkerOpensShootsAndNeverWalks(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var shulker = arena.mob(test, EntityType.SHULKER, 2, 0);
+        shulker.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        shulker.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        var player = player(test, arena, 8, 0);
+        var start = shulker.position();
+        var bullets = new java.util.HashSet<Integer>();
+        boolean[] open = {false, false};
+        arena.until(test, 400, tick -> {
+            onlyRust(test, shulker);
+            test.assertTrue(shulker.position().distanceTo(start) < 0.1, "walked " + shulker.position().subtract(start) + " health " + shulker.getHealth());
+            // Closed it wears its armour.
+            open[0] |= shulker.getArmorValue() == 0;
+            int count = seen(arena, net.minecraft.world.entity.projectile.ShulkerBullet.class, bullets);
+            // Taken away once seen: one that hits a mock player brings the server down, which cannot be sent its wounds.
+            arena.level.getEntitiesOfClass(net.minecraft.world.entity.projectile.ShulkerBullet.class, new AABB(arena.from).inflate(24), b -> b.getOwner() == shulker).forEach(net.minecraft.world.entity.Entity::discard);
+            if (count >= 2 && arena.level.players().contains(player)) {
+                gone(arena, player);
+                open[1] = true;
+            }
+            return open[0] && open[1] && shulker.getArmorValue() > 0;
+        }, () -> {
+            gone(arena, player);
+            return "bullets " + bullets.size() + ", opened " + open[0] + ", armour " + shulker.getArmorValue() + ServerTests.where(shulker);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "azoglinattackswithoutitsbrain", timeoutTicks = 1600)
+    public static void aZoglinAttacksWithoutItsBrain(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var zoglin = arena.mob(test, EntityType.ZOGLIN, 1, 0);
+        var foe = arena.foe(test, 8, 0);
+        arena.until(test, 400, tick -> {
+            quiet(test, zoglin);
+            return foe.getLastHurtByMob() == zoglin && zoglin.getTarget() == foe;
+        }, () -> "target " + zoglin.getTarget() + ServerTests.where(zoglin));
+    }
+
+    @GameTest(template = "empty", batch = "abrutestrikesitsnemesis", timeoutTicks = 1600)
+    public static void aBruteStrikesItsNemesis(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var brute = arena.mob(test, EntityType.PIGLIN_BRUTE, 1, 0);
+        brute.setImmuneToZombification(true);
+        var foe = still(test, arena, EntityType.WITHER_SKELETON, 8, 0);
+        arena.until(test, 400, tick -> {
+            quiet(test, brute);
+            return foe.getLastHurtByMob() == brute;
+        }, () -> "target " + brute.getTarget() + ServerTests.where(brute));
+    }
+
+    @GameTest(template = "empty", batch = "abrutegoeshomethroughadoor", timeoutTicks = 1600)
+    public static void aBruteGoesHomeThroughADoor(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> corridor(level, from, Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST)));
+        var brute = arena.mob(test, EntityType.PIGLIN_BRUTE, 1, 0);
+        brute.setImmuneToZombification(true);
+        brute.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME,
+                net.minecraft.core.GlobalPos.of(arena.level.dimension(), arena.from.offset(10, 0, 0)));
+        arena.until(test, 1400, tick -> {
+            quiet(test, brute);
+            return brute.getX() > arena.at(7, 0, 0).x;
+        }, () -> "at " + brute.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(brute));
+    }
+
+    @GameTest(template = "empty", batch = "ahoglinfearswarpedfungus", timeoutTicks = 2400)
+    public static void aHoglinFearsWarpedFungus(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 2, 0, 0, 2, 0, 0, Blocks.WARPED_FUNGUS.defaultBlockState()));
+        var hoglin = arena.mob(test, EntityType.HOGLIN, 4, 0);
+        hoglin.setImmuneToZombification(true);
+        hoglin.setBaby(false);
+        var player = player(test, arena, 10, 2);
+        float health = player.getHealth();
+        boolean[] fled = {false};
+        // It stops short of goring: a mock player cannot be sent what its wounds would bring.
+        arena.until(test, 1500, tick -> {
+            var spot = arena.from.offset(2, 0, 0);
+            if (RustAi.runs(hoglin)) RustAi.BRAINS.get(hoglin).attacks = Long.MAX_VALUE;
+            // Its way off is drawn at random, so how long it takes is not known.
+            if (!fled[0]) {
+                test.assertTrue(player.getHealth() == health && (tick < 25 || hoglin.getTarget() == null), "after the player beside the fungus");
+                fled[0] = tick > 25 && !hoglin.blockPosition().closerThan(spot, 4);
+                if (fled[0]) arena.level.removeBlock(spot, false);
+                return false;
+            }
+            quiet(test, hoglin);
+            boolean done = fled[0] && hoglin.getTarget() == player && hoglin.distanceTo(player) < 4;
+            if (done) gone(arena, player);
+            return done;
+        }, () -> {
+            gone(arena, player);
+            return "kept off " + fled[0] + ", target " + hoglin.getTarget() + ServerTests.where(hoglin);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "twohoglinsbreed", timeoutTicks = 1600)
+    public static void twoHoglinsBreed(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var one = arena.mob(test, EntityType.HOGLIN, 1, -2);
+        var other = arena.mob(test, EntityType.HOGLIN, 8, 2);
+        for (var h : List.of(one, other)) {
+            h.setImmuneToZombification(true);
+            h.setBaby(false);
+            h.setInLove(null);
+        }
+        var box = new AABB(arena.from).inflate(12, 4, 6);
+        arena.until(test, 500, tick -> {
+            quiet(test, one);
+            var young = arena.level.getEntitiesOfClass(net.minecraft.world.entity.monster.hoglin.Hoglin.class, box, h -> h.isBaby());
+            young.forEach(y -> y.setImmuneToZombification(true));
+            return !young.isEmpty();
+        }, () -> "no young, apart " + one.distanceTo(other) + ", in love " + one.isInLove());
+    }
+
+    @GameTest(template = "empty", batch = "anoutnumberedhoglinbacksoff", timeoutTicks = 2400)
+    public static void anOutnumberedHoglinBacksOff(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var hoglin = arena.mob(test, EntityType.HOGLIN, 6, 0);
+        hoglin.setImmuneToZombification(true);
+        hoglin.setBaby(false);
+        List<net.minecraft.world.entity.monster.piglin.Piglin> piglins = new ArrayList<>();
+        for (int z = -1; z <= 1; z++) {
+            var piglin = still(test, arena, EntityType.PIGLIN, 9, z);
+            piglin.setImmuneToZombification(true);
+            piglin.setBaby(false);
+            piglins.add(piglin);
+        }
+        // It draws its places at random, as the game's own does, and few of them lie in so small a trough.
+        arena.until(test, 1500, tick -> {
+            // Once it has counted them, it gores one.
+            if (tick == 60) hoglin.doHurtTarget(piglins.get(1));
+            return tick > 60 && hoglin.distanceTo(piglins.get(1)) > 6 && hoglin.getTarget() == null;
+        }, () -> "at " + hoglin.distanceTo(piglins.get(1)) + ", target " + hoglin.getTarget() + ServerTests.where(hoglin));
+    }
+
+    @GameTest(template = "empty", batch = "ahoglinstillturnszoglin", timeoutTicks = 1600)
+    public static void aHoglinStillTurnsZoglin(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        arena.mob(test, EntityType.HOGLIN, 4, 0);
+        var box = new AABB(arena.from).inflate(12, 4, 6);
+        arena.until(test, 600, tick -> arena.level.getEntitiesOfClass(net.minecraft.world.entity.monster.Zoglin.class, box).stream().anyMatch(RustAi::runs),
+                () -> "no zoglin on Rust");
+    }
+
+    @GameTest(template = "empty", batch = "thebrainkindsswitchbothways", timeoutTicks = 1600)
+    @SuppressWarnings("deprecation")
+    public static void theBrainKindsSwitchBothWays(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var zoglin = arena.mob(test, EntityType.ZOGLIN, 1, 0);
+        var foe = arena.foe(test, 9, 0);
+        var source = arena.level.getServer().createCommandSourceStack().withSuppressedOutput();
+        var vanilla = new ArrayList<String>(ServerConfig.RUST_AI_VANILLA.get());
+        arena.until(test, 200, tick -> {
+            if (tick == 30) {
+                test.assertTrue(zoglin.getTarget() == foe, "no prey yet");
+                arena.level.getServer().getCommands().performPrefixedCommand(source, "bodysim ai minecraft:zoglin vanilla");
+                test.assertTrue(!RustAi.runs(zoglin) && zoglin.getTarget() == foe, "not handed back");
+            }
+            if (tick == 40) {
+                test.assertTrue(!zoglin.getBrain().getRunningBehaviors().isEmpty(), "its brain stayed still");
+                arena.level.getServer().getCommands().performPrefixedCommand(source, "bodysim ai minecraft:zoglin rust");
+                ServerConfig.RUST_AI_VANILLA.set(vanilla);
+                quiet(test, zoglin);
+                test.assertTrue(zoglin.getTarget() == foe, "prey lost");
+                return true;
+            }
+            return false;
+        }, () -> "did not switch");
+    }
+
+    // --- What slice 4 left without a test ------------------------------------
+
+    private static void drownedAt(GameTestHelper test, long time, int y, java.util.function.Predicate<Mob> done) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 4, -4, -3, 9, -1, 3, Blocks.WATER.defaultBlockState()));
+        var before = arena.level.getDayTime();
+        arena.level.setDayTime(time);
+        var drowned = arena.mob(test, EntityType.DROWNED, 1, 0);
+        if (y < 0) drowned.setPos(arena.at(6, y, 0));
+        arena.until(test, 900, tick -> {
+            boolean there = tick > 10 && done.test(drowned);
+            if (there || tick >= 899) arena.level.setDayTime(before);
+            return there;
+        }, () -> "at " + drowned.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(drowned));
+    }
+
+    @GameTest(template = "empty", batch = "adrownedgoestowaterbyday", timeoutTicks = 1600)
+    public static void aDrownedGoesToWaterByDay(GameTestHelper test) {
+        drownedAt(test, 6000, 0, Mob::isInWater);
+    }
+
+    @GameTest(template = "empty", batch = "adrownedcomesupbynight", timeoutTicks = 1600)
+    public static void aDrownedComesUpByNight(GameTestHelper test) {
+        var floor = test.absolutePos(new BlockPos(1, 80, 1)).getY() - 4;
+        drownedAt(test, 18000, -4, d -> d.getY() > floor + 2);
+    }
+
+    @GameTest(template = "empty", batch = "acatkeepsaphantomoff", timeoutTicks = 1600)
+    public static void aCatKeepsAPhantomOff(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var chunks = wide(arena);
+        var phantom = arena.mob(test, EntityType.PHANTOM, 2, 0);
+        phantom.setPos(arena.at(2, 12, 0));
+        phantom.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, -1));
+        var foe = arena.foe(test, 6, 0);
+        still(test, arena, EntityType.CAT, 6, 1);
+        boolean[] swooped = {false};
+        arena.until(test, 900, tick -> {
+            hold(arena.level, chunks);
+            phantom.setTarget(foe);
+            var brain = RustAi.BRAINS.get(phantom);
+            swooped[0] |= brain != null && brain.memory[0] > 0;
+            test.assertTrue(foe.getLastHurtByMob() != phantom, "struck under the cat's eyes");
+            boolean done = tick >= 700;
+            if (done) chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
+            return done && swooped[0];
+        }, () -> "never swooped");
+    }
+
+    @GameTest(template = "empty", batch = "avextakesitsownersprey", timeoutTicks = 1600)
+    public static void aVexTakesItsOwnersPrey(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var chunks = wide(arena);
+        var owner = still(test, arena, EntityType.EVOKER, 0, 2);
+        var foe = arena.foe(test, 8, 0);
+        var vex = fighter(test, arena, EntityType.VEX, 1, 0);
+        vex.setOwner(owner);
+        // Out of its own sight.
+        vex.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(0.1);
+        owner.setTarget(foe);
+        arena.until(test, 200, tick -> {
+            hold(arena.level, chunks);
+            boolean done = vex.getTarget() == foe;
+            if (done || tick >= 199) chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
+            return done;
+        }, () -> "target " + vex.getTarget());
+    }
+
+    @GameTest(template = "empty", batch = "anidlesilverfishcreepsintostone", timeoutTicks = 1600)
+    public static void anIdleSilverfishCreepsIntoStone(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var fish = arena.mob(test, EntityType.SILVERFISH, 3, 0);
+        arena.until(test, 900, tick -> fish.isRemoved() && BlockPos.betweenClosedStream(arena.from.offset(-2, -2, -4), arena.from.offset(12, 2, 4))
+                .anyMatch(at -> arena.level.getBlockState(at).getBlock() instanceof net.minecraft.world.level.block.InfestedBlock),
+                () -> "still about" + ServerTests.where(fish));
     }
 
     /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. */

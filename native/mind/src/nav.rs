@@ -307,7 +307,9 @@ impl<'a> Ground<'a> {
         for dy in (-self.who.safe_fall..=1).rev() {
             let cell = [x, y + dy, z];
             // Nobody walks sideways into thin air, climbers neither: they hang only on the way up and down.
-            let Some(floor) = self.footing(cell) else { continue };
+            // A diver also goes into water, however far below the bank its floor is.
+            let stand = if self.who.dives && kind(self.class(from.cell)) != WATER { self.floor(cell) } else { self.footing(cell) };
+            let Some(floor) = stand else { continue };
             let rise = floor - from.floor;
             if rise > JUMP || rise < -f64::from(self.who.safe_fall) {
                 continue;

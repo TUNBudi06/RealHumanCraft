@@ -21,6 +21,7 @@ const PHANTOM: f64 = 7.0;
 const BLAZE: f64 = 8.0;
 const GHAST: f64 = 9.0;
 const VEX: f64 = 10.0;
+const EVOKER: f64 = 11.0;
 
 const TARGET: u32 = 1;
 const SEES: u32 = 2;
@@ -29,6 +30,8 @@ const FRIEND: u32 = 8;
 const BURNS: u32 = 16;
 const THREAT: u32 = 32;
 const SWELLING: u32 = 64;
+/// An evoker's, in the same place: it is at a spell and stands.
+const CASTING: u32 = SWELLING;
 const GROUND: u32 = 128;
 const HURT_ARM: u32 = 256;
 const LOADED: u32 = 512;
@@ -279,6 +282,19 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
             } else if let Some(d) = who.step(away(foe), &[0.0, 45.0, -45.0]).filter(|_| dist < 5.0) {
                 set(out, STEP_TO, d, 1.0);
             } else {
+                set(out, STAND, at, 1.0);
+            }
+            return;
+        }
+        EVOKER => {
+            // It never comes on: it stands to cast, and gets away from a player who is near.
+            let flee = (flags & THREAT != 0).then(|| who.step(away(threat), &[0.0, 45.0, -45.0, 90.0, -90.0])).flatten();
+            if flags & CASTING != 0 {
+                set(out, STAND, at, 1.0);
+            } else if let Some(d) = flee {
+                let speed = if flat(at, threat) < 7.0 { 1.0 } else { 0.6 };
+                set(out, WALK, [at[0] + d[0] * 4.0, at[1], at[2] + d[2] * 4.0], speed);
+            } else if flags & TARGET != 0 {
                 set(out, STAND, at, 1.0);
             }
             return;
@@ -589,6 +605,16 @@ mod tests {
         let out = ask(&drive, VINDICATOR, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET | SEES | ENGAGED, -1.0);
         assert!(out[0] == WALK && (out[3] - 0.5).abs() > 1.0, "{out:?}");
         assert_eq!(ask(&drive, VINDICATOR, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET | SEES, -1.0)[0], PASSIVE);
+    }
+
+    #[test]
+    fn an_evoker_stands_to_cast_and_gets_away_from_who_is_near() {
+        let drive = Drive { world: ground(), ..Drive::default() };
+        assert_eq!(ask(&drive, EVOKER, [0.5, 0.0, 0.5], [9.5, 0.0, 0.5], 90.0, TARGET | SEES, -1.0)[0], STAND);
+        // `ask` puts what it keeps away from at the origin, just to one side of it.
+        let out = ask(&drive, EVOKER, [2.5, 0.0, 0.5], [9.5, 0.0, 0.5], 90.0, TARGET | SEES | THREAT, -1.0);
+        assert!(out[0] == WALK && out[1] > 4.0, "{out:?}");
+        assert_eq!(ask(&drive, EVOKER, [2.5, 0.0, 0.5], [9.5, 0.0, 0.5], 90.0, TARGET | THREAT | CASTING, -1.0)[0], STAND);
     }
 
     #[test]
