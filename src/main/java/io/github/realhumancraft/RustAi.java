@@ -101,12 +101,12 @@ public final class RustAi {
         KNOWN_MOBS.clear();
         BANNED.clear();
         WATCHERS.clear();
+        LEVELS.clear();
         forget();
     }
 
     private static void forget() {
         SENT.clear();
-        LEVELS.clear();
         if (Engine.isRust()) NativeEngine.aiForget(-1, 0, 0, 0);
     }
 
