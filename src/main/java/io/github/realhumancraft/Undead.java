@@ -214,12 +214,14 @@ final class Undead {
     private static void moods(ServerLevel level) {
         for (var mob : level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(PathfinderMob.class),
                 m -> m.isAlive() && !(m instanceof Zombie) && (RustAi.runs(m) || !m.goalSelector.getAvailableGoals().isEmpty()) && !Injuries.of(m).isEmpty())) {
+            // A golem of iron stands its ground: guarding is all it is for.
+            boolean iron = Bodies.of(mob) == Bodies.Kind.METAL;
             float bleeds = 0;
             for (var e : Injuries.of(mob).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
-            int mood = NativeEngine.mindMood(Health.condition(mob), Math.min(1, bleeds), mob instanceof Enemy);
+            int mood = NativeEngine.mindMood(Health.condition(mob), Math.min(1, bleeds), mob instanceof Enemy || iron);
             pace(mob, mood == 2 ? 1.15f : 1);
             var from = mob.getLastHurtByMob();
-            if (mood != 1 || from == null) continue;
+            if (mood != 1 || from == null || iron) continue;
             var away = LandRandomPos.getPosAway(mob, 12, 5, from.position());
             if (away == null) continue;
             mob.setTarget(null);

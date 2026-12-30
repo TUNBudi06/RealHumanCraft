@@ -19,6 +19,7 @@ pub const BLOCKED: u32 = 2;
 pub const BREAKS: u32 = 4;
 pub const SWIMS: u32 = 8;
 pub const CLIMBS: u32 = 16;
+pub const DRY: u32 = 32;
 
 /// Stand still; walk to the point; break the door at the point; there; something failed; as near as it can get.
 pub const IDLE: f64 = 0.0;
@@ -145,7 +146,7 @@ fn read(row: &[f64]) -> Option<Ask> {
 }
 
 fn walker(ask: &Ask) -> Walker {
-    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0 }
+    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0 }
 }
 
 impl Drive {

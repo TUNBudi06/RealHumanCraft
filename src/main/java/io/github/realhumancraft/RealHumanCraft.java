@@ -223,6 +223,7 @@ public final class RealHumanCraft {
             PerfLog.serverTick(took, e.getServer().getAverageTickTimeNanos() / 1e6);
         });
         NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> Save.open(e.getServer().getWorldPath(LevelResource.ROOT).normalize()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartingEvent e) -> ServerConfig.migrate());
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
             Undead.clear();

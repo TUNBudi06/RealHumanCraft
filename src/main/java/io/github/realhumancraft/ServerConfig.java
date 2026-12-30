@@ -8,7 +8,7 @@ final class ServerConfig {
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
-    static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE;
+    static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
@@ -58,15 +58,17 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.rustPaths");
         RUST_PATHS = b.comment("Zombies walk to noises and smells by the path search in Rust instead of the game's own").define("rustPaths", true);
         b.translation("realhumancraft.configuration.rustAi");
-        RUST_AI = b.comment("Mobs of the kinds below are run by Rust altogether instead of by the game's own goals").define("rustAi", true);
+        RUST_AI = b.comment("Mobs are run by Rust altogether instead of by the game's own goals, except the kinds in rustAiVanillaKinds").define("rustAi", true);
         b.translation("realhumancraft.configuration.rustAiKinds");
-        RUST_AI_KINDS = b.comment("Zombie kinds Rust runs: zombie, husk, zombie_villager. Other kinds are in rustAiMoreKinds")
+        RUST_AI_KINDS = b.comment("No longer used: a kind taken out of this list is moved to rustAiVanillaKinds")
                 .defineListAllowEmpty("rustAiKinds", java.util.List.of("minecraft:zombie", "minecraft:husk", "minecraft:zombie_villager"), () -> "minecraft:zombie", o -> o instanceof String);
-        // A second list, so that worlds whose first list was written before these kinds still get them.
+        // The two lists of earlier builds stay defined only so that a choice made in them is carried over.
         b.translation("realhumancraft.configuration.rustAiMoreKinds");
-        RUST_AI_MORE = b.comment("Further kinds Rust runs: skeleton, stray, bogged, wither_skeleton, creeper, spider, cave_spider")
+        RUST_AI_MORE = b.comment("No longer used, like rustAiKinds")
                 .defineListAllowEmpty("rustAiMoreKinds", java.util.List.of("minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:wither_skeleton",
                         "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider"), () -> "minecraft:skeleton", o -> o instanceof String);
+        b.translation("realhumancraft.configuration.rustAiVanillaKinds");
+        RUST_AI_VANILLA = b.comment("Kinds left on the game's own AI, such as minecraft:witch").defineListAllowEmpty("rustAiVanillaKinds", java.util.List.of(), () -> "minecraft:zombie", o -> o instanceof String);
         b.translation("realhumancraft.configuration.combat");
         COMBAT = b.comment("Blows wind up and the blade hits what it meets; off for Minecraft's own attack").define("combat", true);
         b.translation("realhumancraft.configuration.tiePlayers");
@@ -74,6 +76,20 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.cleverMobs");
         CLEVER = b.comment("Armed skeletons, piglins and illagers read your blows, take turns and flee when badly hurt").define("cleverMobs", true);
         SPEC = b.build();
+    }
+
+    /** A kind taken out of an old list stays on vanilla; the old list is then filled again, so it is asked only once. */
+    static void migrate() {
+        var vanilla = new java.util.ArrayList<String>(RUST_AI_VANILLA.get());
+        boolean moved = false;
+        for (var old : java.util.List.of(RUST_AI_KINDS, RUST_AI_MORE)) {
+            var left = old.getDefault().stream().filter(k -> !old.get().contains(k)).toList();
+            if (left.isEmpty()) continue;
+            left.stream().filter(k -> !vanilla.contains(k)).forEach(vanilla::add);
+            old.set(old.getDefault());
+            moved = true;
+        }
+        if (moved) RUST_AI_VANILLA.set(vanilla);
     }
 
     private ServerConfig() {}

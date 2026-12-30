@@ -56,13 +56,21 @@ Skeleton, stray, bogged, wither skeleton, creeper, spider, dan cave spider sekar
 - Menganggur: sesekali jalan acak; mencari telur penyu dalam 6 blok.
 - Bakar matahari, tenggelam jadi drowned, bala bantuan, pincang, dan merangkak tetap milik kode yang sudah ada.
 
+## Illager, witch, enderman, golem besi
+
+- **Pillager:** menjaga jarak, mundur kalau lawan dekat, memutar crossbow sambil mencari perlindungan, menahan tembakan kalau ada teman di garis tembak, bergeser menjauh dari teman di sebelahnya. **Vindicator:** menyerbu; kalau depan lawan sudah diisi teman, datang dari samping.
+- **Raid, patroli, Johnny:** tetap memakai goal game. Selama raider punya raid aktif, sedang patroli, atau merayakan, goal aslinya dipasang lagi; sesudah itu kembali ke Rust. Jadi jalan ke desa, pemimpin patroli, panji, perayaan, membuka dan mendobrak pintu, dan witch menolong raider persis vanilla (tanpa formasi Rust).
+- **Witch:** pilihan ramuan minum ada di kelas entitinya (tidak berubah), lemparan lewat `performRangedAttack`, jeda 60 tick, jarak 6 sampai 9, berlindung selagi minum atau menunggu.
+- **Enderman:** netral; marah karena ditatap (5 tick) atau dipukul; teleport saat ditatap dari dekat atau tertinggal jauh seperti vanilla, sisanya (kena air, hujan, proyektil, siang) ada di entitinya. Jalurnya menghindari air dangkal juga. Mengambil dan menaruh blok dengan peluang dan aturan `mobGriefing` yang sama.
+- **Golem besi:** menyerang monster selain creeper, membela villager yang membenci seorang pemain (hanya golem desa), tidak menyerang pembuatnya, kembali ke desa dan berkeliling di dekat warga, menawarkan bunga. Lebar 2 sel, tinggi 2,7 di A*.
+
 ## Jarak dan anggaran
 
 Setiap tick dalam 32 blok dari pemain, setiap 3 tick sampai 64, setiap 20 tick di luar itu. Kalau anggaran `MIND` terlampaui, yang jauh dijarangkan dulu.
 
 ## Sakelar
 
-- Config `rustAi` (semua) dan `rustAiKinds` (per jenis). Bawaan: menyala untuk zombie, husk, zombie villager.
+- Config `rustAi` (semua) dan `rustAiVanillaKinds` (jenis yang dibiarkan vanilla; bawaan kosong, jadi jenis baru otomatis ikut). Daftar lama `rustAiKinds`/`rustAiMoreKinds` hanya dibaca saat server mulai: jenis yang dulu dihapus dari sana dipindah ke daftar baru.
 - `/bodysim ai <mob> rust|vanilla`: pindah saat itu juga, target, posisi, dan luka tetap.
 - `/bodysim ai debug`: percikan di sepanjang jalur dan satu baris di atas hotbar tentang mob yang dipandang (tujuan, keadaan, panjang jalur, simpul, waktu).
 - Kalau Rust gagal untuk satu mob, ia pindah ke vanilla dengan satu baris log. `rustAi` juga butuh `zombieAi` menyala.
@@ -98,4 +106,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Drowned (3D air), lalu tingkat penuh lainnya, lalu tingkat port (hewan).
+Slime dan magma cube, silverfish, endermite (belum dikerjakan), drowned (3D air), lalu tingkat penuh lainnya, lalu tingkat port (hewan).

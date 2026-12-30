@@ -1,4 +1,4 @@
-//! How skeletons, creepers and spiders go about a fight: where to stand, when to draw, swell or leap. What a mob has to
+//! How skeletons, creepers, spiders, illagers and witches go about a fight: where to stand, when to draw, swell or leap. What a mob has to
 //! remember goes to Java and comes back with the next call, so nothing is kept here.
 
 use crate::drive::{corner, wide, Drive};
@@ -13,6 +13,9 @@ pub const TAC_OUT: usize = 11;
 const ARCHER: f64 = 0.0;
 const CREEPER: f64 = 1.0;
 const SPIDER: f64 = 2.0;
+const PILLAGER: f64 = 3.0;
+const VINDICATOR: f64 = 4.0;
+const WITCH: f64 = 5.0;
 
 const TARGET: u32 = 1;
 const SEES: u32 = 2;
@@ -23,6 +26,11 @@ const THREAT: u32 = 32;
 const SWELLING: u32 = 64;
 const GROUND: u32 = 128;
 const HURT_ARM: u32 = 256;
+const LOADED: u32 = 512;
+/// A friend right beside it; `threat` is then where that one stands.
+const CROWDED: u32 = 1024;
+/// Friends already have the foe from where it faces.
+const ENGAGED: u32 = 2048;
 
 /// Nothing to say: it goes where it would anyway.
 const PASSIVE: f64 = 0.0;
@@ -133,7 +141,7 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
     let (foe, yaw, flags) = ([row[8], row[9], row[10]], row[11].to_radians(), row[12] as u32);
     let (threat, draw, interval, memory) = ([row[13], row[14], row[15]], row[16], row[17], &row[18..23]);
     out.copy_from_slice(&[PASSIVE, at[0], at[1], at[2], 1.0, 0.0, memory[0], memory[1], memory[2], memory[3], memory[4]]);
-    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: false, breaks: false, wide: wide(width), climbs: false };
+    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: false, breaks: false, wide: wide(width), climbs: false, dry: false };
     let who = Who { ground: Ground::new(&drive.world, walker), at, wide: walker.wide };
     let set = |out: &mut [f64], mode: f64, p: P, speed: f64| out[..5].copy_from_slice(&[mode, p[0], p[1], p[2], speed]);
     let dist = (at[0] - foe[0]).hypot(at[2] - foe[2]).hypot(at[1] - foe[1]);
@@ -271,6 +279,84 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
                 set(out, mode, p, 1.0);
             }
         }
+        PILLAGER | WITCH => {
+            let witch = kind == WITCH;
+            if !witch && flags & (BOW | HURT_ARM) != BOW {
+                if draw >= 0.0 {
+                    out[5] = LOWER;
+                }
+                return;
+            }
+            // A witch is busy while she drinks, a pillager until the crossbow is wound.
+            let loaded = if witch { draw < 0.0 } else { flags & LOADED != 0 };
+            let ready = now >= memory[0];
+            let clear = sees && flags & FRIEND == 0;
+            let reach = if witch { 9.5 } else { TOO_FAR };
+            if loaded && ready && clear && dist <= reach {
+                out[5] = SHOOT;
+                out[6] = now + interval;
+            } else if !witch && !loaded && draw < 0.0 {
+                out[5] = DRAW;
+            }
+            let busy = !loaded || !ready;
+            if dist < TOO_NEAR && sees {
+                match who.step(away(foe), &[0.0, 45.0, -45.0, 90.0, -90.0]) {
+                    Some(d) => set(out, STEP_TO, d, 1.0),
+                    None => set(out, STAND, at, 1.0),
+                }
+                return;
+            }
+            if busy {
+                let fits = |p: P| flat(p, foe) >= TOO_NEAR && who.hidden(eyes(foe), [p[0], p[1] + height * 0.85, p[2]]);
+                let mut spot = (memory[1] > 0.0).then(|| [memory[2], memory[3], memory[4]]).filter(|p| fits(*p));
+                if spot.is_none() && (now as i64 + id) % 5 == 0 {
+                    spot = who.find(5, 1, fits);
+                }
+                out[7] = f64::from(u8::from(spot.is_some()));
+                if let Some(p) = spot {
+                    out[8..11].copy_from_slice(&p);
+                    set(out, WALK, p, 1.0);
+                    return;
+                }
+            }
+            if !sees && !busy || dist > reach {
+                set(out, WALK, foe, 1.0);
+                return;
+            }
+            // Apart from the friend beside it, so the group stands in a line across the foe's way.
+            let apart = (flags & CROWDED != 0).then(|| {
+                let [x, z] = away(foe);
+                let side = if (at[0] - threat[0]) * -z + (at[2] - threat[2]) * x >= 0.0 { 1.0 } else { -1.0 };
+                who.step([-z * side, x * side], &[0.0])
+            });
+            match apart.flatten() {
+                Some(d) => set(out, STEP_TO, d, 1.0),
+                None => set(out, STAND, at, 1.0),
+            }
+        }
+        VINDICATOR => {
+            let [x, z] = away(foe);
+            let angle = z.atan2(x);
+            let front = (yaw.cos()).atan2(-yaw.sin());
+            let off = if (angle - front).sin() >= 0.0 { 1.0 } else { -1.0 };
+            let beside = |a: f64, radius: f64| {
+                let p = [foe[0] + a.cos() * radius, foe[1], foe[2] + a.sin() * radius];
+                who.footing(p).map(|y| [p[0], y, p[2]])
+            };
+            if flags & ENGAGED != 0 && faced > 0.3 && (2.2..10.0).contains(&dist) {
+                // The front is taken: round to the side it is already nearer.
+                if let Some(p) = beside(front + off * 1.6, 2.0) {
+                    set(out, WALK, p, 1.0);
+                }
+            } else if flags & CROWDED != 0 && dist > 4.0 {
+                let side = if (at[0] - threat[0]) * -z + (at[2] - threat[2]) * x >= 0.0 { 1.0 } else { -1.0 };
+                let near = flat(at, foe) - 2.0;
+                let p = [at[0] - x * near.min(3.0) - z * side * 2.0, at[1], at[2] - z * near.min(3.0) + x * side * 2.0];
+                if let Some(y) = who.footing(p) {
+                    set(out, WALK, [p[0], y, p[2]], 1.0);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -303,7 +389,7 @@ mod tests {
     const STONE: u8 = SOLID << 4 | 8;
 
     fn ask(drive: &Drive, kind: f64, at: P, foe: P, yaw: f64, flags: u32, draw: f64) -> [f64; TAC_OUT] {
-        let mut input = vec![100.0, 1.0, kind, 3.0, 0.0, at[0], at[1], at[2], 0.6, 1.95, foe[0], foe[1], foe[2], yaw, f64::from(flags), 0.0, 0.0, 0.0, draw, 40.0];
+        let mut input = vec![100.0, 1.0, kind, 5.0, 0.0, at[0], at[1], at[2], 0.6, 1.95, foe[0], foe[1], foe[2], yaw, f64::from(flags), 0.0, 0.0, 0.0, draw, 40.0];
         input.extend([0.0; 5]);
         let mut out = [0.0; TAC_OUT];
         assert_eq!(drive.tactics(&input, &mut out), Some(TAC_OUT));
@@ -350,6 +436,33 @@ mod tests {
         assert!(out[0] == WALK && (out[3] - 0.5).abs() > 2.0 && out[5] == SHRINK, "{out:?}");
         assert_eq!(ask(&drive, CREEPER, [6.5, 0.0, 0.5], [8.5, 0.0, 0.5], 90.0, TARGET | SEES, -1.0)[5], SWELL);
         assert_eq!(ask(&drive, CREEPER, [0.5, 0.0, 0.5], [8.5, 0.0, 0.5], 90.0, TARGET | SEES | SWELLING, -1.0)[5], SHRINK);
+    }
+
+    #[test]
+    fn a_pillager_winds_behind_cover_and_holds_fire_for_friends() {
+        let mut drive = Drive { world: ground(), ..Drive::default() };
+        let flags = TARGET | SEES | BOW;
+        let out = ask(&drive, PILLAGER, [0.5, 0.0, 0.5], [9.5, 0.0, 0.5], 90.0, flags | LOADED, -1.0);
+        assert!(out[5] == SHOOT && out[0] == STAND, "{out:?}");
+        assert!(ask(&drive, PILLAGER, [0.5, 0.0, 0.5], [9.5, 0.0, 0.5], 90.0, flags | LOADED | FRIEND, -1.0)[5] != SHOOT);
+        let out = ask(&drive, PILLAGER, [0.5, 0.0, 0.5], [3.5, 0.0, 0.5], 90.0, flags, -1.0);
+        assert!(out[5] == DRAW && out[0] == STEP_TO && out[1] < -0.9, "{out:?}");
+        for y in 0..2 {
+            for z in 2..5 {
+                drive.world.set(0, [2, y, z], STONE);
+            }
+        }
+        // Whoever asks looks for cover every fifth tick, this one among them.
+        let out = ask(&drive, PILLAGER, [0.5, 0.0, 0.5], [9.5, 0.0, 0.5], 90.0, flags, 5.0);
+        assert!(out[0] == WALK && out[7] == 1.0 && out[1] < 2.0, "{out:?}");
+    }
+
+    #[test]
+    fn a_vindicator_goes_to_the_side_when_the_front_is_taken() {
+        let drive = Drive { world: ground(), ..Drive::default() };
+        let out = ask(&drive, VINDICATOR, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET | SEES | ENGAGED, -1.0);
+        assert!(out[0] == WALK && (out[3] - 0.5).abs() > 1.0, "{out:?}");
+        assert_eq!(ask(&drive, VINDICATOR, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET | SEES, -1.0)[0], PASSIVE);
     }
 
     #[test]

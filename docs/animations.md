@@ -535,6 +535,10 @@ Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, kli
 | Skeleton berlindung lalu keluar (AI Rust) | TPP | Sesudah menembak, ada tembok dekat | difoto (`fight_ai_cover`) |
 | Creeper mengendap memutar (AI Rust) | TPP | Pemain menghadapnya | difoto (`fight_ai_creeper`): melengkung ke sisi pemain tanpa sentakan |
 | Spider memanjat dan melompat (AI Rust) | TPP | Ada tembok; target 2 sampai 4 blok | difoto (`fight_ai_spider`): naik tembok lalu melompat; miring badan mengikuti game |
+| Pillager dan vindicator berkelompok (AI Rust) | TPP | Ada lawan; crossbow dan kapak | difoto (`fight_ai_band`): jalan, mundur, dan mengisi tanpa sentakan; kamera terlalu jauh dan sebagian di luar bingkai untuk menilai pose tangan |
+| Witch menjaga jarak dan melempar (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_witch`): mundur dan bergeser halus, ramuan terlempar; kaki terlalu kecil untuk menilai selip |
+| Enderman marah (AI Rust) | TPP | Dipukul; pemain menatapnya | difoto (`fight_ai_enderman`): diam selama ditatap seperti vanilla, lalu maju tanpa sentakan |
+| Golem membela (AI Rust) | TPP | Ada monster | difoto (`fight_ai_golem`): berbalik dan mengejar halus, pukulan memakai animasi vanilla |
 
 ## Tangkis dan menghindar (tahap 7b)
 

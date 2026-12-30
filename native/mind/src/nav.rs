@@ -122,6 +122,8 @@ pub struct Walker {
     pub wide: i32,
     /// Goes up and down walls.
     pub climbs: bool,
+    /// Water hurts it, however shallow.
+    pub dry: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -175,6 +177,9 @@ impl<'a> Ground<'a> {
         let class = section.map_or(UNKNOWN << 4, |s| s[i]);
         if kind(class) == UNKNOWN {
             self.blind.set(true);
+        }
+        if self.who.dry && kind(class) == WATER {
+            return HURT << 4;
         }
         class
     }
@@ -421,7 +426,7 @@ pub(crate) mod tests {
     }
 
     fn walker() -> Walker {
-        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false }
+        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false }
     }
 
     fn line(world: &mut World, x: i32, y: i32, z: std::ops::RangeInclusive<i32>, class: u8) {

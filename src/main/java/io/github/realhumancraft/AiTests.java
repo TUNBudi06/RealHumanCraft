@@ -150,10 +150,13 @@ public final class AiTests {
         var all = new LinkedHashMap<>(ServerTests.courses());
         all.putAll(more());
         all.forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byrustai", true, test -> arrives(test, course, EntityType.HUSK, true))));
-        for (var type : new EntityType<?>[] {EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER}) {
+        for (var type : new EntityType<?>[] {EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER,
+                EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN}) {
             @SuppressWarnings("unchecked")
             var kind = (EntityType<? extends Mob>) type;
             all.forEach((name, course) -> {
+                // Nearly three blocks tall: it has no way through a doorway.
+                if (kind == (EntityType<?>) EntityType.ENDERMAN && name.toLowerCase(java.util.Locale.ROOT).contains("door")) return;
                 String test = name.toLowerCase(java.util.Locale.ROOT) + EntityType.getKey(kind).getPath().replace("_", "") + "byrustai";
                 tests.add(function(test, true, t -> arrives(t, course, kind, true)));
             });
@@ -365,7 +368,8 @@ public final class AiTests {
         });
     }
 
-    private static final EntityType<?>[] MORE = {EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.WITHER_SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER};
+    private static final EntityType<?>[] MORE = {EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.WITHER_SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER,
+            EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN, EntityType.IRON_GOLEM};
 
     private static int arrows(Arena arena) {
         return arena.level.getEntitiesOfClass(AbstractArrow.class, new AABB(arena.at(-2, -2, -4), arena.at(12, 4, 4)), a -> true).size();
@@ -561,14 +565,22 @@ public final class AiTests {
         tests.add(function("aspiderpassesagaptwowide", true, test -> gap(test, EntityType.SPIDER, 1, true)));
         tests.add(function("aspiderdoesnotfitagaponewide", true, test -> gap(test, EntityType.SPIDER, 0, false)));
         tests.add(function("acavespiderfitsagaponewide", true, test -> gap(test, EntityType.CAVE_SPIDER, 0, true)));
+        tests.add(function("agolempassesagatetwowide", true, test -> gap(test, EntityType.IRON_GOLEM, 1, 2, true)));
+        tests.add(function("agolemdoesnotfitadoorway", true, test -> gap(test, EntityType.IRON_GOLEM, 0, 2, false)));
+        tests.add(function("agolemdoesnotduckunderalintel", true, test -> gap(test, EntityType.IRON_GOLEM, 1, 1, false)));
         return tests;
     }
 
     private static <T extends Mob> void gap(GameTestHelper test, EntityType<T> type, int to, boolean fits) {
+        gap(test, type, to, 1, fits);
+    }
+
+    /** A wall three high with a hole in it from z 0 to {@code to}, up to height {@code top}. */
+    private static <T extends Mob> void gap(GameTestHelper test, EntityType<T> type, int to, int top, boolean fits) {
         var arena = Arena.build(test, (level, from) -> {
             place(level, from, -2, 3, -4, 12, 3, 4, STONE);
             place(level, from, 5, 0, -3, 5, 2, 3, STONE);
-            place(level, from, 5, 0, 0, 5, 1, to, Blocks.AIR.defaultBlockState());
+            place(level, from, 5, 0, 0, 5, top, to, Blocks.AIR.defaultBlockState());
         });
         var spider = arena.mob(test, type, 0, 0);
         var goal = arena.at(9, 0, 0);
@@ -610,6 +622,7 @@ public final class AiTests {
             var source = server.createCommandSourceStack().withSuppressedOutput();
             var first = new ArrayList<String>(ServerConfig.RUST_AI_KINDS.get());
             var more = new ArrayList<String>(ServerConfig.RUST_AI_MORE.get());
+            var vanilla = new ArrayList<String>(ServerConfig.RUST_AI_VANILLA.get());
             for (var mob : mobs) {
                 server.getCommands().performPrefixedCommand(source, "bodysim ai " + RustAi.id(mob.getType()) + " vanilla");
                 test.assertTrue(!RustAi.runs(mob) && !mob.goalSelector.getAvailableGoals().isEmpty() && !mob.targetSelector.getAvailableGoals().isEmpty(), "goals not back: " + mob);
@@ -618,8 +631,240 @@ public final class AiTests {
             }
             ServerConfig.RUST_AI_KINDS.set(first);
             ServerConfig.RUST_AI_MORE.set(more);
+            // A kind taken out of an old list is carried over to the new one, once.
+            ServerConfig.RUST_AI_MORE.set(more.stream().filter(k -> !k.equals("minecraft:creeper")).toList());
+            ServerConfig.migrate();
+            boolean moved = ServerConfig.RUST_AI_VANILLA.get().contains("minecraft:creeper") && ServerConfig.RUST_AI_MORE.get().contains("minecraft:creeper");
+            ServerConfig.RUST_AI_VANILLA.set(vanilla);
+            test.assertTrue(moved, "an old choice was lost");
             return true;
         }, () -> "did not switch");
+    }
+
+    // --- Illagers, witches, endermen, golems --------------------------------
+
+    private static <T extends Mob> T armed(GameTestHelper test, Arena arena, EntityType<T> type, int x, int z, net.minecraft.world.item.Item weapon) {
+        var mob = arena.mob(test, type, x, z);
+        mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(weapon));
+        // It also bounds how far the game's own navigation looks.
+        mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(32);
+        return mob;
+    }
+
+    @GameTest(template = "empty", batch = "apillagerkeepsawayandshoots", timeoutTicks = 1600)
+    public static void aPillagerKeepsAwayAndShoots(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var foe = arena.foe(test, 10, 0);
+        var pillager = armed(test, arena, EntityType.PILLAGER, 6, 0, Items.CROSSBOW);
+        arena.until(test, 400, tick -> {
+            onlyRust(test, pillager);
+            pillager.setTarget(foe);
+            return arrows(arena) > 0 && pillager.distanceTo(foe) > 5.5;
+        }, () -> "arrows " + arrows(arena) + ", distance " + pillager.distanceTo(foe) + ", drawn " + pillager.getTicksUsingItem() + ServerTests.where(pillager));
+    }
+
+    @GameTest(template = "empty", batch = "apillagerdoesnotshootthroughafriend", timeoutTicks = 1600)
+    public static void aPillagerDoesNotShootThroughAFriend(GameTestHelper test) {
+        // A passage one wide, so that there is no going round.
+        var arena = Arena.build(test, (level, from) -> {
+            place(level, from, -1, 0, -1, 11, 2, -1, STONE);
+            place(level, from, -1, 0, 1, 11, 2, 1, STONE);
+        });
+        var foe = arena.foe(test, 10, 0);
+        var friend = test.spawnWithNoFreeWill(EntityType.VINDICATOR, 1, 1, 1);
+        friend.setPos(arena.at(6, 0, 0));
+        var pillager = armed(test, arena, EntityType.PILLAGER, 0, 0, Items.CROSSBOW);
+        boolean[] wound = {false};
+        arena.until(test, 200, tick -> {
+            pillager.setTarget(foe);
+            friend.setPos(arena.at(6, 0, 0));
+            wound[0] |= net.minecraft.world.item.CrossbowItem.isCharged(pillager.getMainHandItem());
+            test.assertTrue(arrows(arena) == 0, "shot through a friend");
+            return wound[0] && tick > 100;
+        }, () -> "never wound the crossbow" + ServerTests.where(pillager));
+    }
+
+    @GameTest(template = "empty", batch = "avindicatorcomesfromthesideandpillagersspread", timeoutTicks = 1600)
+    public static void aVindicatorComesFromTheSideAndPillagersSpread(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var foe = arena.foe(test, 8, 0);
+        var front = test.spawnWithNoFreeWill(EntityType.VINDICATOR, 1, 1, 1);
+        front.setPos(arena.at(7, 0, 0));
+        front.setTarget(foe);
+        var vindicator = armed(test, arena, EntityType.VINDICATOR, 1, 0, Items.IRON_AXE);
+        var one = armed(test, arena, EntityType.PILLAGER, -1, 2, Items.CROSSBOW);
+        var two = armed(test, arena, EntityType.PILLAGER, -1, 2, Items.CROSSBOW);
+        two.setPos(one.position().add(0.3, 0, 0.3));
+        double[] aside = {0, 0};
+        arena.until(test, 300, tick -> {
+            vindicator.setTarget(foe);
+            one.setTarget(foe);
+            two.setTarget(foe);
+            front.setTarget(foe);
+            if (vindicator.distanceTo(foe) < 3) aside[0] = Math.max(aside[0], Math.abs(vindicator.getZ() - foe.getZ()));
+            aside[1] = Math.max(aside[1], one.distanceTo(two));
+            return aside[0] > 1 && aside[1] > 1.3;
+        }, () -> "aside " + aside[0] + ", pillagers apart " + aside[1] + ServerTests.where(vindicator));
+    }
+
+    /** Raids, patrols: the game's own goals run them, and Rust has the mob again when they are over. */
+    @GameTest(template = "empty", batch = "arraidandapatrolstayonthegamesgoals", timeoutTicks = 1600)
+    public static void aRaidAndAPatrolStayOnTheGamesGoals(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var raider = armed(test, arena, EntityType.VINDICATOR, 0, -2, Items.IRON_AXE);
+        var leader = armed(test, arena, EntityType.PILLAGER, 0, 2, Items.CROSSBOW);
+        var follower = armed(test, arena, EntityType.PILLAGER, 1, 2, Items.CROSSBOW);
+        var centre = BlockPos.containing(arena.at(10, 0, -2));
+        var raid = new net.minecraft.world.entity.raid.Raid(987654, arena.level, centre);
+        // Far off: within ten blocks of it a leader picks another place at random.
+        var bound = BlockPos.containing(arena.at(200, 0, 2));
+        double[] start = {0, 0};
+        boolean[] over = {false};
+        arena.until(test, 600, tick -> {
+            if (tick == 5) {
+                onlyRust(test, raider);
+                raider.setCurrentRaid(raid);
+                leader.setPatrolLeader(true);
+                leader.setPatrolTarget(bound);
+                start[0] = raider.getX();
+                start[1] = follower.getX();
+            }
+            if (tick < 8 || over[0]) return over[0] && RustAi.runs(raider);
+            test.assertTrue(!RustAi.runs(raider) && !RustAi.runs(leader) && !raider.goalSelector.getAvailableGoals().isEmpty(), "a raider or leader on Rust");
+            if (raider.getX() - start[0] > 4 && follower.getX() - start[1] > 3 && !RustAi.runs(follower)) {
+                raider.setCurrentRaid(null);
+                over[0] = true;
+            }
+            return false;
+        }, () -> "raider " + (raider.getX() - start[0]) + ", follower " + (follower.getX() - start[1]) + ", over " + over[0]);
+    }
+
+    @GameTest(template = "empty", batch = "awitchthrowsfromadistance", timeoutTicks = 1600)
+    public static void aWitchThrowsFromADistance(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var foe = arena.foe(test, 10, 0);
+        var witch = arena.mob(test, EntityType.WITCH, 6, 0);
+        witch.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(32);
+        boolean[] thrown = {false};
+        arena.until(test, 400, tick -> {
+            onlyRust(test, witch);
+            witch.setTarget(foe);
+            thrown[0] |= !arena.level.getEntitiesOfClass(net.minecraft.world.entity.projectile.ThrownPotion.class, new AABB(arena.at(-2, -2, -4), arena.at(12, 4, 4))).isEmpty();
+            return thrown[0] && witch.distanceTo(foe) > 5.5;
+        }, () -> "thrown " + thrown[0] + ", distance " + witch.distanceTo(foe) + ServerTests.where(witch));
+    }
+
+    @GameTest(template = "empty", batch = "anendermanmindsastare", timeoutTicks = 1600)
+    public static void anEndermanMindsAStare(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var enderman = arena.mob(test, EntityType.ENDERMAN, 0, 0);
+        enderman.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        enderman.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(32);
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var at = arena.at(10, 0, 0);
+        player.moveTo(at.x, at.y, at.z, -90, 0);
+        boolean[] stared = {false};
+        arena.until(test, 100, tick -> {
+            onlyRust(test, enderman);
+            boolean angry = enderman.getTarget() == player;
+            if (tick < 30) {
+                test.assertTrue(!angry, "angry unprovoked");
+                return false;
+            }
+            if (!angry) {
+                // Facing it, eyes on its eyes.
+                double dx = enderman.getX() - player.getX(), dy = enderman.getEyeY() - player.getEyeY(), dz = enderman.getZ() - player.getZ();
+                float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz)), pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+                player.moveTo(player.getX(), player.getY(), player.getZ(), yaw, pitch);
+                player.setYHeadRot(yaw);
+                stared[0] = true;
+            }
+            if (angry) arena.level.getServer().getPlayerList().remove(player);
+            return angry;
+        }, () -> {
+            if (!player.hasDisconnected() && arena.level.players().contains(player)) arena.level.getServer().getPlayerList().remove(player);
+            return "no anger, stared " + stared[0] + ServerTests.where(enderman);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "anendermanmovesblocksonlywhenallowed", timeoutTicks = 2400)
+    public static void anEndermanMovesBlocksOnlyWhenAllowed(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {
+            place(level, from, -1, 0, -1, 1, 1, 1, Blocks.DIRT.defaultBlockState());
+            place(level, from, 0, 0, 0, 0, 1, 0, Blocks.AIR.defaultBlockState());
+        });
+        var enderman = arena.mob(test, EntityType.ENDERMAN, 0, 0);
+        var rule = arena.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+        arena.until(test, 900, tick -> {
+            var by = arena.at(0, 0, 0);
+            enderman.setPos(by.x, by.y, by.z);
+            if (tick == 3) {
+                rule.set(false, arena.level.getServer());
+                enderman.setCarriedBlock(null);
+            }
+            if (tick < 150) {
+                test.assertTrue( enderman.getCarriedBlock() == null, "took a block against the rule");
+                return false;
+            }
+            if (tick == 150) rule.set(true, arena.level.getServer());
+            return enderman.getCarriedBlock() != null;
+        }, () -> {
+            rule.set(true, arena.level.getServer());
+            return "took nothing";
+        });
+    }
+
+    @GameTest(template = "empty", batch = "agolemguardsandsparesitsmaker", timeoutTicks = 1600)
+    public static void aGolemGuardsAndSparesItsMaker(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var golem = arena.mob(test, EntityType.IRON_GOLEM, 0, 0);
+        golem.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        golem.setPlayerCreated(true);
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var at = arena.at(3, 0, 2);
+        player.moveTo(at.x, at.y, at.z, 0, 0);
+        var foe = arena.foe(test, 9, 0);
+        foe.removeAllEffects();
+        arena.until(test, 400, tick -> {
+            onlyRust(test, golem);
+            if (tick == 5) golem.hurt(arena.level.damageSources().playerAttack(player), 1);
+            test.assertTrue(golem.getTarget() != player, "turned on its maker");
+            // A blow does not send it running, as it does an animal.
+            test.assertTrue(RustAi.BRAINS.get(golem).flees == 0, "ran away");
+            if (tick == 20) golem.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+            boolean done = tick > 20 && !Injuries.of(foe).isEmpty(); // a dead arm costs no health
+            if (done) arena.level.getServer().getPlayerList().remove(player);
+            return done;
+        }, () -> {
+            if (arena.level.players().contains(player)) arena.level.getServer().getPlayerList().remove(player);
+            return "did not strike the monster: target " + golem.getTarget() + ", foe " + Injuries.of(foe) + " at " + foe.position().subtract(golem.position())
+                    + ", golem " + golem.getHealth() + " down " + Vitals.down(golem) + " out " + Vitals.out(golem) + ServerTests.where(golem);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "agolemtakesitsvillagersside", timeoutTicks = 1600)
+    public static void aGolemTakesItsVillagersSide(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var golem = arena.mob(test, EntityType.IRON_GOLEM, 0, 0);
+        golem.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        golem.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        villager.setPos(arena.at(3, 0, -2));
+        var player = test.makeMockServerPlayerInLevel();
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        var at = arena.at(6, 0, 0);
+        player.moveTo(at.x, at.y, at.z, 0, 0);
+        villager.getGossips().add(player.getUUID(), net.minecraft.world.entity.ai.gossip.GossipType.MAJOR_NEGATIVE, 100);
+        arena.until(test, 200, tick -> {
+            boolean done = golem.getTarget() == player;
+            if (done) arena.level.getServer().getPlayerList().remove(player);
+            return done;
+        }, () -> {
+            if (arena.level.players().contains(player)) arena.level.getServer().getPlayerList().remove(player);
+            return "did not turn on the villain" + ServerTests.where(golem);
+        });
     }
 
     /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. */
