@@ -96,7 +96,14 @@ final class Undead {
 
     /** Explosions, and later gunshots, draw them from far off. */
     static void noise(ServerLevel level, Vec3 at) {
-        if (NOISES.size() < 16) NOISES.add(new Noise(level, at, level.getGameTime() + ECHOES));
+        noise(level, at, ECHOES);
+    }
+
+    /** A smaller sound, such as a thrown stone, is forgotten sooner. */
+    static void noise(ServerLevel level, Vec3 at, int ticks) {
+        // The newest is what they turn to.
+        if (NOISES.size() >= 16) NOISES.removeFirst();
+        NOISES.add(new Noise(level, at, level.getGameTime() + ticks));
     }
 
     static String bitePlace(LivingEntity victim) {

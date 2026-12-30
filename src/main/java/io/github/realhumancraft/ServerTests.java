@@ -735,6 +735,12 @@ public final class ServerTests {
             public boolean isInvulnerableTo(DamageSource source) {
                 return false;
             }
+
+            // NeoForge's made-up players never harm others; this one goes by the server's setting, as real ones do.
+            @Override
+            public boolean canHarmPlayer(net.minecraft.world.entity.player.Player other) {
+                return server.isPvpAllowed();
+            }
         };
         player.moveTo(test.absoluteVec(new Vec3(1, 1, 1)));
         try {

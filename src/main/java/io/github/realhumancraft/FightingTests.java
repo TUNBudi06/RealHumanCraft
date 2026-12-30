@@ -215,10 +215,18 @@ public final class FightingTests {
             // A made-up player is in no list of the level.
             level.addNewPlayer(friend);
             strike(bully, Fighting.THRUST);
+            bully.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            // Within reach of a hand, which is shorter than a sword's.
+            bully.moveTo(test.absoluteVec(THERE.add(0, 0, 1.3)));
+            look(bully, friend.getEyePosition().subtract(0, 0.5, 0));
+            boolean held = Grapple.reach(bully) != null;
+            level.getServer().setPvpAllowed(true);
+            boolean could = Grapple.reach(bully) == friend;
             level.getServer().setPvpAllowed(pvp);
             boolean spared = Injuries.of(friend).keySet().stream().allMatch(k -> k.startsWith("vital."));
             friend.remove(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
             test.assertTrue(spared, "hit although PvP is off: " + Injuries.of(friend));
+            test.assertTrue(!held && could, "taken hold of with PvP off: " + held + ", with PvP on: " + could);
 
             // Pressing all the time strikes no faster than one blow after the other.
             var spammer = striker(test, new ItemStack(Items.IRON_SWORD));

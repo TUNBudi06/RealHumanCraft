@@ -94,6 +94,7 @@ final class Hints {
                 add(all, taken, new Row(keys.keyShift, false, "break_free", true));
                 add(all, taken, new Row(keys.keyAttack, false, "hit_it", true));
             }
+            hands(mc, player, all, taken);
             var held = Carry.by(player);
             if (held != null) add(all, taken, new Row(keys.keyAttack, false, held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go", false));
             if (held != null && (OperatingTable.looked(player) != null || mc.crosshairPickEntity instanceof Stretcher)) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
@@ -122,6 +123,35 @@ final class Hints {
         }
         if (mode == ClientConfig.Hinting.NEW_ONLY) all.removeIf(r -> !r.urgent && faded(r.label));
         return List.copyOf(all.subList(0, Math.min(5, all.size())));
+    }
+
+    /** Throwing, holding, being held, wrestling and rope: what the hands are busy with comes first. */
+    private static void hands(Minecraft mc, net.minecraft.client.player.LocalPlayer player, List<Row> all, Set<String> taken) {
+        var keys = mc.options;
+        if (HandsView.aiming()) {
+            add(all, taken, new Row(keys.keyAttack, false, "throw_now", true));
+            add(all, taken, new Row(keys.keyUse, false, "let_go_cancels", true));
+        } else if (HandsView.wrestles(player)) {
+            add(all, taken, new Row(keys.keyAttack, false, "punch", true));
+            add(all, taken, new Row(keys.keyJump, false, Posture.move(player) == Posture.ASTRIDE ? "get_up" : "break_free", true));
+        } else if (HandsView.holds(player)) {
+            add(all, taken, new Row(keys.keyAttack, false, Posture.move(player) == Posture.LOCK ? "choke" : "knee", true));
+            add(all, taken, new Row(keys.keyUse, false, "throw_body", true));
+            add(all, taken, new Row(keys.keyShift, false, "take_down", true));
+        } else if (HandsView.gripped(player)) {
+            add(all, taken, new Row(keys.keyAttack, false, "struggle_free", true));
+        }
+        if (mc.crosshairPickEntity instanceof LivingEntity target && !Vitals.down(player)) {
+            boolean rope = player.getMainHandItem().is(Grapple.TIES) || player.getOffhandItem().is(Grapple.TIES);
+            int move = Posture.move(target);
+            if (move == Posture.TIED && player.getMainHandItem().isEmpty()) {
+                add(all, taken, new Row(keys.keyUse, false, "lead", false));
+                add(all, taken, new Row(keys.keyUse, true, "untie", false));
+            } else if (rope && move != Posture.TIED && Grapple.person(target) && (move == Posture.KNEEL || move == Posture.CLINCHED || move == Posture.LOCKED || Vitals.down(target))) {
+                add(all, taken, new Row(keys.keyUse, false, "tie", false));
+            }
+        }
+        if (!HandsView.aiming() && Throws.takes(player, mc.hitResult)) add(all, taken, new Row(keys.keyUse, false, "aim_throw", false));
     }
 
     private static void add(List<Row> all, Set<String> taken, Row row) {

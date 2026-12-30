@@ -53,6 +53,16 @@ public final class FightingView {
         /** What was drawn last, and how much of it shows. */
         float[] out;
         float weight;
+        /** The posture someone is in or coming out of, what class they held as it began, and when its parts began. */
+        Posture posture;
+        boolean leaving;
+        Fighting.Arm arm;
+        int since, acted;
+        /** The picture before the posture changed, to come over from. */
+        float[] before;
+        /** How flat the body lay as this posture began, and whether it is rolling over. */
+        float lay;
+        boolean rolled;
         /** Ticks the picture still stands after a hit, and whether it did this tick. */
         float frozen;
         boolean stopped;
@@ -244,7 +254,24 @@ public final class FightingView {
         }
         if ((ticks + body.getId()) % 10 == 0) view.threatened = threatened(mc, body);
         view.was = view.up;
-        view.up = Mth.clamp(view.up + (guards(mc, body, view, arm) ? 1f : -1f) / RISES, 0, 1);
+        var posture = Posture.of(body);
+        if (posture != null) {
+            if (view.posture == null || view.leaving || view.posture.move() != posture.move()) {
+                view.before = view.up > 0 ? view.out : null;
+                boolean was = view.posture != null && view.posture.move() >= Posture.ASTRIDE && !view.leaving;
+                view.lay = was && view.posture.move() == Posture.PINNED ? 1 : 0;
+                view.rolled = was && posture.move() >= Posture.ASTRIDE;
+                view.since = view.acted = ticks;
+                view.arm = arm;
+            } else if (posture.acts() != view.posture.acts()) view.acted = ticks;
+            view.posture = posture;
+            view.leaving = false;
+            view.blow = null;
+            HandsView.place(body, posture);
+        } else if (view.posture != null) view.leaving = true;
+        float rises = view.posture != null ? 4 : RISES;
+        view.up = Mth.clamp(view.up + (view.posture != null ? view.leaving ? -1 : 1 : guards(mc, body, view, arm) ? 1f : -1f) / rises, 0, 1);
+        if (view.leaving && view.up == 0 && view.was == 0) view.posture = null;
     }
 
     private static boolean threatened(Minecraft mc, LivingEntity body) {
@@ -283,7 +310,7 @@ public final class FightingView {
     /** Whether the arms are this class's to move, so nothing else puts a thing in them. */
     static boolean holds(LivingEntity body) {
         var view = VIEWS.get(body);
-        return view != null && Fighting.enabled() && (view.blow != null || view.up > 0 || view.was > 0);
+        return view != null && Fighting.enabled() && (view.blow != null || view.posture != null || view.up > 0 || view.was > 0);
     }
 
     /** Whether a leg is what strikes: then the view is to see the legs, not the arms. */
@@ -308,14 +335,105 @@ public final class FightingView {
         return new Quaternionf().slerp(new Quaternionf(o[Fighting.WRIST], o[Fighting.WRIST + 1], o[Fighting.WRIST + 2], o[Fighting.WRIST + 3]), view.weight);
     }
 
+    private static float[] posed(LivingEntity body, View view, float partial) {
+        var p = view.posture;
+        var n = numbers(body, view.arm, p.move());
+        boolean in = p.move() == Posture.LOCKED || p.move() == Posture.CLINCHED;
+        // Only throwing is done with either hand; two bodies are posed to fit each other one way round.
+        if (p.move() != Posture.AIM && p.move() != Posture.HURL) n[Fighting.SIDE] = 1;
+        if (in) n[Fighting.CLUMSY] = p.height();
+        n[Fighting.CHARGE] = p.charge();
+        n[Fighting.DIST] = p.dist();
+        n[Fighting.WAS] = p.height();
+        n[Fighting.SEED] = (body.getId() % 97) / 97f;
+        n[Fighting.TIME] = ticks - view.since + partial;
+        n[Fighting.BEFORE] = p.act();
+        n[Fighting.STOP] = p.act() > 0 ? view.acted - view.since : -1;
+        return n;
+    }
+
+    /** How far, in pixels of the model, a posture has moved the head. */
+    static float[] lean(LivingEntity body) {
+        var view = VIEWS.get(body);
+        if (view == null || view.posture == null || view.out == null) return new float[3];
+        float w = view.weight;
+        return new float[] {view.out[Fighting.HEAD] * w, view.out[Fighting.HEAD + 1] * w, view.out[Fighting.HEAD + 2] * w};
+    }
+
+    /**
+     * Lays the whole body down for whoever wrestles on their back, and rolls two over. Before anything looks at where
+     * the head is, so the eyes of your own go with it.
+     */
+    public static void tip(LivingEntity body, PoseStack pose, float partial) {
+        var view = VIEWS.get(body);
+        if (view == null || view.posture == null || PartPoser.drawingRagdoll() || !holds(body)) return;
+        int move = view.posture.move();
+        boolean wrestles = move >= Posture.ASTRIDE;
+        if (!wrestles) return;
+        float k = Mth.clamp((ticks - view.since + partial) / 8, 0, 1);
+        float lies = move == Posture.PINNED ? 1 : 0, from = view.lay;
+        float w = Mth.lerp(k * k * (3 - 2 * k), from, lies) * Mth.clamp(view.leaving ? Mth.lerp(partial, view.was, view.up) : 1, 0, 1);
+        // Head toward the right side of the world, whatever Minecraft has done with the body.
+        pose.mulPose(com.mojang.math.Axis.YP.rotation((view.posture.dist() - Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot)) * Mth.DEG_TO_RAD));
+        // Rolling over, they go round each other and not through.
+        float round = view.rolled ? Mth.sin(k * Mth.PI) * (move == Posture.PINNED ? 8 : -8) : 0;
+        pose.translate(round / 16, Mth.lerp(w, 12, 21) / 16f, 0);
+        pose.mulPose(com.mojang.math.Axis.XP.rotation(-Mth.HALF_PI * w));
+        pose.translate(0, -12 / 16f, 0);
+    }
+
+    /** A shake of your own view from what is done to you in a hold, in degrees of yaw, pitch and roll. */
+    public static void jolt(net.minecraft.world.entity.Entity entity, org.joml.Vector3f angles, float partial) {
+        if (!(entity instanceof LivingEntity body)) return;
+        var view = VIEWS.get(body);
+        if (view == null || view.posture == null || view.leaving) return;
+        var p = view.posture;
+        boolean choked = p.move() == Posture.LOCKED;
+        if (!choked && p.move() != Posture.CLINCHED && p.move() < Posture.ASTRIDE) return;
+        float t = ticks - view.acted + partial, hit = p.acts() == 0 || t > 10 ? 0 : (1 - t / 10);
+        float much = ClientConfig.EFFECTS.get() / 100f, time = ticks + partial;
+        float shake = hit * (p.act() == Posture.PUNCHED ? 2 : 6) + (choked ? 0.7f + p.charge() : 0);
+        angles.add(shake * much * 0.7f * Mth.sin(time * 1.9f), shake * much * Mth.sin(time * 2.6f + 1), shake * much * 0.5f * Mth.sin(time * 1.3f));
+    }
+
+    /** The chest hidden for the picture being drawn, to be given back: models are shared. */
+    private static final java.util.List<ModelPart> HIDDEN = new java.util.ArrayList<>(2);
+
+    /** Seen from flat on your back, the chest of whoever kneels over you is all there would be. */
+    private static boolean covers(LivingEntity body) {
+        var mc = Minecraft.getInstance();
+        var p = mc.player == null || body == mc.player ? null : Posture.of(mc.player);
+        return p != null && p.move() == Posture.PINNED && p.partner() == body.getId() && mc.options.getCameraType().isFirstPerson() && mc.getCameraEntity() == mc.player;
+    }
+
+    private static void hide(ModelPart... parts) {
+        for (var part : parts) {
+            part.xScale = part.yScale = part.zScale = 0;
+            HIDDEN.add(part);
+        }
+    }
+
     /** After every other pose: the last word on a fighting body. */
     public static void apply(LivingEntity body, EntityModel<?> model, PoseStack pose, float partial) {
+        for (var part : HIDDEN) part.xScale = part.yScale = part.zScale = 1;
+        HIDDEN.clear();
+        if (covers(body)) {
+            if (model instanceof HumanoidModel<?> m) hide(m.body);
+            if (model instanceof PlayerModel<?> p) hide(p.jacket);
+            if (model instanceof IllagerModel<?> illager) hide(illager.root().getChild("body"));
+            if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) hide(villager.root().getChild("body"));
+        }
         var view = VIEWS.get(body);
+        // All villagers share the model, so the folded arms come back for everyone else.
+        if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) villager.root().getChild("arms").visible = view == null || !holds(body) || PartPoser.drawingRagdoll();
         if (view == null || !holds(body) || PartPoser.drawingRagdoll()) return;
         var blow = view.blow;
         float[] numbers;
         float weight;
-        if (blow != null) {
+        if (view.posture != null) {
+            numbers = posed(body, view, partial);
+            weight = Mth.lerp(partial, view.was, view.up);
+        } else if (blow != null) {
             numbers = blow.numbers.clone();
             float w = blow.lengths()[0];
             if (view.stopped) partial = 0;
@@ -333,10 +451,19 @@ public final class FightingView {
         if (out == null || weight <= 0) return;
         view.out = out;
         view.weight = weight = weight * weight * (3 - 2 * weight);
-        float walks = Math.min(1, body.walkAnimation.speed(partial) * 2);
+        // Straight from one posture or blow into the next: the old picture first, then on towards the new.
+        float over = view.posture == null || view.before == null ? 1 : Mth.clamp((ticks - view.since + partial) / 4, 0, 1);
+        // Put where they are to tie, finish or wrestle, they do not walk there.
+        float walks = view.posture != null && view.posture.move() >= Posture.TYING ? 0 : Math.min(1, body.walkAnimation.speed(partial) * 2);
         float legs = weight * (1 - walks * (blow == null ? 1 : 0.5f));
-        boolean crouched = body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
+        boolean crouched = view.posture == null && body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
+        float full = weight, fullLegs = legs;
+        if (over < 1) {
+            weight *= over;
+            legs *= over;
+        }
         if (model instanceof HumanoidModel<?> m) {
+            if (over < 1) put(view.before, full, fullLegs, crouched, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
             put(out, weight, legs, crouched, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
             m.hat.copyFrom(m.head);
             if (m instanceof PlayerModel<?> p) {
@@ -353,7 +480,16 @@ public final class FightingView {
             var right = root.getChild("right_arm");
             var left = root.getChild("left_arm");
             right.visible = left.visible = true;
-            put(out, weight, legs, false, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
+            put(out, full, fullLegs, false, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
+        } else if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) {
+            var root = villager.root();
+            // The arms are ours to start from nothing each time.
+            for (var arm : new ModelPart[] {VillagerArms.RIGHT, VillagerArms.LEFT}) {
+                arm.resetPose();
+                arm.setPos(arm == VillagerArms.RIGHT ? -5 : 5, 2, 0);
+                PartPoser.bend(arm, 0);
+            }
+            put(out, full, fullLegs, false, root.getChild("head"), root.getChild("body"), VillagerArms.RIGHT, VillagerArms.LEFT, root.getChild("right_leg"), root.getChild("left_leg"));
         }
     }
 
@@ -364,6 +500,7 @@ public final class FightingView {
         head.y = Mth.lerp(w, head.y, o[Fighting.HEAD + 1] + low);
         head.z = Mth.lerp(w, head.z, o[Fighting.HEAD + 2]);
         head.yRot *= 1 - w;
+        head.xRot += w * o[Fighting.NOD];
         body.x = Mth.lerp(w, body.x, o[Fighting.BODY]);
         body.y = Mth.lerp(w, body.y, o[Fighting.BODY + 1] + low);
         body.z = Mth.lerp(w, body.z, o[Fighting.BODY + 2]);

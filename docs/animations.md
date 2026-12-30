@@ -526,3 +526,28 @@ Gerak dari `strike.rs` juga, jadi FPP dan TPP sama.
 | Menghindar mundur, kiri, kanan | 12, 13, 14 | badan condong atau memutar menjauh dengan lutut menekuk |
 | Mencabut yang tertancap (berdiri) | 15 | tangan memegang gagang di tempatnya, menyentak tiga kali, lalu lepas dengan badan memutar ke belakang |
 | Mencabut dari badan rebah | kerja `PULL` | berlutut, sama seperti mencabut panah |
+
+## Lempar, pegangan, penghabisan, menyerah, dan ikat (tahap 7c)
+
+Gerak dari `strike.rs` dan `hold.rs`, jadi FPP dan TPP sama. "difoto" berarti sudah difilmkan per tick dari samping dan dari mata.
+
+| Gerak | Nomor | FPP/TPP | Isi | Status |
+|---|---|---|---|---|
+| Ancang-ancang lempar | 17 | FPP + TPP | lengan memutar lewat luar ke belakang kepala, badan memutar, tangan lain membidik; makin lama makin gemetar | difoto (kapak, trisula) |
+| Melepas lemparan | 18 | FPP + TPP | ayun ke depan, lepas di tick ke-4, badan mengikuti | difoto |
+| Batal lempar | | FPP + TPP | turun kembali ke kuda-kuda | difoto |
+| Barang terbang | | TPP | pisau dan kapak berputar, tombak lurus | difoto |
+| Cengkeram kerah | 19, 20 | FPP + TPP | dua tangan di kerah; yang dipegang memegang pergelangan | difoto |
+| Kunci leher | 21, 22 | FPP + TPP | lengan melintang di leher, kepala di samping; yang dipegang menarik lengan, makin lemah | difoto, dari dua sisi |
+| Lutut, sundul | | FPP + TPP | di dalam cengkeraman | difoto |
+| Siku, injak, sundul belakang (meronta) | | FPP + TPP | yang dipegang melawan | difoto |
+| Banting | | TPP | yang dipegang terlempar pendek lalu jadi ragdoll | difoto |
+| Dorong (tangkis + serang, tangan kosong) | 4 | FPP + TPP | dua tangan mendorong | difoto |
+| Sundul bebas | 16 | FPP + TPP | dekat sekali + gerak mouse ke bawah | difoto |
+| Gulat di tanah | 29, 30 | FPP + TPP | satu telentang, satu berlutut mengangkang; pukulan, meronta, berguling tukar posisi. Dada lawan disembunyikan dari mata yang di bawah | difoto; FPP yang di bawah masih gelap sesaat setelah berguling |
+| Penghabisan: tusuk ke bawah | 26 | FPP + TPP | dua tangan, angkat lalu hunjam | difoto |
+| Penghabisan: sayat leher | 27 | FPP + TPP | tangan kiri memegang kepala, kanan menyayat | difoto |
+| Penghabisan: hantam | 28 | FPP + TPP | angkat di atas kepala, hantam | difoto |
+| Berlutut angkat tangan | 23 | TPP | menyerah | difoto |
+| Terikat (berdiri atau berlutut) | 24 | TPP | pergelangan di belakang, sesekali menarik | difoto sebagian |
+| Mengikat / melepas ikatan | 25 | FPP + TPP | tali dililit, disimpul, ditarik | difoto |

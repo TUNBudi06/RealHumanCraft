@@ -105,13 +105,21 @@ public final class OwnBody {
             pose.pushPose();
             // Looking down, the eyes do not sink on with the head, or they would be in the chest.
             float nod = m.head.xRot;
-            m.head.xRot = Math.min(nod, 0);
+            m.head.xRot = Posture.move(player) == Posture.PINNED ? 0 : Math.min(nod, 0);
+            // A posture that leans the head out of the other one's takes the eyes along.
+            float x = m.head.x, y = m.head.y, z = m.head.z;
+            var shift = FightingView.lean(player);
+            m.head.x += shift[0];
+            m.head.y += shift[1];
+            m.head.z += shift[2];
             m.head.translateAndRotate(pose);
+            m.head.setPos(x, y, z);
             m.head.xRot = nod;
             var at = pose.last().pose();
             neck = new Vec3(at.transformPosition(new Vector3f())).subtract(feet);
             // Fighting, the camera draws back behind the eyes, or what is wound up beside you could never be seen.
-            float back = FightingView.kicks(player) ? 0 : FIGHT_BACK * FightingView.weight(player);
+            // Wrestling, behind the eyes is the floor or whoever is there.
+            float back = FightingView.kicks(player) || Posture.move(player) >= Posture.ASTRIDE ? 0 : FIGHT_BACK * FightingView.weight(player);
             eyes = new Vec3(at.transformPosition(new Vector3f(0, -EYE_UP / 16, (back - EYE_AHEAD) / 16))).subtract(feet);
             pose.popPose();
         }
@@ -144,7 +152,8 @@ public final class OwnBody {
             arm.xRot -= 0.35f * down;
         }
         // Your own chest would hide the foot that kicks, or what you pull out of whoever lies there.
-        if (FightingView.kicks(player) || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
+        // Bent right over someone, the chest would be all you see.
+        if (FightingView.kicks(player) || Posture.move(player) >= Posture.TYING || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
         hold(player, m, pose, partial);
         for (var pair : new ModelPart[][] {{m.rightSleeve, m.rightArm}, {m.leftSleeve, m.leftArm}}) {
             pair[0].copyFrom(pair[1]);

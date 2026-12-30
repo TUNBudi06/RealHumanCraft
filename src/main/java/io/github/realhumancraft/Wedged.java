@@ -87,8 +87,13 @@ final class Wedged {
     static void intoBody(LivingEntity who, LivingEntity victim, Injuries.Result wound, float depth, boolean bone) {
         var anatomy = Anatomy.of(victim);
         if (anatomy == null || victim.isRemoved() || Vitals.get(victim, wound.region() + ".lost") > 0) return;
-        Stuck.weapon(victim, anatomy, take(who), wound, depth, bone);
+        stick(victim, take(who), wound, depth, bone);
         stuck(who, victim, victim, SoundEvents.PLAYER_ATTACK_CRIT);
+    }
+
+    /** An item nobody holds any more goes into the body where the wound is; the thrown ones come this way. */
+    static void stick(LivingEntity victim, ItemStack item, Injuries.Result wound, float depth, boolean bone) {
+        Stuck.weapon(victim, Anatomy.of(victim), item, wound, depth, bone);
     }
 
     static void intoShield(LivingEntity who, LivingEntity victim, float depth) {

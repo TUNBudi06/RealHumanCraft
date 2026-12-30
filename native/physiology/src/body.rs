@@ -23,7 +23,8 @@ pub(crate) struct Now {
     pub(crate) rest: u32,
     pub(crate) pressing: bool,
     pub(crate) speed: f32,
-    pub(crate) no_air: bool,
+    /// 1 with no air at all; less under a choke hold, which keeps the brain just short of dying.
+    pub(crate) no_air: f32,
     /// Seconds from the last bite to death by the zombie infection.
     pub(crate) rotting: f32,
     /// Hurt a moment ago.

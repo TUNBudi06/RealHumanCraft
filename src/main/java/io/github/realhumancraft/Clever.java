@@ -78,6 +78,11 @@ final class Clever {
         return Math.clamp(kind + (mixed >>> 40) / (float) (1 << 24) * 0.4f - 0.2f, 0, 1);
     }
 
+    /** Who flees or gives up sooner; see melee.rs. */
+    static float courage(Mob mob) {
+        return own(mob, 2, mob instanceof PiglinBrute ? 1 : mob instanceof Vindicator ? 0.8f : 0.55f);
+    }
+
     static float skill(Mob mob) {
         float kind = mob instanceof PiglinBrute ? 0.85f : mob instanceof Vindicator ? 0.7f : mob instanceof AbstractSkeleton ? 0.45f : 0.55f;
         var difficulty = mob.level().getDifficulty();
@@ -125,7 +130,7 @@ final class Clever {
             if (busy == 1) plan.struck = now;
             float roll = (float) ((own(mob, 3, 0.5f) * 7.31 + seed * 13.7) % 1);
             f.put((float) mob.getX()).put((float) mob.getZ()).put((float) target.getX()).put((float) target.getZ()).put((float) Math.toRadians(target.yHeadRot))
-                    .put(skill(mob)).put(own(mob, 2, mob instanceof PiglinBrute ? 1 : mob instanceof Vindicator ? 0.8f : 0.55f)).put(Health.condition(mob))
+                    .put(skill(mob)).put(courage(mob)).put(Health.condition(mob))
                     .put(roll).put(does).put(ticks).put(busy).put(Math.min(100, now - plan.struck)).put(target.getId());
         }
         int written = NativeEngine.mindMelee(in, fighting.size() * IN, out, fighting.size() * OUT);

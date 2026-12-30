@@ -297,6 +297,7 @@ final class Things {
         e.register(Registries.ITEM, Injuries.id("severed_part"), () -> SEVERED);
         e.register(Registries.ENTITY_TYPE, Injuries.id("remains"), () -> REMAINS);
         e.register(Registries.ENTITY_TYPE, Injuries.id("lodged"), () -> Lodged.TYPE);
+        e.register(Registries.ENTITY_TYPE, Injuries.id("thrown"), () -> Thrown.TYPE);
         e.register(Registries.ENTITY_TYPE, Injuries.id("wheelchair"), () -> Wheelchair.TYPE);
         e.register(Registries.ENTITY_TYPE, Injuries.id("stretcher"), () -> Stretcher.TYPE);
         e.register(Registries.CREATIVE_MODE_TAB, Injuries.id("items"), () -> CreativeModeTab.builder().title(Component.literal("RealHumanCraft"))

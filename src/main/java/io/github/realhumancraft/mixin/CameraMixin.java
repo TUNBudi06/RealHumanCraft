@@ -1,6 +1,7 @@
 package io.github.realhumancraft.mixin;
 
 import io.github.realhumancraft.GhostView;
+import io.github.realhumancraft.FightingView;
 import io.github.realhumancraft.OwnBody;
 import io.github.realhumancraft.Ragdolls;
 import io.github.realhumancraft.Reactions;
@@ -49,6 +50,7 @@ abstract class CameraMixin {
         Vector3f angles = new Vector3f(getYRot(), getXRot(), getRoll());
         Vec3 eye = Reactions.view(entity, partialTick, OwnBody.eyes(entity, partialTick, getPosition()), angles);
         eye = Ragdolls.headView(entity, partialTick, eye, angles);
+        FightingView.jolt(entity, angles, partialTick);
         eye = GhostView.back(entity, eye, angles, partialTick);
         setRotation(angles.x, Mth.clamp(angles.y, -90, 90), angles.z);
         setPosition(eye);

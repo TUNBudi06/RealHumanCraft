@@ -1,0 +1,905 @@
+package io.github.realhumancraft;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.TagKey;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.RelativeMovement;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.AbstractIllager;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.piglin.PiglinBrute;
+import net.minecraft.world.entity.monster.Vindicator;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.attachment.AttachmentType;
+
+/**
+ * Two bodies that have hold of each other (collar, neck lock, wrestling on the ground), finishers for whoever cannot
+ * get up, giving up, and tying. The server decides all of it; {@link Posture} and {@link Carry} show it.
+ */
+final class Grapple {
+    /** What ties hands: a lead or string; data packs add to it. */
+    static final TagKey<Item> TIES = TagKey.create(Registries.ITEM, Injuries.id("ties_hands"));
+    /** Blocks a hand reaches to take hold. */
+    static final double REACH = 1.9;
+    /** For tests: what every roll of a struggle or a resisted finisher comes out as, or below 0. */
+    static float roll = -1;
+
+    /** Pixels of a model to the side and ahead where whoever is held stands; hold.rs poses both for exactly this. */
+    private static final double LOCK_SIDE = -2.5, LOCK_AHEAD = 4, CLINCH_AHEAD = 14;
+    /** Pixels toward the head of the one below where whoever kneels astride them has their feet. */
+    private static final double ASTRIDE_AHEAD = 1;
+    /** Ticks in which the two come together when one takes hold. */
+    static final int CLOSES = 6;
+    private static final int TRY_EVERY = 16, CONTACT = 6, MOB_TRIES = 30, BITES = 40, WRESTLE_TICKS = 200, TIES_IN = 60, UNTIES_IN = 40;
+    /** Ticks someone who gave up stays on their knees with no player near. */
+    private static final int WAITS = 3600;
+    /** Share of a bond that works loose each tick, at full strength: about five minutes. */
+    private static final float LOOSENS = 1f / 6000;
+
+    // --- Who is who ----------------------------------------------------------
+
+    private static final class Hold {
+        final LivingEntity holder, held;
+        final int move;
+        boolean squeeze, dragging;
+        long next, tries, hits;
+        int act;
+        /** Where and when the one held was taken hold of: they are drawn in from there. */
+        final Vec3 from;
+        final float turned;
+        final long since;
+
+        Hold(LivingEntity holder, LivingEntity held, int move) {
+            this.holder = holder;
+            this.held = held;
+            this.move = move;
+            this.from = held.position();
+            this.turned = held.getYRot();
+            this.since = holder.level().getGameTime();
+        }
+    }
+
+    /** Two on the ground: one on their back, one kneeling astride. */
+    private static final class Wrestle {
+        LivingEntity top, bottom;
+        final long since;
+        /** Where the hips of the one below are, and which way their head lies from there. */
+        final Vec3 at;
+        final float yaw;
+        long next, hits;
+        LivingEntity puncher;
+
+        Wrestle(LivingEntity top, LivingEntity bottom, long since, Vec3 at, float yaw) {
+            this.top = top;
+            this.bottom = bottom;
+            this.since = since;
+            this.at = at;
+            this.yaw = yaw;
+        }
+
+        LivingEntity other(LivingEntity one) {
+            return one == top ? bottom : top;
+        }
+    }
+
+    private record Finish(LivingEntity victim, int move, long since, String region, Injuries.Kind kind, ItemStack with) {}
+
+    private record Tie(LivingEntity target, long since, boolean unties, int hand) {}
+
+    /** Hands tied: how far they have worked loose, and who leads by the rope. */
+    record Bound(float loose, String leader, ItemStack rope) {
+        static final Codec<Bound> CODEC = RecordCodecBuilder.create(i -> i.group(Codec.FLOAT.fieldOf("loose").forGetter(Bound::loose),
+                Codec.STRING.fieldOf("leader").forGetter(Bound::leader), ItemStack.OPTIONAL_CODEC.fieldOf("rope").forGetter(Bound::rope)).apply(i, Bound::new));
+    }
+
+    static final AttachmentType<Bound> BOUND = AttachmentType.<Bound>builder(() -> new Bound(0, "", ItemStack.EMPTY)).serialize(Save.stored("bound", Bound.CODEC)).build();
+    /** When someone gave up, in game time. */
+    static final AttachmentType<Long> GIVEN = AttachmentType.<Long>builder(() -> 0L).serialize(Save.stored("given_up", Codec.LONG)).build();
+
+    private static final Map<LivingEntity, Hold> HOLDS = new HashMap<>();
+    private static final Map<LivingEntity, Wrestle> WRESTLES = new HashMap<>();
+    private static final Map<LivingEntity, Finish> FINISHES = new HashMap<>();
+    private static final Map<ServerPlayer, Tie> TIERS = new HashMap<>();
+    /** Whoever is tied or has given up, so that nobody else is looked at. */
+    private static final Set<LivingEntity> ACTIVE = new HashSet<>();
+    /** Postures that end by themselves. */
+    private static final Map<LivingEntity, Long> ENDS = new HashMap<>();
+
+    static void clear() {
+        HOLDS.clear();
+        WRESTLES.clear();
+        FINISHES.clear();
+        TIERS.clear();
+        ACTIVE.clear();
+        ENDS.clear();
+        roll = -1;
+    }
+
+    /** Whether this body is held, holds, is tied or otherwise not free to strike and use; both sides know. */
+    static boolean occupied(LivingEntity body) {
+        return Posture.move(body) >= Posture.CLINCH;
+    }
+
+    static boolean person(LivingEntity e) {
+        return e instanceof Player || e instanceof AbstractVillager || e instanceof AbstractIllager || e instanceof AbstractPiglin;
+    }
+
+    private static boolean grabbable(LivingEntity e) {
+        return (person(e) || e instanceof AbstractSkeleton || e instanceof Zombie) && e.isAlive() && !e.isSpectator() && !e.isPassenger() && Anatomy.of(e) != null
+                && !(e instanceof Player p && p.getAbilities().invulnerable) && !Vitals.down(e);
+    }
+
+    /** What both sides know of whether someone's hands are free to take hold. */
+    static boolean hands(LivingEntity who) {
+        return who.getMainHandItem().isEmpty() && who.getOffhandItem().isEmpty() && who.isAlive() && !who.isSpectator() && !Vitals.down(who) && !Vitals.out(who)
+                && Carry.by(who) == null && !Vitals.armLost(who, net.minecraft.world.entity.HumanoidArm.LEFT) && !Vitals.armLost(who, net.minecraft.world.entity.HumanoidArm.RIGHT)
+                && Vitals.limp(who, "left") <= 0.5f && Vitals.limp(who, "right") <= 0.5f;
+    }
+
+    /** Holds, finishers and rope keep to the server's PvP setting and to teams, as blows do. */
+    private static boolean allowed(LivingEntity who, LivingEntity target) {
+        return !(who instanceof Player a && target instanceof Player b) || a.canHarmPlayer(b);
+    }
+
+    /** Whom a press would take hold of, or null; both sides. */
+    static LivingEntity reach(LivingEntity who) {
+        if (!Fighting.enabled() || !hands(who) || occupied(who)) return null;
+        var at = Fighting.aimed(who, REACH, new double[1]);
+        return at != null && grabbable(at) && allowed(who, at) && (Posture.move(at) == 0 || Posture.move(at) == Posture.AIM) ? at : null;
+    }
+
+    private static Hold holding(LivingEntity held) {
+        for (var h : HOLDS.values()) if (h.held == held) return h;
+        return null;
+    }
+
+    private static float chance(LivingEntity who) {
+        return roll >= 0 ? roll : who.getRandom().nextFloat();
+    }
+
+    // --- The wire ------------------------------------------------------------
+
+    static final int GRAB = 0, STRIKE = 1, SQUEEZE = 2, THROW = 3, DOWN = 4, STRUGGLE = 5;
+
+    record Act(int what, int arg) implements CustomPacketPayload {
+        static final Type<Act> TYPE = new Type<>(Injuries.id("grapple"));
+        static final StreamCodec<ByteBuf, Act> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Act::what, ByteBufCodecs.VAR_INT, Act::arg, Act::new);
+
+        @Override
+        public Type<Act> type() {
+            return TYPE;
+        }
+    }
+
+    static void act(ServerPlayer player, Act act) {
+        var wrestle = WRESTLES.get(player);
+        if (wrestle != null) {
+            if (act.what == STRIKE || act.what == SQUEEZE && act.arg == 1) punch(wrestle, player);
+            // Whoever is on top gets up when they like; the one below has to fight for it.
+            else if ((act.what == STRUGGLE || act.what == DOWN) && player == wrestle.top) end(wrestle);
+            else if (act.what == STRUGGLE || act.what == DOWN) wriggle(wrestle, player);
+            return;
+        }
+        var hold = HOLDS.get(player);
+        var in = holding(player);
+        switch (act.what) {
+            case GRAB -> {
+                if (hold != null) release(hold);
+                else if (reach(player) instanceof LivingEntity target && !Fighting.busy(player) && !Actions.busy(player)) grab(player, target);
+            }
+            case STRIKE -> {
+                if (hold != null && hold.move == Posture.CLINCH) strike(hold, act.arg == Fighting.OVER ? Posture.BUTTED : Posture.KNEED);
+            }
+            case SQUEEZE -> {
+                if (hold != null && hold.move == Posture.LOCK) squeeze(hold, act.arg == 1);
+            }
+            case THROW -> {
+                if (hold != null && !hold.dragging) hurl(hold);
+            }
+            case DOWN -> {
+                if (hold != null && !hold.dragging) takeDown(hold);
+            }
+            case STRUGGLE -> {
+                if (in != null && !Vitals.down(player) && !Vitals.out(player)) struggle(in, act.arg);
+            }
+            default -> { }
+        }
+    }
+
+    // --- Holding -------------------------------------------------------------
+
+    /** From behind, or while they reel, round the neck; face to face, by the collar. */
+    static void grab(LivingEntity who, LivingEntity target) {
+        if (holding(target) != null || HOLDS.containsKey(target) || holding(who) != null || HOLDS.containsKey(who)) return;
+        var to = who.position().subtract(target.position()).multiply(1, 0, 1).normalize();
+        boolean behind = Vec3.directionFromRotation(0, target.getYHeadRot()).dot(to) < -0.3;
+        var blow = Fighting.of(target);
+        boolean reels = blow != null && blow.numbers[Fighting.MOVE] == Fighting.RECOIL;
+        var hold = new Hold(who, target, behind || reels ? Posture.LOCK : Posture.CLINCH);
+        // A mob takes a moment before it starts to fight; a player's key answers at once.
+        if (target instanceof Mob) hold.tries = who.level().getGameTime() + MOB_TRIES;
+        HOLDS.put(who, hold);
+        Fighting.drop(who);
+        Fighting.drop(target);
+        if (target instanceof ServerPlayer p) p.stopUsingItem();
+        long now = who.level().getGameTime();
+        Posture.set(who, new Posture(hold.move, target.getId(), now, 0, 0, 0, 0));
+        Posture.set(target, new Posture(hold.move == Posture.LOCK ? Posture.LOCKED : Posture.CLINCHED, who.getId(), now, 0, 0, 0, 0));
+        slow(who, -0.55f, false);
+        slow(target, -1, true);
+        place(hold);
+        sound(target, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.8f);
+    }
+
+    private static void release(Hold hold) {
+        HOLDS.remove(hold.holder);
+        Posture.clear(hold.holder, Posture.CLINCH, Posture.LOCK);
+        Posture.clear(hold.held, Posture.CLINCHED, Posture.LOCKED);
+        quick(hold.holder);
+        if (!ACTIVE.contains(hold.held)) quick(hold.held);
+    }
+
+    private static void slow(LivingEntity body, float by, boolean grounds) {
+        modify(body, Attributes.MOVEMENT_SPEED, by);
+        modify(body, Attributes.JUMP_STRENGTH, grounds ? -1 : 0);
+    }
+
+    private static void quick(LivingEntity body) {
+        modify(body, Attributes.MOVEMENT_SPEED, 0);
+        modify(body, Attributes.JUMP_STRENGTH, 0);
+    }
+
+    private static void modify(LivingEntity body, net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> what, float by) {
+        var attribute = body.getAttribute(what);
+        if (attribute == null) return;
+        if (by == 0) attribute.removeModifier(Injuries.id("grapple"));
+        else attribute.addOrUpdateTransientModifier(new AttributeModifier(Injuries.id("grapple"), by, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    /** Where whoever is held by {@code holder} stands; the client uses the same. */
+    static Vec3 spot(LivingEntity holder, int move, float yaw) {
+        double s = Fighting.scale(holder) / 16, r = yaw * Mth.DEG_TO_RAD;
+        double right = move == Posture.LOCK ? LOCK_SIDE * s : 0, ahead = (move == Posture.LOCK ? LOCK_AHEAD : CLINCH_AHEAD) * s;
+        return holder.position().add(-Math.cos(r) * right - Math.sin(r) * ahead, 0, -Math.sin(r) * right + Math.cos(r) * ahead);
+    }
+
+    private static void place(Hold hold) {
+        var held = hold.held;
+        float yaw = hold.holder.getYRot(), turned = hold.move == Posture.LOCK ? yaw : yaw + 180;
+        var at = spot(hold.holder, hold.move, yaw);
+        float near = Math.min(1, (held.level().getGameTime() - hold.since) / (float) CLOSES);
+        at = hold.from.lerp(at, near);
+        turned = Mth.rotLerp(near, hold.turned, turned);
+        // Never into a wall: there they stay where they are.
+        if (!held.level().noCollision(held, held.getBoundingBox().move(at.subtract(held.position())).deflate(0.05))) at = held.position();
+        if (held instanceof ServerPlayer p) {
+            // Their own game moves them there; this only catches one that has drifted off.
+            if (p.position().distanceToSqr(at) > 0.16) p.connection.teleport(at.x, at.y, at.z, 0, 0, Set.of(RelativeMovement.X_ROT, RelativeMovement.Y_ROT));
+        } else {
+            held.setPos(at);
+            held.setYRot(turned);
+            held.yHeadRot = held.yBodyRot = turned;
+            if (held instanceof Mob mob) mob.getNavigation().stop();
+        }
+        if (hold.holder instanceof Mob mob) {
+            mob.getNavigation().stop();
+            mob.yBodyRot = mob.getYRot();
+        }
+    }
+
+    private static void both(Hold hold, int what) {
+        for (var body : new LivingEntity[] {hold.holder, hold.held}) {
+            var p = Posture.of(body);
+            if (p != null) Posture.set(body, p.acting(what));
+        }
+    }
+
+    /** A knee or the forehead into who is held by the collar. */
+    private static void strike(Hold hold, int what) {
+        long now = hold.holder.level().getGameTime();
+        if (now < hold.next) return;
+        hold.next = now + TRY_EVERY;
+        hold.act = what;
+        hold.hits = now + CONTACT;
+        both(hold, what);
+        Fighting.breath(hold.holder, 0.02f);
+    }
+
+    private static void squeeze(Hold hold, boolean on) {
+        if (hold.squeeze == on) return;
+        hold.squeeze = on;
+        if (hold.dragging && !on) {
+            HOLDS.remove(hold.holder);
+            return;
+        }
+        var p = Posture.of(hold.holder);
+        if (p != null) Posture.set(hold.holder, p.with(on ? 1 : 0, p.height()));
+        if (on) sound(hold.held, SoundEvents.PLAYER_HURT_DROWN, 0.5f);
+    }
+
+    /** For films and tests: what {@code holder} does with a neck lock it has. */
+    static void squeeze(LivingEntity holder, boolean on) {
+        var hold = HOLDS.get(holder);
+        if (hold != null && hold.move == Posture.LOCK) squeeze(hold, on);
+    }
+
+    /** The air someone is left with while an arm is across their throat, for the physiology; 0 when none is. */
+    static float air(LivingEntity body) {
+        if (HOLDS.isEmpty() || Bodies.of(body) != Bodies.Kind.FLESH) return 0;
+        var hold = holding(body);
+        return hold != null && hold.squeeze && hold.move == Posture.LOCK ? 0.85f : 0;
+    }
+
+    /** The held one's try to get loose. */
+    private static void struggle(Hold hold, int direction) {
+        long now = hold.held.level().getGameTime();
+        if (now < hold.tries) return;
+        hold.tries = now + TRY_EVERY;
+        int what = hold.move == Posture.CLINCH ? Posture.BUTTED
+                : direction == Fighting.OVER ? Posture.STAMPED : direction == Fighting.THRUST ? Posture.BUTTED_BACK : Posture.ELBOWED;
+        hold.act = -what;
+        hold.hits = now + CONTACT;
+        both(hold, what);
+        Fighting.breath(hold.held, 0.03f);
+    }
+
+    private static void contact(Hold hold) {
+        boolean own = hold.act > 0;
+        int what = Math.abs(hold.act);
+        LivingEntity from = own ? hold.holder : hold.held, to = own ? hold.held : hold.holder;
+        String region = what == Posture.KNEED || what == Posture.ELBOWED ? "belly" : what == Posture.STAMPED ? "right_toes" : "head";
+        blow(from, to, region, what == Posture.KNEED ? 3 : what == Posture.STAMPED ? 2 : 2.5f);
+        if (what == Posture.BUTTED && own) blow(from, from, "head", 0.5f);
+        sound(to, SoundEvents.PLAYER_ATTACK_STRONG, 0.9f);
+        if (own || !HOLDS.containsKey(hold.holder)) return;
+        double mine = Fighting.strength(hold.held), theirs = Fighting.strength(hold.holder);
+        double escapes = Mth.clamp(0.7 * mine / (mine + theirs) - 0.05, 0.05, 0.6) * (hold.squeeze ? 0.8 : 1);
+        if (chance(hold.held) >= escapes) return;
+        release(hold);
+        Fighting.stagger(hold.holder, false);
+        sound(hold.held, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 1.3f);
+    }
+
+    /** A blunt blow of a body against a body, through the usual wounds. */
+    static void blow(LivingEntity from, LivingEntity to, String region, float amount) {
+        var way = to.position().subtract(from.position());
+        way = way.lengthSqr() < 1e-4 ? from.getLookAngle() : way.normalize();
+        Fighting.landing = new Fighting.Landing(from, to, region, Injuries.Kind.BLUNT, to.getBoundingBox().getCenter().subtract(way.scale(0.6)), way, 1, 0);
+        to.invulnerableTime = 0;
+        // Those who have hold of each other are not knocked apart; one's own head on the other's knocks nobody anywhere.
+        var moving = to.getDeltaMovement();
+        try {
+            to.hurt(from instanceof Player p ? from.damageSources().playerAttack(p) : from.damageSources().mobAttack(from), amount);
+        } finally {
+            Fighting.landing = null;
+            to.setDeltaMovement(moving);
+        }
+    }
+
+    /** Over the hip and away: the one time a body leaves the ground by someone's hands. */
+    private static void hurl(Hold hold) {
+        var who = hold.holder;
+        var held = hold.held;
+        release(hold);
+        var way = Vec3.directionFromRotation(0, who.getYRot()).scale(0.3).add(0, 0.32, 0);
+        Posture.set(who, new Posture(Posture.HURL, -1, who.level().getGameTime(), 0, 1, 0, 0));
+        ENDS.put(who, who.level().getGameTime() + 15);
+        Tumbles.fall(held, DeathPayload.Manner.LIMP, way, Orders.Act.GUARD, "");
+        Fighting.breath(who, 0.06f);
+        sound(held, SoundEvents.PLAYER_ATTACK_KNOCKBACK, 0.8f);
+    }
+
+    private static void takeDown(Hold hold) {
+        var who = hold.holder;
+        var held = hold.held;
+        release(hold);
+        // Over backwards, with their head away from whoever puts them there.
+        var wrestle = new Wrestle(who, held, who.level().getGameTime(), new Vec3(held.getX(), who.getY(), held.getZ()), who.getYRot());
+        WRESTLES.put(who, wrestle);
+        WRESTLES.put(held, wrestle);
+        arrange(wrestle);
+        sound(held, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.6f);
+    }
+
+    /** Puts one on their back and the other astride, and turns each to their part. */
+    private static void arrange(Wrestle w) {
+        long now = w.top.level().getGameTime();
+        for (var body : new LivingEntity[] {w.top, w.bottom}) {
+            boolean below = body == w.bottom;
+            float yaw = Mth.wrapDegrees(below ? w.yaw + 180 : w.yaw);
+            Posture.set(body, new Posture(below ? Posture.PINNED : Posture.ASTRIDE, w.other(body).getId(), now, 0, 0, yaw, 0));
+            slow(body, -1, true);
+            var at = below ? w.at : w.at.add(Vec3.directionFromRotation(0, w.yaw).scale(ASTRIDE_AHEAD * Fighting.scale(w.top) / 16));
+            body.setDeltaMovement(Vec3.ZERO);
+            if (body instanceof ServerPlayer p) {
+                // Up at the face above, or down at the face below.
+                if (p.connection != null) p.connection.teleport(at.x, at.y, at.z, yaw, below ? -44 : 62);
+            } else {
+                body.setPos(at);
+                body.setYRot(yaw);
+                body.yHeadRot = body.yBodyRot = yaw;
+                if (body instanceof Mob mob) mob.getNavigation().stop();
+            }
+        }
+    }
+
+    private static void both(Wrestle w, LivingEntity who, int mine, int theirs) {
+        var own = Posture.of(who);
+        var other = Posture.of(w.other(who));
+        if (own != null) Posture.set(who, own.acting(mine));
+        if (other != null) Posture.set(w.other(who), other.acting(theirs));
+    }
+
+    private static void punch(Wrestle w, LivingEntity who) {
+        long now = who.level().getGameTime();
+        if (now < w.next) return;
+        w.next = now + TRY_EVERY;
+        w.puncher = who;
+        w.hits = now + CONTACT - 1;
+        both(w, who, Posture.PUNCHED, Posture.STRUCK);
+        Fighting.breath(who, 0.03f);
+    }
+
+    private static void wriggle(Wrestle w, LivingEntity who) {
+        long now = who.level().getGameTime();
+        if (now < w.next) return;
+        w.next = now + TRY_EVERY;
+        Fighting.breath(who, 0.03f);
+        both(w, who, Posture.BUCKED, Posture.BUCKED);
+        double mine = Fighting.strength(who), theirs = Fighting.strength(w.other(who));
+        if (who == w.bottom && chance(who) < Mth.clamp(0.7 * mine / (mine + theirs), 0.05, 0.6)) roll(w);
+    }
+
+    /** Over they go: whoever was below is on top. */
+    private static void roll(Wrestle w) {
+        var was = w.top;
+        w.top = w.bottom;
+        w.bottom = was;
+        w.puncher = null;
+        arrange(w);
+        sound(was, SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.9f);
+    }
+
+    /** For films: the two roll over now. */
+    static void roll(LivingEntity body) {
+        var w = WRESTLES.get(body);
+        if (w != null) roll(w);
+    }
+
+    private static void end(Wrestle w) {
+        WRESTLES.remove(w.top);
+        WRESTLES.remove(w.bottom);
+        for (var body : new LivingEntity[] {w.top, w.bottom}) {
+            Posture.clear(body, Posture.ASTRIDE, Posture.PINNED);
+            quick(body);
+            if (ACTIVE.contains(body)) settle(body);
+        }
+    }
+
+    // --- Finishers -----------------------------------------------------------
+
+    /** Kneeling, down or very weak, and neither a child nor one who has given up or is tied. */
+    static boolean helpless(LivingEntity e) {
+        return e.isAlive() && !e.isBaby() && !e.hasData(GIVEN) && !e.hasData(BOUND) && !e.isSpectator() && !(e instanceof Player p && p.getAbilities().invulnerable)
+                && (grabbable(e) || person(e)) && Anatomy.of(e) != null && (Vitals.down(e) || Vitals.out(e) || Fallen.of(e) != null || Health.condition(e) < 0.3f);
+    }
+
+    /** The one a finisher would be made on, or null. */
+    private static LivingEntity helplessNear(LivingEntity who) {
+        var at = Fighting.aimed(who, 2.5, new double[1]);
+        if (at != null && helpless(at) && allowed(who, at)) return at;
+        // One lying at your feet is below the crosshair more often than under it.
+        var ahead = who.position().add(Vec3.directionFromRotation(0, who.getYRot()).scale(0.9));
+        LivingEntity near = null;
+        for (var e : who.level().getEntitiesOfClass(LivingEntity.class, who.getBoundingBox().inflate(2), e -> e != who && Fallen.of(e) != null && helpless(e) && allowed(who, e))) {
+            if (e.position().distanceToSqr(ahead) < 1.3 * 1.3 && (near == null || e.position().distanceToSqr(ahead) < near.position().distanceToSqr(ahead))) near = e;
+        }
+        return near;
+    }
+
+    /** Starts the finisher this weapon has, if there is someone to make it on. True when the press is used up. */
+    static boolean finish(ServerPlayer who, Fighting.Arm arm) {
+        if (arm == Fighting.Arm.HANDS || arm == Fighting.Arm.BOW || FINISHES.containsKey(who) || occupied(who)) return false;
+        var victim = helplessNear(who);
+        if (victim == null) return false;
+        var anatomy = Anatomy.of(victim);
+        var lies = Fallen.of(victim);
+        boolean blade = arm == Fighting.Arm.SWORD || arm == Fighting.Arm.KNIFE || arm == Fighting.Arm.SPEAR;
+        int move = lies != null ? blade ? Posture.FINISH_DOWN : Posture.FINISH_SMASH
+                : arm == Fighting.Arm.SPEAR ? Posture.FINISH_DOWN : blade ? Posture.FINISH_SLASH : Posture.FINISH_SMASH;
+        String region = move == Posture.FINISH_DOWN ? "chest" : move == Posture.FINISH_SLASH ? "neck" : "head";
+        if (!anatomy.regions().contains(region)) region = "head";
+        // Whoever still has strength knocks it aside.
+        if (!Vitals.down(victim) && !Vitals.out(victim) && chance(victim) < 0.7f * Health.condition(victim)) {
+            Fighting.stagger(who, false);
+            sound(victim, SoundEvents.PLAYER_ATTACK_NODAMAGE, 1);
+            return true;
+        }
+        Vec3 mark = lies != null ? lies.at(anatomy.regions().indexOf(region)) : part(victim, anatomy, region);
+        var to = mark.subtract(who.position()).multiply(1, 0, 1);
+        var way = to.lengthSqr() < 1e-4 ? Vec3.directionFromRotation(0, who.getYRot()) : to.normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-way.x, way.z));
+        double s = Fighting.scale(who) / 16, far = lies != null ? Mth.clamp(to.length() / s, 9, 12) : move == Posture.FINISH_DOWN ? 13 : 16;
+        // A step up to them, or back, and square to them.
+        var stand = new Vec3(mark.x, who.getY(), mark.z).subtract(way.scale(far * s));
+        if (!who.level().noCollision(who, who.getBoundingBox().move(stand.subtract(who.position())).deflate(0.05))) stand = who.position();
+        who.connection.teleport(stand.x, stand.y, stand.z, yaw, lies != null ? 42 : 10);
+        who.setYRot(yaw);
+        who.yHeadRot = who.yBodyRot = yaw;
+        long now = who.level().getGameTime();
+        var kind = move == Posture.FINISH_SMASH ? Fighting.kind(who.getMainHandItem(), arm, Fighting.OVER, 0.5)
+                : move == Posture.FINISH_DOWN ? Fighting.kind(who.getMainHandItem(), arm, Fighting.THRUST, 0.8) : Injuries.Kind.CUT;
+        if (arm == Fighting.Arm.AXE && move == Posture.FINISH_SMASH) kind = Injuries.Kind.CUT;
+        FINISHES.put(who, new Finish(victim, move, now, region, kind, who.getMainHandItem()));
+        Fighting.drop(who);
+        Posture.set(who, new Posture(move, victim.getId(), now, 0, 0, (float) (stand.distanceTo(new Vec3(mark.x, stand.y, mark.z)) / s), (float) ((mark.y - stand.y) / s)));
+        slow(who, -1, true);
+        return true;
+    }
+
+    private static Vec3 part(LivingEntity body, Anatomy anatomy, String region) {
+        var size = body.getDimensions(body.getPose());
+        float y = region.equals("head") ? 0.9f : region.equals("neck") ? 0.76f : 0.62f;
+        return body.position().add(0, size.height() * y, 0);
+    }
+
+    private static int contactAt(int move) {
+        return move == Posture.FINISH_SLASH ? 21 : 20;
+    }
+
+    private static void finishing(LivingEntity who, Finish f, long now) {
+        var victim = f.victim;
+        boolean broken = !who.isAlive() || who.isRemoved() || who.level() != victim.level() || Vitals.down(who) || Vitals.out(who) || victim.isRemoved() || victim.distanceTo(who) > 3
+                || who.getMainHandItem() != f.with || Posture.move(who) != f.move || victim.hasData(GIVEN);
+        if (!broken && now - f.since == contactAt(f.move) && victim.isAlive()) {
+            var way = victim.position().subtract(who.position()).multiply(1, 0, 1).normalize();
+            var damage = who.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            var down = f.move == Posture.FINISH_DOWN ? new Vec3(0, -1, 0) : f.move == Posture.FINISH_SMASH ? way.add(0, -1, 0).normalize() : new Vec3(-way.z, 0, way.x);
+            var at = Fallen.of(victim) != null ? Fallen.of(victim).at(Anatomy.of(victim).regions().indexOf(f.region)) : part(victim, Anatomy.of(victim), f.region);
+            Fighting.landing = new Fighting.Landing(who, victim, f.region, f.kind, at.subtract(down.scale(0.6)), down, 3, 1);
+            Fighting.struck = null;
+            victim.invulnerableTime = 0;
+            try {
+                victim.hurt(who instanceof Player p ? who.damageSources().playerAttack(p) : who.damageSources().mobAttack(who), (float) damage * 3);
+            } finally {
+                Fighting.landing = null;
+            }
+            sound(victim, SoundEvents.PLAYER_ATTACK_CRIT, 0.7f);
+        }
+        if (broken || now - f.since >= 36) {
+            FINISHES.remove(who);
+            Posture.clear(who, f.move);
+            quick(who);
+        }
+    }
+
+    // --- Giving up -----------------------------------------------------------
+
+    private static boolean yields(LivingEntity e) {
+        return (e instanceof AbstractVillager || e instanceof AbstractIllager || e instanceof AbstractPiglin) && e.isAlive() && !e.isBaby()
+                && !e.hasData(GIVEN) && !e.hasData(BOUND) && !Vitals.down(e) && !Vitals.out(e) && Fighting.enabled() && Anatomy.of(e) != null;
+    }
+
+    /**
+     * Beaten, with whoever did it close by: the weapon drops, the knees bend, the hands go up. How much it takes goes by
+     * the same courage that decides in melee.rs who flees, and sooner for one who fights and has lost the weapon.
+     */
+    static void beaten(LivingEntity victim, Entity by) {
+        if (!(by instanceof LivingEntity foe) || !person(foe) || foe.distanceToSqr(victim) > 36 || !yields(victim)) return;
+        var mob = (Mob) victim;
+        float courage = Clever.courage(mob);
+        float least = 0.2f + 0.35f * (1 - courage) + (!(mob instanceof AbstractVillager) && mob.getMainHandItem().isEmpty() ? 0.15f : 0);
+        if (Health.condition(victim) >= least) return;
+        giveUp(mob);
+    }
+
+    static void giveUp(Mob mob) {
+        Fighting.drop(mob);
+        Fighting.disarm(mob);
+        var hold = holding(mob);
+        if (hold != null) release(hold);
+        mob.setData(GIVEN, mob.level().getGameTime());
+        settle(mob);
+        sound(mob, mob instanceof AbstractVillager ? SoundEvents.VILLAGER_NO : SoundEvents.ARMOR_EQUIP_LEATHER.value(), 0.7f);
+    }
+
+    /** Puts the pose and the slowness of one who gave up or is tied, after it happens and after a load. */
+    static void settle(LivingEntity body) {
+        boolean tied = body.hasData(BOUND), given = body.hasData(GIVEN);
+        if (!tied && !given) return;
+        ACTIVE.add(body);
+        slow(body, tied && !given ? -0.6f : -1, true);
+        Posture.set(body, new Posture(tied ? Posture.TIED : Posture.KNEEL, -1, body.level().getGameTime(), 0, tied && given ? 1 : 0, 0, 0));
+        if (body instanceof Mob mob) {
+            mob.setTarget(null);
+            mob.getNavigation().stop();
+        }
+    }
+
+    private static void freed(LivingEntity body) {
+        ACTIVE.remove(body);
+        body.removeData(BOUND);
+        body.removeData(GIVEN);
+        Posture.clear(body, Posture.TIED, Posture.KNEEL);
+        quick(body);
+    }
+
+    /** A held, tied or yielded one hurts nobody by Minecraft's own ways. */
+    static boolean harmless(Entity attacker) {
+        return attacker instanceof LivingEntity body && occupied(body);
+    }
+
+    // --- Rope ----------------------------------------------------------------
+
+    private static boolean tieable(ServerPlayer who, LivingEntity target) {
+        if (!person(target) || !target.isAlive() || target.isBaby() || target.hasData(BOUND) || target instanceof Player && !ServerConfig.TIE_PLAYERS.get() || !allowed(who, target)) return false;
+        var hold = holding(target);
+        return target.hasData(GIVEN) || Vitals.out(target) || Vitals.down(target) || hold != null && hold.holder == who;
+    }
+
+    /** Right click on someone, both sides: whether it is rope work, and then on the server it begins. */
+    static boolean use(Player player, Entity entity, InteractionHand hand) {
+        if (!(entity instanceof LivingEntity target) || !Fighting.enabled() || Vitals.down(player) || Vitals.out(player)) return false;
+        var stack = player.getItemInHand(hand);
+        boolean tied = Posture.move(target) == Posture.TIED;
+        boolean ties = !tied && stack.is(TIES) && person(target) && !target.isBaby()
+                && (Posture.move(target) == Posture.KNEEL || Posture.move(target) >= Posture.CLINCHED && Posture.move(target) <= Posture.LOCKED || Vitals.out(target) || Vitals.down(target));
+        boolean handles = tied && hand == InteractionHand.MAIN_HAND && stack.isEmpty();
+        if (!ties && !handles) return false;
+        if (!(player instanceof ServerPlayer who) || TIERS.containsKey(who) || occupied(who) && !HOLDS.containsKey(who)) return true;
+        if (ties) {
+            if (!tieable(who, target)) return true;
+            var hold = holding(target);
+            if (hold != null) release(hold);
+            // Whoever is being tied keeps still for it.
+            slow(target, -1, true);
+            work(who, target, false, hand);
+        } else if (who.isShiftKeyDown()) work(who, target, true, hand);
+        else {
+            var bound = target.getData(BOUND);
+            boolean led = bound.leader().equals(who.getStringUUID());
+            target.setData(BOUND, new Bound(bound.loose(), led ? "" : who.getStringUUID(), bound.rope()));
+            if (led && target instanceof Mob mob) mob.getNavigation().stop();
+            who.displayClientMessage(Component.translatable(led ? "realhumancraft.rope.stopped" : "realhumancraft.rope.leading", target.getDisplayName()), true);
+        }
+        return true;
+    }
+
+    private static void work(ServerPlayer who, LivingEntity target, boolean unties, InteractionHand hand) {
+        long now = who.level().getGameTime();
+        TIERS.put(who, new Tie(target, now, unties, hand.ordinal()));
+        var stand = who.position();
+        boolean lies = Vitals.down(target) || Vitals.out(target);
+        if (!lies) {
+            // Round behind them, where the wrists are.
+            var behind = target.position().subtract(Vec3.directionFromRotation(0, target.yBodyRot).scale(0.85));
+            behind = new Vec3(behind.x, who.getY(), behind.z);
+            if (who.level().noCollision(who, who.getBoundingBox().move(behind.subtract(stand)).deflate(0.05))) stand = behind;
+        }
+        var to = target.position().subtract(stand);
+        float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
+        boolean low = lies || Posture.move(target) == Posture.KNEEL || target.hasData(GIVEN);
+        Posture.set(who, new Posture(Posture.TYING, target.getId(), now, 0, 0, (float) (Math.hypot(to.x, to.z) / (Fighting.scale(who) / 16) - 3.5), low ? 6 : 12.5f));
+        slow(who, -1, true);
+        who.connection.teleport(stand.x, stand.y, stand.z, yaw, 45);
+        who.yHeadRot = who.yBodyRot = yaw;
+        sound(target, SoundEvents.LEASH_KNOT_PLACE, 0.8f);
+    }
+
+    private static void tying(ServerPlayer who, Tie tie, long now) {
+        var target = tie.target;
+        var stack = who.getItemInHand(InteractionHand.values()[tie.hand]);
+        boolean broken = !who.isAlive() || who.isRemoved() || Vitals.down(who) || Vitals.out(who) || !target.isAlive() || target.isRemoved() || who.level() != target.level() || target.distanceTo(who) > 2.6
+                || (tie.unties ? !target.hasData(BOUND) || !stack.isEmpty() : target.hasData(BOUND) || !stack.is(TIES));
+        boolean done = !broken && now - tie.since >= (tie.unties ? UNTIES_IN : TIES_IN);
+        if (!broken && !done) {
+            if ((now - tie.since) % 12 == 6) sound(target, SoundEvents.LEASH_KNOT_PLACE, 1.2f);
+            return;
+        }
+        TIERS.remove(who);
+        Posture.clear(who, Posture.TYING);
+        quick(who);
+        if (!target.hasData(BOUND) && !target.hasData(GIVEN)) quick(target);
+        if (!done) return;
+        if (tie.unties) {
+            var rope = target.getData(BOUND).rope();
+            freed(target);
+            Wedged.give(who, rope);
+            return;
+        }
+        // The rope moves from the hand onto the wrists; in creative the hand keeps it.
+        var rope = who.getAbilities().instabuild ? ItemStack.EMPTY : stack.split(1);
+        target.setData(BOUND, new Bound(0, "", rope));
+        Fighting.drop(target);
+        Fighting.disarm(target);
+        settle(target);
+        sound(target, SoundEvents.LEASH_KNOT_PLACE, 0.6f);
+    }
+
+    /** The rope falls where a tied one dies or is removed for good. */
+    static void gone(LivingEntity body) {
+        if (!body.hasData(BOUND)) return;
+        var rope = body.getData(BOUND).rope();
+        if (!rope.isEmpty()) Wedged.fall(body, rope, 0.3);
+        freed(body);
+    }
+
+    private static void bound(LivingEntity body, long now) {
+        if (body.hasData(BOUND)) {
+            var bound = body.getData(BOUND);
+            var leader = bound.leader().isEmpty() ? null : body.level().getPlayerByUUID(UUID.fromString(bound.leader()));
+            // Whoever sees them sees the rope go to who holds it.
+            var tied = Posture.of(body);
+            int hand = leader == null ? -1 : leader.getId();
+            if (tied != null && tied.partner() != hand) Posture.set(body, new Posture(Posture.TIED, hand, tied.since(), 0, tied.charge(), 0, 0));
+            if (leader != null && leader.distanceTo(body) > 2.2 && !Vitals.down(body)) {
+                if (leader.distanceTo(body) > 8) {
+                    // Torn out of the hand.
+                    body.setData(BOUND, new Bound(bound.loose(), "", bound.rope()));
+                } else if (body instanceof Mob mob) {
+                    // A body on its knees gets up to be led.
+                    if (body.hasData(GIVEN)) {
+                        body.removeData(GIVEN);
+                        settle(body);
+                    }
+                    if (now % 5 == 0) mob.getNavigation().moveTo(leader, 1);
+                } else {
+                    var pull = leader.position().subtract(body.position()).multiply(1, 0, 1).normalize().scale(0.12);
+                    body.setDeltaMovement(pull.x, body.getDeltaMovement().y, pull.z);
+                    body.hurtMarked = true;
+                }
+            } else if (body instanceof Mob mob && leader == null) mob.getNavigation().stop();
+            if (now % 20 == 0 && !Vitals.out(body)) {
+                float loose = bound.loose() + 20 * LOOSENS * (0.3f + Health.condition(body)) * (body instanceof Mob mob && leader == null || body instanceof Player ? 1 : 0.4f);
+                if (loose >= 1) {
+                    var rope = bound.rope();
+                    freed(body);
+                    if (!rope.isEmpty()) Wedged.fall(body, rope, 0.5);
+                    sound(body, SoundEvents.LEASH_KNOT_BREAK, 1);
+                } else body.setData(BOUND, new Bound(loose, body.getData(BOUND).leader(), bound.rope()));
+            }
+            return;
+        }
+        if (!(body instanceof Mob mob)) return;
+        mob.getNavigation().stop();
+        mob.setTarget(null);
+        if (now % 10 != 0) return;
+        // Nobody who fights cleverly goes on at one who has given up.
+        for (var other : body.level().getEntitiesOfClass(Mob.class, body.getBoundingBox().inflate(12), m -> m.getTarget() == body)) other.setTarget(null);
+        if (now - body.getData(GIVEN) > WAITS && body.level().getNearestPlayer(body, 8) == null) freed(body);
+    }
+
+    // --- Time ----------------------------------------------------------------
+
+    static void tick(MinecraftServer server) {
+        long now = server.overworld().getGameTime();
+        if (!ENDS.isEmpty()) ENDS.entrySet().removeIf(e -> {
+            if (now < e.getValue()) return false;
+            Posture.clear(e.getKey(), Posture.HURL);
+            return true;
+        });
+        if (!HOLDS.isEmpty()) for (var hold : List.copyOf(HOLDS.values())) held(hold, hold.holder.level().getGameTime());
+        if (!WRESTLES.isEmpty()) for (var wrestle : Set.copyOf(WRESTLES.values())) wrestling(wrestle, wrestle.top.level().getGameTime());
+        if (!FINISHES.isEmpty()) for (var entry : List.copyOf(FINISHES.entrySet())) finishing(entry.getKey(), entry.getValue(), entry.getKey().level().getGameTime());
+        if (!TIERS.isEmpty()) for (var entry : List.copyOf(TIERS.entrySet())) tying(entry.getKey(), entry.getValue(), entry.getKey().level().getGameTime());
+        if (!ACTIVE.isEmpty()) {
+            ACTIVE.removeIf(b -> b.isRemoved() || !b.isAlive() || !b.hasData(BOUND) && !b.hasData(GIVEN));
+            for (var body : List.copyOf(ACTIVE)) bound(body, body.level().getGameTime());
+        }
+    }
+
+    private static void held(Hold hold, long now) {
+        LivingEntity who = hold.holder, held = hold.held;
+        boolean gone = !who.isAlive() || who.isRemoved() || !held.isAlive() || held.isRemoved() || who.level() != held.level() || Vitals.down(who) || Vitals.out(who)
+                || !who.getMainHandItem().isEmpty() || who.distanceTo(held) > 2.5 || !Fighting.enabled();
+        if (hold.dragging) {
+            var carried = Carry.of(held);
+            if (gone || carried == null || carried.carrier() != who || !hold.squeeze) HOLDS.remove(who);
+            return;
+        }
+        if (gone) {
+            release(hold);
+            return;
+        }
+        if (Vitals.down(held) || Vitals.out(held)) {
+            release(hold);
+            // Held on to as they go limp: the arm stays where it is and takes the weight.
+            if (hold.squeeze && who instanceof ServerPlayer p) {
+                hold.dragging = true;
+                HOLDS.put(who, hold);
+                Carry.set(p, held, Carry.Mode.DRAG);
+            }
+            return;
+        }
+        place(hold);
+        if (hold.hits != 0 && now >= hold.hits) {
+            hold.hits = 0;
+            contact(hold);
+            if (HOLDS.get(who) != hold) return;
+        }
+        if (held instanceof Mob mob && now >= hold.tries) {
+            hold.tries = now;
+            struggle(hold, new int[] {Fighting.ANY, Fighting.OVER, Fighting.THRUST}[mob.getRandom().nextInt(3)]);
+            hold.tries = now + MOB_TRIES + mob.getRandom().nextInt(MOB_TRIES);
+        }
+        // A zombie cannot be choked, and bites what is in front of its mouth.
+        if (held instanceof Zombie z && now % BITES == 0) {
+            Undead.biting = z;
+            who.invulnerableTime = 0;
+            who.hurt(who.damageSources().mobAttack(z), 2);
+            Undead.biting = null;
+        }
+        // The one in the arm shows how much is left in them.
+        if (now % 10 == 0) {
+            var p = Posture.of(held);
+            var holds = Posture.of(who);
+            if (p != null && holds != null) Posture.set(held, p.with(holds.charge(), Mth.clamp(Vitals.get(held, "vital.oxygen") / 0.6f, 0, 1)));
+        }
+    }
+
+    private static void wrestling(Wrestle w, long now) {
+        boolean over = now - w.since > WRESTLE_TICKS || !Fighting.enabled();
+        for (var body : new LivingEntity[] {w.top, w.bottom}) over |= !body.isAlive() || body.isRemoved() || Vitals.down(body) || Vitals.out(body) || Fallen.of(body) != null;
+        if (over || w.top.level() != w.bottom.level() || w.top.distanceTo(w.bottom) > 2) {
+            end(w);
+            return;
+        }
+        // Neither walks out of it.
+        for (var body : new LivingEntity[] {w.top, w.bottom}) {
+            if (!(body instanceof Mob mob)) continue;
+            mob.getNavigation().stop();
+            var at = body == w.bottom ? w.at : w.at.add(Vec3.directionFromRotation(0, w.yaw).scale(ASTRIDE_AHEAD * Fighting.scale(w.top) / 16));
+            mob.setPos(at.x, mob.getY(), at.z);
+            mob.yBodyRot = mob.yHeadRot = body == w.bottom ? w.yaw + 180 : w.yaw;
+        }
+        if (w.puncher != null && now >= w.hits) {
+            var other = w.other(w.puncher);
+            blow(w.puncher, other, "head", 2);
+            sound(other, SoundEvents.PLAYER_ATTACK_STRONG, 0.8f);
+            w.puncher = null;
+        }
+        for (var body : new LivingEntity[] {w.top, w.bottom}) {
+            if (body instanceof Mob && now >= w.next + body.getRandom().nextInt(20)) {
+                if (body == w.bottom && body.getRandom().nextInt(3) != 0) wriggle(w, body);
+                else punch(w, body);
+                return;
+            }
+        }
+    }
+
+    private static void sound(LivingEntity at, SoundEvent sound, float pitch) {
+        at.level().playSound(null, at.blockPosition(), sound, SoundSource.PLAYERS, 0.8f, pitch);
+    }
+
+    private Grapple() {}
+}

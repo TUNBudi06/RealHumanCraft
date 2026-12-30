@@ -42,6 +42,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -295,15 +296,19 @@ final class DevChecks {
             var camera = (Entity) mc.player;
             if (scene.name.startsWith("fight_")) {
                 // Until it goes beside who lies, the lying scene looks the usual way; then the teleport's way holds.
-                if (!scene.name.equals("fight_wedge_lying") || n <= PAUSE + DRAWN + 70) {
+                // The server turns whoever ties or finishes towards the other one.
+                if (Posture.move(mc.player) >= Posture.CLINCH) {
+                    mc.player.yBodyRot = mc.player.yHeadRot = mc.player.getYRot();
+                } else if (!scene.name.equals("fight_wedge_lying") || n <= PAUSE + DRAWN + 70) {
                     mc.player.setYRot(0);
                     mc.player.yHeadRot = mc.player.yBodyRot = 0;
                 } else {
                     // A body turns after the head only when it walks.
                     mc.player.yBodyRot = mc.player.yHeadRot = mc.player.getYRot();
                 }
-                mc.player.setXRot(scene.name.equals("fight_kick") ? 40 : scene.name.equals("fight_wedge_lying") && n > PAUSE + DRAWN + 20 ? 45 : 8);
+                if (n <= PAUSE + DRAWN || scene.name.equals("fight_kick") || scene.name.startsWith("fight_wedge")) mc.player.setXRot(scene.name.equals("fight_kick") ? 40 : scene.name.equals("fight_wedge_lying") && n > PAUSE + DRAWN + 20 ? 45 : 8);
                 Wedged.roll = scene.name.startsWith("fight_wedge") ? 0 : -1;
+                Grapple.roll = scene.name.startsWith("fight_free") ? 0 : 0.99f;
                 if (outside) {
                     // Seen from the side by a stand, so that the blow goes on as aimed.
                     for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.decoration.ArmorStand) camera = e;
@@ -862,6 +867,7 @@ final class DevChecks {
             if (since < 0 || since % AGAIN != 0 || at >= words.length) continue;
             // "w" waits, "grab" takes hold of what is stuck, "kill" drops whoever carries it.
             if (words[at].equals("w")) continue;
+            if (hands(mc, server, words[at])) continue;
             // "near" goes beside whoever fell with it; the client has to have got there before "grab".
             if (words[at].equals("near")) {
                 server.execute(() -> {
@@ -1206,6 +1212,68 @@ final class DevChecks {
     /** Ticks a patient has to lie still on the table before the saw is taken to them; the scene's own ticks include them. */
     private static int settle(Scene scene) {
         return (scene.name.startsWith("saw_") || scene.name.startsWith("work_")) && Arrays.asList(scene.commands).contains("near") ? 70 : 0;
+    }
+
+    /** Words of a film that go through the keys of the player, or that someone else does to them. */
+    private static boolean hands(Minecraft mc, net.minecraft.server.MinecraftServer server, String word) {
+        var keys = mc.options;
+        switch (word) {
+            case "aim" -> keys.keyUse.setDown(true);
+            case "cancel" -> keys.keyUse.setDown(false);
+            // Past the click itself: a film window has no mouse for vanilla to take one from.
+            case "throw" -> {
+                keys.keyAttack.setDown(true);
+                HandsView.pressAttack(mc.player);
+                keys.keyAttack.setDown(false);
+            }
+            case "use" -> net.minecraft.client.KeyMapping.click(keys.keyUse.getKey());
+            case "hold" -> {
+                keys.keyAttack.setDown(true);
+                HandsView.pressAttack(mc.player);
+            }
+            case "off" -> {
+                keys.keyAttack.setDown(false);
+                keys.keyShift.setDown(false);
+                keys.keyDown.setDown(false);
+            }
+            case "walk" -> keys.keyDown.setDown(true);
+            case "stamp" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.STRUGGLE, Fighting.OVER));
+            case "backbutt" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.STRUGGLE, Fighting.THRUST));
+            case "sneak" -> keys.keyShift.setDown(true);
+            case "butt" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.STRIKE, Fighting.OVER));
+            case "g" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.GRAB, 0));
+            case "lockme", "sqme", "drop", "yield", "tie", "weak", "roll", "ai" -> server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                for (var other : p.serverLevel().getEntitiesOfClass(Mob.class, p.getBoundingBox().inflate(5), Mob::isAlive)) {
+                    // From behind, which the one filmed cannot turn to.
+                    if (word.equals("lockme")) {
+                        other.moveTo(p.getX(), p.getY(), p.getZ() - 1, 0, 0);
+                        other.yHeadRot = 0;
+                        Grapple.grab(other, p);
+                    }
+                    if (word.equals("sqme")) Grapple.squeeze(other, true);
+                    if (word.equals("roll")) Grapple.roll(p);
+                    // Only one that may think follows a rope.
+                    if (word.equals("ai")) other.setNoAi(false);
+                    if (word.equals("drop")) Tumbles.fall(other, DeathPayload.Manner.LIMP, net.minecraft.world.phys.Vec3.ZERO, Orders.Act.GUARD, "");
+                    if (word.equals("yield")) Grapple.giveUp(other);
+                    if (word.equals("weak")) {
+                        var state = Injuries.copy(Injuries.of(other));
+                        // Harm to the whole body stays; the condition alone would be worked out again at once.
+                        state.put("vital.trauma", 0.8f);
+                        state.put("vital.hurt", 0.8f);
+                        other.setData(Injuries.STATE, state);
+                    }
+                    // The right click itself would be picked from where the camera stands.
+                    if (word.equals("tie")) Grapple.use(p, other, InteractionHand.MAIN_HAND);
+                    break;
+                }
+            });
+            default -> {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int length(Scene scene) {

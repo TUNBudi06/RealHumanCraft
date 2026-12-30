@@ -36,6 +36,8 @@ final class Keys {
             new Action("pull_weapon", Senses.GRAB, Keys::weapon, p -> PacketDistributor.sendToServer(new Actions.Grab(false))),
             new Action("pull", Senses.GRAB, p -> !busy(p) && Actions.next(p, net.minecraft.world.item.ItemStack.EMPTY) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
                     p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
+            new Action("grapple", Senses.CARRY, p -> HandsView.holds(p) ? "let_go" : Grapple.reach(p) != null ? "grab" : null,
+                    p -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.GRAB, 0))),
             new Action("drag", Senses.CARRY, Keys::reach, p -> PacketDistributor.sendToServer(new Carry.Ask(false))),
             new Action("lie", Senses.LIE, p -> Vitals.out(p) ? null : Vitals.get(p, Vitals.REST) > 0 ? "get_up" : "",
                     p -> PacketDistributor.sendToServer(new Vitals.LieDown(Vitals.get(p, Vitals.REST) == 0))),

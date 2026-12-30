@@ -8,6 +8,7 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 
 | Aksi | Bawaan | Jalan kalau | Urutan di tombol itu |
 |---|---|---|---|
+| Cengkeram orang di depanmu (dari belakang: kunci leher); sedang memegang: lepaskan | G | dua tangan kosong, dalam jangkauan | 2, sebelum seret |
 | Turunkan / panggul tubuh yang dibawa (jongkok: lepas; kalau dipanggul: lempar) | G | sedang membawa tubuh | 1 |
 | Cabut senjata yang tertancap di badan, perisai, atau kayu yang dibidik | G | ada senjata tertancap dalam bidikan, tidak pingsan | 2, mendahului cabut panah |
 | Cabut panah di badan sendiri (jongkok: patahkan batangnya) | G | ada panah utuh, tangan bisa dipakai, tidak sedang sibuk | 2 |
@@ -52,6 +53,25 @@ Satu tekanan menjalankan tepat satu aksi: yang pertama di tabel yang syaratnya t
 | Lari | ditahan | terluka, kehabisan napas, membawa tubuh |
 | Lompat / jongkok | melayang naik / turun | menjadi hantu |
 | Buang, tukar tangan, inventaris | tidak berfungsi | menjadi hantu |
+
+## Lempar, pegangan, dan tali (tanpa tombol baru)
+
+| Keadaan | Tombol | Hasil |
+|---|---|---|
+| Memegang pisau (gunting), kapak, tombak (trisula), atau barang kecil (tag `realhumancraft:throwable`) | tahan klik kanan | ancang-ancang lempar |
+| Sedang ancang-ancang | klik kiri / lepas klik kanan | lempar / batal |
+| Mengunci leher | tahan klik kiri | cekik |
+| Mencengkeram kerah | klik kiri (mouse ke bawah) | lutut (sundul) |
+| Memegang (keduanya) | klik kanan / jongkok | banting / jatuhkan lalu gulat |
+| Dipegang | klik kiri (mouse ke bawah: injak; ke atas: sundul belakang) | meronta |
+| Gulat, di atas | klik kiri / jongkok atau lompat | pukul / bangun |
+| Gulat, di bawah | klik kiri / lompat | pukul / meronta, bisa membalikkan lawan |
+| Tangan kosong sedang menangkis | klik kiri | dorong |
+| Jongkok, senjata, ada yang tak berdaya di depan | klik kiri | penghabisan |
+| Tali atau benang, lawan menyerah, pingsan, atau kamu pegang | klik kanan | ikat |
+| Orang terikat, tangan kosong | klik kanan / jongkok + klik kanan | tuntun atau tinggalkan / lepas ikatan |
+
+**Aturan klik kanan.** Klik kanan tetap milik Minecraft kalau barang itu punya gunanya di situ: ada balok dalam bidikan (kapak pada kayu, obor), yang dibidik bukan musuh atau pemain, tangan kedua punya aksi tahan (perisai, busur, makanan), atau botol kosong melihat air. Jongkok memaksa lempar untuk pisau, kapak, dan tombak. Trisula Riptide sepenuhnya milik Minecraft; trisula lain memakai lemparan ini, dan Loyalty serta Channeling tetap jalan.
 
 ## Cek terhadap semua tombol bawaan vanilla 1.21.1
 

@@ -78,7 +78,13 @@ public final class RealHumanCraftClient {
         modBus.addListener(Works::models);
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
+        NeoForge.EVENT_BUS.addListener(HandsView::use);
+        // Being held still is not running slowly: the view does not close in on it.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ComputeFovModifierEvent e) -> {
+            if (Posture.move(e.getPlayer()) >= Posture.CLINCH) e.setNewFovModifier(1);
+        });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, FightingView::click);
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Thrown.TYPE, HandsView.Flying::new));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Things.REMAINS, PieceView.Renderer::new));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Wheelchair.TYPE, WheelchairView.Renderer::new));
         modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(Stretcher.TYPE, StretcherView::new));
@@ -116,6 +122,7 @@ public final class RealHumanCraftClient {
                 float partial = e.getPartialTick().getGameTimeDeltaPartialTick(false);
                 RealHumanCraft.timed(Cost.DRAW_BLOOD, () -> Blood.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera(), partial));
                 GhostView.drawWorld(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
+                HandsView.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 HitboxView.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), partial);
                 RealHumanCraft.timed(Cost.DRAW_RAGDOLLS, () -> Ragdolls.draw(Minecraft.getInstance(), e.getCamera(), e.getFrustum(), partial));
             }
@@ -132,6 +139,7 @@ public final class RealHumanCraftClient {
             BodyScreen.clear();
             GhostView.clear();
             FightingView.clear();
+            HandsView.clear();
             Blood.clear();
             Cost.Side.CLIENT.reset();
         });
@@ -188,6 +196,7 @@ public final class RealHumanCraftClient {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
                 renderer.addLayer(new Embedded.Layer(renderer));
                 renderer.addLayer(new Stumps(renderer));
+                if (renderer.getModel() instanceof net.minecraft.client.model.VillagerModel) renderer.addLayer(new VillagerArms(renderer));
                 if (renderer.getModel() instanceof HumanoidModel) {
                     renderer.addLayer(new ZombieLook(renderer));
                     renderer.addLayer(new Battered(renderer));
@@ -216,6 +225,7 @@ public final class RealHumanCraftClient {
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Keys.tick(mc);
         FightingView.tick(mc);
+        HandsView.tick(mc);
         BodyScreen.hold(mc);
         Hints.tick(mc);
         Senses.tick(Minecraft.getInstance());

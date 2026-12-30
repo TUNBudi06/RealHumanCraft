@@ -25,6 +25,7 @@ abstract class LivingEntityRendererMixin {
     private void rhc$move(LivingEntity body, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
         Limbs.apply((EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), body);
         Motion.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
+        FightingView.tip(body, pose, partial);
         OwnBody.after(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         FightingView.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         rhc$drawn = body;

@@ -89,3 +89,15 @@ Skeleton, piglin, dan illager bersenjata jarak dekat (bukan zombie, penyihir, at
 - Illager tidak memakai model manusia: ancang-ancang dan tangkisnya digambar di lengannya, tapi lebih kaku daripada skeleton.
 - Saat menyentak senjata di kayu atau perisai, tangan bisa berhenti sedikit di bawah gagang yang mencuat ke samping.
 - Berlutut mencabut dari badan rebah memakai gerak mencabut panah dengan dua tangan; genggamannya belum selalu pas di gagang.
+
+# Tahap 7c: lempar, gulat, penghabisan, menyerah, ikat
+
+Tombol dan aturan klik kanan ada di KEYBINDS.md; daftar gerak di animations.md.
+
+- **Lempar** (`Throws`, `Thrown`): server dan garis bidik memakai fungsi terbang yang sama. Barang menancap di badan, perisai, atau kayu lewat jalur senjata tertancap, atau jatuh jadi barang biasa; selalu tepat satu pemegang. Perisai dan parry tepat waktu menahan. Suara benturan menarik zombie. Garis: config klien `throwLine` (off, short, full).
+- **Pegangan** (`Grapple`, `Posture`): kerah dari depan, kunci leher dari belakang atau saat lawan terpental. Cekikan bekerja lewat fisiologi (udara ke otak), bukan timer. Zombie dan skeleton tidak bisa dicekik; zombie menggigit. Gulat di tanah memakai pose (satu telentang, satu mengangkang), bukan ragdoll, supaya terbaca dari mata; kotak kena orang lain masih menganggap keduanya tegak. Peluang lepas dari kekuatan dan stamina keduanya.
+- **Penghabisan**: hanya pada yang rebah, pingsan, atau hampir habis; tidak pada bayi, yang menyerah, atau yang terikat. Yang masih kuat bisa menangkisnya.
+- **Menyerah**: illager, villager, piglin yang kalah membuang senjata dan berlutut, memakai keberanian yang sama dengan `melee.rs`.
+- **Tali**: lead atau benang (tag `realhumancraft:ties_hands`). Tersimpan di save, pelan-pelan longgar. Untuk pemain: config server `tiePlayers`.
+
+Belum: borgol (menyusul), reputasi, penjara, dan saksi (tahap 10). Mob tidak mencengkeram atau melempar atas kemauannya sendiri. Belum dicoba dengan dua pemain sungguhan.

@@ -87,7 +87,7 @@ fn live((head, roles, inner, loads, own): &mut Job) {
             rest: head[4] as u32,
             pressing: head[5] > 0.0,
             speed: head[6].max(0.0),
-            no_air: head[9] > 0.0,
+            no_air: head[9].clamp(0.0, 1.0),
             rotting: head[16],
             danger: head[17] > 0.0,
             works: head[18] > 0.0,

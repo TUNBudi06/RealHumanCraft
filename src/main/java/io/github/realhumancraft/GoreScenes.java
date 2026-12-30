@@ -50,6 +50,14 @@ final class GoreScenes {
                 strikes.isEmpty() ? "gore ALL" : DevChecks.STRIKE + strikes);
     }
 
+    /** Throwing, holding and rope: someone {@code far} ahead who does nothing of their own, and a script of keys. */
+    private static Scene hands(String name, int ticks, String what, String who, float far, String words) {
+        return new Scene("fight_" + name, ticks, "close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with " + what,
+                "summon " + who + " ~ ~ ~" + far + " {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[" + (name.equals("choke") ? "0f" : "180f") + ",0f]}",
+                "summon armor_stand ~-" + (name.startsWith("throw") || name.startsWith("line") || name.equals("cancel") ? "5 ~1.2 ~1.4" : name.equals("collar") ? "4.5 ~1.2 ~1.4" : name.equals("choked") || name.equals("stamp") || name.equals("backbutt") ? "3 ~1.2 ~-0.4" : "3 ~1.2 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}",
+                DevChecks.STRIKE + words);
+    }
+
     /** Seen from your own eyes: what is held, how the body moves and what it lacks. */
     private static Scene own(String name, int ticks, String... commands) {
         List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, CLEAN, SWEEP, CLEAR, "bodysim heal"));
@@ -87,6 +95,19 @@ final class GoreScenes {
                     "summon vindicator ~-1 ~ ~3.5 {Silent:1b,HandItems:[{id:\"minecraft:iron_axe\",count:1},{}]}", "summon armor_stand ~-5 ~3.5 ~0.5 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,30f]}"),
             fight("stance_sword", 40, "minecraft:iron_sword", ""), fight("stance_axe", 40, "minecraft:iron_axe", ""), fight("stance_spear", 40, "minecraft:trident", ""),
             fight("stance_shield", 40, "minecraft:mace", ""),
+            hands("throw_axe", 70, "minecraft:iron_axe", "husk", 4, "aim w w w w throw"), hands("throw_spear", 70, "minecraft:trident", "husk", 5, "aim w w w w throw"),
+            hands("cancel", 50, "minecraft:iron_axe", "husk", 4, "aim w w w cancel"), hands("line_short", 14, "minecraft:iron_axe", "husk", 7, "aim"), hands("line_long", 40, "minecraft:iron_axe", "husk", 7, "aim w w w"),
+            hands("choke", 70, "minecraft:air", "vindicator", 1.2f, "g w w hold w w w w w w off"), hands("choked", 100, "minecraft:air", "vindicator", 1.2f, "lockme w w sqme w throw w w throw w w throw w w w"),
+            hands("collar", 100, "minecraft:air", "villager", 1.2f, "g w w throw w w butt w w use"), hands("wrestle", 130, "minecraft:air", "vindicator", 1.2f, "g w w sneak off w w throw w w throw w roll w w throw w w throw"),
+            hands("free", 60, "minecraft:air", "vindicator", 1.2f, "lockme w w hold off w w"),
+            hands("fin_stab", 100, "minecraft:iron_sword", "villager", 1.3f, "drop w sneak 0"), hands("fin_smash", 100, "minecraft:iron_axe", "villager", 1.3f, "drop w sneak 0"),
+            hands("fin_slash", 100, "minecraft:iron_sword", "villager", 1.3f, "weak w sneak 0"), hands("fin_club", 100, "minecraft:iron_axe", "vindicator", 1.3f, "weak w sneak 0"),
+            hands("yield", 50, "minecraft:iron_sword", "vindicator", 1.6f, "yield"), hands("yield_villager", 50, "minecraft:iron_sword", "villager", 1.6f, "yield"),
+            hands("shove", 60, "minecraft:air", "villager", 1.3f, "5 w 0"), hands("headbutt", 60, "minecraft:air", "villager", 0.9f, "w 2"),
+            hands("stamp", 60, "minecraft:air", "vindicator", 1.2f, "lockme w w stamp w w w"), hands("backbutt", 60, "minecraft:air", "vindicator", 1.2f, "lockme w w backbutt w w w"),
+            hands("lead", 200, "minecraft:lead", "villager", 1.2f, "yield w w tie w w w w w w w w w w w tie ai w walk w w w w w w w off"),
+            hands("untie", 180, "minecraft:lead", "villager", 1.2f, "yield w w tie w w w w w w w w w w w sneak tie w w w w w w w off"),
+            hands("tie", 120, "minecraft:lead", "vindicator", 1.2f, "yield w w tie"), hands("tie_villager", 120, "minecraft:lead", "villager", 1.2f, "yield w w tie"),
             own("empty", 20), own("empty_down", 20, "down"), own("empty_up", 20, "up"), own("empty_feet", 20, "feet"),
             own("sword", 20, held("iron_sword")), own("sword_down", 20, held("iron_sword"), "down"),
             own("pickaxe_swing", 24, held("iron_pickaxe")), own("fist_swing", 24),

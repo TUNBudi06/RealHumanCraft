@@ -116,12 +116,12 @@ public final class Fighting {
     /** Moves, as strike.rs numbers them. */
     static final int RIGHT = 0, LEFT = 1, OVER = 2, THRUST = 3, RUN = 4, JUMP = 5, LOW = 6, DRAW = 7, ELBOW = 8;
     /** Moves that are no blow, except for the answer to a parry. */
-    static final int GUARD = 9, RECOIL = 10, RIPOSTE = 11, BACK = 12, HEAVE = 15;
+    static final int GUARD = 9, RECOIL = 10, RIPOSTE = 11, BACK = 12, HEAVE = 15, HEADBUTT = 16;
     /** Where the numbers of a blow are in what strike.rs reads. */
     static final int CLASS = 0, MOVE = 1, SPEED = 2, CLUMSY = 3, PITCH = 4, DIST = 5, SIDE = 6, SEED = 7, CHARGE = 8, TIME = 9, STOP = 10, BEFORE = 11, WAS = 12;
-    static final int IN = 13, OUT = 51;
+    static final int IN = 13, OUT = 52;
     /** Where the body is in what strike.rs writes: see there. */
-    static final int HEAD = 0, BODY = 3, ARMS = 9, LEGS = 23, WRIST = 37, GRIP = 41, TIP = 44, LENGTHS = 47;
+    static final int HEAD = 0, BODY = 3, ARMS = 9, LEGS = 23, WRIST = 37, GRIP = 41, TIP = 44, LENGTHS = 47, NOD = 51;
     /** Presses besides the four directions. */
     static final int ANY = -1, LET_GO = -2, BASH = 4;
     /** The guard key, and out of the way: back, left, right. */
@@ -229,7 +229,7 @@ public final class Fighting {
         float[] lengths() {
             if (lengths == null || lengthsFor != numbers[CHARGE]) {
                 var out = solve(numbers);
-                lengths = out == null ? new float[] {5, 3, 1, 6} : java.util.Arrays.copyOfRange(out, LENGTHS, OUT);
+                lengths = out == null ? new float[] {5, 3, 1, 6} : java.util.Arrays.copyOfRange(out, LENGTHS, LENGTHS + 4);
                 lengthsFor = numbers[CHARGE];
             }
             return lengths;
@@ -290,7 +290,7 @@ public final class Fighting {
     }
 
     /** What the blade has just met, while Minecraft's attack runs. */
-    record Landing(LivingEntity attacker, Entity victim, String region, Injuries.Kind kind, Vec3 origin, Vec3 way, float force, float deep) {}
+    record Landing(Entity attacker, Entity victim, String region, Injuries.Kind kind, Vec3 origin, Vec3 way, float force, float deep) {}
 
     static Landing landing;
     /** The wound that blow made, if it made one. */
@@ -348,7 +348,8 @@ public final class Fighting {
             }
             return;
         }
-        if (direction < ANY || direction > BASH || player.isSpectator() || !player.isAlive() || Vitals.down(player) || Vitals.out(player) || Carry.by(player) != null) return;
+        if (direction < ANY || direction > BASH || player.isSpectator() || !player.isAlive() || Vitals.down(player) || Vitals.out(player) || Carry.by(player) != null
+                || Grapple.occupied(player) || Throws.winding(player)) return;
         if (now != null && now.numbers[MOVE] == GUARD) {
             BLOWS.remove(player);
             start(player, direction, now);
@@ -402,11 +403,30 @@ public final class Fighting {
 
     /** Neither down nor in the middle of a strike or thrown back. */
     private static boolean free(LivingEntity who) {
-        if (!who.isAlive() || who.isSpectator() || Vitals.down(who) || Vitals.out(who) || Carry.by(who) != null) return false;
+        if (!who.isAlive() || who.isSpectator() || Vitals.down(who) || Vitals.out(who) || Carry.by(who) != null || Grapple.occupied(who)) return false;
         var now = BLOWS.get(who);
         if (now == null) return true;
         var l = now.lengths();
-        return now.numbers[MOVE] != RECOIL && (now.numbers[MOVE] >= GUARD && now.numbers[MOVE] != RIPOSTE || now.time() < l[0] || now.time() >= l[0] + l[1] + l[2]);
+        return now.numbers[MOVE] != RECOIL && (!cuts((int) now.numbers[MOVE]) || now.time() < l[0] || now.time() >= l[0] + l[1] + l[2]);
+    }
+
+    /** Whether a move is a blow that meets someone. */
+    private static boolean cuts(int move) {
+        return move < GUARD || move == RIPOSTE || move == HEADBUTT;
+    }
+
+    /** Whatever blow or guard someone had going is over, for everyone who sees them. */
+    static void drop(LivingEntity who) {
+        var now = BLOWS.remove(who);
+        if (now == null) return;
+        now.numbers[MOVE] = -1;
+        tell(who, now);
+    }
+
+    /** Whether someone's guard went up just in time for what arrives now. */
+    static boolean parries(LivingEntity who) {
+        var guard = BLOWS.get(who);
+        return guard != null && guard.numbers[MOVE] == GUARD && who.level().getGameTime() - guard.raised <= PARRY;
     }
 
     /** Puts a body into a move that winds nothing up, from wherever it is; null when neither arm is any good. */
@@ -460,7 +480,7 @@ public final class Fighting {
         if (who instanceof Mob mob) mob.getNavigation().stop();
     }
 
-    private static void breath(LivingEntity who, float cost) {
+    static void breath(LivingEntity who, float cost) {
         if (!Health.decides(who) || who instanceof Player p && p.getAbilities().instabuild || Bodies.of(who) != Bodies.Kind.FLESH) return;
         var after = Injuries.copy(Injuries.of(who));
         after.merge("vital.oxygen", cost, (a, b) -> Math.max(a, Math.min(0.45f, a + b)));
@@ -576,6 +596,8 @@ public final class Fighting {
         double range = who instanceof Player p ? p.entityInteractionRange() / 3 : 1;
         var far = new double[1];
         boolean answers = direction != BASH && !kicks && ANSWER.getOrDefault(who, -1L) >= now;
+        // Crouched over one who cannot get up: the finisher, not a low sweep.
+        if (direction != BASH && who instanceof ServerPlayer p && p.isCrouching() && !other && Grapple.finish(p, arm)) return;
         var at = who instanceof Mob mob ? mob.getTarget() : aimed(who, arm.reach * range, far);
         if (who instanceof Mob) far[0] = at == null ? 1.5 : Math.max(0.3, who.getEyePosition().distanceTo(at.getBoundingBox().getCenter()) - at.getBbWidth() / 2);
         else if (at != null) far[0] = into(who, at, far[0]);
@@ -585,7 +607,9 @@ public final class Fighting {
         else if (answers) move = RIPOSTE;
         else if (direction == BASH) move = before != null ? RIGHT : THRUST;
         else if (who instanceof Mob) move = arm == Arm.HANDS ? who.getRandom().nextBoolean() ? RIGHT : LEFT : arm == Arm.SPEAR ? THRUST : follows(0, arm, who.getRandom().nextInt(3));
-        else if (arm == Arm.HANDS && at != null && far[0] < 0.7) move = ELBOW;
+        // Bare hands: from the guard they shove; nose to nose the forehead or the elbow.
+        else if (arm == Arm.HANDS && before != null && before.numbers[MOVE] == GUARD) move = RUN;
+        else if (arm == Arm.HANDS && at != null && far[0] < 0.7) move = direction == OVER ? HEADBUTT : ELBOW;
         // Looking down at what is near, bare legs do it.
         else if (arm == Arm.HANDS && who.getXRot() > 35 && at != null) move = JUMP;
         else if (who.isSprinting()) move = RUN;
@@ -683,7 +707,7 @@ public final class Fighting {
         var l = blow.lengths();
         float start = l[0], end = l[0] + l[1] + l[2] * 0.5f;
         int move = (int) blow.numbers[MOVE];
-        if ((move < GUARD || move == RIPOSTE) && blow.numbers[STOP] < 0 && to > start && from < end && blow.through > 0) sweep(who, blow, Math.max(from, start), Math.min(to, end));
+        if (cuts(move) && blow.numbers[STOP] < 0 && to > start && from < end && blow.through > 0) sweep(who, blow, Math.max(from, start), Math.min(to, end));
         // Parried or clashed: something else is going on now.
         if (BLOWS.get(who) != blow) return;
         // A player's own game moves them into a blow; only a made-up one has none.
@@ -810,7 +834,7 @@ public final class Fighting {
     }
 
     /** By the weapon, the size and the breath left. */
-    private static double strength(LivingEntity body) {
+    static double strength(LivingEntity body) {
         var damage = body.getAttribute(Attributes.ATTACK_DAMAGE);
         return (1 + (damage == null ? 1 : damage.getValue())) * body.getBbHeight() * body.getBbWidth() * (1 - Math.min(0.8, Vitals.get(body, "vital.oxygen") * 2));
     }
@@ -950,6 +974,8 @@ public final class Fighting {
         var head = contact.region != null && contact.region.equals("head");
         boolean armoured = contact.region != null && Armor.SLOTS.stream().anyMatch(s -> Armor.covers(s, contact.region) && victim.getItemBySlot(s).getItem() instanceof net.minecraft.world.item.ArmorItem);
         feel(who, victim, armoured ? Felt.ARMOR : kind == Injuries.Kind.BLUNT && head ? Felt.BONE : Felt.FLESH, force);
+        // A shove at one who already reels puts them on the ground.
+        if (arm == Arm.HANDS && move == RUN && guard != null && guard.numbers[MOVE] == RECOIL) Tumbles.fall(victim, DeathPayload.Manner.STAGGER, way.scale(0.25), Orders.Act.GUARD, "");
         landing = new Landing(who, victim, contact.region, kind, contact.point.subtract(way.scale(0.6)), way, force, deep);
         struck = null;
         boolean shielded = victim.isBlocking() && faces(victim, who, 0);
@@ -1030,6 +1056,8 @@ public final class Fighting {
 
     /** Whether this mob strikes with a blade's path instead of hurting at once; if so it has begun. */
     public static boolean swings(Mob mob, Entity target) {
+        // Held, tied or given up: nothing lands.
+        if (landing == null && Undead.biting == null && Grapple.harmless(mob)) return true;
         if (landing != null || Undead.biting != null || !enabled() || mob.level().isClientSide || mob.isBaby() || !(target instanceof LivingEntity) || !strikes(mob)) return false;
         // Not its turn: nothing lands.
         if (Clever.waits(mob)) return true;

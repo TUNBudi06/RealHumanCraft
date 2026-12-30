@@ -51,6 +51,16 @@ final class ClientConfig {
         }
     }
 
+    /** How much of a throw's flight the thrower is shown. */
+    enum ThrowLine implements TranslatableEnum {
+        OFF, SHORT, FULL;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("realhumancraft.configuration.throwLine." + name().toLowerCase(java.util.Locale.ROOT));
+        }
+    }
+
     /** When the fighting stance goes up. */
     enum Guard implements TranslatableEnum {
         AUTOMATIC, MANUAL, OFF;
@@ -114,6 +124,7 @@ final class ClientConfig {
     static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY, HIT_STOP;
     static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
     static final ModConfigSpec.EnumValue<Guard> STANCE;
+    static final ModConfigSpec.EnumValue<ThrowLine> THROW_LINE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> NO_STANCE;
     static final ModConfigSpec.IntValue HINT_SIZE;
 
@@ -195,6 +206,8 @@ final class ClientConfig {
         HINT_SIZE = b.comment("Size of the key hints, in percent").defineInRange("keyHintSize", 100, 50, 200);
         b.translation("realhumancraft.configuration.stance");
         STANCE = b.comment("When the fighting stance goes up: by itself, by its key, or never").defineEnum("stance", Guard.AUTOMATIC);
+        b.translation("realhumancraft.configuration.throwLine");
+        THROW_LINE = b.comment("The line a throw will fly, while winding up: all of it, its start, or none").defineEnum("throwLine", ThrowLine.FULL);
         b.translation("realhumancraft.configuration.noStance");
         NO_STANCE = b.comment("Items that never raise a stance, such as minecraft:stick").defineListAllowEmpty("noStance", List.of(), () -> "", String.class::isInstance);
         SPEC = b.build();

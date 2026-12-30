@@ -102,6 +102,8 @@ public final class RealHumanCraft {
                 .playToServer(Watches.Look.TYPE, Watches.Look.CODEC, (p, c) -> Watches.look((ServerPlayer) c.player()))
                 .playToServer(Watches.Swap.TYPE, Watches.Swap.CODEC, (p, c) -> Watches.swap((ServerPlayer) c.player(), p.right() ? HumanoidArm.RIGHT : HumanoidArm.LEFT))
                 .playToClient(Marks.Layout.TYPE, Marks.Layout.CODEC, (p, c) -> Skin.areas = p.areas())
+                .playToServer(Throws.Toss.TYPE, Throws.Toss.CODEC, (p, c) -> Throws.toss((ServerPlayer) c.player(), p))
+                .playToServer(Grapple.Act.TYPE, Grapple.Act.CODEC, (p, c) -> Grapple.act((ServerPlayer) c.player(), p))
                 .playToServer(Fighting.Press.TYPE, Fighting.Press.CODEC, (p, c) -> Fighting.press((ServerPlayer) c.player(), p.direction()))
                 .playToClient(Fighting.Strikes.TYPE, Fighting.Strikes.CODEC, (p, c) -> FightingView.receive(c.player().level(), p))
                 .playToClient(Fighting.Felt.TYPE, Fighting.Felt.CODEC, (p, c) -> FightingView.felt(c.player().level(), p))
@@ -124,6 +126,9 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("posture"), () -> Posture.TYPE);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("bound"), () -> Grapple.BOUND);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("given_up"), () -> Grapple.GIVEN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("exam"), () -> Exam.LAST);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watches"), () -> Watches.WORN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("back"), () -> Bags.BACK);
@@ -185,6 +190,8 @@ public final class RealHumanCraft {
             timed(Cost.FIGHTING, () -> {
                 Fighting.tick(e.getServer());
                 Wedged.tick(e.getServer());
+                Throws.tick(e.getServer());
+                Grapple.tick(e.getServer());
             });
             timed(Cost.MIND, () -> {
                 Clever.tick(e.getServer());
@@ -225,6 +232,8 @@ public final class RealHumanCraft {
             Fallen.clear();
             Fighting.clear();
             Wedged.clear();
+            Throws.clear();
+            Grapple.clear();
             Clever.clear();
             Pieces.clear();
             Net.clear();
@@ -293,10 +302,15 @@ public final class RealHumanCraft {
         });
         // Whatever removes a body for good, its death or a command, leaves the weapons in it behind.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent e) -> {
-            if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.getRemovalReason() != null && l.getRemovalReason().shouldDestroy()) Stuck.drop(l);
+            if (!e.getLevel().isClientSide && e.getEntity() instanceof LivingEntity l && l.getRemovalReason() != null && l.getRemovalReason().shouldDestroy()) {
+                Stuck.drop(l);
+                Grapple.gone(l);
+            }
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
-            if (!e.getLevel().isClientSide) Clever.join(e.getEntity());
+            if (e.getLevel().isClientSide) return;
+            Clever.join(e.getEntity());
+            if (e.getEntity() instanceof LivingEntity l) Grapple.settle(l);
         });
         NeoForge.EVENT_BUS.addListener(Dressing::onChange);
         NeoForge.EVENT_BUS.addListener((EntityEvent.Size e) -> {
@@ -329,7 +343,29 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((PlayerWakeUpEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p && Vitals.injured(p) && !Vitals.out(p)) Vitals.react(p, "get_up");
         });
+        // Hands that are held or tied, or that hold, do nothing else.
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
+            if (Grapple.use(e.getEntity(), e.getTarget(), e.getHand())) {
+                e.setCanceled(true);
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            } else if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
+            if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem e) -> {
+            if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> {
+            var by = e.getSource().getDirectEntity();
+            if (Fighting.landing == null && Undead.biting == null && by != null && Grapple.harmless(by)) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post e) -> Grapple.beaten(e.getEntity(), e.getSource().getEntity()));
         NeoForge.EVENT_BUS.addListener((AttackEntityEvent e) -> {
+            if (Grapple.occupied(e.getEntity())) {
+                e.setCanceled(true);
+                return;
+            }
             if (Fighting.refuse(e)) return;
             // What the blade met is a hit already; kicking and the other hand are its own business.
             if (Fighting.landing == null && Gait.kick(e)) return;
@@ -342,6 +378,10 @@ public final class RealHumanCraft {
             if (e.getLevel() instanceof ServerLevel level) Undead.noise(level, e.getExplosion().center());
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
+            if (Grapple.occupied(e.getEntity())) {
+                e.setCanceled(true);
+                return;
+            }
             Scrapes.slash(e);
             if (Vitals.useless(e.getEntity(), e.getHand())) e.setCanceled(true);
         });

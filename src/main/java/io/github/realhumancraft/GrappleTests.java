@@ -1,0 +1,391 @@
+package io.github.realhumancraft;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** Throwing, taking hold, giving up and rope. */
+@GameTestHolder(RealHumanCraft.ID)
+@PrefixGameTestTemplate(false)
+public final class GrappleTests {
+    private static final Vec3 THERE = new Vec3(2, 1, 4);
+
+    /** A made-up player 1.3 blocks south of {@code THERE}, looking north at it. */
+    private static ServerPlayer player(GameTestHelper test, ItemStack held) {
+        var player = ServerTests.person(test);
+        var at = test.absoluteVec(THERE.add(0, 0, 1.3));
+        player.moveTo(at.x, at.y, at.z, 180, 0);
+        player.setItemInHand(InteractionHand.MAIN_HAND, held);
+        return player;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Mob> T other(GameTestHelper test, EntityType<?> type, float yaw) {
+        var mob = ServerTests.facing(test, (EntityType<T>) type);
+        var at = test.absoluteVec(THERE);
+        mob.moveTo(at.x, at.y, at.z, yaw, 0);
+        mob.yBodyRot = mob.yHeadRot = yaw;
+        return mob;
+    }
+
+    /** How many of an item there are, wherever one could be: exactly one holder. */
+    private static int count(GameTestHelper test, ServerPlayer player, LivingEntity body, net.minecraft.world.item.Item item) {
+        int n = player.getInventory().countItem(item);
+        var around = player.getBoundingBox().inflate(12);
+        for (var e : test.getLevel().getEntitiesOfClass(ItemEntity.class, around)) if (e.getItem().is(item)) n++;
+        for (var e : test.getLevel().getEntitiesOfClass(Lodged.class, around)) if (e.item().is(item)) n++;
+        for (var e : test.getLevel().getEntitiesOfClass(Thrown.class, around)) if (e.item().is(item)) n++;
+        for (var s : Stuck.of(body)) if (s.item().is(item)) n++;
+        return n;
+    }
+
+    @GameTest(template = "empty", batch = "throwing", timeoutTicks = 400)
+    public static void aThrownAxeWoundsAndHasOneHolder(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var thrower = player(test, new ItemStack(Items.IRON_AXE));
+            thrower.setXRot(4);
+            Throws.toss(thrower, new Throws.Toss(Throws.WIND, 0, 0, 0));
+            long from = test.getLevel().getGameTime();
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(test.getLevel().getGameTime() - from > Throws.FULL, "winding up"))
+                    .thenExecute(() -> Throws.toss(thrower, new Throws.Toss(Throws.THROW, thrower.getYRot(), thrower.getXRot(), 1)))
+                    .thenWaitUntil(() -> test.assertTrue(thrower.getMainHandItem().isEmpty() && wounded(villager), "nothing hit: " + Injuries.of(villager)))
+                    .thenExecute(() -> {
+                        test.assertValueEqual(count(test, thrower, villager, Items.IRON_AXE), 1, "axes");
+                        villager.discard();
+                        test.assertValueEqual(count(test, thrower, villager, Items.IRON_AXE), 1, "axes after the body is gone");
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "choke", timeoutTicks = 1200)
+    public static void anArmAcrossTheThroatKnocksOutAndLetsLive(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0.99f;
+            // Their back to the one who takes hold.
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 180);
+            var holder = player(test, ItemStack.EMPTY);
+            Grapple.grab(holder, villager);
+            test.assertTrue(Posture.move(holder) == Posture.LOCK && Grapple.occupied(villager), "no lock from behind: " + Posture.move(holder));
+            test.assertTrue(Grapple.air(villager) == 0, "choked before a squeeze");
+            Grapple.squeeze(holder, true);
+            test.assertTrue(Grapple.air(villager) > 0, "no squeeze");
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Vitals.out(villager) || Vitals.down(villager), "still up, air " + Vitals.get(villager, "vital.oxygen")))
+                    .thenExecute(() -> {
+                        Grapple.squeeze(holder, false);
+                        Carry.release(villager);
+                        test.assertTrue(villager.isAlive(), "dead at once");
+                        var husk = GrappleTests.<Mob>other(test, EntityType.HUSK, 180);
+                        var second = player(test, ItemStack.EMPTY);
+                        Grapple.grab(second, husk);
+                        Grapple.squeeze(second, true);
+                        test.assertTrue(Grapple.air(husk) == 0, "a zombie has no throat to close");
+                        Grapple.clear();
+                        husk.discard();
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "free", timeoutTicks = 400)
+    public static void whoIsHeldCanStruggleFree(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0;
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var held = player(test, ItemStack.EMPTY);
+            Grapple.grab(villager, held);
+            test.assertTrue(Grapple.occupied(held), "not held");
+            Grapple.act(held, new Grapple.Act(Grapple.STRUGGLE, Fighting.ANY));
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(!Grapple.occupied(held), "still held"))
+                    .thenExecute(() -> {
+                        Grapple.roll = -1;
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "finish", timeoutTicks = 600)
+    public static void finishersSpareThoseWhoGaveUpAndChildren(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0.99f;
+            var given = GrappleTests.<Mob>other(test, EntityType.VINDICATOR, 0);
+            Grapple.giveUp(given);
+            test.assertTrue(Grapple.occupied(given) && !Grapple.helpless(given), "one who gave up can be finished");
+            given.discard();
+            var child = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            ((net.minecraft.world.entity.npc.Villager) child).setBaby(true);
+            weaken(child);
+            test.assertTrue(!Grapple.helpless(child), "a child can be finished");
+            child.discard();
+            var beaten = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var player = player(test, new ItemStack(Items.IRON_SWORD));
+            test.assertTrue(!Grapple.finish(player, Fighting.Arm.SWORD), "a hale one can be finished");
+            weaken(beaten);
+            test.assertTrue(Grapple.finish(player, Fighting.Arm.SWORD), "no finisher on a beaten one");
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Injuries.of(beaten).keySet().stream().anyMatch(k -> k.startsWith("neck")), "the throat is whole: " + Injuries.of(beaten)))
+                    .thenExecute(() -> {
+                        Grapple.roll = -1;
+                        beaten.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    /** One thing in the air, from beside the thrower's hand towards a point of the test's ground. */
+    private static Thrown fly(GameTestHelper test, ServerPlayer thrower, net.minecraft.world.item.Item item, Vec3 from, Vec3 velocity) {
+        var stack = new ItemStack(item);
+        var one = Thrown.of(thrower, stack, Throws.kind(stack), test.absoluteVec(from), velocity, false);
+        test.getLevel().addFreshEntity(one);
+        return one;
+    }
+
+    private static int held(GameTestHelper test, ServerPlayer thrower, LivingEntity body, net.minecraft.world.item.Item item) {
+        test.assertValueEqual(count(test, thrower, body, item), 1, item + " holders");
+        return 1;
+    }
+
+    private static boolean lies(GameTestHelper test, net.minecraft.world.item.Item item) {
+        return !test.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(test.absolutePos(new net.minecraft.core.BlockPos(2, 1, 4))).inflate(12),
+                e -> e.getItem().is(item)).isEmpty();
+    }
+
+    @GameTest(template = "empty", batch = "lands", timeoutTicks = 800)
+    public static void aThrownThingHasOneHolderWhereverItEnds(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var thrower = player(test, ItemStack.EMPTY);
+            var at = test.absoluteVec(THERE);
+            var log = net.minecraft.core.BlockPos.containing(test.absoluteVec(new Vec3(5, 2, 4)));
+            test.getLevel().setBlockAndUpdate(log, net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState());
+            // Open ground, wood, and a thrower who is gone before it lands.
+            fly(test, thrower, Items.COBBLESTONE, THERE.add(0, 1.5, 0), new Vec3(0, -0.6, 0));
+            fly(test, thrower, Items.IRON_AXE, new Vec3(4, 2.5, 4.5), new Vec3(1.2, 0, 0));
+            var thrower2 = player(test, ItemStack.EMPTY);
+            fly(test, thrower2, Items.BRICK, THERE.add(1, 3, 0), new Vec3(0, -0.2, 0));
+            thrower2.discard();
+            // Saved and loaded in flight, as a chunk that unloads does.
+            var flying = fly(test, thrower, Items.NETHER_BRICK, THERE.add(-1, 4, 0), new Vec3(0, 0, 0));
+            var saved = flying.saveWithoutId(new CompoundTag());
+            flying.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            var again = Thrown.TYPE.create(test.getLevel());
+            again.load(saved);
+            test.getLevel().addFreshEntity(again);
+            // Below the world it goes back to whoever threw it.
+            var lost = Thrown.of(thrower, new ItemStack(Items.IRON_HOE), Throws.Kind.STONE, new Vec3(at.x, test.getLevel().getMinBuildHeight() - 70, at.z), Vec3.ZERO, false);
+            lost.tick();
+            lost.checkBelowWorld();
+            // A made-up player is in no list, so here it lies where it was thrown from; a real one is handed it.
+            test.assertTrue(lost.isRemoved() && thrower.getInventory().countItem(Items.IRON_HOE) + (lies(test, Items.IRON_HOE) ? 1 : 0) == 1, "not given back from the void");
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(lies(test, Items.COBBLESTONE) && lies(test, Items.BRICK) && lies(test, Items.NETHER_BRICK)
+                            && !test.getLevel().getEntitiesOfClass(Lodged.class, thrower.getBoundingBox().inflate(12)).isEmpty(), "still on the way"))
+                    .thenExecute(() -> {
+                        for (var item : java.util.List.of(Items.COBBLESTONE, Items.BRICK, Items.NETHER_BRICK, Items.IRON_AXE, Items.IRON_HOE)) held(test, thrower, thrower, item);
+                        test.getLevel().removeBlock(log, false);
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "stopped", timeoutTicks = 800)
+    public static void aShieldOrAParryStopsAThrow(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var thrower = player(test, ItemStack.EMPTY);
+            // Both face south, toward what comes at them.
+            var shield = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            shield.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+            shield.startUsingItem(InteractionHand.OFF_HAND);
+            var guard = GrappleTests.<Mob>other(test, EntityType.VINDICATOR, 0);
+            var at = test.absoluteVec(THERE.add(2, 0, 0));
+            guard.moveTo(at.x, at.y, at.z, 0, 0);
+            guard.yHeadRot = guard.yBodyRot = 0;
+            guard.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(shield.isBlocking(), "no shield up"))
+                    .thenExecute(() -> {
+                        Fighting.block(guard, true);
+                        test.assertTrue(Fighting.parries(guard), "no guard up");
+                        fly(test, thrower, Items.COBBLESTONE, THERE.add(0, 1.2, 1), new Vec3(0, 0, -0.8));
+                        fly(test, thrower, Items.BRICK, THERE.add(2, 1.2, 1), new Vec3(0, 0, -0.8));
+                    })
+                    .thenWaitUntil(() -> test.assertTrue(lies(test, Items.COBBLESTONE) && lies(test, Items.BRICK), "not on the ground"))
+                    .thenExecute(() -> {
+                        test.assertTrue(!wounded(shield) && !wounded(guard), "wounded through a guard");
+                        held(test, thrower, shield, Items.COBBLESTONE);
+                        held(test, thrower, guard, Items.BRICK);
+                        shield.discard();
+                        guard.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "creative", timeoutTicks = 600)
+    public static void aCreativeThrowerKeepsWhatIsThrown(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var thrower = player(test, new ItemStack(Items.IRON_AXE));
+            thrower.getAbilities().instabuild = true;
+            thrower.setXRot(60);
+            Throws.toss(thrower, new Throws.Toss(Throws.WIND, 0, 0, 0));
+            long from = test.getLevel().getGameTime();
+            var around = thrower.getBoundingBox().inflate(12);
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(test.getLevel().getGameTime() - from > Throws.LEAST, "winding up"))
+                    .thenExecute(() -> Throws.toss(thrower, new Throws.Toss(Throws.THROW, thrower.getYRot(), thrower.getXRot(), 1)))
+                    .thenWaitUntil(() -> test.assertTrue(!test.getLevel().getEntitiesOfClass(Thrown.class, around).isEmpty(), "nothing flies"))
+                    .thenWaitUntil(() -> test.assertTrue(test.getLevel().getEntitiesOfClass(Thrown.class, around).isEmpty(), "still flies"))
+                    .thenExecute(() -> {
+                        test.assertValueEqual(thrower.getInventory().countItem(Items.IRON_AXE), 1, "axes kept");
+                        test.assertTrue(!lies(test, Items.IRON_AXE), "a second axe on the ground");
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "line", timeoutTicks = 400)
+    public static void theLineIsTheFlight(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var thrower = player(test, ItemStack.EMPTY);
+            var from = test.absoluteVec(THERE.add(0, 6, 0));
+            for (var kind : Throws.Kind.values()) {
+                var v = new Vec3(0.3, 0.4, 0.2).normalize().scale(kind.speed);
+                var line = Throws.path(thrower, kind, from, v);
+                net.minecraft.world.entity.Entity one;
+                if (kind == Throws.Kind.TRIDENT) {
+                    var trident = new net.minecraft.world.entity.projectile.ThrownTrident(test.getLevel(), thrower, new ItemStack(Items.TRIDENT));
+                    trident.setPos(from);
+                    trident.shoot(v.x, v.y, v.z, (float) v.length(), 0);
+                    one = trident;
+                } else one = Thrown.of(thrower, new ItemStack(Items.BRICK), kind, from, v, true);
+                test.assertTrue(line.size() > 10, "a line of " + line.size());
+                // The last point is where it meets something; up to there the two are the same.
+                for (int i = 1; i < Math.min(line.size() - 1, 20); i++) {
+                    one.tick();
+                    test.assertTrue(one.position().distanceTo(line.get(i)) < 0.02, kind + " off the line at tick " + i + " by " + one.position().distanceTo(line.get(i)));
+                }
+            }
+            test.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "held_on", timeoutTicks = 2400)
+    public static void anArmHeldOnKills(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 180);
+            var holder = player(test, ItemStack.EMPTY);
+            Grapple.roll = 0.99f;
+            Grapple.grab(holder, villager);
+            Grapple.squeeze(holder, true);
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Vitals.out(villager), "still up"))
+                    .thenExecute(() -> {
+                        test.assertTrue(Grapple.air(villager) > 0, "let go as they went limp");
+                        // Minutes of it, at once.
+                        for (int i = 0; i < 40 && villager.isAlive(); i++) Vitals.live(java.util.List.of(villager), 10, 0, Vitals.NOTHING);
+                        test.assertTrue(!villager.isAlive(), "alive after minutes without air: " + Injuries.of(villager));
+                        Grapple.clear();
+                        var second = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 180);
+                        // Clear of the barrier beside the test's ground, or the one lying there would have no air for that.
+                        var clear = test.absoluteVec(THERE.add(0, 0, 0.5));
+                        second.moveTo(clear.x, clear.y, clear.z, 180, 0);
+                        var other = player(test, ItemStack.EMPTY);
+                        Grapple.grab(other, second);
+                        Grapple.squeeze(other, true);
+                        for (int i = 0; i < 60 && !Vitals.out(second); i++) Vitals.live(java.util.List.of(second), 1, 0, Vitals.NOTHING);
+                        test.assertTrue(Vitals.out(second) && second.isAlive(), "not fainted");
+                        Grapple.squeeze(other, false);
+                        Carry.release(second);
+                        Grapple.clear();
+                        for (int i = 0; i < 12; i++) Vitals.live(java.util.List.of(second), 10, 0, Vitals.NOTHING);
+                        test.assertTrue(second.isAlive() && !Vitals.out(second), "has not come round: " + Injuries.of(second));
+                        second.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    private static boolean loose(LivingEntity body) {
+        var speed = body.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        return Posture.move(body) == 0 && !speed.hasModifier(Injuries.id("grapple"));
+    }
+
+    @GameTest(template = "empty", batch = "leaving", timeoutTicks = 800)
+    public static void nobodyStaysHeldWhenAPlayerGoes(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0.99f;
+            var nether = test.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+            java.util.List<java.util.function.Consumer<ServerPlayer>> ways = java.util.List.of(
+                    p -> p.discard(), p -> p.remove(net.minecraft.world.entity.Entity.RemovalReason.KILLED), p -> p.setServerLevel(nether));
+            java.util.List<Runnable> checks = new java.util.ArrayList<>();
+            int row = 0;
+            for (var way : ways) {
+                for (String what : new String[] {"holding", "held", "wrestling", "tying"}) {
+                    var at = THERE.add((row % 4) * 2.5 - 2, 0, (row / 4) * 3 - 3);
+                    row++;
+                    var mob = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+                    var spot = test.absoluteVec(at);
+                    mob.moveTo(spot.x, spot.y, spot.z, 0, 0);
+                    mob.yHeadRot = mob.yBodyRot = 0;
+                    var player = player(test, what.equals("tying") ? new ItemStack(Items.LEAD) : ItemStack.EMPTY);
+                    player.moveTo(spot.x, spot.y, spot.z + 1.2, 180, 0);
+                    switch (what) {
+                        case "holding" -> Grapple.grab(player, mob);
+                        case "held" -> Grapple.grab(mob, player);
+                        case "wrestling" -> {
+                            Grapple.grab(player, mob);
+                            Grapple.act(player, new Grapple.Act(Grapple.DOWN, 0));
+                        }
+                        default -> {
+                            Grapple.giveUp(mob);
+                            Grapple.use(player, mob, InteractionHand.MAIN_HAND);
+                        }
+                    }
+                    test.assertTrue(Posture.move(mob) != 0 && Posture.move(player) != 0, what + " did not begin");
+                    String name = what + " " + ways.indexOf(way);
+                    way.accept(player);
+                    // One who had given up stays on their knees, and is not tied.
+                    checks.add(() -> test.assertTrue(what.equals("tying") ? !mob.hasData(Grapple.BOUND) && Posture.move(mob) == Posture.KNEEL
+                            : loose(mob) && (!player.isAlive() || player.isRemoved() || loose(player)), name + ": " + Posture.move(mob) + " " + Posture.move(player)));
+                }
+            }
+            test.startSequence().thenIdle(5).thenWaitUntil(() -> checks.forEach(Runnable::run))
+                    .thenExecute(() -> Grapple.roll = -1).thenSucceed();
+        });
+    }
+
+    private static boolean wounded(LivingEntity body) {
+        return Injuries.of(body).keySet().stream().anyMatch(k -> Anatomy.of(body).regions().stream().anyMatch(r -> k.startsWith(r + ".")));
+    }
+
+    private static void weaken(LivingEntity body) {
+        var state = Injuries.copy(Injuries.of(body));
+        state.put("vital.hurt", 0.85f);
+        body.setData(Injuries.STATE, state);
+    }
+
+    @GameTest(template = "empty", batch = "rope", timeoutTicks = 600)
+    public static void tiedHandsStaySoThroughASaveAndGiveTheLeadBack(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            Grapple.giveUp(villager);
+            var player = player(test, new ItemStack(Items.LEAD));
+            test.assertTrue(Grapple.use(player, villager, InteractionHand.MAIN_HAND), "the lead does nothing");
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(villager.hasData(Grapple.BOUND), "not tied"))
+                    .thenExecute(() -> {
+                        test.assertTrue(player.getMainHandItem().isEmpty() && Grapple.harmless(villager), "lead kept, or hands free");
+                        var saved = villager.saveWithoutId(new CompoundTag());
+                        var copy = EntityType.VILLAGER.create(test.getLevel());
+                        copy.load(saved);
+                        test.assertTrue(copy.hasData(Grapple.BOUND) && copy.getData(Grapple.BOUND).rope().is(Items.LEAD), "forgotten on a save");
+                        player.setShiftKeyDown(true);
+                        Grapple.use(player, villager, InteractionHand.MAIN_HAND);
+                    })
+                    .thenWaitUntil(() -> test.assertTrue(!villager.hasData(Grapple.BOUND), "still tied"))
+                    .thenExecute(() -> {
+                        test.assertValueEqual(player.getInventory().countItem(Items.LEAD), 1, "leads given back");
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+}

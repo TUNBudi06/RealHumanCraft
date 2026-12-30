@@ -4,13 +4,13 @@
 //! Keys are written from the body: right, up from the feet and ahead, in pixels of a model. The output is in the
 //! model's own space: x to its left, y down from the neck, z backwards.
 
-use crate::limbs::{stand, work_reach};
+use crate::limbs::{reach_with, stand, work_reach};
 use rhc_core::math::{v, Quat, V3};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 /// See Fighting.java for the order of both.
 pub const STRIKE_IN: usize = 13;
-pub const STRIKE_OUT: usize = 51;
+pub const STRIKE_OUT: usize = 52;
 
 /// Classes, in the order of Fighting.Arm.
 const AXE: usize = 1;
@@ -52,6 +52,13 @@ const DODGE_RIGHT: i32 = 14;
 const HEAVE: i32 = 15;
 /// Tugs of one haul.
 const TUGS: f32 = 3.0;
+/// The head itself, driven into a face.
+const HEADBUTT: i32 = 16;
+/// From here on a posture that lasts, built in hold.rs.
+const AIM: i32 = 17;
+
+#[path = "hold.rs"]
+mod hold;
 
 /// What a move does with the body.
 #[derive(Clone, Copy, PartialEq)]
@@ -76,6 +83,7 @@ enum Shape {
     DodgeLeft,
     DodgeRight,
     Heave,
+    Butt,
 }
 
 /// The whole body at one moment.
@@ -96,6 +104,15 @@ struct Key {
     /// The right leg raised, and its knee bent, in radians.
     leg: f32,
     knee: f32,
+    /// Both knees on the ground, 0 to 1.
+    kneel: f32,
+    /// The thighs set apart, to kneel astride someone, in radians.
+    spread: f32,
+    /// The head of its own: chin down is positive, and it moves aside from the trunk.
+    nod: f32,
+    head: V3,
+    /// Where each elbow points, x outward; nothing for the usual.
+    pole: [V3; 2],
 }
 
 impl Key {
@@ -113,6 +130,11 @@ impl Key {
             feet: [f(a.feet[0], b.feet[0]), f(a.feet[1], b.feet[1])],
             leg: f(a.leg, b.leg),
             knee: f(a.knee, b.knee),
+            kneel: f(a.kneel, b.kneel),
+            spread: f(a.spread, b.spread),
+            nod: f(a.nod, b.nod),
+            head: p(a.head, b.head),
+            pole: [p(a.pole[0], b.pole[0]), p(a.pole[1], b.pole[1])],
         }
     }
 
@@ -139,6 +161,11 @@ impl Key {
             // A leg is what strikes in a kick, so it goes through like a hand.
             leg: p0 * from.leg + p1 * to.leg + m * (b.leg - a.leg) * 0.5,
             knee: p0 * from.knee + p1 * to.knee + m * (b.knee - a.knee) * 0.5,
+            kneel: f(from.kneel, to.kneel),
+            spread: f(from.spread, to.spread),
+            nod: f(from.nod, to.nod),
+            head: p(from.head, to.head, a.head, b.head),
+            pole: [p(from.pole[0], to.pole[0], a.pole[0], b.pole[0]), p(from.pole[1], to.pole[1], a.pole[1], b.pole[1])],
         }
     }
 }
@@ -183,6 +210,7 @@ fn guard(class: usize) -> Key {
         feet: [-2.0, 2.5],
         leg: 0.0,
         knee: 0.0,
+        ..Key::default()
     };
     match class {
         AXE => (k.hand, k.blade, k.other) = (v(5.0, 16.0, 8.0), v(-0.15, 0.85, 0.45), v(0.0, 15.0, 8.0)),
@@ -211,6 +239,7 @@ fn shape(class: usize, m: i32) -> Shape {
         DODGE_LEFT => return DodgeLeft,
         DODGE_RIGHT => return DodgeRight,
         HEAVE => return Heave,
+        HEADBUTT => return Butt,
         _ => {}
     }
     let six = match class {
@@ -240,6 +269,7 @@ fn keys(class: usize, m: i32) -> [Key; 3] {
         feet,
         leg: 0.0,
         knee: 0.0,
+        ..Key::default()
     };
     // High and far enough forward that your own eyes see each of them, and the arm is straight at contact.
     let mut all = match shape(class, m) {
@@ -340,6 +370,15 @@ fn keys(class: usize, m: i32) -> [Key; 3] {
             };
             let k = Key { twist, lean, drop, lunge, feet, ..g };
             [Key { feet: [feet[0] - g.feet[0], feet[1] - g.feet[1]], ..k }; 3]
+        }
+        // The chin goes back, then the forehead goes in with the trunk behind it; the hands pull them onto it.
+        Shape::Butt => {
+            let k = |lean: f32, nod: f32, lunge: f32, ahead: f32| Key {
+                nod,
+                other: v(-4.0, 21.0, ahead),
+                ..key(v(4.0, 21.0, ahead), v(0.0, 0.0, 1.0), 0.0, lean, 1.0, lunge, [0.0, 2.0])
+            };
+            [k(-0.35, -0.35, -1.0, 9.0), k(0.55, 0.4, 3.5, 7.0), k(0.35, 0.25, 2.0, 7.0)]
         }
         // Written in Plan::new, where it is known how far the handle is.
         Shape::Heave => [g; 3],
@@ -456,7 +495,7 @@ impl Plan {
             let way = mark - hit.hand;
             hit.hand = hit.hand + way.unit_or(v(0.0, 0.0, 1.0)) * (way.len() - blade(class)).clamp(-3.0, 4.0);
             // A shield and a shove keep their face to the front.
-            if !matches!(shape, Shape::Shove | Shape::Bash | Shape::Hook | Shape::Uppercut | Shape::Elbow) {
+            if !matches!(shape, Shape::Shove | Shape::Bash | Shape::Hook | Shape::Uppercut | Shape::Elbow | Shape::Butt) {
                 hit.blade = (mark - hit.hand).unit_or(v(0.0, 0.0, 1.0));
                 // The fist does not end up quite where it was sent: aim again from where it is.
                 for i in 0..4 {
@@ -534,7 +573,13 @@ pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
         return None;
     }
     let pitch = pitch.clamp(-FRAC_PI_2, FRAC_PI_2);
-    let plan = Plan::new(class, if m >= ELBOW { m.min(HEAVE) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
+    if m >= AIM {
+        let key = hold::key(class, m, clumsy, charge, t, dist, was, before as i32, stop, seed)?;
+        pose(class, m, &key, if side < 0.0 { -1.0 } else { 1.0 }, out);
+        out[47..51].fill(0.0);
+        return Some(STRIKE_OUT);
+    }
+    let plan = Plan::new(class, if m >= ELBOW { m.min(HEADBUTT) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
     let mut key = if m < 0 {
         let mut g = plan.guard;
         // Weight goes from foot to foot, and the point is never quite still.
@@ -620,15 +665,18 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
     let hip = v(0.0, 12.0, 0.0);
     let moved = |p: V3| hip + trunk.turn(p - hip) + v(0.0, k.drop, -k.lunge);
     let put = |out: &mut [f32], at: usize, p: V3| out[at..at + 3].copy_from_slice(&p.array());
-    put(out, 0, moved(V3::default()));
+    put(out, 0, moved(V3::default()) + v(-k.head.x, -k.head.y, -k.head.z));
     put(out, 3, moved(V3::default()));
     put(out, 6, v(k.lean, k.twist, 0.0));
+    out[51] = k.nod;
 
     // Arms: the right one holds.
     for (i, hand) in [k.hand, k.other].into_iter().enumerate() {
         let s = if i == 0 { 1.0 } else { -1.0 };
         let shoulder = moved(v(-5.0 * s, 2.0, 0.0));
-        let [x, y, z, elbow] = work_reach(model(hand) - shoulder, s);
+        let to = model(hand) - shoulder;
+        let pole = k.pole[i];
+        let [x, y, z, elbow] = if pole.len() < 0.1 { work_reach(to, s) } else { reach_with(to, s, [-pole.x, -pole.y, -pole.z]) };
         let at = 9 + i * 7;
         put(out, at, shoulder);
         put(out, at + 3, v(x, y, z));
@@ -665,10 +713,14 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
     for i in 0..2 {
         let s = if i == 0 { 1.0 } else { -1.0 };
         let at = 23 + i * 7;
+        // Kneeling, the thighs stand under the hips and the shins lie back on the floor.
         // The hips go with the weight and the feet stay.
         let pivot = v(-1.9 * s, 12.0 + k.drop, -k.lunge);
         let mut rot = v(hips - ((k.feet[i] - k.lunge) / 12.0).clamp(-0.9, 0.9).asin(), 0.0, 0.07 * s);
         let mut bent = knee;
+        rot = rot * (1.0 - k.kneel);
+        rot.z += k.spread * s;
+        bent += (FRAC_PI_2 - bent) * k.kneel;
         if i == 0 && k.leg > 0.02 {
             rot = v(-k.leg, 0.0, 0.0);
             bent = k.knee;
@@ -680,7 +732,7 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
             let joint = v(0.0, 6.0, 0.0);
             let at = |y: f32| pivot + part(rot).turn(joint + about(v(1.0, 0.0, 0.0), bent).turn(v(0.0, y, 0.0) - joint));
             // A kick lands with the foot, a knee with the knee.
-            let shape = (m >= 0 && m != DRAW).then(|| shape(class, m));
+            let shape = (m >= 0 && m != DRAW && m < AIM).then(|| shape(class, m));
             if shape == Some(Shape::Kick) {
                 put(out, 41, at(8.0));
                 put(out, 44, at(12.0) + v(0.0, 0.0, -2.0));
@@ -688,6 +740,10 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
                 let knee = pivot + part(rot).turn(joint);
                 put(out, 41, knee);
                 put(out, 44, knee + v(0.0, 0.0, -3.0));
+            } else if shape == Some(Shape::Butt) {
+                let face = V3::from(&out[0..3]) + trunk.turn(v(0.0, -4.0, -3.0));
+                put(out, 41, face);
+                put(out, 44, face + v(0.0, 0.0, -2.0));
             } else if shape == Some(Shape::Elbow) {
                 let arm = part(v(out[12], out[13], out[14]));
                 let elbow = v(out[9], out[10], out[11]) + arm.turn(v(-1.0, 4.0, 0.0));
