@@ -582,3 +582,4 @@ Pose dari `native/motion/src/perch.rs`, jalur badan dari `Perch.java`, tangan di
 | Meraih tepi saat jatuh | sekitar 8 lalu gantung | TPP | tertangkap, berayun | `fight_grab` |
 | Duduk dan berdiri | 16 (sampai 30 kalau lemah atau sakit) | FPP + TPP | condong dulu, turun, mengendap; yang lemah menumpu tangan | `fight_sit`, `fight_sit_weak` |
 | Duduk di tepi atau anak tangga | terus | TPP | kaki menggantung dan berayun, atau kaki di anak bawah | `fight_sit_edge`, `fight_sit_stairs` |
+| Barang jatuh: berjungkir, memantul, rebah atau mengapung | 8 sesudah mendarat | FPP + TPP | ikut gerak entitas; rebah di permukaan di bawahnya; di air terombang | `own_drop_fall`, `own_drop_rest` |

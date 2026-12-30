@@ -241,7 +241,7 @@ final class DevChecks {
                 continue;
             }
             // The camera in front would be inside a stretcher, and a bag is on the back.
-            if (outside && (scene.name.startsWith("stretcher") || scene.name.equals("medical_bag_worn"))) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            if (outside && (scene.name.startsWith("stretcher") || scene.name.equals("medical_bag_worn") || scene.name.equals("crowd_items"))) mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             if (n == 0 && !Vitals.down(mc.player)) {
                 mc.player.setYRot(0);
                 mc.player.setXRot(outside ? 20 : 10);

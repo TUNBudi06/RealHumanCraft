@@ -134,4 +134,14 @@ Pedang, kapak, beliung, sekop, cangkul (keenam bahan), trisula, gada, busur, bus
 - **Tanah:** model tanah lebih sederhana (sekitar 40 sisi). Dengan 500 pedang besi di tanah, semuanya terlihat (satu kali ukur, 1280x720, dua klien berjalan bersamaan): tanpa Sodium 134 FPS (vanilla 116), dengan Sodium dan Iris 396 FPS (vanilla 504). Atlas blok tetap 1024x512.
 - **Trisula di tangan** memakai model 3D bawaan Minecraft; model mod ini untuk di tanah, bingkai, dan tertancap.
 
-Belum: makanan, buku, ember, item mod, fisika item di tanah, item di rak, instancing, ikon datar untuk yang sangat jauh, bagian item yang bergerak, ukur FPS dengan 50 villager pemegang alat.
+Belum (makanan, buku, ember, dan fisika item menyusul di irisan kedua di bawah): item mod, item di rak, instancing, ikon datar untuk yang sangat jauh, bagian item yang bergerak, ukur FPS dengan 50 villager pemegang alat.
+
+# Tahap 7e (irisan kedua): barang jatuh tergeletak, makanan, buku, wadah, bahan
+
+- **Tergeletak** (`LyingItems`, `Resting`; hanya gambar di klien, entitas dan memungutnya tetap vanilla): barang berjungkir selagi melayang, memantul sekali, lalu rebah di permukaan di bawah kedua ujungnya (tanah, slab, tangga, bibir anak tangga). Benda pipih dan panjang rebah di sisinya dengan arah acak yang tetap (dari id entitas); balok duduk di satu sisi. Tumpukan jadi onggokan kecil (1/2/3/4/5 salinan seperti vanilla). Di air mengapung dan terombang sedikit miring. Lava tidak diperlakukan khusus. Berlaku untuk semua item termasuk dari mod lain, dengan transformasi tanahnya sendiri; yang menggambar dirinya sendiri (peti, perisai, kepala) tetap vanilla. Permukaan baru dilihat ulang hanya kalau posisi balok barang atau balok di bawahnya berubah.
+- Pengaturan klien **`itemsLie`** (bawaan nyala; mati = vanilla). Renderer tidak dipasang kalau `itemphysic` atau `itemphysiclite` ada.
+- **Model baru** (dibuat `art-source/items3d.py`, tekstur digambar sendiri): apel, apel emas (juga yang dimantrai), roti, wortel, kentang, kentang panggang, bit, irisan semangka, kue kering, semua daging dan ikan mentah serta matang (sapi, babi, ayam, domba, kelinci, kod, salmon), daging busuk, beri, empat buku, kertas, peta kosong, ember (kosong, air, lava, susu, salju), botol, ramuan (biasa, lempar, menetap; warna hanya di cairan), mangkuk dan sup, tongkat, tulang, benang, lead, tiga batangan, berlian, zamrud, batu bara, arang.
+- **Ukur** (satu klien bergantian, 500 barang campur di layar, Sodium dan Iris, `crowd_items`): model mod ini dengan barang rebah 265 dan 267 FPS; vanilla 221 dan 231 FPS.
+- **Sudah dicek dari irisan pertama:** kilau mantra, bilah daya tahan, pedang di kepala, pedang jatuh rebah, trisula dilempar, dan paket resource lain yang membawa `iron_sword` menang.
+
+Belum: kompas dan jam (jarumnya lewat banyak bingkai model, dibiarkan vanilla), peta terisi (punya gambarnya sendiri), ember berisi ikan, item mod ini sendiri, model lain yang tidak disebut di atas. Permukaan tidak dilihat ulang kalau hanya balok di bawah ujung barang yang berubah. Salinan di onggokan memakai tinggi tanah salinan pertama.

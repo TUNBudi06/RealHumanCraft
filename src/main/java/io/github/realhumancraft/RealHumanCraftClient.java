@@ -77,6 +77,10 @@ public final class RealHumanCraftClient {
         modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
+        // A mod that draws dropped items its own way keeps them.
+        if (!net.neoforged.fml.ModList.get().isLoaded("itemphysic") && !net.neoforged.fml.ModList.get().isLoaded("itemphysiclite")) {
+            modBus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(net.minecraft.world.entity.EntityType.ITEM, LyingItems::new));
+        }
         ItemPack.register(modBus);
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));

@@ -16,7 +16,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 
 /**
- * Minecraft's weapons and tools in 3D, made by art-source/items3d.py, as a resource pack of the mod's own. Minecraft
+ * Minecraft's own items in 3D, made by art-source/items3d.py, as a resource pack of the mod's own. Minecraft
  * leaves such a pack off, so it is switched on the first time; a player who takes it out again is left alone.
  */
 final class ItemPack {

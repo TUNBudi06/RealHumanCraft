@@ -59,10 +59,13 @@ final class GoreScenes {
     }
 
     /** Five hundred swords on the ground in view, to see what drawing them costs. */
+    private static final String[] MIXED = {"iron_sword", "iron_axe", "apple", "bread", "cooked_beef", "bucket", "potion", "book", "iron_ingot", "stick"};
+
     private static String[] heap() {
         String[] all = new String[501];
         for (int i = 0; i < 500; i++) {
-            all[i] = String.format(Locale.ROOT, "summon item ~%.2f ~0.3 ~%.2f {PickupDelay:999,Item:{id:\"minecraft:iron_sword\"}}", (i % 25 - 12) * 0.45, 2.5 + (i / 25) * 0.5);
+            // The delay of 32767 keeps like ones from joining into one stack.
+            all[i] = String.format(Locale.ROOT, "summon item ~%.2f ~0.3 ~%.2f {PickupDelay:32767,Item:{id:\"minecraft:%s\"}}", (i % 25 - 12) * 0.45, 2.5 + (i / 25) * 0.5, MIXED[i % MIXED.length]);
         }
         all[500] = "low";
         return all;
@@ -195,6 +198,18 @@ final class GoreScenes {
             own("item_row", 20, row3d(2.1, "wooden_sword", "stone_sword", "iron_sword", "golden_sword", "diamond_sword", "netherite_sword")),
             own("item_row2", 20, row3d(1.9, "iron_axe", "iron_pickaxe", "iron_shovel", "iron_hoe", "mace", "trident")),
             own("item_row3", 20, row3d(1.9, "bow", "crossbow", "arrow", "shears", "flint_and_steel", "fishing_rod", "torch")),
+            own("goods_row", 20, row3d(1.9, "apple", "golden_apple", "bread", "carrot", "potato", "baked_potato", "beetroot", "melon_slice", "cookie")),
+            own("goods_row2", 20, row3d(1.9, "beef", "cooked_beef", "porkchop", "chicken", "mutton", "rabbit", "cod", "salmon", "rotten_flesh")),
+            own("goods_row3", 20, row3d(1.9, "sweet_berries", "book", "writable_book", "written_book", "enchanted_book", "paper", "map", "stick", "bone")),
+            own("goods_row4", 20, row3d(1.9, "bucket", "water_bucket", "lava_bucket", "milk_bucket", "powder_snow_bucket", "glass_bottle", "potion", "splash_potion", "lingering_potion")),
+            own("goods_row5", 20, row3d(1.9, "bowl", "mushroom_stew", "beetroot_soup", "string", "lead", "iron_ingot", "gold_ingot", "diamond", "emerald", "coal")),
+            own("drop_fall", 30, "down", "summon item ~-0.9 ~1.8 ~2 {PickupDelay:999,Item:{id:\"minecraft:iron_sword\",count:1}}", "summon item ~-0.3 ~1.8 ~2 {PickupDelay:999,Item:{id:\"minecraft:cobblestone\",count:1}}", "summon item ~0.3 ~1.8 ~2 {PickupDelay:999,Item:{id:\"minecraft:apple\",count:1}}", "summon item ~0.9 ~1.8 ~2 {PickupDelay:999,Item:{id:\"minecraft:iron_ingot\",count:64}}"),
+            own("drop_rest", 50, "setblock ~-1 ~ ~3 minecraft:oak_stairs[facing=south]", "setblock ~ ~ ~3 minecraft:oak_slab", "setblock ~1 ~-1 ~3 minecraft:water", "setblock ~1 ~-1 ~2 minecraft:water",
+                    "summon item ~-1.2 ~1.4 ~3.2 {PickupDelay:999,Item:{id:\"minecraft:iron_sword\",count:1}}", "summon item ~-0.9 ~1.4 ~2.7 {PickupDelay:999,Item:{id:\"minecraft:apple\",count:1}}", "summon item ~-0.7 ~1.4 ~3.35 {PickupDelay:999,Item:{id:\"minecraft:cobblestone\",count:1}}", "summon item ~0 ~1.2 ~3 {PickupDelay:999,Item:{id:\"minecraft:iron_axe\",count:1}}", "summon item ~0.3 ~1.2 ~2.55 {PickupDelay:999,Item:{id:\"minecraft:bread\",count:64}}", "summon item ~1 ~0.6 ~3 {PickupDelay:999,Item:{id:\"minecraft:stick\",count:1}}", "summon item ~1.15 ~0.6 ~2.3 {PickupDelay:999,Item:{id:\"minecraft:apple\",count:1}}", "summon item ~-0.3 ~0.5 ~2 {PickupDelay:999,Item:{id:\"minecraft:bucket\",count:1}}", "summon item ~0.4 ~0.5 ~2 {PickupDelay:999,Item:{id:\"minecraft:potion\",count:1}}", "summon item ~-1 ~0.5 ~2 {PickupDelay:999,Item:{id:\"minecraft:diamond\",count:20}}", "setblock ~ ~1 ~ minecraft:glass", "tp @s ~ ~2 ~", "down"),
+            own("item_glint", 30, held("iron_sword[enchantments={levels:{sharpness:5}}]")),
+            own("item_checks", 30, held("iron_sword[enchantments={levels:{sharpness:5}}]"), "item replace entity @s hotbar.2 with minecraft:iron_sword[damage=180]",
+                    "item replace entity @s armor.head with minecraft:iron_sword"),
+            own("book", 20, held("book"), left("enchanted_book")), own("meat", 20, held("cooked_beef"), left("bread")),
             own("item_ground", 40, "down", "summon item ~-1 ~0.3 ~1.6 {PickupDelay:999,Item:{id:\"minecraft:iron_sword\"}}", "summon item ~ ~0.3 ~1.4 {PickupDelay:999,Item:{id:\"minecraft:iron_axe\"}}",
                     "summon item ~1 ~0.3 ~1.6 {PickupDelay:999,Item:{id:\"minecraft:bow\"}}", "item replace entity @s hotbar.1 with minecraft:diamond_sword", "item replace entity @s hotbar.2 with minecraft:trident",
                     "item replace entity @s hotbar.3 with minecraft:crossbow", "item replace entity @s hotbar.4 with minecraft:golden_pickaxe", "item replace entity @s hotbar.5 with minecraft:torch"),

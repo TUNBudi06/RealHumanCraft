@@ -309,6 +309,8 @@
   "item.realhumancraft.crutch.help": "Pegang untuk berjalan dengan kaki yang sakit atau hilang.",
   "realhumancraft.configuration.viewEffects": "Buram, warna pudar, dan pandangan goyang (%)",
   "realhumancraft.configuration.shake": "Guncangan pandangan saat kena (%)",
+  "realhumancraft.configuration.itemsLie": "Barang jatuh tergeletak",
+  "realhumancraft.configuration.itemsLie.tooltip": "Barang yang dijatuhkan jatuh, memantul, lalu tergeletak; mati, berputar melayang seperti Minecraft",
   "realhumancraft.configuration.hitStop": "Jeda saat pukulan kena",
   "realhumancraft.configuration.hitSounds": "Suara pukulan (%)",
   "realhumancraft.configuration.bodySounds": "Detak jantung dan denging telinga (%)",
@@ -815,5 +817,5 @@
   "realhumancraft.configuration.tiePlayers": "Pemain bisa diikat",
   "realhumancraft.configuration.throwLine.tooltip": "Garis lintasan selama ancang-ancang; hanya kamu yang melihat",
   "realhumancraft.configuration.tiePlayers.tooltip": "Apakah pemain yang pingsan atau dicekal bisa diikat tangannya",
-  "realhumancraft.pack.item_models": "RealHumanCraft: senjata dan alat 3D"
+  "realhumancraft.pack.item_models": "RealHumanCraft: barang 3D"
 }

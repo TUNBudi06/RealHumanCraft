@@ -309,6 +309,8 @@
   "item.realhumancraft.crutch.help": "Hold it to walk on a bad or missing leg.",
   "realhumancraft.configuration.viewEffects": "Blur, faded colours and swaying (%)",
   "realhumancraft.configuration.shake": "Shaking view when hit (%)",
+  "realhumancraft.configuration.itemsLie": "Dropped items lie",
+  "realhumancraft.configuration.itemsLie.tooltip": "Dropped items fall, bounce and lie where they land; off, Minecraft's spinning items",
   "realhumancraft.configuration.hitStop": "Hit stop",
   "realhumancraft.configuration.hitSounds": "Hit sounds (%)",
   "realhumancraft.configuration.bodySounds": "Heartbeat and ringing ears (%)",
@@ -815,5 +817,5 @@
   "realhumancraft.configuration.tiePlayers": "Players can be tied",
   "realhumancraft.configuration.throwLine.tooltip": "The line a throw will fly while winding up; only you see it",
   "realhumancraft.configuration.tiePlayers.tooltip": "Whether players who are knocked out or held can have their hands tied",
-  "realhumancraft.pack.item_models": "RealHumanCraft: 3D weapons and tools"
+  "realhumancraft.pack.item_models": "RealHumanCraft: 3D items"
 }

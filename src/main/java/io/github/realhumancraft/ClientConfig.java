@@ -121,7 +121,7 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
     static final ModConfigSpec.EnumValue<Hinting> HINTS;
-    static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY, HIT_STOP;
+    static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY, HIT_STOP, ITEMS_LIE;
     static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
     static final ModConfigSpec.EnumValue<Guard> STANCE;
     static final ModConfigSpec.EnumValue<ThrowLine> THROW_LINE;
@@ -146,6 +146,8 @@ final class ClientConfig {
         SHAKE = b.comment("How much blows shake your view, in percent; 0 for not at all").defineInRange("shake", 100, 0, 100);
         b.translation("realhumancraft.configuration.hitStop");
         HIT_STOP = b.comment("Whether the picture stands for an instant when a blow lands").define("hitStop", true);
+        b.translation("realhumancraft.configuration.itemsLie");
+        ITEMS_LIE = b.comment("Dropped items fall, bounce and lie on the ground; off, Minecraft's spinning ones").define("itemsLie", true);
         b.translation("realhumancraft.configuration.hitSounds");
         HIT_SOUNDS = b.comment("Sounds of flesh, bone, wood, metal and armour when a blow lands, in percent; 0 for none").defineInRange("hitSounds", 100, 0, 100);
         b.translation("realhumancraft.configuration.bodySounds");

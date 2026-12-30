@@ -88,6 +88,19 @@ public final class ServerTests {
 
     /** Fails every part of Rust on purpose: each must answer with a code, and the game must go on with the fallback. */
     /** The serum early on, and the test that shows it. */
+    /** Where a straight thing comes to rest: level on level ground, leaning on a step, level while its middle is carried. */
+    @GameTest(template = "empty")
+    public static void aThingRestsOnWhatIsUnderIt(GameTestHelper test) {
+        double[] at = {-1, -.5, 0, .5, 1};
+        double[][] ground = {{0, 0, 0, 0, 0}, {0, 0, 0, .5, .5}, {-1, -1, 0, 0, 0}, {.5, -1, -1, -1, .5}, {-1, -1, -.5, 0, 0}};
+        double[][] want = {{0, 0}, {1 / 3.0, 1 / 3.0}, {0, 0}, {.5, 0}, {-1 / 3.0, 2 / 3.0}};
+        for (int i = 0; i < ground.length; i++) {
+            var got = Resting.rest(at, ground[i]);
+            test.assertTrue(Math.abs(got[0] - want[i][0]) < 1e-9 && Math.abs(got[1] - want[i][1]) < 1e-9, "ground " + i + ": " + got[0] + ", " + got[1]);
+        }
+        test.succeed();
+    }
+
     /** The resource pack that art-source/items3d.py draws: a model for each item, its own textures there, legal boxes. */
     @GameTest(template = "empty")
     public static void theWeaponModelsAreWhole(GameTestHelper test) {
@@ -96,6 +109,10 @@ public final class ServerTests {
         for (var material : new String[] {"wooden", "stone", "iron", "golden", "diamond", "netherite"}) {
             for (var kind : new String[] {"sword", "axe", "pickaxe", "shovel", "hoe"}) names.add(material + "_" + kind);
         }
+        java.util.Collections.addAll(names, ("apple golden_apple enchanted_golden_apple bread carrot potato baked_potato beetroot melon_slice cookie beef cooked_beef porkchop cooked_porkchop "
+                + "chicken cooked_chicken mutton cooked_mutton rabbit cooked_rabbit cod cooked_cod salmon cooked_salmon rotten_flesh sweet_berries book writable_book written_book enchanted_book "
+                + "paper map bucket water_bucket lava_bucket milk_bucket powder_snow_bucket glass_bottle potion splash_potion lingering_potion bowl mushroom_stew suspicious_stew rabbit_stew "
+                + "beetroot_soup string lead iron_ingot gold_ingot copper_ingot diamond emerald coal charcoal stick bone").split(" "));
         var pack = "/resourcepacks/item_models/assets/";
         for (var name : names) {
             var in = ServerTests.class.getResourceAsStream(pack + "minecraft/models/item/" + name + ".json");
