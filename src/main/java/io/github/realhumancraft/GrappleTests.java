@@ -69,6 +69,34 @@ public final class GrappleTests {
         });
     }
 
+    /** Held a little above the ground, whoever is held is put back each tick: that is no fall. */
+    @GameTest(template = "empty", batch = "heldaboveground", timeoutTicks = 1200)
+    public static void whoIsHeldAboveTheGroundDoesNotFall(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            // Nobody gets loose.
+            Grapple.roll = 0.99f;
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 180);
+            var holder = player(test, ItemStack.EMPTY);
+            // Both stand a block above the ground here; the mock holder does not fall.
+            double height = holder.getY();
+            Grapple.grab(holder, villager);
+            test.assertTrue(Grapple.occupied(villager), "no hold");
+            float[] most = {0};
+            int[] held = {0};
+            test.onEachTick(() -> {
+                if (!Grapple.occupied(villager) || Math.abs(villager.getY() - height) > 0.5) return;
+                held[0]++;
+                most[0] = Math.max(most[0], villager.fallDistance);
+            });
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(held[0] >= 20, "held up for only " + held[0] + " ticks")).thenExecute(() -> {
+                test.assertTrue(most[0] < 1, "gathered a fall of " + most[0]);
+                Grapple.roll = -1;
+                Grapple.clear();
+                villager.discard();
+            }).thenSucceed();
+        });
+    }
+
     @GameTest(template = "empty", batch = "choke", timeoutTicks = 1200)
     public static void anArmAcrossTheThroatKnocksOutAndLetsLive(GameTestHelper test) {
         ServerTests.alive(test, () -> {
@@ -81,7 +109,10 @@ public final class GrappleTests {
             test.assertTrue(Grapple.air(villager) == 0, "choked before a squeeze");
             Grapple.squeeze(holder, true);
             test.assertTrue(Grapple.air(villager) > 0, "no squeeze");
-            test.startSequence().thenWaitUntil(() -> test.assertTrue(Vitals.out(villager) || Vitals.down(villager), "still up, air " + Vitals.get(villager, "vital.oxygen")))
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Vitals.out(villager) || Vitals.down(villager), "still up, air " + Vitals.get(villager, "vital.oxygen")
+                    + " squeezed " + Grapple.air(villager) + " held " + Grapple.occupied(villager) + " posture " + Posture.move(holder) + " ticks " + villager.tickCount
+                    + " holder ticks " + holder.tickCount + " apart " + holder.distanceTo(villager) + " removed " + villager.getRemovalReason()
+                    + " listed " + Vitals.wounded().contains(villager) + " near " + test.getLevel().getNearestPlayer(villager, 48) + " players " + test.getLevel().players().size() + " fell " + villager.fallDistance + " ground " + villager.onGround() + " y " + villager.getY() + "/" + holder.getY() + " vitals " + Engine.Part.VITALS.ready() + " states " + Injuries.of(villager)))
                     .thenExecute(() -> {
                         Grapple.squeeze(holder, false);
                         Carry.release(villager);

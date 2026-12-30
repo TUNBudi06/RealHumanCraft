@@ -39,6 +39,24 @@ Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**. Breeze dan wa
 
 **Tes tambahan irisan 4:** drowned menuju air siang hari dan naik malam hari, kucing menahan phantom, vex mengambil target pemiliknya, silverfish masuk batu.
 
+## Irisan 6: hewan ternak (tingkat port)
+
+Sapi, mooshroom, babi, domba, dan ayam bisa dijalankan Rust, tetapi **bawaannya vanilla**: pada uji waktu Rust tidak lebih ringan. Nyalakan per jenis dengan `/bodysim ai <mob> rust` atau config `rustAiFarmKinds`.
+
+- **Sama seperti vanilla:** mengambang, panik (ke air kalau terbakar), kawin, tergoda makanan (babi juga wortel pancing; 5 detik tidak tergoda lagi sesudah makanan disimpan), anak mengikuti induk, domba makan rumput, jalan santai yang menghindari air, menoleh ke pemain dan ke sekitar. Bertelur, melayang, menunggang babi, petir pada mooshroom tetap milik entitinya (tidak diubah dan tidak dites khusus).
+- **Tempat:** keputusan di `RustAiFarm.java`, jalur dan langkah di Rust. Mengambang, makan rumput, dan menoleh memakai goal milik game sebagai "tangan". Hewan yang diam tidak dikirim ke Rust; yang jauh dari pemain memutuskan lebih jarang dengan peluang yang disesuaikan.
+- **Tetap vanilla:** hewan yang diberi goal oleh mod lain (dari awal atau belakangan), ayam yang ditunggangi (chicken jockey), dan semua hewan lain (kelinci dan beruang kutub belum dikerjakan).
+- **Waktu tick** (hewan diam dan jalan santai, tiga kali jalan, rata-rata ms per tick):
+
+| Hewan | Vanilla | Rust |
+|---|---|---|
+| 100 | 1,2 sampai 1,5 | 1,6 sampai 1,8 |
+| 300 | 3,6 sampai 4,0 | 4,1 sampai 4,3 |
+| 500 | 6,4 sampai 7,3 | 6,9 sampai 7,8 |
+
+  Sebabnya: AI vanilla untuk hewan diam sudah sangat murah. Sebagian besar waktu `RustAi.tick` habis di `aiTick` saat ada yang berjalan; server tes tick tanpa jeda, jadi kemungkinan besar itu menunggu thread pencari jalan. Di game sungguhan bisa lebih ringan, tetapi belum terukur.
+- **Perbaikan yang ketahuan lewat tes:** badan selebar 0,625 sampai 1 (sapi, domba, babi) tidak lagi nyangkut di gerbang pagar terbuka atau memotong sudut ke api; target yang dipasang dari luar saat tidak terlihat (pemilik vex, perintah) tidak lagi langsung dibuang; vex yang serangannya berhenti tanpa kena tidak lagi menggantung di atas lawan.
+
 ## Pembagian kerja
 
 | Bagian | Tempat |
@@ -140,4 +158,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Breeze, warden, lalu tingkat penuh lainnya, lalu tingkat port (hewan).
+Breeze, warden, lalu tingkat penuh lainnya, lalu sisa tingkat port (kelinci, beruang kutub, hewan lain).

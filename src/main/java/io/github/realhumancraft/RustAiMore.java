@@ -162,6 +162,11 @@ final class RustAiMore {
         }
         if (!(z instanceof Vex vex)) return false;
         if (brain.mode != RustAi.FLY) return true;
+        // As the game's own: a charge that came to rest without touching is over, or it would hang above them for good.
+        if (vex.isCharging() && !vex.getMoveControl().hasWanted()) {
+            brain.memory[0] = 0;
+            brain.memory[4] = vex.level().getGameTime() + 20 + vex.getRandom().nextInt(60);
+        }
         boolean charging = brain.memory[0] > 0 && target != null;
         if (charging != vex.isCharging()) {
             vex.setIsCharging(charging);

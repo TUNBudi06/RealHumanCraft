@@ -166,10 +166,12 @@ public final class AiTests {
         all.forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byrustai", true, test -> arrives(test, course, EntityType.HUSK, true))));
         for (var type : new EntityType<?>[] {EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER,
                 EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN,
-                EntityType.DROWNED, EntityType.SILVERFISH, EntityType.ENDERMITE, EntityType.BLAZE}) {
+                EntityType.DROWNED, EntityType.SILVERFISH, EntityType.ENDERMITE, EntityType.BLAZE, EntityType.COW, EntityType.CHICKEN}) {
             @SuppressWarnings("unchecked")
             var kind = (EntityType<? extends Mob>) type;
             all.forEach((name, course) -> {
+                // A panel in the gap leaves 0.81 of a block, less than a cow is wide.
+                if (kind == (EntityType<?>) EntityType.COW && name.equals("trapdoorOpen")) return;
                 // Nearly three blocks tall: it has no way through a doorway.
                 if (kind == (EntityType<?>) EntityType.ENDERMAN && name.toLowerCase(java.util.Locale.ROOT).contains("door")) return;
                 String test = name.toLowerCase(java.util.Locale.ROOT) + EntityType.getKey(kind).getPath().replace("_", "") + "byrustai";
@@ -213,6 +215,7 @@ public final class AiTests {
 
     private static void arrives(GameTestHelper test, BiConsumer<ServerLevel, BlockPos> course, EntityType<? extends Mob> type, boolean rust) {
         var arena = Arena.build(test, course);
+        if (type == EntityType.COW || type == EntityType.CHICKEN) farmOnRust();
         Mob husk = rust ? arena.mob(test, type, 0, 0) : test.spawnWithNoFreeWill(type, 1, 1, 1);
         husk.setPos(arena.at(0, 0, 0));
         var goal = arena.at(10, 0, 0);
@@ -1306,12 +1309,22 @@ public final class AiTests {
             piglin.setBaby(false);
             piglins.add(piglin);
         }
-        // It draws its places at random, as the game's own does, and few of them lie in so small a trough.
         arena.until(test, 1500, tick -> {
             // Once it has counted them, it gores one.
             if (tick == 60) hoglin.doHurtTarget(piglins.get(1));
             return tick > 60 && hoglin.distanceTo(piglins.get(1)) > 6 && hoglin.getTarget() == null;
-        }, () -> "at " + hoglin.distanceTo(piglins.get(1)) + ", target " + hoglin.getTarget() + ServerTests.where(hoglin));
+        }, () -> {
+            var mind = hoglin.getBrain();
+            var brain = RustAi.BRAINS.get(hoglin);
+            return "at " + hoglin.distanceTo(piglins.get(1)) + ", target " + hoglin.getTarget() + ServerTests.where(hoglin)
+                    + " | piglins " + piglins.stream().map(p -> p.isRemoved() ? "removed " + p.getRemovalReason() : p.isAlive() ? "alive" : "dead").toList()
+                    + " restrained " + (Vitals.down(hoglin) || Vitals.out(hoglin) || Grapple.occupied(hoglin)) + " health " + hoglin.getHealth() + " wounds " + Injuries.of(hoglin) + " ticks " + hoglin.tickCount
+                    + " asked " + (brain == null ? null : brain.asked + " last goal " + brain.lastGoal)
+                    + " avoid " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.AVOID_TARGET)
+                    + " piglin " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_VISIBLE_ADULT_PIGLIN)
+                    + " counts " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT)
+                    + " " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT);
+        });
     }
 
     @GameTest(template = "empty", batch = "ahoglinstillturnszoglin", timeoutTicks = 1600)
@@ -1425,34 +1438,292 @@ public final class AiTests {
                 () -> "still about" + ServerTests.where(fish));
     }
 
+    @GameTest(template = "empty", batch = "atargetsetoutofsightisnotdroppedatonce", timeoutTicks = 1600)
+    public static void aTargetSetOutOfSightIsNotDroppedAtOnce(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 4, 0, -3, 4, 2, 3, STONE));
+        var husk = arena.husk(test);
+        husk.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        var foe = arena.foe(test, 8, 0);
+        arena.until(test, 40, tick -> {
+            if (tick == 3) husk.setTarget(foe);
+            return tick >= 20 && husk.getTarget() == foe;
+        }, () -> "dropped at once: " + husk.getTarget());
+    }
+
+    // --- Farm animals ---------------------------------------------------------
+
+    /** Farm animals are not Rust's unless asked for. */
+    private static void farmOnRust() {
+        ServerConfig.RUST_AI_FARM.set(java.util.List.of("minecraft:cow", "minecraft:mooshroom", "minecraft:pig", "minecraft:sheep", "minecraft:chicken"));
+    }
+
+    /** A farm animal as one near a player: it does not count the time since it saw one, and so strolls. */
+    private static <T extends Mob> T beast(GameTestHelper test, Arena arena, EntityType<T> type, int x, int z) {
+        farmOnRust();
+        var beast = arena.mob(test, type, x, z);
+        beast.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        beast.setPersistenceRequired();
+        beast.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        return beast;
+    }
+
+    private static RustAiFarm.Doing doing(Mob z) {
+        var brain = RustAi.BRAINS.get(z);
+        return brain == null ? null : brain.farm.doing;
+    }
+
+    @GameTest(template = "empty", batch = "anidlecowstrollsandlooks", timeoutTicks = 3200)
+    public static void anIdleCowStrollsAndLooks(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var cow = beast(test, arena, EntityType.COW, 5, 0);
+        var start = arena.at(5, 0, 0);
+        boolean[] seen = {false, false};
+        arena.until(test, 2000, tick -> {
+            onlyRust(test, cow);
+            seen[0] |= cow.position().distanceTo(start) > 2.5;
+            seen[1] |= Math.abs(net.minecraft.util.Mth.wrapDegrees(cow.yHeadRot - cow.yBodyRot)) > 30;
+            return seen[0] && seen[1];
+        }, () -> "strolled " + seen[0] + ", looked about " + seen[1] + ServerTests.where(cow));
+    }
+
+    @GameTest(template = "empty", batch = "acowlooksataplayer", timeoutTicks = 3200)
+    public static void aCowLooksAtAPlayer(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var cow = beast(test, arena, EntityType.COW, 2, 0);
+        var player = player(test, arena, 5, 2);
+        arena.until(test, 2000, tick -> {
+            var by = arena.at(2, 0, 0);
+            cow.setPos(by.x, by.y, by.z);
+            float want = (float) Math.toDegrees(Math.atan2(-(player.getX() - cow.getX()), player.getZ() - cow.getZ()));
+            boolean done = Math.abs(net.minecraft.util.Mth.wrapDegrees(cow.yHeadRot - want)) < 3 && RustAi.BRAINS.get(cow) != null;
+            if (done) gone(arena, player);
+            return done;
+        }, () -> {
+            gone(arena, player);
+            return "never looked, head " + cow.yHeadRot;
+        });
+    }
+
+    @GameTest(template = "empty", batch = "acowistemptedandlosesinterest", timeoutTicks = 2400)
+    public static void aCowIsTemptedAndLosesInterest(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var cow = beast(test, arena, EntityType.COW, 0, 0);
+        var player = player(test, arena, 9, 0);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
+        long[] at = {0, 0};
+        arena.until(test, 900, tick -> {
+            onlyRust(test, cow);
+            if (at[0] == 0 && cow.distanceTo(player) < 3) {
+                at[0] = tick;
+                player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            }
+            // A moment later the food is out again: it is not to be had at once.
+            if (at[0] > 0 && tick == at[0] + 20) player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
+            if (at[0] > 0 && tick > at[0] + 20 && doing(cow) == RustAiFarm.Doing.TEMPT) at[1] = tick;
+            if (at[1] > 0) gone(arena, player);
+            return at[1] > 0;
+        }, () -> {
+            gone(arena, player);
+            return "came " + at[0] + ", tempted again " + at[1] + ServerTests.where(cow);
+        });
+        test.onEachTick(() -> test.assertTrue(at[1] == 0 || at[1] - at[0] >= 90, "no cooldown: again after " + (at[1] - at[0])));
+    }
+
+    @GameTest(template = "empty", batch = "pigsbreedandtheyoungfollows", timeoutTicks = 3200)
+    public static void pigsBreedAndTheYoungFollows(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var one = beast(test, arena, EntityType.PIG, 0, -2);
+        var two = beast(test, arena, EntityType.PIG, 5, 2);
+        var box = new AABB(arena.at(-2, -2, -4), arena.at(12, 4, 4));
+        net.minecraft.world.entity.animal.Pig[] young = {null};
+        double[] from = {0};
+        boolean[] followed = {false};
+        arena.until(test, 1600, tick -> {
+            if (young[0] == null) {
+                if (!one.isInLove() && one.getAge() == 0 && tick < 40) {
+                    one.setInLove(null);
+                    two.setInLove(null);
+                }
+                var born = arena.level.getEntitiesOfClass(net.minecraft.world.entity.animal.Pig.class, box, net.minecraft.world.entity.animal.Pig::isBaby);
+                if (born.isEmpty()) return false;
+                young[0] = born.getFirst();
+                // Within the eight blocks a young one looks for its parents in.
+                double x = one.getX() - arena.from.getX() < 5 ? 6 : -6;
+                young[0].setPos(one.getX() + x, one.getY(), one.getZ());
+                from[0] = tick;
+                // The parents stay where they are, so that it is the young one that comes.
+                one.setNoAi(true);
+                two.setNoAi(true);
+                return false;
+            }
+            var baby = young[0];
+            followed[0] |= doing(baby) == RustAiFarm.Doing.FOLLOW;
+            return followed[0] && Math.min(baby.distanceTo(one), baby.distanceTo(two)) < 3.5;
+        }, () -> "young " + young[0] + " followed " + followed[0] + (young[0] == null ? "" : ServerTests.where(young[0])) + " love " + one.isInLove() + two.isInLove());
+    }
+
+    @GameTest(template = "empty", batch = "asheepeatsgrassandgrowswool", timeoutTicks = 3200)
+    public static void aSheepEatsGrassAndGrowsWool(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, -1, -1, -3, 11, -1, 3, Blocks.GRASS_BLOCK.defaultBlockState()));
+        // A young one eats twenty times as often.
+        var sheep = beast(test, arena, EntityType.SHEEP, 5, 0);
+        sheep.setBaby(true);
+        sheep.setSheared(true);
+        boolean[] ate = {false};
+        arena.until(test, 2000, tick -> {
+            onlyRust(test, sheep);
+            ate[0] |= doing(sheep) == RustAiFarm.Doing.EAT;
+            return ate[0] && !sheep.isSheared() && BlockPos.betweenClosedStream(arena.from.offset(-1, -1, -3), arena.from.offset(11, -1, 3))
+                    .anyMatch(at -> arena.level.getBlockState(at).is(Blocks.DIRT));
+        }, () -> "ate " + ate[0] + ", sheared " + sheep.isSheared() + ServerTests.where(sheep));
+    }
+
+    @GameTest(template = "empty", batch = "ahurtanimalpanics", timeoutTicks = 1600)
+    public static void aHurtAnimalPanics(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var hen = beast(test, arena, EntityType.CHICKEN, 5, 0);
+        var start = arena.at(5, 0, 0);
+        boolean[] ran = {false};
+        arena.until(test, 400, tick -> {
+            if (tick % 100 == 3) hen.hurt(arena.level.damageSources().magic(), 0.5f);
+            ran[0] |= doing(hen) == RustAiFarm.Doing.PANIC;
+            return ran[0] && hen.position().distanceTo(start) > 1.5;
+        }, () -> "panicked " + ran[0] + " " + doing(hen) + ServerTests.where(hen));
+    }
+
+    @GameTest(template = "empty", batch = "aburningcowrunsforwater", timeoutTicks = 1600)
+    public static void aBurningCowRunsForWater(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 6, -1, -1, 7, -1, 1, Blocks.WATER.defaultBlockState()));
+        var cow = beast(test, arena, EntityType.COW, 2, 0);
+        cow.addEffect(new MobEffectInstance(MobEffects.REGENERATION, -1, 2));
+        boolean[] wet = {false};
+        arena.until(test, 200, tick -> {
+            if (tick == 3) {
+                cow.setRemainingFireTicks(200);
+                cow.hurt(arena.level.damageSources().onFire(), 1);
+            }
+            wet[0] |= cow.isInWater();
+            return wet[0];
+        }, () -> "never got to the water, " + doing(cow) + ServerTests.where(cow));
+    }
+
+    @GameTest(template = "empty", batch = "acowfloats", timeoutTicks = 1600)
+    public static void aCowFloats(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 2, -4, -2, 8, -1, 2, Blocks.WATER.defaultBlockState()));
+        var cow = beast(test, arena, EntityType.COW, 5, 0);
+        double[] low = {0};
+        arena.until(test, 120, tick -> {
+            low[0] = Math.min(low[0], cow.getY() - arena.from.getY());
+            return tick >= 100;
+        }, () -> "");
+        test.onEachTick(() -> test.assertTrue(low[0] > -2.5, "sank to " + low[0]));
+    }
+
+    @GameTest(template = "empty", batch = "aleashedanimalfollows", timeoutTicks = 1600)
+    public static void aLeashedAnimalFollows(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var cow = beast(test, arena, EntityType.COW, 0, 0);
+        var holder = arena.foe(test, 1, 0);
+        arena.until(test, 400, tick -> {
+            if (tick == 3) {
+                cow.setLeashedTo(holder, true);
+                var to = arena.at(8, 0, 0);
+                holder.setPos(to.x, to.y, to.z);
+            }
+            return tick > 5 && cow.isLeashed() && cow.distanceTo(holder) < 4;
+        }, () -> "leashed " + cow.isLeashed() + ", " + cow.distanceTo(holder) + " off" + ServerTests.where(cow));
+    }
+
+    @GameTest(template = "empty", batch = "ananimalissentheldandswitched", timeoutTicks = 1600)
+    public static void anAnimalIsSentHeldAndSwitched(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var cow = beast(test, arena, EntityType.MOOSHROOM, 0, 0);
+        var goal = arena.at(9, 0, 0);
+        boolean[] switched = {false};
+        arena.until(test, 500, tick -> {
+            if (tick == 3) {
+                onlyRust(test, cow);
+                var server = arena.level.getServer();
+                var source = server.createCommandSourceStack().withSuppressedOutput();
+                int goals = RustAi.BRAINS.get(cow).goals.size();
+                var vanilla = new ArrayList<String>(ServerConfig.RUST_AI_VANILLA.get());
+                server.getCommands().performPrefixedCommand(source, "bodysim ai minecraft:mooshroom vanilla");
+                test.assertTrue(!RustAi.runs(cow) && cow.goalSelector.getAvailableGoals().size() == goals, "goals not back");
+                server.getCommands().performPrefixedCommand(source, "bodysim ai minecraft:mooshroom rust");
+                ServerConfig.RUST_AI_VANILLA.set(vanilla);
+                onlyRust(test, cow);
+                // Given up, it is not walked, wherever it is sent.
+                cow.setData(Grapple.GIVEN, arena.level.getGameTime());
+                switched[0] = true;
+            }
+            if (tick > 3 && tick < 60) {
+                RustAi.go(cow, goal);
+                test.assertTrue(cow.position().distanceTo(arena.at(0, 0, 0)) < 1, "walked though held");
+            }
+            if (tick == 60) cow.removeData(Grapple.GIVEN);
+            if (tick >= 60) RustAi.go(cow, goal);
+            return tick > 60 && cow.position().distanceTo(goal) < 1.6;
+        }, () -> "switched " + switched[0] + ServerTests.where(cow));
+    }
+
+    @GameTest(template = "empty", batch = "foreigngoalsandjockeysstayvanilla", timeoutTicks = 1600)
+    public static void foreignGoalsAndJockeysStayVanilla(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var cow = beast(test, arena, EntityType.COW, 0, 0);
+        // As another mod would: one more of the game's own kind of goal, for other food.
+        cow.goalSelector.addGoal(3, new net.minecraft.world.entity.ai.goal.TemptGoal(cow, 1, s -> s.is(Items.APPLE), false));
+        int theirs = cow.goalSelector.getAvailableGoals().size();
+        var pig = beast(test, arena, EntityType.PIG, 3, 0);
+        var hen = beast(test, arena, EntityType.CHICKEN, 6, 0);
+        var rider = beast(test, arena, EntityType.ZOMBIE, 6, 0);
+        rider.setBaby(true);
+        int[] had = {0};
+        arena.until(test, 40, tick -> {
+            if (tick == 3) {
+                rider.startRiding(hen, true);
+                test.assertTrue(!RustAi.runs(cow) && cow.goalSelector.getAvailableGoals().size() == theirs, "took over a mod's cow");
+                onlyRust(test, pig);
+                had[0] = RustAi.BRAINS.get(pig).goals.size();
+                pig.goalSelector.addGoal(9, new net.minecraft.world.entity.ai.goal.RandomStrollGoal(pig, 1));
+            }
+            if (tick < 8) return false;
+            test.assertTrue(!RustAi.runs(pig) && pig.goalSelector.getAvailableGoals().size() == had[0] + 1, "a goal added later: " + RustAi.runs(pig) + " " + pig.goalSelector.getAvailableGoals().size() + " of " + had[0]);
+            test.assertTrue(hen.getControllingPassenger() == rider && !RustAi.runs(hen) && !hen.goalSelector.getAvailableGoals().isEmpty(), "a jockey's chicken");
+            return true;
+        }, () -> "did not run");
+    }
+
     /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. The first to run is slow, Java being cold. */
     @GameTestGenerator
     public static Collection<TestFunction> aiBench() {
         List<TestFunction> tests = new ArrayList<>();
         if (System.getenv("RHC_AI_BENCH") == null) return tests;
         for (int count : new int[] {100, 300, 500}) {
-            for (boolean mixed : new boolean[] {false, true}) {
+            for (String herd : new String[] {"", "mixed", "farm"}) {
                 for (boolean rust : new boolean[] {false, true}) {
-                    String name = "aibench" + (mixed ? "mixed" : "") + count + (rust ? "rust" : "vanilla");
-                    tests.add(new TestFunction("z" + name, name, RealHumanCraft.ID + ":empty", 6000, 0, true, test -> bench(test, name, count, mixed, rust)));
+                    String name = "aibench" + herd + count + (rust ? "rust" : "vanilla");
+                    tests.add(new TestFunction("z" + name, name, RealHumanCraft.ID + ":empty", 6000, 0, true, test -> bench(test, name, count, herd, rust)));
                 }
             }
         }
         return tests;
     }
 
-    private static void bench(GameTestHelper test, String name, int count, boolean mixed, boolean rust) {
+    private static void bench(GameTestHelper test, String name, int count, String herd, boolean rust) {
+        boolean mixed = herd.equals("mixed"), farm = herd.equals("farm");
         var level = test.getLevel();
         var from = test.absolutePos(new BlockPos(1, 120, 1));
         var chunks = forced(level, from, from.offset(63, 0, 63));
         place(level, from, 0, -1, 0, 63, -1, 63, STONE);
         place(level, from, 0, 0, 0, 63, 2, 63, STONE);
         place(level, from, 1, 0, 1, 62, 2, 62, Blocks.AIR.defaultBlockState());
+        if (farm) place(level, from, 1, -1, 1, 62, -1, 62, Blocks.GRASS_BLOCK.defaultBlockState());
         // Walls with gaps, so that ways have to be searched.
         for (int x = 8; x < 60; x += 8) {
             for (int z = 2; z < 60; z += 12) place(level, from, x, 0, z + x % 5, x, 1, z + x % 5 + 7, STONE);
         }
         var kinds = new ArrayList<String>(ServerConfig.RUST_AI_KINDS.get());
+        if (farm) farmOnRust();
         var spawned = new ArrayList<net.minecraft.world.entity.Entity>();
         double[] sum = {0, 0}, worst = {0, 0};
         long[] last = {0}, tick = {0};
@@ -1464,7 +1735,7 @@ public final class AiTests {
                 ServerConfig.RUST_AI.set(rust);
                 RustAi.fullDetail = true;
                 var random = new java.util.Random(7);
-                for (int i = 0; i < 8; i++) {
+                for (int i = 0; i < (farm ? 0 : 8); i++) {
                     var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
                     villager.setPos(Vec3.atBottomCenterOf(from.offset(4 + i % 4 * 18, 0, 6 + i / 4 * 50)));
                     villager.setInvulnerable(true);
@@ -1472,10 +1743,13 @@ public final class AiTests {
                 }
                 for (int i = 0; i < count; i++) {
                     // Mixed: half husks, the rest archers, creepers and spiders.
-                    var type = !mixed || i % 2 == 0 ? EntityType.HUSK : i % 6 == 1 ? EntityType.SKELETON : i % 6 == 3 ? EntityType.CREEPER : EntityType.SPIDER;
+                    var type = farm ? (EntityType<?>) (i % 4 == 0 ? EntityType.COW : i % 4 == 1 ? EntityType.PIG : i % 4 == 2 ? EntityType.SHEEP : EntityType.CHICKEN)
+                            : !mixed || i % 2 == 0 ? EntityType.HUSK : i % 6 == 1 ? EntityType.SKELETON : i % 6 == 3 ? EntityType.CREEPER : EntityType.SPIDER;
                     @SuppressWarnings("unchecked")
                     var husk = test.spawn((EntityType<Mob>) (EntityType<?>) type, 1, 1, 1);
-                    if (type != EntityType.HUSK) husk.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                    // As near a player, or the game's own would not stroll at all.
+                    if (farm) husk.setPersistenceRequired();
+                    else if (type != EntityType.HUSK) husk.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
                     if (type == EntityType.SKELETON) husk.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                     husk.setPos(Vec3.atBottomCenterOf(from.offset(1 + random.nextInt(62), 0, 1 + random.nextInt(62))));
                     husk.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64);

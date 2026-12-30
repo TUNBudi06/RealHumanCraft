@@ -307,6 +307,8 @@ final class Grapple {
             if (p.position().distanceToSqr(at) > 0.16) p.connection.teleport(at.x, at.y, at.z, 0, 0, Set.of(RelativeMovement.X_ROT, RelativeMovement.Y_ROT));
         } else {
             held.setPos(at);
+            // Held up again each tick, it would otherwise add up a fall that never was.
+            held.resetFallDistance();
             held.setYRot(turned);
             held.yHeadRot = held.yBodyRot = turned;
             if (held instanceof Mob mob) mob.getNavigation().stop();

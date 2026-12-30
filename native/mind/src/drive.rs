@@ -287,13 +287,17 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
     let near = if ask.width > 1.0 { 0.2 } else { (0.2 + ask.width * 0.25).min(0.45) };
     let wide = mob.wide;
     let climbs = ask.flags & CLIMBS != 0;
+    // A body with hardly room to spare in a gap of one: it rounds a corner only where its whole width fits.
+    let broad = wide == 1 && ask.width > 0.625;
     while let Some(node) = mob.path.get(mob.at) {
         let here = flat(ask.at, middle(node, wide));
+        // Not the cave spider, which has room enough.
+        let clear = !broad || ask.width <= 0.75 || mob.path.get(mob.at + 1).is_none_or(|next| straight(ground, ask, next));
         let passed = mob.path.get(mob.at + 1).is_some_and(|next| {
             next.floor == node.floor && flat(ask.at, middle(next, wide)) < flat(middle(node, wide), middle(next, wide)) - 0.25
         });
         let level = (ask.at[1] - node.floor).abs() < if wet || deep { 0.9 } else { 0.55 };
-        if !(level && (here < near || passed)) {
+        if !(level && (here < 0.15 || clear && (here < near || passed))) {
             break;
         }
         mob.at += 1;
@@ -379,15 +383,16 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
         mob.centring = None;
         // Against the edge of an open door, which the block classes do not show: line up with the way first.
         let door = |c: Cell| ground.class(c) >> 4 == OPEN;
-        let broad = wide == 1 && ask.width > 0.625;
         if (blocked || broad) && (door(here) || mob.path[mob.at..=to].iter().any(|n| door(n.cell))) {
             let (dx, dz) = ((aim[0] - ask.at[0]).abs(), (aim[2] - ask.at[2]).abs());
             if broad {
                 // Too broad to go down the middle past a panel: a little to one side, then the other, as it is not told which.
                 let across = if dx > dz { 2 } else { 0 };
                 let along = 2 - across;
+                // No farther than its body leaves in the gap.
+                let spare = ((1.0 - ask.width) / 2.0 - 0.02).clamp(0.0, 0.12);
                 aim[along] = ask.at[along] + (aim[along] - ask.at[along]).clamp(-0.4, 0.4);
-                aim[across] = ask.at[across].floor() + 0.5 + if (now / 20) % 2 == 0 { 0.12 } else { -0.12 };
+                aim[across] = ask.at[across].floor() + 0.5 + if (now / 20) % 2 == 0 { spare } else { -spare };
             } else if dx.min(dz) > 0.01 {
                 aim[if dx > dz { 0 } else { 2 }] = ask.at[if dx > dz { 0 } else { 2 }];
             }

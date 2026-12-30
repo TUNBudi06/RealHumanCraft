@@ -78,12 +78,12 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Mobs whose whole behaviour is Rust's (native/mind): their vanilla goals are taken out, this tells Rust where they are
  * and want to go, and carries out what it says. Zombies that walk on land,  skeletons, creepers, spiders,
- * pillagers, vindicators, witches, endermen, iron golems, and the rest named in Family.
+ * pillagers, vindicators, witches, endermen, iron golems, farm animals, and the rest named in Family.
  */
 public final class RustAi {
     /** Must match native/mind/src/drive.rs and nav.rs. */
     private static final int HEAD = 2, IN = 12, OUT = 6;
-    private static final int WET = 1, BLOCKED = 2, BREAKS = 4, CLIMBS = 16, DRY = 32, FLIES = 64, DIVES = 128;
+    private static final int WET = 1, BLOCKED = 2, BREAKS = 4, SWIMS = 8, CLIMBS = 16, DRY = 32, FLIES = 64, DIVES = 128;
     /** Must match native/mind/src/tactics.rs. */
     private static final int TAC_IN = 23, TAC_OUT = 11;
     private static final int FOE = 1, SEES = 2, BOW = 4, FRIEND = 8, BURNS = 16, THREAT = 32, SWELLING = 64, GROUND = 128, HURT_ARM = 256, LOADED = 512, CROWDED = 1024, ENGAGED = 2048;
@@ -98,7 +98,7 @@ public final class RustAi {
     private static final double NEAR = 32, MIDDLE = 64;
     private static final int LOOKS = 10, HITS = 20, BREAKING = 240, FORGETS = 100;
 
-    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER, PILLAGER, VINDICATOR, WITCH, ENDERMAN, GOLEM, DROWNED, PHANTOM, BLAZE, GHAST, VEX, SLIME, SILVERFISH, ENDERMITE, EVOKER, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE }
+    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER, PILLAGER, VINDICATOR, WITCH, ENDERMAN, GOLEM, DROWNED, PHANTOM, BLAZE, GHAST, VEX, SLIME, SILVERFISH, ENDERMITE, EVOKER, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, FARM }
 
     static final class Brain {
         final List<WrappedGoal> goals = new ArrayList<>(), targets = new ArrayList<>();
@@ -129,6 +129,10 @@ public final class RustAi {
         long flees;
         /** Goals of the game's own that are at work as its hands: spells, the shulker's lid. */
         final Set<net.minecraft.world.entity.ai.goal.Goal> doing = new HashSet<>();
+        /** A farm animal's; see RustAiFarm. */
+        RustAiFarm.Farm farm;
+        /** Its target at the last decision. */
+        LivingEntity watched;
         /** When a hoglin's young comes. */
         long breeds;
     }
@@ -194,6 +198,7 @@ public final class RustAi {
         if (kind == EntityType.ZOGLIN) return Family.ZOGLIN;
         if (kind == EntityType.HOGLIN) return Family.HOGLIN;
         if (kind == EntityType.PIGLIN_BRUTE) return Family.BRUTE;
+        if (kind == EntityType.COW || kind == EntityType.MOOSHROOM || kind == EntityType.PIG || kind == EntityType.SHEEP || kind == EntityType.CHICKEN) return Family.FARM;
         return kind == EntityType.IRON_GOLEM ? Family.GOLEM : null;
     }
 
@@ -218,7 +223,15 @@ public final class RustAi {
         return ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get() && Engine.Part.MIND.ready() && z.isAlive() && !z.isNoAi() && !z.isPassenger()
                 && z.getBbWidth() <= 8 && z.getBbHeight() <= 8 && !BANNED.contains(z.getUUID()) && !ServerConfig.RUST_AI_VANILLA.get().contains(id(z.getType())) && !scripted(z)
                 // Whoever rides a ravager steers it through its move control, with the game's own goals.
-                && !(z instanceof net.minecraft.world.entity.monster.Ravager && z.getControllingPassenger() instanceof Mob);
+                // A chicken jockey's chicken is steered the same way.
+                && !((z instanceof net.minecraft.world.entity.monster.Ravager || family(z.getType()) == Family.FARM) && z.getControllingPassenger() instanceof Mob)
+                && !(family(z.getType()) == Family.FARM && (!ServerConfig.RUST_AI_FARM.get().contains(id(z.getType())) || foreign(z)));
+    }
+
+    /** Goals of another mod on a farm animal, from the start or added since it was taken over. */
+    private static boolean foreign(Mob z) {
+        if (!BRAINS.containsKey(z)) return RustAiFarm.foreign(z);
+        return !z.goalSelector.getAvailableGoals().isEmpty() || !z.targetSelector.getAvailableGoals().isEmpty();
     }
 
     /** Raids, patrols and Johnny live in the game's own goals: such a one keeps them until it is over. */
@@ -253,6 +266,7 @@ public final class RustAi {
         BRAINS.put(z, brain);
         strip(z, brain);
         if (RustAiBrutes.is(z)) RustAiBrutes.hush(z);
+        if (family(z.getType()) == Family.FARM) brain.farm = new RustAiFarm.Farm(brain.goals, z.level().getGameTime());
         z.getNavigation().stop();
     }
 
@@ -276,6 +290,7 @@ public final class RustAi {
         var brain = BRAINS.remove(z);
         if (brain == null) return;
         idle(brain);
+        if (brain.farm != null) RustAiFarm.stop(brain);
         brain.goals.forEach(g -> z.goalSelector.addGoal(g.getPriority(), g.getGoal()));
         brain.targets.forEach(g -> z.targetSelector.addGoal(g.getPriority(), g.getGoal()));
         if (brain.door != null) z.level().destroyBlockProgress(z.getId(), brain.door, -1);
@@ -361,7 +376,12 @@ public final class RustAi {
             for (var p : ((ServerLevel) z.level()).players()) far = Math.min(far, p.distanceToSqr(z));
             // Short of time, the far wait longer first.
             int every = far <= NEAR * NEAR ? (tired >= 3 ? 2 : 1) : far <= MIDDLE * MIDDLE ? 3 + tired : 20 << tired;
-            if ((now + z.getId()) % every == 0 || brain.asked == 0) due.add(new Due(z, brain, far));
+            boolean turn = (now + z.getId()) % every == 0;
+            if (brain.farm != null) {
+                // Decided here, in Java; Rust only hears of one that walks, so that an idle one costs next to nothing.
+                if (turn && !restrained(z)) RustAiFarm.think((net.minecraft.world.entity.animal.Animal) z, brain, now);
+                if (brain.farm.to != null ? turn || !brain.farm.told : brain.farm.told) due.add(new Due(z, brain, far));
+            } else if (turn || brain.asked == 0) due.add(new Due(z, brain, far));
         });
         due.sort(Comparator.comparingDouble((Due d) -> d.far).thenComparingInt(d -> d.z.getId()));
         if (due.size() > 2048) due.subList(2048, due.size()).clear();
@@ -401,12 +421,13 @@ public final class RustAi {
             Vec3 goal = goals[i];
             d.brain.lastGoal = goal;
             d.brain.asked++;
+            if (d.brain.farm != null) d.brain.farm.told = goal != null;
             var level = (ServerLevel) z.level();
             boolean breaks = z instanceof Zombie zombie && zombie.canBreakDoors() && level.getDifficulty() == Difficulty.HARD && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
                     // A brute opens them; see act().
                     || z instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute;
             f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
-                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned ? DIVES : 0))
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned ? DIVES : 0) | (d.brain.farm != null ? SWIMS : 0))
                     .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
         }
         int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
@@ -537,7 +558,7 @@ public final class RustAi {
     }
 
     private static boolean fights(Family family) {
-        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE -> false; default -> true; };
+        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, FARM -> false; default -> true; };
     }
 
     private static boolean loaded(Mob z) {
@@ -556,6 +577,7 @@ public final class RustAi {
     /** Where it wants to go, after looking around: someone to chase, where it was sent, or a whim. */
     private static Vec3 decide(Mob z, Brain brain, long now) {
         if (restrained(z)) return null;
+        if (brain.farm != null) return brain.farm.to;
         var level = (ServerLevel) z.level();
         if (RustAiBrutes.is(z)) return RustAiBrutes.decide(level, z, brain, now);
         var target = z.getTarget();
@@ -564,6 +586,11 @@ public final class RustAi {
         double range = family == Family.PHANTOM ? Math.max(64, z.getAttributeValue(Attributes.FOLLOW_RANGE)) : z.getAttributeValue(Attributes.FOLLOW_RANGE);
         if (target != null && (!target.isAlive() || !z.canAttack(target) || target.level() != level || z.distanceToSqr(target) > range * range)) {
             z.setTarget(target = null);
+        }
+        // Set from outside (an owner, a command) while out of sight: as long to find it as if just lost.
+        if (target != brain.watched) {
+            brain.watched = target;
+            brain.seen = now;
         }
         // Whoever strikes it is turned on, and those around who have nothing to do join in.
         var by = z.getLastHurtByMob();
@@ -734,6 +761,11 @@ public final class RustAi {
             else if (z instanceof net.minecraft.world.entity.monster.Phantom p) ((io.github.realhumancraft.mixin.PhantomAccessor) p).rhc$flyTo(p.position());
             brain.starer = null;
             idle(brain);
+            if (brain.farm != null) RustAiFarm.stop(brain);
+            return;
+        }
+        if (brain.farm != null) {
+            RustAiFarm.act(z, brain);
             return;
         }
         if (z instanceof net.minecraft.world.entity.monster.Evoker || z instanceof net.minecraft.world.entity.monster.Shulker) RustAiBrutes.hands(z, brain);

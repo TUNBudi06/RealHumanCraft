@@ -543,6 +543,10 @@ Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, kli
 | Phantom berputar dan menukik (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_phantom`, di lantai tinggi): berputar, menukik, mengenai, naik lagi, halus. Di dunia datar ia berputar di atas permukaan laut seperti vanilla |
 | Blaze melayang dan menembak (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_blaze`): bola api beruntun, diam di tempat tanpa getar |
 | Slime melompat (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_slime`): lompatan dan putaran arah halus |
+| Sapi mendatangi makanan lalu berhenti (AI Rust, pilihan) | TPP | Pemain memegang gandum | difoto (`fight_ai_tempt`): jalan lalu diam menghadap, tanpa sentakan |
+| Babi kawin, anaknya muncul (AI Rust, pilihan) | TPP | Dua babi diberi makan | difoto (`fight_ai_pigs`) |
+| Domba makan rumput (AI Rust, pilihan) | TPP | Di atas rumput | difoto (`fight_ai_graze`): kepala turun, blok jadi tanah, bulu tumbuh |
+| Ayam jalan dan menoleh (AI Rust, pilihan) | TPP | Menganggur | difoto (`fight_ai_hen`) |
 
 ## Tangkis dan menghindar (tahap 7b)
 

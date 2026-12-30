@@ -8,7 +8,7 @@ final class ServerConfig {
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
-    static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA;
+    static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA, RUST_AI_FARM;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
@@ -69,6 +69,10 @@ final class ServerConfig {
                         "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider"), () -> "minecraft:skeleton", o -> o instanceof String);
         b.translation("realhumancraft.configuration.rustAiVanillaKinds");
         RUST_AI_VANILLA = b.comment("Kinds left on the game's own AI, such as minecraft:witch").defineListAllowEmpty("rustAiVanillaKinds", java.util.List.of(), () -> "minecraft:zombie", o -> o instanceof String);
+        b.translation("realhumancraft.configuration.rustAiFarmKinds");
+        // Opted in, not out: with a hundred to five hundred of them Rust was not measured lighter than the game's own.
+        RUST_AI_FARM = b.comment("Farm animals run by Rust: minecraft:cow, mooshroom, pig, sheep, chicken. None by default, as it is not lighter than the game's own AI")
+                .defineListAllowEmpty("rustAiFarmKinds", java.util.List.of(), () -> "minecraft:cow", o -> o instanceof String);
         b.translation("realhumancraft.configuration.combat");
         COMBAT = b.comment("Blows wind up and the blade hits what it meets; off for Minecraft's own attack").define("combat", true);
         b.translation("realhumancraft.configuration.tiePlayers");
