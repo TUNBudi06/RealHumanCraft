@@ -338,7 +338,7 @@ final class DevChecks {
             }
             // Waking takes long enough for two pictures.
             // Twelve pictures of a treatment from its first tick to its last.
-            int from = scene.name.startsWith("work_") ? PAUSE + settle(scene) : scene.name.startsWith("fight_") ? PAUSE + DRAWN - 2 : 0, every = from > 0 ? scene.name.startsWith("fight_") && FILM > 0 ? FILM : Math.max(1, (PAUSE + scene.ticks - from) / 12) : FILM;
+            int from = scene.name.startsWith("work_") ? PAUSE + settle(scene) : scene.name.startsWith("fight_") ? PAUSE + DRAWN - 2 : FILM > 0 ? PAUSE : 0, every = from > 0 ? FILM > 0 ? FILM : Math.max(1, (PAUSE + scene.ticks - from) / 12) : FILM;
             boolean early = every > 0 ? n >= from && n < PAUSE + scene.ticks && (n - from) % every == 0 : scene.name.equals("wake") && n == PAUSE + 10;
             boolean narrow = Arrays.asList(scene.commands).contains("narrow");
             // Every tick, or a change of the window would undo it before the picture.
