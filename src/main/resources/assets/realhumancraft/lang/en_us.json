@@ -415,6 +415,7 @@
   "realhumancraft.configuration.zombiesNear": "Zombies per area",
   "realhumancraft.configuration.rustAi": "Mob AI in Rust",
   "realhumancraft.configuration.rustAiKinds": "Kinds with Rust AI",
+  "realhumancraft.configuration.rustAiMoreKinds": "More kinds with Rust AI",
   "realhumancraft.ai.kind": "%s now uses %s AI (%s living mobs on Rust)",
   "realhumancraft.ai.unwritten": "%s has no Rust AI yet",
   "realhumancraft.ai.debug": "AI debug view: %s",

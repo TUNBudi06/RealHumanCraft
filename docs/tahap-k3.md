@@ -1,6 +1,25 @@
-# Tahap K3: AI mob di Rust (irisan pertama: dasar dan zombie)
+# Tahap K3: AI mob di Rust (irisan 1: dasar dan zombie; irisan 2: skeleton, creeper, spider)
 
-Keluarga zombie yang berjalan di darat (zombie, husk, zombie villager) sekarang dijalankan seluruhnya oleh Rust. Goal dan target goal vanilla mereka dicabut, termasuk yang ditambahkan mod lain; semuanya dikembalikan kalau jenis itu dipindah ke vanilla. Drowned dan zombified piglin masih vanilla.
+**Irisan 1.** Keluarga zombie yang berjalan di darat (zombie, husk, zombie villager) sekarang dijalankan seluruhnya oleh Rust. Goal dan target goal vanilla mereka dicabut, termasuk yang ditambahkan mod lain; semuanya dikembalikan kalau jenis itu dipindah ke vanilla. Drowned dan zombified piglin masih vanilla.
+
+## Irisan 2: skeleton, creeper, spider
+
+Skeleton, stray, bogged, wither skeleton, creeper, spider, dan cave spider sekarang juga dijalankan Rust. Keputusan bertarung ada di `native/mind/src/tactics.rs` (satu panggilan `aiTactics` per tick, sebelum `aiTick`); apa yang harus diingat mob disimpan Java dan dikirim balik, jadi Rust tidak menyimpan apa-apa. Java hanya mengumpulkan (garis pandang, teman di garis tembak, serigala/kucing, terbakar) dan menjalankan (strafe, tarik busur, tembak, swell, lompat). Pemilihan target masih di `RustAi.java` seperti zombie.
+
+- **Pemanah:** mundur kalau target lebih dekat dari 6 blok, hanya ke tempat yang aman (bukan jurang, lava, api); menyamping pada 6 sampai 15 blok; sesudah menembak mencari tempat tersembunyi dalam 5 blok lalu keluar lagi; menahan tembakan kalau tidak terlihat atau ada teman di garis; tarik 20 tick, jeda 40 (sulit 20; bogged 70 atau 50); lengan terluka parah tidak bisa menarik; tanpa busur bertarung dekat (goal cerdik dari `Clever` tetap dipakai); terbakar matahari mencari teduh; menjauhi serigala.
+- **Creeper:** kalau target menghadapnya, memutar ke samping atau belakang (perlu ruang; di lorong sempit ia lurus saja); lebih pelan kalau dekat dan tidak terlihat; swell dengan aturan vanilla (3 blok, garis pandang, batal di 7 blok); menjauhi kucing dan ocelot. Creeper bermuatan tidak diubah.
+- **Spider:** netral di tempat terang seperti vanilla; memanjat tembok (sel di samping blok penuh, hanya naik-turun, tidak menyamping di udara); melompat dari 2 sampai 4 blok atau dari atas; kalau target tidak menghadapnya, naik ke tempat tinggi di dekatnya.
+- **Lebar badan:** A* sekarang memakai lebar. Spider (1,4) butuh celah 2 blok; cave spider (0,7) lewat celah 1 blok. Pada badan 0,625 sampai 1 di dekat pintu terbuka, ia bergeser sedikit ke kiri dan kanan bergantian.
+- **Sakelar:** jenis baru ada di daftar kedua, `rustAiMoreKinds`, bawaan menyala untuk ketujuhnya (semua tesnya lulus). Dunia lama yang confignya sudah punya `rustAiKinds` tetap mendapat daftar kedua dengan nilai bawaan; `/bodysim ai <mob> vanilla` menghapus dari keduanya.
+- **Waktu tick** (campuran: separuh husk, sisanya skeleton berbusur, creeper, spider; sekali jalan, rata-rata dan terburuk ms):
+
+| Mob | Vanilla | Rust | `RustAi.tick` |
+|---|---|---|---|
+| 100 | 2,6 (13,7) | 3,6 (11,7) | 0,75 (1,6) |
+| 300 | 6,5 (23,2) | 5,1 (13,9) | 0,72 (1,8) |
+| 500 | 12,1 (275) | 9,0 (18,3) | 2,7 (6,3) |
+
+- **Masih lemah:** pada 100 mob campur Rust lebih lambat dari vanilla pada jalan yang satu itu; penyergapan spider sederhana dan belum punya tes game; skeleton tidak menghindari jalan yang kena matahari (hanya kabur sesudah terbakar); berlindung hanya dicari sesudah menembak; creeper di ruang sempit datang dari depan.
 
 ## Pembagian kerja
 
@@ -71,12 +90,12 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 - Jalur kasar antar chunk. Tujuan jauh dicapai sepotong demi sepotong, dan labirin besar bisa membuat mob berhenti di jalan buntu.
 - Mendatangi desa (`MoveThroughVillage`), menoleh ke pemain saat menganggur, memperingatkan lewat `HurtByTarget` persis seperti vanilla.
-- Berenang, terbang, membuka pintu dengan tangan, dan lebar lebih dari satu blok.
+- Berenang, terbang, dan membuka pintu dengan tangan.
 - Penunggang dan tunggangan (tetap vanilla).
 - Bentuk blok yang berbeda menurut posisi dipakai satu kelas per keadaan.
-- Tes dua klien, dunia dengan mod worldgen, dan benchmark campuran jenis.
+- Tes dua klien dan dunia dengan mod worldgen.
 - Persepsi, ingatan, dan perencana yang lebih dalam dari permintaan: irisan ini memakai pemilih tahap 5.
 
 ## Jenis berikutnya
 
-Skeleton (jaga jarak, cari lindungan), creeper, spider (memanjat), drowned (3D air), lalu tingkat penuh lainnya, lalu tingkat port (hewan).
+Drowned (3D air), lalu tingkat penuh lainnya, lalu tingkat port (hewan).

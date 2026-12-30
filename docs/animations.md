@@ -531,6 +531,10 @@ Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, kli
 | Kuda-kuda per golongan senjata, dengan napas | FPP + TPP | Musuh dekat atau baru memakai senjata | difoto |
 | Mencabut senjata | FPP + TPP | Ganti slot | belum difoto |
 | Ayunan mob (zombie, skeleton, piglin, illager) | TPP | Mob menyerang | vindicator difoto, lainnya belum |
+| Skeleton mundur, menyamping, dan memanah (AI Rust) | TPP | Target dekat atau terlihat | difoto tiap tick (`fight_ai_archer`): mundur sambil tetap menghadap, panah lepas; pose lengan milik game |
+| Skeleton berlindung lalu keluar (AI Rust) | TPP | Sesudah menembak, ada tembok dekat | difoto (`fight_ai_cover`) |
+| Creeper mengendap memutar (AI Rust) | TPP | Pemain menghadapnya | difoto (`fight_ai_creeper`): melengkung ke sisi pemain tanpa sentakan |
+| Spider memanjat dan melompat (AI Rust) | TPP | Ada tembok; target 2 sampai 4 blok | difoto (`fight_ai_spider`): naik tembok lalu melompat; miring badan mengikuti game |
 
 ## Tangkis dan menghindar (tahap 7b)
 

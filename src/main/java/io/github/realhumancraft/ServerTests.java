@@ -278,7 +278,7 @@ public final class ServerTests {
     static final int ARRIVES = 300, LOADS = 1200;
 
     /** What Rust is about with a mob, for a failed test. */
-    static String where(net.minecraft.world.entity.monster.Zombie z) {
+    static String where(net.minecraft.world.entity.Mob z) {
         var b = RustAi.BRAINS.get(z);
         return b == null ? "" : ", state " + b.state + " aim " + b.aim.subtract(z.position()) + " looked " + b.looked + " way " + RustAi.way(z).stream().map(p -> BlockPos.containing(p.subtract(z.position())).toShortString()).toList();
     }
@@ -2515,6 +2515,18 @@ public final class ServerTests {
         test.runAfterDelay(5, () -> {
             villager.hurt(test.getLevel().damageSources().inWall(), 1);
             test.assertTrue(Vitals.get(villager, "vital.oxygen") == 0, "chokes on air");
+            // Against a wall, its box in the stone and its head out of it.
+            var lay = villager.position();
+            var wall = BlockPos.containing(villager.getEyePosition()).east();
+            var was = test.getLevel().getBlockState(wall);
+            test.getLevel().setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
+            villager.setPos(wall.getX() - 0.02, villager.getY(), villager.getZ());
+            boolean touches = villager.isInWall(), chokes = Injuries.smothered(villager);
+            villager.setPos(wall.getX() + 0.5, villager.getY(), villager.getZ());
+            boolean buried = Injuries.smothered(villager);
+            test.getLevel().setBlockAndUpdate(wall, was);
+            villager.setPos(lay);
+            test.assertTrue(touches && !chokes && buried, "by a wall: touches " + touches + ", chokes " + chokes + "; inside it: " + buried);
         });
         test.succeedWhen(() -> {
             test.assertTrue(!Vitals.limp(villager), "still down");

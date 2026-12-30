@@ -213,7 +213,7 @@ final class Undead {
     /** A hurt animal runs from whoever hurt it; a hurt hunter gets faster, until it is nearly dead. */
     private static void moods(ServerLevel level) {
         for (var mob : level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(PathfinderMob.class),
-                m -> m.isAlive() && !(m instanceof Zombie) && !m.goalSelector.getAvailableGoals().isEmpty() && !Injuries.of(m).isEmpty())) {
+                m -> m.isAlive() && !(m instanceof Zombie) && (RustAi.runs(m) || !m.goalSelector.getAvailableGoals().isEmpty()) && !Injuries.of(m).isEmpty())) {
             float bleeds = 0;
             for (var e : Injuries.of(mob).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
             int mood = NativeEngine.mindMood(Health.condition(mob), Math.min(1, bleeds), mob instanceof Enemy);
@@ -223,7 +223,7 @@ final class Undead {
             var away = LandRandomPos.getPosAway(mob, 12, 5, from.position());
             if (away == null) continue;
             mob.setTarget(null);
-            mob.getNavigation().moveTo(away.x, away.y, away.z, 1.3);
+            if (!RustAi.flee(mob, away)) mob.getNavigation().moveTo(away.x, away.y, away.z, 1.3);
         }
     }
 

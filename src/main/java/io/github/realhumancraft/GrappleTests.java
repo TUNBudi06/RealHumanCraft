@@ -279,7 +279,11 @@ public final class GrappleTests {
             Grapple.roll = 0.99f;
             Grapple.grab(holder, villager);
             Grapple.squeeze(holder, true);
-            test.startSequence().thenWaitUntil(() -> test.assertTrue(Vitals.out(villager), "still up"))
+            test.startSequence().thenWaitUntil(() -> {
+                // By the test's own clock: bodies far from players wait for a worker, which this server outruns.
+                Vitals.live(java.util.List.of(villager), 0.25f, 0, Vitals.NOTHING);
+                test.assertTrue(Vitals.out(villager), "still up");
+            })
                     .thenExecute(() -> {
                         test.assertTrue(Grapple.air(villager) > 0, "let go as they went limp");
                         // Minutes of it, at once.

@@ -336,7 +336,7 @@ final class Vitals {
             int start = input.size();
             input.addAll(FloatArrayList.of(0, seconds, Health.person(e) && Bodies.of(e) == Bodies.Kind.FLESH ? 1 : Bodies.of(e).number,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
-                    healed + given(e, seconds), 0, e.getAirSupply() <= 0 || !person && e.isInWall() || person && e.isInWall() && !e.isSpectator() ? 1 : Grapple.air(e),
+                    healed + given(e, seconds), 0, e.getAirSupply() <= 0 || !e.isSpectator() && Injuries.smothered(e) ? 1 : Grapple.air(e),
                     meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,
                     person && inDanger(e) ? 1 : 0, person && (e.swinging || Carry.by(e) != null) ? 1 : 0, Company.held(e) ? 1 : 0));
             input.addElements(input.size(), anatomy.roles());

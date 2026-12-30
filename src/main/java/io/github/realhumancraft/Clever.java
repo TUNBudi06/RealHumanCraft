@@ -66,6 +66,11 @@ final class Clever {
                 && !Vitals.down(mob) && !Vitals.out(mob) && Fighting.Arm.of(mob.getMainHandItem()) != Fighting.Arm.BOW;
     }
 
+    /** The goal added here, which stays with a mob that Rust runs. */
+    static boolean ours(Goal goal) {
+        return goal instanceof Steer;
+    }
+
     /** Whether it holds its blow back now. */
     static boolean waits(Mob mob) {
         var plan = PLANS.get(mob);

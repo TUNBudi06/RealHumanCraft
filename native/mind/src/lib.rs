@@ -5,6 +5,7 @@ mod group;
 mod melee;
 pub mod nav;
 mod path;
+mod tactics;
 pub mod tuning;
 mod zombie;
 
@@ -12,4 +13,5 @@ pub use drive::{Drive, AI_HEAD, AI_IN, AI_OUT};
 pub use group::{horde, mood, Mood};
 pub use melee::{melee, FIGHTER, FIGHTER_OUT};
 pub use path::step;
+pub use tactics::{TAC_IN, TAC_OUT};
 pub use zombie::{think, Act, HEAD, SCENT, TARGET, ZOMBIE, ZOMBIE_OUT};

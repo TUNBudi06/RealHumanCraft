@@ -8,7 +8,7 @@ final class ServerConfig {
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
     static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
-    static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS;
+    static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
@@ -60,8 +60,13 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.rustAi");
         RUST_AI = b.comment("Mobs of the kinds below are run by Rust altogether instead of by the game's own goals").define("rustAi", true);
         b.translation("realhumancraft.configuration.rustAiKinds");
-        RUST_AI_KINDS = b.comment("Kinds Rust runs; so far only zombie, husk and zombie_villager can be")
+        RUST_AI_KINDS = b.comment("Zombie kinds Rust runs: zombie, husk, zombie_villager. Other kinds are in rustAiMoreKinds")
                 .defineListAllowEmpty("rustAiKinds", java.util.List.of("minecraft:zombie", "minecraft:husk", "minecraft:zombie_villager"), () -> "minecraft:zombie", o -> o instanceof String);
+        // A second list, so that worlds whose first list was written before these kinds still get them.
+        b.translation("realhumancraft.configuration.rustAiMoreKinds");
+        RUST_AI_MORE = b.comment("Further kinds Rust runs: skeleton, stray, bogged, wither_skeleton, creeper, spider, cave_spider")
+                .defineListAllowEmpty("rustAiMoreKinds", java.util.List.of("minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:wither_skeleton",
+                        "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider"), () -> "minecraft:skeleton", o -> o instanceof String);
         b.translation("realhumancraft.configuration.combat");
         COMBAT = b.comment("Blows wind up and the blade hits what it meets; off for Minecraft's own attack").define("combat", true);
         b.translation("realhumancraft.configuration.tiePlayers");

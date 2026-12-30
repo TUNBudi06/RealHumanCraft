@@ -403,6 +403,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiTick(
     })
 }
 
+/// What the mobs of one tick that fight with more than walking are about: rhc_mind::Drive::tactics. Returns the numbers written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiTactics(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    drive(|d| {
+        let input = doubles(&env, &input, used.try_into().ok()?)?;
+        d.tactics(input, doubles_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// The block classes of one chunk section, 4096 bytes.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiSection(

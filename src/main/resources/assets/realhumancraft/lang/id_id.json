@@ -415,6 +415,7 @@
   "realhumancraft.configuration.zombiesNear": "Zombie per area",
   "realhumancraft.configuration.rustAi": "AI mob di Rust",
   "realhumancraft.configuration.rustAiKinds": "Jenis mob dengan AI Rust",
+  "realhumancraft.configuration.rustAiMoreKinds": "Jenis mob tambahan dengan AI Rust",
   "realhumancraft.ai.kind": "%s sekarang memakai AI %s (%s mob hidup di Rust)",
   "realhumancraft.ai.unwritten": "%s belum punya AI Rust",
   "realhumancraft.ai.debug": "Tampilan debug AI: %s",

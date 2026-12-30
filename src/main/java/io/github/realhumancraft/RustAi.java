@@ -26,15 +26,28 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.animal.Cat;
+import net.minecraft.world.entity.animal.Ocelot;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.animal.Turtle;
-import net.minecraft.world.entity.monster.Drowned;
 import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.monster.ZombifiedPiglin;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -50,12 +63,17 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Mobs whose whole behaviour is Rust's (native/mind): their vanilla goals are taken out, this tells Rust where they are
- * and want to go, and carries out what it says. The only kinds so far are of the zombie family that walks on land.
+ * and want to go, and carries out what it says. Zombies that walk on land, skeletons, creepers and spiders.
  */
 public final class RustAi {
     /** Must match native/mind/src/drive.rs and nav.rs. */
     private static final int HEAD = 2, IN = 12, OUT = 6;
-    private static final int WET = 1, BLOCKED = 2, BREAKS = 4;
+    private static final int WET = 1, BLOCKED = 2, BREAKS = 4, CLIMBS = 16;
+    /** Must match native/mind/src/tactics.rs. */
+    private static final int TAC_IN = 23, TAC_OUT = 11;
+    private static final int FOE = 1, SEES = 2, BOW = 4, FRIEND = 8, BURNS = 16, THREAT = 32, SWELLING = 64, GROUND = 128, HURT_ARM = 256;
+    private static final int PASSIVE = 0, WALK = 1, STEP_TO = 2, STAND = 3;
+    private static final int DRAW = 1, SHOOT = 2, LOWER = 3, SWELL = 4, SHRINK = 5, LEAP = 6;
     private static final int IDLE = 0, FOLLOW = 1, AT_DOOR = 2, ARRIVED = 3, FAILED = 4, NO_WAY = 5;
     private static final int PASS = 0, SOLID = 1, TALL = 2, DOOR = 3, LOCKED = 4, OPEN = 5, CLIMB = 6, WATER = 7, LAVA = 8, HURT = 9, STAIR = 10;
 
@@ -65,6 +83,8 @@ public final class RustAi {
     private static final double NEAR = 32, MIDDLE = 64;
     private static final int LOOKS = 10, HITS = 20, BREAKING = 240, FORGETS = 100;
 
+    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER }
+
     static final class Brain {
         final List<WrappedGoal> goals = new ArrayList<>(), targets = new ArrayList<>();
         /** Where the mind, a horde or a whim sends it while it has nobody to chase. */
@@ -72,15 +92,22 @@ public final class RustAi {
         long orderUntil, seen, attacks;
         int state = IDLE, hurtStamp, breaking, stomping;
         Vec3 aim = Vec3.ZERO;
-        boolean jump;
+        boolean jump, climb;
         BlockPos door, egg;
         /** For the tests and the debug view. */
         int asked, looked;
+        /** From tactics.rs: how to move, where to or which way, how fast, what to do, and what to remember. */
+        int mode, deed;
+        Vec3 to = Vec3.ZERO;
+        double speed = 1;
+        final double[] memory = new double[5];
+        Entity threat;
+        long flees;
     }
 
     /** Every mob of a kind that could run on Rust, and those that do. */
-    private static final Set<Zombie> KNOWN_MOBS = new LinkedHashSet<>();
-    static final Map<Zombie, Brain> BRAINS = new LinkedHashMap<>();
+    private static final Set<Mob> KNOWN_MOBS = new LinkedHashSet<>();
+    static final Map<Mob, Brain> BRAINS = new LinkedHashMap<>();
     /** Rust failed on these; they stay vanilla. */
     private static final Set<UUID> BANNED = new HashSet<>();
     static final Set<UUID> WATCHERS = new HashSet<>();
@@ -92,6 +119,7 @@ public final class RustAi {
     private static final Map<BlockState, Byte> CLASSES = new IdentityHashMap<>();
     private static final ByteBuffer BLOCKS = Engine.buffer(1024), POINTS = Engine.buffer(2 * 384);
     private static ByteBuffer in = Engine.buffer(2 * 64 * IN), out = Engine.buffer(2 * 64 * OUT);
+    private static ByteBuffer tacIn = Engine.buffer(2 * 64 * TAC_IN), tacOut = Engine.buffer(2 * 64 * TAC_OUT);
     /** What the last tick took, and every mob at full detail wherever the players are, for the tests. */
     static long nanos;
     static boolean fullDetail;
@@ -112,7 +140,14 @@ public final class RustAi {
 
     /** Whether a kind has its behaviour written in Rust at all. */
     static boolean written(EntityType<?> kind) {
-        return kind == EntityType.ZOMBIE || kind == EntityType.HUSK || kind == EntityType.ZOMBIE_VILLAGER;
+        return family(kind) != null;
+    }
+
+    static Family family(EntityType<?> kind) {
+        if (kind == EntityType.ZOMBIE || kind == EntityType.HUSK || kind == EntityType.ZOMBIE_VILLAGER) return Family.ZOMBIE;
+        if (kind == EntityType.SKELETON || kind == EntityType.STRAY || kind == EntityType.BOGGED || kind == EntityType.WITHER_SKELETON) return Family.SKELETON;
+        if (kind == EntityType.CREEPER) return Family.CREEPER;
+        return kind == EntityType.SPIDER || kind == EntityType.CAVE_SPIDER ? Family.SPIDER : null;
     }
 
     static String id(EntityType<?> kind) {
@@ -120,16 +155,16 @@ public final class RustAi {
     }
 
     static void join(Entity e) {
-        if (e instanceof Zombie z && !(z instanceof Drowned) && !(z instanceof ZombifiedPiglin) && written(z.getType())) KNOWN_MOBS.add(z);
+        if (e instanceof Mob mob && written(mob.getType())) KNOWN_MOBS.add(mob);
     }
 
     static boolean runs(Entity mob) {
         return BRAINS.containsKey(mob);
     }
 
-    private static boolean wants(Zombie z) {
+    private static boolean wants(Mob z) {
         return ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get() && Engine.Part.MIND.ready() && z.isAlive() && !z.isNoAi() && !z.isPassenger()
-                && !BANNED.contains(z.getUUID()) && ServerConfig.RUST_AI_KINDS.get().contains(id(z.getType()));
+                && !BANNED.contains(z.getUUID()) && (ServerConfig.RUST_AI_KINDS.get().contains(id(z.getType())) || ServerConfig.RUST_AI_MORE.get().contains(id(z.getType())));
     }
 
     /** Hands every mob to the brain the settings name. Who has no goals at all was made to stand still, and stays so. */
@@ -144,13 +179,13 @@ public final class RustAi {
             if (!wants(z)) {
                 if (brain != null) release(z);
             } else if (brain == null) {
-                if (!z.goalSelector.getAvailableGoals().isEmpty()) adopt(z);
+                if (z.goalSelector.getAvailableGoals().stream().anyMatch(g -> !Clever.ours(g.getGoal()))) adopt(z);
             } else strip(z, brain);
             return false;
         });
     }
 
-    private static void adopt(Zombie z) {
+    private static void adopt(Mob z) {
         var brain = new Brain();
         brain.hurtStamp = z.getLastHurtByMobTimestamp();
         var path = z.getNavigation().getPath();
@@ -161,19 +196,22 @@ public final class RustAi {
     }
 
     /** Also what another mod adds later. */
-    private static void strip(Zombie z, Brain brain) {
-        if (!z.goalSelector.getAvailableGoals().isEmpty()) {
-            brain.goals.addAll(z.goalSelector.getAvailableGoals());
-            z.goalSelector.removeAllGoals(g -> true);
+    private static void strip(Mob z, Brain brain) {
+        take(z.goalSelector, brain.goals);
+        take(z.targetSelector, brain.targets);
+    }
+
+    private static void take(GoalSelector from, List<WrappedGoal> kept) {
+        if (from.getAvailableGoals().isEmpty() || from.getAvailableGoals().stream().allMatch(g -> Clever.ours(g.getGoal()))) return;
+        for (var g : from.getAvailableGoals()) {
+            // A skeleton puts its attack goal back whenever what it holds changes.
+            if (!Clever.ours(g.getGoal()) && kept.stream().noneMatch(k -> k.getGoal() == g.getGoal())) kept.add(g);
         }
-        if (!z.targetSelector.getAvailableGoals().isEmpty()) {
-            brain.targets.addAll(z.targetSelector.getAvailableGoals());
-            z.targetSelector.removeAllGoals(g -> true);
-        }
+        from.removeAllGoals(g -> !Clever.ours(g));
     }
 
     /** Back to the game's own goals, with the same target, place and wounds. */
-    private static void release(Zombie z) {
+    private static void release(Mob z) {
         var brain = BRAINS.remove(z);
         if (brain == null) return;
         brain.goals.forEach(g -> z.goalSelector.addGoal(g.getPriority(), g.getGoal()));
@@ -181,10 +219,15 @@ public final class RustAi {
         if (brain.door != null) z.level().destroyBlockProgress(z.getId(), brain.door, -1);
         z.setSpeed(0);
         z.setZza(0);
+        z.setXxa(0);
         z.setAggressive(false);
+        if (z instanceof AbstractSkeleton skeleton) {
+            skeleton.stopUsingItem();
+            skeleton.reassessWeaponGoal();
+        } else if (z instanceof Creeper creeper) creeper.setSwellDir(-1);
     }
 
-    private static void fail(Zombie z, String why) {
+    private static void fail(Mob z, String why) {
         BANNED.add(z.getUUID());
         release(z);
         RealHumanCraft.LOG.warn("Rust AI failed for {} at {}, it goes on with the game's own: {}", id(z.getType()), z.blockPosition(), why);
@@ -204,6 +247,15 @@ public final class RustAi {
         brain.egg = null;
     }
 
+    /** Runs off and looks for nobody for a while; false if it is not Rust's. */
+    static boolean flee(Mob mob, Vec3 to) {
+        var brain = BRAINS.get(mob);
+        if (brain == null) return false;
+        brain.flees = mob.level().getGameTime() + 100;
+        order(brain, to, brain.flees);
+        return true;
+    }
+
     /** Forgets where they were sent. */
     static void calm() {
         BRAINS.values().forEach(b -> b.order = null);
@@ -217,7 +269,7 @@ public final class RustAi {
         nanos = System.nanoTime() - start;
     }
 
-    private record Due(Zombie z, Brain brain, double far) {}
+    private record Due(Mob z, Brain brain, double far) {}
 
     private static void walk(MinecraftServer server) {
         long now = server.overworld().getGameTime();
@@ -241,29 +293,42 @@ public final class RustAi {
         var f = in.asDoubleBuffer();
         f.put(now).put(due.size());
         int[] budget = {SENT_PER_TICK};
-        for (var d : due) {
-            var z = d.z;
-            Vec3 goal = null;
+        Vec3[] goals = new Vec3[due.size()];
+        List<Integer> fighters = new ArrayList<>();
+        for (int i = 0; i < due.size(); i++) {
+            var z = due.get(i).z;
+            var brain = due.get(i).brain;
             try {
-                goal = decide(z, d.brain, now);
-                if (goal != null) see((ServerLevel) z.level(), z.position(), goal, budget);
+                goals[i] = decide(z, brain, now);
+                var foe = z.getTarget();
+                if (goals[i] != null) see((ServerLevel) z.level(), z.position(), goals[i], budget);
+                brain.mode = PASSIVE;
+                if (family(z.getType()) != Family.ZOMBIE && !restrained(z)) {
+                    // Cover and footing are looked for around it, whether it walks or not.
+                    see((ServerLevel) z.level(), z.position(), foe == null ? z.position() : foe.position(), budget);
+                    fighters.add(i);
+                }
             } catch (RuntimeException e) {
                 RealHumanCraft.LOG.error("Rust AI", e);
                 BANNED.add(z.getUUID());
             }
+        }
+        if (!fighters.isEmpty() && !tactics(due, fighters, goals, now)) return;
+        for (int i = 0; i < due.size(); i++) {
+            var d = due.get(i);
+            var z = d.z;
+            Vec3 goal = goals[i];
             d.brain.lastGoal = goal;
             d.brain.asked++;
             var level = (ServerLevel) z.level();
-            boolean breaks = z.canBreakDoors() && level.getDifficulty() == Difficulty.HARD && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+            boolean breaks = z instanceof Zombie zombie && zombie.canBreakDoors() && level.getDifficulty() == Difficulty.HARD && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
             f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
-                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0))
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0))
                     .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
         }
         int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
         if (written != due.size() * OUT) {
-            Engine.Part.MIND.failed(written);
-            List.copyOf(BRAINS.keySet()).forEach(RustAi::release);
-            forget();
+            broken(written);
             return;
         }
         var o = out.asDoubleBuffer();
@@ -273,6 +338,7 @@ public final class RustAi {
             brain.state = (int) o.get(at);
             brain.aim = new Vec3(o.get(at + 1), o.get(at + 2), o.get(at + 3));
             brain.jump = o.get(at + 4) > 0;
+            brain.climb = o.get(at + 4) < 0;
             brain.looked = (int) o.get(at + 5);
         }
         for (var z : List.copyOf(BRAINS.keySet())) {
@@ -286,12 +352,90 @@ public final class RustAi {
         }
     }
 
-    private static boolean restrained(Zombie z) {
+    private static void broken(int code) {
+        Engine.Part.MIND.failed(code);
+        List.copyOf(BRAINS.keySet()).forEach(RustAi::release);
+        forget();
+    }
+
+    /** What tactics.rs is told of each of these, and what it says; false if Rust failed. */
+    private static boolean tactics(List<Due> due, List<Integer> fighters, Vec3[] goals, long now) {
+        int room = 2 + fighters.size() * TAC_IN;
+        if (tacIn.capacity() < room * 8) {
+            tacIn = Engine.buffer(room * 4);
+            tacOut = Engine.buffer(fighters.size() * TAC_OUT * 4);
+        }
+        var f = tacIn.asDoubleBuffer();
+        f.put(now).put(fighters.size());
+        for (int i : fighters) {
+            var z = due.get(i).z;
+            var brain = due.get(i).brain;
+            var level = (ServerLevel) z.level();
+            var family = family(z.getType());
+            var foe = z.getTarget();
+            var threat = threat(level, z, brain, family, now);
+            boolean bow = z instanceof AbstractSkeleton && z.isHolding(s -> s.getItem() instanceof BowItem);
+            int flags = z.onGround() ? GROUND : 0;
+            if (foe != null) flags |= FOE | (z.getSensing().hasLineOfSight(foe) ? SEES : 0);
+            if (bow) flags |= BOW | (Vitals.armHurt(z) || Vitals.armLost(z, z.getMainArm()) ? HURT_ARM : 0);
+            if (bow && foe != null && (flags & SEES) != 0 && friendInWay(level, z, foe)) flags |= FRIEND;
+            if (family == Family.SKELETON && z.getType() != EntityType.WITHER_SKELETON && level.isDay() && z.isOnFire()
+                    && z.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) flags |= BURNS;
+            if (threat != null) flags |= THREAT;
+            if (z instanceof Creeper c && c.getSwellDir() > 0) flags |= SWELLING;
+            boolean hard = level.getDifficulty() == Difficulty.HARD;
+            int interval = z.getType() == EntityType.BOGGED ? (hard ? 50 : 70) : hard ? 20 : 40;
+            var at = foe != null ? foe.position() : Vec3.ZERO;
+            var from = threat != null ? threat.position() : Vec3.ZERO;
+            f.put(family == Family.SKELETON ? 0 : family == Family.CREEPER ? 1 : 2).put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ())
+                    .put(z.getBbWidth()).put(z.getBbHeight()).put(at.x).put(at.y).put(at.z).put(foe == null ? 0 : foe.getYHeadRot()).put(flags)
+                    .put(from.x).put(from.y).put(from.z).put(z.isUsingItem() ? z.getTicksUsingItem() : -1).put(interval).put(brain.memory);
+        }
+        int written = NativeEngine.aiTactics(tacIn, room, tacOut, fighters.size() * TAC_OUT);
+        if (written != fighters.size() * TAC_OUT) {
+            broken(written);
+            return false;
+        }
+        var o = tacOut.asDoubleBuffer();
+        for (int n = 0; n < fighters.size(); n++) {
+            int i = fighters.get(n), at = n * TAC_OUT;
+            var brain = due.get(i).brain;
+            brain.mode = (int) o.get(at);
+            brain.to = new Vec3(o.get(at + 1), o.get(at + 2), o.get(at + 3));
+            brain.speed = o.get(at + 4);
+            brain.deed = (int) o.get(at + 5);
+            o.get(at + 6, brain.memory);
+            if (brain.mode == WALK) goals[i] = brain.to;
+            else if (brain.mode != PASSIVE) goals[i] = null;
+        }
+        return true;
+    }
+
+    /** What it keeps away from: wolves for skeletons, cats for creepers. */
+    private static Entity threat(ServerLevel level, Mob z, Brain brain, Family family, long now) {
+        if (family == Family.SPIDER) return null;
+        if (brain.threat != null && (!brain.threat.isAlive() || brain.threat.distanceToSqr(z) > 36)) brain.threat = null;
+        if (brain.threat == null && (brain.asked < 2 || (now + z.getId()) % 5 == 0)) {
+            var found = level.getEntitiesOfClass(net.minecraft.world.entity.PathfinderMob.class, z.getBoundingBox().inflate(6, 3, 6),
+                    e -> e.isAlive() && (family == Family.SKELETON ? e instanceof Wolf : e instanceof Cat || e instanceof Ocelot));
+            if (!found.isEmpty()) brain.threat = found.getFirst();
+        }
+        return brain.threat;
+    }
+
+    private static boolean friendInWay(ServerLevel level, Mob z, LivingEntity foe) {
+        var from = z.getEyePosition();
+        var to = foe.getBoundingBox().getCenter();
+        return !level.getEntities(z, new AABB(from, to).inflate(0.5),
+                e -> e != foe && e instanceof Enemy && e.isAlive() && e.getBoundingBox().inflate(0.3).clip(from, to).isPresent()).isEmpty();
+    }
+
+    private static boolean restrained(Mob z) {
         return Vitals.down(z) || Vitals.out(z) || z.hasData(Grapple.GIVEN) || z.hasData(Grapple.BOUND) || Grapple.occupied(z);
     }
 
     /** Where it wants to go, after looking around: someone to chase, where it was sent, or a whim. */
-    private static Vec3 decide(Zombie z, Brain brain, long now) {
+    private static Vec3 decide(Mob z, Brain brain, long now) {
         if (restrained(z)) return null;
         var level = (ServerLevel) z.level();
         var target = z.getTarget();
@@ -303,15 +447,21 @@ public final class RustAi {
         var by = z.getLastHurtByMob();
         if (z.getLastHurtByMobTimestamp() != brain.hurtStamp) {
             brain.hurtStamp = z.getLastHurtByMobTimestamp();
-            if (by != null && !(by instanceof Zombie) && z.canAttack(by)) {
+            boolean zombie = z instanceof Zombie;
+            if (by != null && !(zombie && by instanceof Zombie) && z.canAttack(by)) {
                 z.setTarget(target = by);
                 brain.seen = now;
+                brain.flees = 0;
+                // Only zombies call each other to arms.
                 for (var other : BRAINS.keySet()) {
-                    if (other != z && other.level() == level && other.getTarget() == null && other.distanceToSqr(z) < range * range) other.setTarget(by);
+                    if (zombie && other instanceof Zombie && other != z && other.level() == level && other.getTarget() == null && other.distanceToSqr(z) < range * range) other.setTarget(by);
                 }
             }
         }
-        if ((target == null || !(target instanceof net.minecraft.world.entity.player.Player)) && (now + z.getId()) % LOOKS == 0) {
+        // As the game's own, a spider in daylight loses interest.
+        boolean bright = family(z.getType()) == Family.SPIDER && z.getLightLevelDependentMagicValue() >= 0.5f;
+        if (bright && target != null && z.getRandom().nextInt(100) == 0) z.setTarget(target = null);
+        if (!bright && now >= brain.flees && (target == null || !(target instanceof net.minecraft.world.entity.player.Player)) && (now + z.getId()) % LOOKS == 0) {
             var found = look(level, z, range, target == null);
             if (found != null) {
                 z.setTarget(target = found);
@@ -331,7 +481,7 @@ public final class RustAi {
         if (brain.order != null && now < brain.orderUntil) return brain.order;
         brain.order = null;
         brain.egg = null;
-        if (level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) && (now + z.getId()) % 100 == 0) {
+        if (z instanceof Zombie && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) && (now + z.getId()) % 100 == 0) {
             var egg = BlockPos.findClosestMatch(z.blockPosition(), 6, 3, at -> level.getBlockState(at).is(Blocks.TURTLE_EGG));
             if (egg.isPresent()) {
                 order(brain, Vec3.atBottomCenterOf(egg.get()), now + 200);
@@ -339,18 +489,26 @@ public final class RustAi {
             }
         }
         if (brain.order == null && z.getRandom().nextInt(120) == 0 && !z.isInWater()) {
-            var to = LandRandomPos.getPos(z, 10, 7);
+            var to = LandRandomPos.getPos((net.minecraft.world.entity.PathfinderMob) z, 10, 7);
             if (to != null) order(brain, to, now + 200);
         }
         return brain.order;
     }
 
     /** As the game's own: a player in sight first, then villagers, golems and hatchlings. */
-    private static LivingEntity look(ServerLevel level, Zombie z, double range, boolean any) {
+    private static LivingEntity look(ServerLevel level, Mob z, double range, boolean any) {
         var sight = TargetingConditions.forCombat().range(range);
         var player = level.getNearestPlayer(sight, z, z.getX(), z.getEyeY(), z.getZ());
         if (player != null || !any) return player;
         var box = z.getBoundingBox().inflate(range, 4, range);
+        var family = family(z.getType());
+        if (family != Family.ZOMBIE) {
+            if (family == Family.CREEPER) return null;
+            LivingEntity golem = level.getNearestEntity(level.getEntitiesOfClass(IronGolem.class, box), sight, z, z.getX(), z.getEyeY(), z.getZ());
+            if (golem == null && family == Family.SKELETON) golem = level.getNearestEntity(level.getEntitiesOfClass(Turtle.class, box, t -> t.isBaby() && !t.isInWater()), sight, z, z.getX(), z.getEyeY(), z.getZ());
+            if (golem == null && z.getType() == EntityType.WITHER_SKELETON) golem = level.getNearestEntity(level.getEntitiesOfClass(AbstractPiglin.class, box), sight, z, z.getX(), z.getEyeY(), z.getZ());
+            return golem;
+        }
         var through = TargetingConditions.forCombat().range(range).ignoreLineOfSight();
         LivingEntity found = level.getNearestEntity(level.getEntitiesOfClass(AbstractVillager.class, box), through, z, z.getX(), z.getEyeY(), z.getZ());
         if (found == null) found = level.getNearestEntity(level.getEntitiesOfClass(IronGolem.class, box), sight, z, z.getX(), z.getEyeY(), z.getZ());
@@ -358,7 +516,7 @@ public final class RustAi {
         return found;
     }
 
-    private static void act(Zombie z, Brain brain, long now) {
+    private static void act(Mob z, Brain brain, long now) {
         var level = (ServerLevel) z.level();
         if (brain.state != AT_DOOR && brain.door != null) {
             level.destroyBlockProgress(z.getId(), brain.door, -1);
@@ -366,19 +524,40 @@ public final class RustAi {
             brain.breaking = 0;
         }
         // A rope or a hand may be leading it by the game's own navigation.
-        if (restrained(z)) return;
-        if (!z.getNavigation().isDone()) z.getNavigation().stop();
+        if (restrained(z)) {
+            z.setXxa(0);
+            if (z instanceof AbstractSkeleton) z.stopUsingItem();
+            else if (z instanceof Creeper c) c.setSwellDir(-1);
+            return;
+        }
         var target = z.getTarget();
         z.setAggressive(target != null);
-        if (brain.state == FOLLOW) {
+        deed(z, brain, target);
+        // A wits fighter holding back is moved by Clever's goal.
+        if (Clever.waits(z)) return;
+        if (!z.getNavigation().isDone()) z.getNavigation().stop();
+        if (brain.mode != STEP_TO) z.setXxa(0);
+        if (target != null && (brain.mode == STEP_TO || brain.mode == STAND)) {
+            float want = (float) Math.toDegrees(Math.atan2(-(target.getX() - z.getX()), target.getZ() - z.getZ()));
+            float yaw = Mth.approachDegrees(z.getYRot(), want, 15);
+            z.setYRot(yaw);
+            z.yBodyRot = yaw;
+            if (brain.mode == STEP_TO) {
+                double sin = Math.sin(Math.toRadians(yaw)), cos = Math.cos(Math.toRadians(yaw)), x = brain.to.x, dz = brain.to.z;
+                z.getMoveControl().strafe((float) (0.7 * (-sin * x + cos * dz)), (float) (0.7 * (cos * x + sin * dz)));
+            }
+        } else if (brain.state == FOLLOW) {
+            // The game climbs whatever is bumped into; only a way that goes up is meant to be climbed.
+            if (z instanceof Spider spider && !brain.climb) spider.setClimbing(false);
             double dx = brain.aim.x - z.getX(), dz = brain.aim.z - z.getZ();
-            if (dx * dx + dz * dz > 1e-5) z.getMoveControl().setWantedPosition(brain.aim.x, brain.aim.y, brain.aim.z, 1);
+            if (dx * dx + dz * dz > 1e-5) z.getMoveControl().setWantedPosition(brain.aim.x, brain.aim.y, brain.aim.z, brain.speed);
             if (brain.jump) z.getJumpControl().jump();
         } else if (brain.state == AT_DOOR) knock(level, z, brain, BlockPos.containing(brain.aim));
         else if (brain.state == ARRIVED && target == null && brain.egg == null) brain.order = null;
         if (brain.egg != null && z.position().distanceToSqr(Vec3.atBottomCenterOf(brain.egg)) < 2) stomp(level, z, brain);
         if (target == null) return;
         z.getLookControl().setLookAt(target, 30, 30);
+        if (z instanceof Creeper || z instanceof AbstractSkeleton && z.isHolding(s -> s.getItem() instanceof BowItem)) return;
         if (now >= brain.attacks && z.isWithinMeleeAttackRange(target) && z.getSensing().hasLineOfSight(target)) {
             brain.attacks = now + HITS;
             z.swing(InteractionHand.MAIN_HAND);
@@ -386,8 +565,29 @@ public final class RustAi {
         }
     }
 
+    /** Drawing, loosing, swelling and leaping, as tactics.rs last said. */
+    private static void deed(Mob z, Brain brain, LivingEntity target) {
+        if (z instanceof AbstractSkeleton s) {
+            if (brain.deed == DRAW && !s.isUsingItem()) s.startUsingItem(ProjectileUtil.getWeaponHoldingHand(s, item -> item instanceof BowItem));
+            else if (brain.deed == LOWER) s.stopUsingItem();
+            else if (brain.deed == SHOOT && target != null && s.isUsingItem() && s.getTicksUsingItem() >= 20 && s.getSensing().hasLineOfSight(target)) {
+                float power = BowItem.getPowerForTime(s.getTicksUsingItem());
+                s.stopUsingItem();
+                s.performRangedAttack(target, power);
+            }
+        } else if (z instanceof Creeper c) {
+            c.setSwellDir(brain.deed == SWELL && target != null ? 1 : -1);
+        } else if (brain.deed == LEAP && target != null && z.onGround()) {
+            var v = z.getDeltaMovement();
+            var to = new Vec3(target.getX() - z.getX(), 0, target.getZ() - z.getZ()).normalize().scale(0.4).add(v.x * 0.2, 0, v.z * 0.2);
+            z.setDeltaMovement(to.x, z.getY() - target.getY() >= 2 ? 0.2 : 0.4, to.z);
+            z.hasImpulse = true;
+            brain.deed = 0;
+        }
+    }
+
     /** The game's rule for breaking doors: on hard, wooden ones, twelve seconds of banging. */
-    private static void knock(ServerLevel level, Zombie z, Brain brain, BlockPos at) {
+    private static void knock(ServerLevel level, Mob z, Brain brain, BlockPos at) {
         var door = level.getBlockState(at);
         if (!(door.getBlock() instanceof DoorBlock) || door.getValue(DoorBlock.OPEN)) return;
         brain.door = at;
@@ -405,7 +605,7 @@ public final class RustAi {
         }
     }
 
-    private static void stomp(ServerLevel level, Zombie z, Brain brain) {
+    private static void stomp(ServerLevel level, Mob z, Brain brain) {
         if (!level.getBlockState(brain.egg).is(Blocks.TURTLE_EGG)) {
             brain.egg = null;
             brain.order = null;
@@ -527,7 +727,7 @@ public final class RustAi {
     // --- The view for operators --------------------------------------------
 
     /** The way still ahead of a mob. */
-    static List<Vec3> way(Zombie z) {
+    static List<Vec3> way(Mob z) {
         int n = NativeEngine.aiPath(z.getId(), POINTS, 192);
         List<Vec3> way = new ArrayList<>();
         var f = POINTS.asDoubleBuffer();
@@ -541,7 +741,7 @@ public final class RustAi {
         for (var id : WATCHERS) {
             var player = server.getPlayerList().getPlayer(id);
             if (player == null) continue;
-            Zombie looked = null;
+            Mob looked = null;
             double best = 0.9;
             for (var z : BRAINS.keySet()) {
                 if (z.level() != player.level() || z.distanceToSqr(player) > 32 * 32) continue;

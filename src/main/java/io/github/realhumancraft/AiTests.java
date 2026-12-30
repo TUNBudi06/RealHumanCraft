@@ -21,7 +21,16 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.level.ChunkPos;
@@ -78,22 +87,55 @@ public final class AiTests {
 
         /** A husk that notices nobody by itself, so that only the test says where it goes. */
         Husk husk(GameTestHelper test) {
-            var husk = test.spawn(EntityType.HUSK, 1, 1, 1);
-            husk.setPos(at(0, 0, 0));
-            husk.setCanPickUpLoot(false);
-            husk.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(0.1);
+            return mob(test, EntityType.HUSK, 0, 0);
+        }
+
+        /** The same for any kind Rust runs; a helmet keeps the sun off. */
+        <T extends Mob> T mob(GameTestHelper test, EntityType<T> type, int x, int z) {
+            var mob = test.spawn(type, 1, 1, 1);
+            mob.setPos(at(x, 0, z));
+            mob.setCanPickUpLoot(false);
+            if (type != EntityType.HUSK) mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(0.1);
             RustAi.fullDetail = true;
-            return husk;
+            return mob;
+        }
+
+        /** Someone to fight who stands still, looks west and, unless told, cannot be hurt. */
+        Husk foe(GameTestHelper test, int x, int z) {
+            var foe = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+            foe.setPos(at(x, 0, z));
+            // Not invulnerable: nobody goes for the invulnerable.
+            foe.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, -1, 4));
+            foe.setYRot(90);
+            foe.yHeadRot = foe.yBodyRot = 90;
+            return foe;
+        }
+
+        /** Fails with {@code why} unless {@code done} within {@code limit} ticks. */
+        void until(GameTestHelper test, int limit, java.util.function.LongPredicate done, java.util.function.Supplier<String> why) {
+            boolean[] passed = {false};
+            String[] end = {""};
+            run(test, tick -> {
+                if (tick < 3) return false;
+                passed[0] = done.test(tick);
+                if (!passed[0] && tick < limit) return false;
+                end[0] = why.get();
+                return true;
+            }, () -> {
+                test.assertTrue(passed[0], end[0]);
+                test.succeed();
+            });
         }
     }
 
-    private static boolean unhurt(Husk husk) {
+    private static boolean unhurt(Mob husk) {
         return husk.getHealth() == husk.getMaxHealth() && !husk.isOnFire() && husk.getTicksFrozen() == 0;
     }
 
     /** Fails the test if it is not Rust's, or a goal of the game's own is back. */
-    private static void onlyRust(GameTestHelper test, Husk husk) {
-        test.assertTrue(RustAi.runs(husk) && husk.goalSelector.getAvailableGoals().isEmpty() && husk.targetSelector.getAvailableGoals().isEmpty(),
+    private static void onlyRust(GameTestHelper test, Mob husk) {
+        test.assertTrue(RustAi.runs(husk) && husk.goalSelector.getAvailableGoals().stream().allMatch(g -> Clever.ours(g.getGoal())) && husk.targetSelector.getAvailableGoals().isEmpty(),
                 "not Rust's alone: " + husk.goalSelector.getAvailableGoals().size() + " goals");
     }
 
@@ -107,8 +149,16 @@ public final class AiTests {
         List<TestFunction> tests = new ArrayList<>();
         var all = new LinkedHashMap<>(ServerTests.courses());
         all.putAll(more());
-        all.forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byrustai", true, test -> arrives(test, course, true))));
-        more().forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byvanillaai", false, test -> arrives(test, course, false))));
+        all.forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byrustai", true, test -> arrives(test, course, EntityType.HUSK, true))));
+        for (var type : new EntityType<?>[] {EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER}) {
+            @SuppressWarnings("unchecked")
+            var kind = (EntityType<? extends Mob>) type;
+            all.forEach((name, course) -> {
+                String test = name.toLowerCase(java.util.Locale.ROOT) + EntityType.getKey(kind).getPath().replace("_", "") + "byrustai";
+                tests.add(function(test, true, t -> arrives(t, course, kind, true)));
+            });
+        }
+        more().forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byvanillaai", false, test -> arrives(test, course, EntityType.HUSK, false))));
         return tests;
     }
 
@@ -143,9 +193,9 @@ public final class AiTests {
         return all;
     }
 
-    private static void arrives(GameTestHelper test, BiConsumer<ServerLevel, BlockPos> course, boolean rust) {
+    private static void arrives(GameTestHelper test, BiConsumer<ServerLevel, BlockPos> course, EntityType<? extends Mob> type, boolean rust) {
         var arena = Arena.build(test, course);
-        var husk = rust ? arena.husk(test) : test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        Mob husk = rust ? arena.mob(test, type, 0, 0) : test.spawnWithNoFreeWill(type, 1, 1, 1);
         husk.setPos(arena.at(0, 0, 0));
         var goal = arena.at(10, 0, 0);
         String[] end = {""};
@@ -315,21 +365,280 @@ public final class AiTests {
         });
     }
 
+    private static final EntityType<?>[] MORE = {EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.WITHER_SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER};
+
+    private static int arrows(Arena arena) {
+        return arena.level.getEntitiesOfClass(AbstractArrow.class, new AABB(arena.at(-2, -2, -4), arena.at(12, 4, 4)), a -> true).size();
+    }
+
+    private static <T extends AbstractSkeleton> T archer(GameTestHelper test, Arena arena, EntityType<T> type, int x, int z) {
+        var archer = arena.mob(test, type, x, z);
+        archer.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        archer.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        return archer;
+    }
+
+    private static <T extends Mob> T fighter(GameTestHelper test, Arena arena, EntityType<T> type, int x, int z) {
+        var mob = arena.mob(test, type, x, z);
+        mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        return mob;
+    }
+
+    private static double off(Arena arena, net.minecraft.world.entity.Entity e) {
+        return e.getX() - arena.from.getX();
+    }
+
+    @GameTest(template = "empty", batch = "anarcherkeepsitsdistanceandshoots", timeoutTicks = 1600)
+    public static void anArcherKeepsItsDistanceAndShootsanArcherKeepsItsDistanceAndShoots(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var archer = archer(test, arena, EntityType.SKELETON, 5, 0);
+        var foe = arena.foe(test, 8, 0);
+        boolean[] shot = {false}, backed = {false};
+        arena.until(test, 200, tick -> {
+            archer.setTarget(foe);
+            if (tick == 3) onlyRust(test, archer);
+            shot[0] |= arrows(arena) > 0;
+            backed[0] |= archer.distanceTo(foe) > 5.5;
+            return shot[0] && backed[0];
+        }, () -> "shot " + shot[0] + ", backed " + backed[0] + " to " + archer.distanceTo(foe));
+    }
+
+    @GameTest(template = "empty", batch = "anarcherdoesnotbackoveracliff", timeoutTicks = 1600)
+    public static void anArcherDoesNotBackOverACliffanArcherDoesNotBackOverACliff(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, -1, -6, -3, 2, -1, 3, Blocks.AIR.defaultBlockState()));
+        var archer = archer(test, arena, EntityType.STRAY, 3, 0);
+        var foe = arena.foe(test, 6, 0);
+        double[] lowest = {archer.getY()};
+        arena.until(test, 120, tick -> {
+            archer.setTarget(foe);
+            lowest[0] = Math.min(lowest[0], archer.getY());
+            return tick >= 120 && lowest[0] > arena.from.getY() - 0.5;
+        }, () -> "fell to " + (lowest[0] - arena.from.getY()));
+    }
+
+    @GameTest(template = "empty", batch = "anarchertakescoverandcomesoutagain", timeoutTicks = 1600)
+    public static void anArcherTakesCoverAndComesOutAgainanArcherTakesCoverAndComesOutAgain(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 2, 0, 1, 2, 2, 2, STONE));
+        var archer = archer(test, arena, EntityType.SKELETON, 0, 0);
+        var foe = arena.foe(test, 9, 0);
+        var seen = new java.util.HashSet<java.util.UUID>();
+        boolean[] hid = {false};
+        arena.until(test, 400, tick -> {
+            archer.setTarget(foe);
+            arena.level.getEntitiesOfClass(AbstractArrow.class, new AABB(arena.at(-2, -2, -4), arena.at(12, 4, 4)), a -> true).forEach(a -> seen.add(a.getUUID()));
+            if (!seen.isEmpty() && !foe.hasLineOfSight(archer)) hid[0] = true;
+            return hid[0] && seen.size() >= 2;
+        }, () -> "arrows " + seen.size() + ", hid " + hid[0] + " at " + archer.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(archer));
+    }
+
+    /** In a corridor with a friend in the middle of it there is no shot to be had. */
+    @GameTest(template = "empty", batch = "anarcherdoesnotshootthroughafriend", timeoutTicks = 1600)
+    public static void anArcherDoesNotShootThroughAFriendanArcherDoesNotShootThroughAFriend(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {
+            place(level, from, -1, 0, -1, 11, 2, -1, STONE);
+            place(level, from, -1, 0, 1, 11, 2, 1, STONE);
+        });
+        var archer = archer(test, arena, EntityType.BOGGED, 0, 0);
+        var foe = arena.foe(test, 10, 0);
+        var friend = arena.foe(test, 5, 0);
+        arena.until(test, 120, tick -> {
+            archer.setTarget(foe);
+            return tick >= 120 && arrows(arena) == 0 && friend.getHealth() == friend.getMaxHealth();
+        }, () -> "arrows " + arrows(arena) + ", friend " + friend.getHealth());
+    }
+
+    @GameTest(template = "empty", batch = "ahurtarmdrawsnobow", timeoutTicks = 1600)
+    public static void aHurtArmDrawsNoBowaHurtArmDrawsNoBow(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var archer = archer(test, arena, EntityType.SKELETON, 0, 0);
+        var foe = arena.foe(test, 9, 0);
+        arena.until(test, 120, tick -> {
+            archer.setTarget(foe);
+            if (tick == 3) Injuries.hit(archer, new Injuries.Blow(Injuries.Kind.BLUNT, 9, "left_upper_arm", archer.getEyePosition(), null, null, true));
+            return tick >= 100 && Vitals.armHurt(archer) && !archer.isUsingItem() && arrows(arena) == 0;
+        }, () -> "arm hurt " + Vitals.armHurt(archer) + ", drawing " + archer.isUsingItem() + ", arrows " + arrows(arena));
+    }
+
+    @GameTest(template = "empty", batch = "askeletonwithaswordstrikes", timeoutTicks = 1600)
+    public static void aSkeletonWithASwordStrikesaSkeletonWithASwordStrikes(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var skeleton = fighter(test, arena, EntityType.WITHER_SKELETON, 0, 0);
+        skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        var foe = arena.foe(test, 7, 0);
+        foe.removeAllEffects();
+        arena.until(test, 200, tick -> {
+            skeleton.setTarget(foe);
+            return !Injuries.of(foe).isEmpty();
+        }, () -> "never struck" + ServerTests.where(skeleton));
+    }
+
+    @GameTest(template = "empty", batch = "wolvesandcatsarekeptawayfrom", timeoutTicks = 1600)
+    public static void wolvesAndCatsAreKeptAwayFromwolvesAndCatsAreKeptAwayFrom(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var skeleton = arena.mob(test, EntityType.SKELETON, 3, -2);
+        var creeper = arena.mob(test, EntityType.CREEPER, 3, 2);
+        var wolf = test.spawnWithNoFreeWill(EntityType.WOLF, 1, 1, 1);
+        wolf.setPos(arena.at(1, 0, -2));
+        var cat = test.spawnWithNoFreeWill(EntityType.CAT, 1, 1, 1);
+        cat.setPos(arena.at(1, 0, 2));
+        arena.until(test, 200, tick -> skeleton.distanceTo(wolf) > 5 && creeper.distanceTo(cat) > 5,
+                () -> "from the wolf " + skeleton.distanceTo(wolf) + ", from the cat " + creeper.distanceTo(cat));
+    }
+
+    @GameTest(template = "empty", batch = "acreepercomesfrombehindandgivesup", timeoutTicks = 1600)
+    public static void aCreeperComesFromBehindAndGivesUpaCreeperComesFromBehindAndGivesUp(GameTestHelper test) {
+        // Wider than the other arenas: going round wants room.
+        var arena = Arena.build(test, (level, from) -> {
+            place(level, from, -2, -1, -8, 12, -1, 8, STONE);
+            place(level, from, -2, 0, -7, 12, 2, 7, Blocks.AIR.defaultBlockState());
+        });
+        var creeper = fighter(test, arena, EntityType.CREEPER, 0, 0);
+        var foe = arena.foe(test, 7, 0);
+        double[] faced = {2};
+        long[] swelled = {0};
+        var trace = new StringBuilder();
+        arena.until(test, 300, tick -> {
+            creeper.setTarget(foe);
+            if (tick % 8 == 0) trace.append(creeper.position().subtract(arena.at(0, 0, 0)).multiply(10, 0, 10).toString()).append(ServerTests.where(creeper));
+            if (swelled[0] == 0 && creeper.getSwellDir() > 0) {
+                swelled[0] = tick;
+                // It looks west: the cosine between that and the way to the creeper.
+                faced[0] = -(creeper.getX() - foe.getX()) / Math.max(0.01, Math.hypot(creeper.getX() - foe.getX(), creeper.getZ() - foe.getZ()));
+                foe.setPos(arena.at(off(arena, creeper) < 5 ? 11 : -1, 0, 0));
+            }
+            boolean gaveUp = swelled[0] > 0 && tick > swelled[0] + 3 && creeper.getSwellDir() < 0 && creeper.isAlive();
+            // Also when it failed: left alive, it would go and blow up in another test.
+            if (gaveUp || tick >= 300 || swelled[0] > 0 && faced[0] >= 0.45) {
+                creeper.discard();
+                foe.discard();
+                place(arena.level, arena.from, -2, -6, -8, 12, 2, 8, Blocks.AIR.defaultBlockState());
+            }
+            return gaveUp;
+        }, () -> "swelled at " + swelled[0] + " faced " + faced[0] + ", dir " + creeper.getSwellDir());
+        test.onEachTick(() -> {
+            if (swelled[0] > 0) test.assertTrue(faced[0] < 0.45, "came from the front, " + faced[0] + " " + trace);
+        });
+    }
+
+    /** Alone in its batch: it blows up. */
+    @GameTest(template = "empty", batch = "acreeperexplodes", timeoutTicks = 1600)
+    public static void aCreeperExplodesaCreeperExplodes(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var creeper = fighter(test, arena, EntityType.CREEPER, 0, 0);
+        var foe = arena.foe(test, 6, 0);
+        arena.until(test, 300, tick -> {
+            creeper.setTarget(foe);
+            return !creeper.isAlive();
+        }, () -> "still there, dir " + creeper.getSwellDir() + " at " + creeper.distanceTo(foe));
+    }
+
+    @GameTest(template = "empty", batch = "aspidergoesoverawall", timeoutTicks = 1600)
+    public static void aSpiderGoesOverAWallaSpiderGoesOverAWall(GameTestHelper test) {
+        overAWall(test, EntityType.SPIDER);
+    }
+
+    @GameTest(template = "empty", batch = "acavespidergoesoverawall", timeoutTicks = 1600)
+    public static void aCaveSpiderGoesOverAWallaCaveSpiderGoesOverAWall(GameTestHelper test) {
+        overAWall(test, EntityType.CAVE_SPIDER);
+    }
+
+    private static <T extends Mob> void overAWall(GameTestHelper test, EntityType<T> type) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 5, 0, -3, 5, 2, 3, STONE));
+        var spider = arena.mob(test, type, 0, 0);
+        var goal = arena.at(9, 0, 0);
+        double[] highest = {0};
+        arena.until(test, ARRIVES, tick -> {
+            RustAi.go(spider, goal);
+            highest[0] = Math.max(highest[0], spider.getY() - arena.from.getY());
+            return spider.position().distanceTo(goal) < 1.6 && highest[0] > 2.5;
+        }, () -> "highest " + highest[0] + " at " + spider.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(spider));
+    }
+
+    /** A wall to the roof with a gap in it: a spider wants two wide, a cave spider makes do with one. */
+    @GameTestGenerator
+    public static Collection<TestFunction> aiGaps() {
+        List<TestFunction> tests = new ArrayList<>();
+        tests.add(function("aspiderpassesagaptwowide", true, test -> gap(test, EntityType.SPIDER, 1, true)));
+        tests.add(function("aspiderdoesnotfitagaponewide", true, test -> gap(test, EntityType.SPIDER, 0, false)));
+        tests.add(function("acavespiderfitsagaponewide", true, test -> gap(test, EntityType.CAVE_SPIDER, 0, true)));
+        return tests;
+    }
+
+    private static <T extends Mob> void gap(GameTestHelper test, EntityType<T> type, int to, boolean fits) {
+        var arena = Arena.build(test, (level, from) -> {
+            place(level, from, -2, 3, -4, 12, 3, 4, STONE);
+            place(level, from, 5, 0, -3, 5, 2, 3, STONE);
+            place(level, from, 5, 0, 0, 5, 1, to, Blocks.AIR.defaultBlockState());
+        });
+        var spider = arena.mob(test, type, 0, 0);
+        var goal = arena.at(9, 0, 0);
+        arena.until(test, ARRIVES, tick -> {
+            RustAi.go(spider, goal);
+            boolean through = off(arena, spider) > 6;
+            test.assertTrue(fits || !through, "squeezed through");
+            return fits ? spider.position().distanceTo(goal) < 1.6 : tick >= 150;
+        }, () -> "at " + spider.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(spider));
+    }
+
+    @GameTest(template = "empty", batch = "aspiderleapsatitsfoe", timeoutTicks = 1600)
+    public static void aSpiderLeapsAtItsFoeaSpiderLeapsAtItsFoe(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var spider = fighter(test, arena, EntityType.SPIDER, 2, 0);
+        var foe = arena.foe(test, 8, 0);
+        double[] most = {0};
+        arena.until(test, 200, tick -> {
+            spider.setTarget(foe);
+            most[0] = Math.max(most[0], spider.getY() - arena.from.getY());
+            return most[0] > 0.6;
+        }, () -> "rose " + most[0] + ServerTests.where(spider));
+    }
+
+    /** Every further kind: Rust's alone, back to the game's own with its goals, and to Rust again. */
+    @GameTest(template = "empty", batch = "thefurtherkindsswitchbothways", timeoutTicks = 1600)
+    public static void theFurtherKindsSwitchBothWaystheFurtherKindsSwitchBothWays(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        List<Mob> mobs = new ArrayList<>();
+        for (int i = 0; i < MORE.length; i++) {
+            @SuppressWarnings("unchecked")
+            var type = (EntityType<? extends Mob>) MORE[i];
+            mobs.add(arena.mob(test, type, i, i % 3 - 1));
+        }
+        arena.until(test, 10, tick -> {
+            if (tick < 5) return false;
+            mobs.forEach(m -> onlyRust(test, m));
+            var server = arena.level.getServer();
+            var source = server.createCommandSourceStack().withSuppressedOutput();
+            var first = new ArrayList<String>(ServerConfig.RUST_AI_KINDS.get());
+            var more = new ArrayList<String>(ServerConfig.RUST_AI_MORE.get());
+            for (var mob : mobs) {
+                server.getCommands().performPrefixedCommand(source, "bodysim ai " + RustAi.id(mob.getType()) + " vanilla");
+                test.assertTrue(!RustAi.runs(mob) && !mob.goalSelector.getAvailableGoals().isEmpty() && !mob.targetSelector.getAvailableGoals().isEmpty(), "goals not back: " + mob);
+                server.getCommands().performPrefixedCommand(source, "bodysim ai " + RustAi.id(mob.getType()) + " rust");
+                onlyRust(test, mob);
+            }
+            ServerConfig.RUST_AI_KINDS.set(first);
+            ServerConfig.RUST_AI_MORE.set(more);
+            return true;
+        }, () -> "did not switch");
+    }
+
     /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. */
     @GameTestGenerator
     public static Collection<TestFunction> aiBench() {
         List<TestFunction> tests = new ArrayList<>();
         if (System.getenv("RHC_AI_BENCH") == null) return tests;
         for (int count : new int[] {100, 300, 500}) {
-            for (boolean rust : new boolean[] {false, true}) {
-                String name = "aibench" + count + (rust ? "rust" : "vanilla");
-                tests.add(new TestFunction("z" + name, name, RealHumanCraft.ID + ":empty", 6000, 0, true, test -> bench(test, name, count, rust)));
+            for (boolean mixed : new boolean[] {false, true}) {
+                for (boolean rust : new boolean[] {false, true}) {
+                    String name = "aibench" + (mixed ? "mixed" : "") + count + (rust ? "rust" : "vanilla");
+                    tests.add(new TestFunction("z" + name, name, RealHumanCraft.ID + ":empty", 6000, 0, true, test -> bench(test, name, count, mixed, rust)));
+                }
             }
         }
         return tests;
     }
 
-    private static void bench(GameTestHelper test, String name, int count, boolean rust) {
+    private static void bench(GameTestHelper test, String name, int count, boolean mixed, boolean rust) {
         var level = test.getLevel();
         var from = test.absolutePos(new BlockPos(1, 120, 1));
         var chunks = forced(level, from, from.offset(63, 0, 63));
@@ -359,7 +668,12 @@ public final class AiTests {
                     spawned.add(villager);
                 }
                 for (int i = 0; i < count; i++) {
-                    var husk = test.spawn(EntityType.HUSK, 1, 1, 1);
+                    // Mixed: half husks, the rest archers, creepers and spiders.
+                    var type = !mixed || i % 2 == 0 ? EntityType.HUSK : i % 6 == 1 ? EntityType.SKELETON : i % 6 == 3 ? EntityType.CREEPER : EntityType.SPIDER;
+                    @SuppressWarnings("unchecked")
+                    var husk = test.spawn((EntityType<Mob>) (EntityType<?>) type, 1, 1, 1);
+                    if (type != EntityType.HUSK) husk.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+                    if (type == EntityType.SKELETON) husk.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                     husk.setPos(Vec3.atBottomCenterOf(from.offset(1 + random.nextInt(62), 0, 1 + random.nextInt(62))));
                     husk.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64);
                     spawned.add(husk);

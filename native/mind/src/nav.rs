@@ -118,6 +118,10 @@ pub struct Walker {
     pub safe_fall: i32,
     pub swims: bool,
     pub breaks: bool,
+    /// Blocks its body covers each way; a cell is then the low corner of that square.
+    pub wide: i32,
+    /// Goes up and down walls.
+    pub climbs: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -183,17 +187,56 @@ impl<'a> Ground<'a> {
         }
     }
 
-    /// Whether the cells of a column are free from the one holding `from` up to the one holding `to`.
-    fn clear(&self, [x, _, z]: Cell, from: i32, to: f64) -> bool {
-        (from..=(to - 0.001).floor() as i32).all(|y| self.free([x, y, z]))
+    /// Whether the body's columns are free from the cell holding `from` up to the one holding `to`.
+    fn clear(&self, at: Cell, from: i32, to: f64) -> bool {
+        self.columns(at).all(|[x, _, z]| (from..=(to - 0.001).floor() as i32).all(|y| self.free([x, y, z])))
+    }
+
+    fn columns(&self, [x, y, z]: Cell) -> impl Iterator<Item = Cell> {
+        let n = self.who.wide;
+        (0..n * n).map(move |i| [x + i % n, y, z + i / n])
+    }
+
+    /// A full block right beside, to hold on to.
+    fn wall(&self, at: Cell) -> bool {
+        let n = self.who.wide;
+        (0..n).any(|i| {
+            [[-1, i], [n, i], [i, -1], [i, n]].iter().any(|[x, z]| {
+                let class = self.class([at[0] + x, at[1], at[2] + z]);
+                matches!(kind(class), SOLID | STAIR) && top(class) > 0.5
+            })
+        })
     }
 
     pub fn deep(&self, at: Cell) -> bool {
         kind(self.class(at)) == WATER && kind(self.class(up(at, 1))) == WATER
     }
 
+    /// Whether who lets go here comes down on something that does not hurt, not into lava or out of the world.
+    fn grounded(&self, at: Cell) -> bool {
+        (1..24).map(|d| kind(self.class(up(at, -d)))).find(|&k| k != PASS && k != OPEN).is_some_and(|k| !matches!(k, LAVA | HURT | UNKNOWN))
+    }
+
     /// Where the feet stand when they are in this cell, if they can be there at all.
     pub fn floor(&self, at: Cell) -> Option<f64> {
+        self.footing(at).or_else(|| {
+            let hangs = self.who.climbs && self.wall(at) && self.columns(at).all(|c| self.grounded(c));
+            let y = f64::from(at[1]);
+            (hangs && self.clear(at, at[1], y + self.who.height)).then_some(y)
+        })
+    }
+
+    fn footing(&self, at: Cell) -> Option<f64> {
+        if self.who.wide == 1 {
+            return self.stand(at);
+        }
+        // Something under any part of it holds a wide body; the rest may hang over.
+        let floor = self.columns(at).filter_map(|c| self.stand(c)).fold(None, |a: Option<f64>, f| Some(a.map_or(f, |a| a.max(f))))?;
+        self.clear(at, floor.floor() as i32, floor + self.who.height).then_some(floor)
+    }
+
+    /// The same for one column alone.
+    pub fn stand(&self, at: Cell) -> Option<f64> {
         let here = self.class(at);
         let y = f64::from(at[1]);
         let (floor, from) = if matches!(kind(here), SOLID | STAIR) && top(here) <= 0.5 {
@@ -210,14 +253,16 @@ impl<'a> Ground<'a> {
         } else {
             return None;
         };
-        self.clear(at, from, floor + self.who.height).then_some(floor)
+        (from..=(floor + self.who.height - 0.001).floor() as i32).all(|y| self.free([at[0], y, at[2]])).then_some(floor)
     }
 
     /// Something that hurts right beside, which a body that is pushed or cuts it close would touch.
     fn beside_danger(&self, at: Cell) -> bool {
-        [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|[x, z]| {
-            let side = [at[0] + x, at[1], at[2] + z];
-            matches!(kind(self.class(side)), LAVA | HURT) || kind(self.class(up(side, -1))) == LAVA
+        self.columns(at).any(|c| {
+            [[1, 0], [-1, 0], [0, 1], [0, -1]].iter().any(|[x, z]| {
+                let side = [c[0] + x, c[1], c[2] + z];
+                matches!(kind(self.class(side)), LAVA | HURT) || kind(self.class(up(side, -1))) == LAVA
+            })
         })
     }
 
@@ -226,7 +271,8 @@ impl<'a> Ground<'a> {
         let y = from.cell[1];
         for dy in (-self.who.safe_fall..=1).rev() {
             let cell = [x, y + dy, z];
-            let Some(floor) = self.floor(cell) else { continue };
+            // Nobody walks sideways into thin air, climbers neither: they hang only on the way up and down.
+            let Some(floor) = self.footing(cell) else { continue };
             let rise = floor - from.floor;
             if rise > JUMP || rise < -f64::from(self.who.safe_fall) {
                 continue;
@@ -269,7 +315,7 @@ impl<'a> Ground<'a> {
             }
             out.push((to, cost));
         }
-        if kind(self.class(from.cell)) == CLIMB || kind(self.class(from.cell)) == WATER {
+        if kind(self.class(from.cell)) == CLIMB || kind(self.class(from.cell)) == WATER || self.who.climbs && self.wall(from.cell) {
             for dy in [1, -1] {
                 let cell = [x, y + dy, z];
                 if let Some(floor) = self.floor(cell) {
@@ -286,6 +332,10 @@ impl<'a> Ground<'a> {
             }
             if here == DOOR || kind(self.class(up(to.cell, 1))) == DOOR {
                 *cost += 80;
+            }
+            // Hanging on a wall is slower going than walking.
+            if self.who.climbs && !matches!(kind(self.class(up(to.cell, -1))), SOLID | STAIR | TALL) {
+                *cost += 10;
             }
             if self.beside_danger(to.cell) {
                 *cost += 30;
@@ -320,7 +370,7 @@ pub fn find(world: &World, who: Walker, start: Cell, goal: Cell, limit: u32) -> 
         if left < best {
             (nearest, best) = (at, left);
         }
-        if node.cell[0] == goal[0] && node.cell[2] == goal[2] && node.cell[1].abs_diff(goal[1]) <= 1 {
+        if (0..who.wide).contains(&(goal[0] - node.cell[0])) && (0..who.wide).contains(&(goal[2] - node.cell[2])) && node.cell[1].abs_diff(goal[1]) <= 1 {
             (nearest, reached) = (at, true);
             break;
         }
@@ -371,7 +421,7 @@ pub(crate) mod tests {
     }
 
     fn walker() -> Walker {
-        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false }
+        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false }
     }
 
     fn line(world: &mut World, x: i32, y: i32, z: std::ops::RangeInclusive<i32>, class: u8) {
@@ -449,5 +499,28 @@ pub(crate) mod tests {
     fn a_search_gives_up_at_its_limit() {
         let found = find(&flat(), walker(), [0, 0, 0], [15, 0, 15], 5);
         assert!(!found.reached && found.looked == 5 && !found.way.is_empty());
+    }
+
+    #[test]
+    fn a_wide_body_wants_a_wide_gap_and_a_climber_goes_over_a_wall() {
+        let spider = Walker { wide: 2, height: 0.9, ..walker() };
+        for (gap, wide_fits) in [(1, false), (2, true)] {
+            let mut world = flat();
+            line(&mut world, 4, 0, -16..=15, STONE);
+            line(&mut world, 4, 1, -16..=15, STONE);
+            line(&mut world, 4, 0, 0..=gap - 1, 0);
+            line(&mut world, 4, 1, 0..=gap - 1, 0);
+            assert_eq!(go(&world, spider).reached, wide_fits, "gap {gap}");
+            assert!(go(&world, walker()).reached);
+        }
+        let mut world = flat();
+        for y in 0..3 {
+            line(&mut world, 4, y, -16..=15, STONE);
+        }
+        for wide in [1, 2] {
+            let climber = Walker { wide, climbs: true, height: 0.9, ..walker() };
+            let found = go(&world, climber);
+            assert!(found.reached && found.way.iter().any(|n| n.floor == 3.0), "{wide}: {:?}", found.way);
+        }
     }
 }

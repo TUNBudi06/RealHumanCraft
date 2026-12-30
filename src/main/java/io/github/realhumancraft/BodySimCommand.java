@@ -57,6 +57,9 @@ final class BodySimCommand {
         kinds.remove(RustAi.id(kind));
         if (rust) kinds.add(RustAi.id(kind));
         ServerConfig.RUST_AI_KINDS.set(kinds);
+        var more = new java.util.ArrayList<String>(ServerConfig.RUST_AI_MORE.get());
+        more.remove(RustAi.id(kind));
+        ServerConfig.RUST_AI_MORE.set(more);
         if (rust) ServerConfig.RUST_AI.set(true);
         RustAi.sync();
         source.sendSuccess(() -> Component.translatable("realhumancraft.ai.kind", kind.getDescription(), rust ? "Rust" : "vanilla", RustAi.BRAINS.size()), true);

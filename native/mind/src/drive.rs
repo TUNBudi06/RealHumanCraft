@@ -18,6 +18,7 @@ pub const WET: u32 = 1;
 pub const BLOCKED: u32 = 2;
 pub const BREAKS: u32 = 4;
 pub const SWIMS: u32 = 8;
+pub const CLIMBS: u32 = 16;
 
 /// Stand still; walk to the point; break the door at the point; there; something failed; as near as it can get.
 pub const IDLE: f64 = 0.0;
@@ -42,7 +43,7 @@ const AHEAD: usize = 4;
 const ROOM: f64 = 0.7;
 
 #[derive(Default)]
-struct Mob {
+pub(crate) struct Mob {
     path: Vec<Node>,
     at: usize,
     goal: [f64; 3],
@@ -59,17 +60,18 @@ struct Mob {
     moved: u64,
     seen: u64,
     looked: u32,
+    wide: i32,
 }
 
-type Done = Vec<(i32, Option<Found>, [f64; 3])>;
+pub(crate) type Done = Vec<(i32, Option<Found>, [f64; 3])>;
 
 #[derive(Default)]
 pub struct Drive {
     pub world: World,
-    mobs: BTreeMap<i32, Mob>,
-    jobs: Option<Receiver<Done>>,
-    levels: HashMap<i32, i32>,
-    now: u64,
+    pub(crate) mobs: BTreeMap<i32, Mob>,
+    pub(crate) jobs: Option<Receiver<Done>>,
+    pub(crate) levels: HashMap<i32, i32>,
+    pub(crate) now: u64,
 }
 
 fn cell(at: [f64; 3]) -> Cell {
@@ -81,8 +83,38 @@ fn flat(a: [f64; 3], b: [f64; 3]) -> f64 {
     (a[0] - b[0]).hypot(a[2] - b[2])
 }
 
-fn middle(n: &Node) -> [f64; 3] {
-    [f64::from(n.cell[0]) + 0.5, n.floor, f64::from(n.cell[2]) + 0.5]
+fn middle(n: &Node, wide: i32) -> [f64; 3] {
+    let half = f64::from(wide.max(1)) * 0.5;
+    [f64::from(n.cell[0]) + half, n.floor, f64::from(n.cell[2]) + half]
+}
+
+/// The cell a body of that many blocks each way is filed under.
+pub(crate) fn corner(at: [f64; 3], wide: i32) -> Cell {
+    let shift = f64::from(wide - 1) * 0.5;
+    cell([at[0] - shift, at[1], at[2] - shift])
+}
+
+/// The cell a body is in. A wide one that is off the middle may round into a wall: then the nearest cell it can be in.
+pub(crate) fn home(ground: &Ground, at: [f64; 3], wide: i32) -> Cell {
+    let first = corner(at, wide);
+    if wide == 1 || ground.floor(first).is_some() {
+        return first;
+    }
+    let half = f64::from(wide) * 0.5;
+    let low = corner([at[0] - 0.5, at[1], at[2] - 0.5], wide);
+    [[0, 0], [1, 0], [0, 1], [1, 1]]
+        .iter()
+        .map(|[x, z]| [low[0] + x, first[1], low[2] + z])
+        .filter(|&c| ground.floor(c).is_some())
+        .min_by(|a, b| {
+            let far = |c: &Cell| flat(at, [f64::from(c[0]) + half, 0.0, f64::from(c[2]) + half]);
+            far(a).total_cmp(&far(b))
+        })
+        .unwrap_or(first)
+}
+
+pub(crate) fn wide(width: f64) -> i32 {
+    (width.ceil() as i32).clamp(1, 4)
 }
 
 struct Ask {
@@ -113,7 +145,7 @@ fn read(row: &[f64]) -> Option<Ask> {
 }
 
 fn walker(ask: &Ask) -> Walker {
-    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0 }
+    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0 }
 }
 
 impl Drive {
@@ -127,7 +159,7 @@ impl Drive {
             return;
         }
         for (id, mob) in &mut self.mobs {
-            let near = |n: &Node| n.cell[0] == at[0] && n.cell[2] == at[2] && (-1..=2).contains(&(at[1] - n.cell[1]));
+            let near = |n: &Node| (0..mob.wide.max(1)).contains(&(at[0] - n.cell[0])) && (0..mob.wide.max(1)).contains(&(at[2] - n.cell[2])) && (-1..=2).contains(&(at[1] - n.cell[1]));
             if self.levels.get(id) == Some(&level) && (!mob.reached || mob.path.iter().skip(mob.at).any(near)) {
                 mob.dirty = true;
             }
@@ -144,7 +176,7 @@ impl Drive {
 
     /// The points of one mob's way that are still ahead.
     pub fn path(&self, id: i32) -> impl Iterator<Item = [f64; 3]> + '_ {
-        self.mobs.get(&id).into_iter().flat_map(|m| m.path.iter().skip(m.at).map(middle))
+        self.mobs.get(&id).into_iter().flat_map(|m| m.path.iter().skip(m.at).map(|n| middle(n, m.wide)))
     }
 
     /// Takes up what the workers found since the last call.
@@ -187,6 +219,7 @@ impl Drive {
             let mob = self.mobs.entry(ask.id).or_default();
             self.levels.insert(ask.id, ask.level);
             mob.seen = now;
+            mob.wide = wide(ask.width);
             let Some(goal) = ask.goal else {
                 mob.path.clear();
                 mob.searched = None;
@@ -200,7 +233,8 @@ impl Drive {
                 mob.fresh |= mob.searched.is_none();
                 mob.searched = Some(now);
                 mob.dirty = false;
-                searches.push((ask.id, walker(ask), cell(ask.at), goal));
+                let who = walker(ask);
+                searches.push((ask.id, who, home(&Ground::new(&self.world, who), ask.at, who.wide), goal));
             }
         }
         if !searches.is_empty() {
@@ -243,11 +277,14 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
     let Some(goal) = ask.goal else { return stay };
     let wet = ask.flags & WET != 0;
     // Past every node that is reached, or that the next one is nearer than.
-    let near = (0.2 + ask.width * 0.25).min(0.45);
+    // A wide body has less to spare on either side.
+    let near = if ask.width > 1.0 { 0.2 } else { (0.2 + ask.width * 0.25).min(0.45) };
+    let wide = mob.wide;
+    let climbs = ask.flags & CLIMBS != 0;
     while let Some(node) = mob.path.get(mob.at) {
-        let here = flat(ask.at, middle(node));
+        let here = flat(ask.at, middle(node, wide));
         let passed = mob.path.get(mob.at + 1).is_some_and(|next| {
-            next.floor == node.floor && flat(ask.at, middle(next)) < flat(middle(node), middle(next)) - 0.25
+            next.floor == node.floor && flat(ask.at, middle(next, wide)) < flat(middle(node, wide), middle(next, wide)) - 0.25
         });
         let level = (ask.at[1] - node.floor).abs() < if wet { 0.9 } else { 0.55 };
         if !(level && (here < near || passed)) {
@@ -263,11 +300,11 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
             () if mob.searched.is_none() || mob.fresh || mob.blind && mob.path.is_empty() => stay,
             () if !mob.reached => (NO_WAY, ask.at, 0.0),
             () if there < 0.35 => (ARRIVED, ask.at, 0.0),
-            () if there < 2.0 && ground.floor(cell(goal)).is_some() => (FOLLOW, goal, 0.0),
+            () if there < 2.0 && ground.floor(corner(goal, wide)).is_some() => (FOLLOW, goal, 0.0),
             () => (IDLE, ask.at, 0.0),
         };
     };
-    let left = flat(ask.at, middle(node)) + (node.floor - ask.at[1]).abs();
+    let left = flat(ask.at, middle(node, wide)) + (node.floor - ask.at[1]).abs();
     if left < mob.best - 0.1 {
         mob.best = left;
         mob.moved = now;
@@ -275,7 +312,7 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
     // A shut door in the next step is broken first.
     let door = [node.cell, [node.cell[0], node.cell[1] + 1, node.cell[2]]].into_iter().find(|&c| ground.class(c) >> 4 == DOOR);
     if let Some([x, y, z]) = door {
-        if flat(ask.at, middle(node)) < 1.6 {
+        if flat(ask.at, middle(node, wide)) < 1.6 {
             mob.moved = now;
             return (AT_DOOR, [f64::from(x), f64::from(y), f64::from(z)], 0.0);
         }
@@ -286,7 +323,7 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
         to += 1;
     }
     let node = mob.path[to];
-    let mut aim = middle(&node);
+    let mut aim = middle(&node, wide);
     let rise = node.floor - ask.at[1];
     // The game jumps at anything higher than a step that it heads for; up stairs it should just walk.
     let stairs = ground.class([node.cell[0], node.cell[1] - 1, node.cell[2]]) >> 4 == STAIR;
@@ -294,8 +331,31 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
         aim[1] = ask.at[1];
     }
     // Caught on a corner: to the middle of the block it is in first, and all the way there, or it would swing to and fro.
-    let here = cell(ask.at);
-    let mid = [f64::from(here[0]) + 0.5, ask.at[1], f64::from(here[2]) + 0.5];
+    let here = home(ground, ask.at, wide);
+    let half = f64::from(wide) * 0.5;
+    let mid = [f64::from(here[0]) + half, ask.at[1], f64::from(here[2]) + half];
+    // Up a wall: push into it, and the game climbs.
+    // A step of the way that is more than a walker takes, until it stands level with it.
+    let rise = node.floor - ask.at[1];
+    let below = mob.at.checked_sub(1).map_or(ask.at[1], |i| mob.path[i].floor);
+    if climbs && rise > 0.01 {
+        // Only a real wall is pushed into; a slab or a trapdoor's edge is simply walked up.
+        let tall = rise > STEP || node.floor - below > STEP;
+        // Minus one: climbing.
+        let solid = |c: Cell| matches!(ground.class(c) >> 4, SOLID | STAIR);
+        let y = cell(ask.at)[1];
+        for [dx, dz] in [[1, 0], [-1, 0], [0, 1], [0, -1]].into_iter().filter(|_| tall) {
+            if (0..wide).any(|i| {
+                let side = |d: i32, i: i32| if d > 0 { wide } else if d < 0 { -1 } else { i };
+                (y.min(node.cell[1])..=node.cell[1]).any(|y| solid([node.cell[0] + side(dx, i), y, node.cell[2] + side(dz, i)]))
+            }) {
+                aim[0] += f64::from(dx);
+                aim[2] += f64::from(dz);
+                break;
+            }
+        }
+        return (FOLLOW, aim, -1.0);
+    }
     let blocked = ask.flags & BLOCKED != 0;
     if mob.centring != Some(here) {
         mob.centring = (blocked && to == mob.at && !straight(ground, ask, &node)).then_some(here);
@@ -306,9 +366,16 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
         mob.centring = None;
         // Against the edge of an open door, which the block classes do not show: line up with the way first.
         let door = |c: Cell| ground.class(c) >> 4 == OPEN;
-        if blocked && (door(here) || mob.path[mob.at..=to].iter().any(|n| door(n.cell))) {
+        let broad = wide == 1 && ask.width > 0.625;
+        if (blocked || broad) && (door(here) || mob.path[mob.at..=to].iter().any(|n| door(n.cell))) {
             let (dx, dz) = ((aim[0] - ask.at[0]).abs(), (aim[2] - ask.at[2]).abs());
-            if dx.min(dz) > 0.01 {
+            if broad {
+                // Too broad to go down the middle past a panel: a little to one side, then the other, as it is not told which.
+                let across = if dx > dz { 2 } else { 0 };
+                let along = 2 - across;
+                aim[along] = ask.at[along] + (aim[along] - ask.at[along]).clamp(-0.4, 0.4);
+                aim[across] = ask.at[across].floor() + 0.5 + if (now / 20) % 2 == 0 { 0.12 } else { -0.12 };
+            } else if dx.min(dz) > 0.01 {
                 aim[if dx > dz { 0 } else { 2 }] = ask.at[if dx > dz { 0 } else { 2 }];
             }
         }
@@ -322,15 +389,15 @@ fn straight(ground: &Ground, ask: &Ask, node: &Node) -> bool {
     if (node.floor - ask.at[1]).abs() > 0.05 {
         return false;
     }
-    let to = middle(node);
+    let to = middle(node, wide(ask.width));
     let half = ask.width / 2.0 + 0.05;
     let steps = (flat(ask.at, to) * 4.0).ceil() as usize;
     (0..=steps).all(|i| {
         let t = i as f64 / steps.max(1) as f64;
         let (x, z) = (ask.at[0] + (to[0] - ask.at[0]) * t, ask.at[2] + (to[2] - ask.at[2]) * t);
-        [[-half, -half], [-half, half], [half, -half], [half, half]].iter().all(|[dx, dz]| {
+        [-half, 0.0, half].iter().flat_map(|dx| [-half, 0.0, half].map(|dz| (dx, dz))).all(|(dx, dz)| {
             let at = cell([x + dx, ask.at[1], z + dz]);
-            ground.floor(at).is_some_and(|f| (f - node.floor).abs() < 0.05) && !ground.deep(at)
+            ground.stand(at).is_some_and(|f| (f - node.floor).abs() < 0.05) && !ground.deep(at)
         })
     })
 }
@@ -355,7 +422,7 @@ fn give_way(ask: &Ask, aim: [f64; 3], crowd: &HashMap<(i32, i64, i64), Vec<[f64;
     let bent = [aim[0] + px * most, aim[1], aim[2] + pz * most];
     let safe = (px != 0.0 || pz != 0.0) && flat(ask.at, aim) > 0.6 && {
         let step = [ask.at[0] + (bent[0] - ask.at[0]) * 0.5, ask.at[1], ask.at[2] + (bent[2] - ask.at[2]) * 0.5];
-        ground.floor(cell(step)).is_some_and(|f| (f - ask.at[1]).abs() < 0.05)
+        ground.stand(cell(step)).is_some_and(|f| (f - ask.at[1]).abs() < 0.05)
     };
     if safe {
         bent

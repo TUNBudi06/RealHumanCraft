@@ -208,11 +208,23 @@ final class Injuries {
         Vitals.watch(victim);
     }
 
+    private static boolean lies(LivingEntity body) {
+        return Fallen.of(body) != null;
+    }
+
+    private static boolean headInBlock(LivingEntity body) {
+        var head = BlockPos.containing(body.getEyePosition());
+        return body.level().getBlockState(head).isSuffocating(body.level(), head);
+    }
+
+    /** No air inside a block. Minecraft's box reaches past a body lying by a wall; there only a head really in it chokes. */
+    static boolean smothered(LivingEntity body) {
+        return body.isInWall() && (!lies(body) || headInBlock(body));
+    }
+
     /** Damage without a wound, as what it is in a body. */
     private static void without(LivingEntity victim, DamageSource source, float share) {
-        // Minecraft's box reaches past a body lying by a wall; only a head really in a block chokes there.
-        var head = BlockPos.containing(victim.getEyePosition());
-        if (source.is(DamageTypes.IN_WALL) && Fallen.of(victim) != null && !victim.level().getBlockState(head).isSuffocating(victim.level(), head)) return;
+        if (source.is(DamageTypes.IN_WALL) && lies(victim) && !headInBlock(victim)) return;
         boolean breathes = Bodies.of(victim) == Bodies.Kind.FLESH;
         if (breathes && (source.is(DamageTypes.DROWN) || source.is(DamageTypes.IN_WALL) || source.is(DamageTypes.CRAMMING) || source.is(DamageTypes.DRY_OUT))) {
             mark(victim, "vital.oxygen", share, 1);
