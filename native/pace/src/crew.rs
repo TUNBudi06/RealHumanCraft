@@ -2,7 +2,7 @@
 //! spare; what can wait goes to a single thread that steps back for everyone else.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use rayon::prelude::*;
@@ -46,6 +46,22 @@ pub fn together<T: Send>(jobs: &mut [T], least: usize, work: impl Fn(&mut T) + S
         Some(crew) => crew.install(|| jobs.par_iter_mut().for_each(work)),
         None => jobs.iter_mut().for_each(work),
     }
+}
+
+/// Begins `work` on a worker and returns at once; the answer is taken from the channel when it is needed.
+pub fn aside<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+    let (sender, answer) = channel();
+    let run = move || {
+        // Whoever waits learns of a panic from the closed channel.
+        if let Ok(done) = catch_unwind(AssertUnwindSafe(work)) {
+            drop(sender.send(done));
+        }
+    };
+    match crew() {
+        Some(crew) => crew.spawn(run),
+        None => run(),
+    }
+    answer
 }
 
 type Job = Box<dyn FnOnce() + Send>;

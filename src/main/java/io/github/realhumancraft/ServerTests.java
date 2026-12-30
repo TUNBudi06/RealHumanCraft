@@ -275,10 +275,16 @@ public final class ServerTests {
     }
 
     /** Ticks someone has to get along a course of twelve blocks, and most for its chunks to come alive first. */
-    private static final int ARRIVES = 300, LOADS = 1200;
+    static final int ARRIVES = 300, LOADS = 1200;
+
+    /** What Rust is about with a mob, for a failed test. */
+    static String where(net.minecraft.world.entity.monster.Zombie z) {
+        var b = RustAi.BRAINS.get(z);
+        return b == null ? "" : ", state " + b.state + " aim " + b.aim.subtract(z.position()) + " looked " + b.looked + " way " + RustAi.way(z).stream().map(p -> BlockPos.containing(p.subtract(z.position())).toShortString()).toList();
+    }
 
     /** A walker that enters a chunk before it is alive freezes there. */
-    private static boolean ticks(ServerLevel level, List<ChunkPos> chunks) {
+    static boolean ticks(ServerLevel level, List<ChunkPos> chunks) {
         if (chunks.stream().allMatch(c -> level.areEntitiesLoaded(c.toLong()) && level.isPositionEntityTicking(c.getWorldPosition()))) return true;
         // The test server ticks without a pause, so a limit in ticks is no time at all for the threads that load
         // chunks and their entities when the computer is busy. Give them some.
@@ -298,7 +304,7 @@ public final class ServerTests {
     }
 
     /** What lies across the way in each course, and how it is built around x 5. */
-    private static Map<String, BiConsumer<ServerLevel, BlockPos>> courses() {
+    static Map<String, BiConsumer<ServerLevel, BlockPos>> courses() {
         Map<String, BiConsumer<ServerLevel, BlockPos>> all = new LinkedHashMap<>();
         var stone = Blocks.STONE.defaultBlockState();
         var trapdoor = Blocks.OAK_TRAPDOOR.defaultBlockState();
@@ -362,7 +368,7 @@ public final class ServerTests {
     }
 
     /** Like {@link #fill}, but nothing reacts to its new neighbours: no door drops and no cactus breaks. */
-    private static void place(ServerLevel level, BlockPos from, int x, int y, int z, int x2, int y2, int z2, BlockState block) {
+    static void place(ServerLevel level, BlockPos from, int x, int y, int z, int x2, int y2, int z2, BlockState block) {
         for (var at : BlockPos.betweenClosed(from.offset(x, y, z), from.offset(x2, y2, z2))) level.setBlock(at, block, 18);
     }
 
@@ -432,13 +438,13 @@ public final class ServerTests {
      * Only the test's own chunks tick by themselves. These stay forced only as long as {@link #hold} is called: the
      * framework lets go of all forced chunks when a batch ends, which may be after the next one began.
      */
-    private static List<ChunkPos> forced(ServerLevel level, BlockPos from, BlockPos to) {
+    static List<ChunkPos> forced(ServerLevel level, BlockPos from, BlockPos to) {
         var chunks = ChunkPos.rangeClosed(new ChunkPos(from), new ChunkPos(to)).toList();
         hold(level, chunks);
         return chunks;
     }
 
-    private static void hold(ServerLevel level, List<ChunkPos> chunks) {
+    static void hold(ServerLevel level, List<ChunkPos> chunks) {
         chunks.forEach(c -> level.setChunkForced(c.x, c.z, true));
     }
 

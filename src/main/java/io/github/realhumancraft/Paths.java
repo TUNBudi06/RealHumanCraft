@@ -37,6 +37,8 @@ final class Paths {
 
     /** Towards the goal, by the game's own search or by Rust's, as set. */
     static void walk(PathfinderMob mob, Vec3 goal) {
+        // Who is Rust's altogether searches and walks there by itself.
+        if (RustAi.go(mob, goal)) return;
         if (!ServerConfig.RUST_PATHS.get() || !Engine.Part.MIND.ready()) {
             mob.getNavigation().moveTo(goal.x, goal.y, goal.z, 1);
             return;

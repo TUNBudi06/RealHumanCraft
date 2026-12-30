@@ -583,3 +583,14 @@ Pose dari `native/motion/src/perch.rs`, jalur badan dari `Perch.java`, tangan di
 | Duduk dan berdiri | 16 (sampai 30 kalau lemah atau sakit) | FPP + TPP | condong dulu, turun, mengendap; yang lemah menumpu tangan | `fight_sit`, `fight_sit_weak` |
 | Duduk di tepi atau anak tangga | terus | TPP | kaki menggantung dan berayun, atau kaki di anak bawah | `fight_sit_edge`, `fight_sit_stairs` |
 | Barang jatuh: berjungkir, memantul, rebah atau mengapung | 8 sesudah mendarat | FPP + TPP | ikut gerak entitas; rebah di permukaan di bawahnya; di air terombang | `own_drop_fall`, `own_drop_rest` |
+
+## AI Rust untuk zombie (tahap K3)
+
+Tidak ada pose baru: kaki, badan, dan kepala tetap digerakkan `MoveControl`, `LookControl`, dan `JumpControl` bawaan, jadi langkah mengikuti kecepatan seperti biasa. Yang baru hanya jalurnya (`native/mind/src/drive.rs` menunjuk sampai empat blok ke depan selama lurus dan datar).
+
+| Gerak | Dilihat | Isi | Film |
+|---|---|---|---|
+| Mengejar mengitari rintangan | TPP | lurus ke ujung tembok, berbelok di sudut tanpa sentakan; di dekat api unggun melambat karena terang | `fight_ai_round` |
+| Lewat pintu terbuka | TPP | masuk lurus lewat celah | `fight_ai_door` |
+| Naik tangga | TPP | naik dengan lompatan kecil bawaan per anak tangga | `fight_ai_stairs` |
+| Gerombolan lewat celah | TPP | berdesakan, saling memberi jalan | `fight_ai_horde` |

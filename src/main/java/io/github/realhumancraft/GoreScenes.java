@@ -92,6 +92,17 @@ final class GoreScenes {
         return new Scene("fight_" + name, ticks, all.toArray(String[]::new));
     }
 
+    /** Husks with their whole AI coming for the viewer over what {@code built} puts up, seen from the side and above. */
+    private static Scene mobs(String name, int ticks, int husks, int far, String... built) {
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR,
+                "fill ~-9 ~ ~-2 ~9 ~5 ~18 minecraft:air", "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with minecraft:air",
+                "summon armor_stand ~-10 ~6 ~7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,34f]}"));
+        all.addAll(List.of(built));
+        for (int i = 0; i < husks; i++) all.add(String.format(Locale.ROOT, "summon husk ~%.1f ~ ~%.1f {Silent:1b,CanPickUpLoot:0b}", husks == 1 ? 0 : i % 4 * 1.1 - 1.6, far + i / 4 * 1.0));
+        all.add(DevChecks.STRIKE + "w");
+        return new Scene("fight_ai_" + name, ticks, all.toArray(String[]::new));
+    }
+
     /** Up walls, off them and onto seats, seen from the side; whatever an earlier one built goes first. */
     private static Scene perch(String name, int ticks, double eyes, String words, String... before) {
         List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP,
@@ -125,6 +136,11 @@ final class GoreScenes {
     }
 
     static final List<Scene> ALL = List.of(
+            mobs("round", 90, 1, 15, "fill ~-1 ~ ~9 ~3 ~1 ~9 minecraft:stone_bricks", "fill ~-3 ~ ~5 ~0 ~ ~5 minecraft:oak_fence", "setblock ~2 ~ ~3 minecraft:campfire"),
+            mobs("door", 90, 1, 14, "fill ~-5 ~ ~6 ~5 ~1 ~6 minecraft:stone_bricks", "setblock ~ ~ ~6 minecraft:oak_door[facing=south,open=true,half=lower]", "setblock ~ ~1 ~6 minecraft:oak_door[facing=south,open=true,half=upper]"),
+            mobs("stairs", 90, 1, 8, "fill ~-2 ~ ~-1 ~2 ~2 ~1 minecraft:stone_bricks", "fill ~-2 ~ ~2 ~2 ~1 ~2 minecraft:stone_bricks", "fill ~-2 ~ ~3 ~2 ~ ~3 minecraft:stone_bricks",
+                    "fill ~-2 ~2 ~2 ~2 ~2 ~2 minecraft:stone_brick_stairs[facing=north]", "fill ~-2 ~1 ~3 ~2 ~1 ~3 minecraft:stone_brick_stairs[facing=north]", "fill ~-2 ~ ~4 ~2 ~ ~4 minecraft:stone_brick_stairs[facing=north]", "tp @s ~ ~3 ~"),
+            mobs("horde", 80, 12, 13, "fill ~-5 ~ ~7 ~-2 ~1 ~7 minecraft:stone_bricks", "fill ~1 ~ ~7 ~5 ~1 ~7 minecraft:stone_bricks"),
             moves("crouch", 50, "minecraft:air", "sneak w w w off"), moves("crouch_sword", 50, "minecraft:iron_sword", "sneak w w w off"), moves("crouch_look", 60, "minecraft:air", "look w sneak w w go w w off"), moves("creep", 66, "minecraft:air", "sneak w go w w w w w w off"), moves("crouch_half", 50, "minecraft:iron_sword", "stance w sneak w w off"),
             moves("crouch_stairs", 44, "minecraft:air", "sneak w w w off", "setblock ~ ~ ~ minecraft:stone_stairs[facing=east]", "tp @s ~ ~1.05 ~"),
             moves("crouch_hurt", 50, "minecraft:air", "sneak w w w off", "bodysim hit left_thigh blunt 30"),

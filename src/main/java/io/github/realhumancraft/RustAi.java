@@ -1,0 +1,567 @@
+package io.github.realhumancraft;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.targeting.TargetingConditions;
+import net.minecraft.world.entity.ai.util.LandRandomPos;
+import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.animal.Turtle;
+import net.minecraft.world.entity.monster.Drowned;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Mobs whose whole behaviour is Rust's (native/mind): their vanilla goals are taken out, this tells Rust where they are
+ * and want to go, and carries out what it says. The only kinds so far are of the zombie family that walks on land.
+ */
+public final class RustAi {
+    /** Must match native/mind/src/drive.rs and nav.rs. */
+    private static final int HEAD = 2, IN = 12, OUT = 6;
+    private static final int WET = 1, BLOCKED = 2, BREAKS = 4;
+    private static final int IDLE = 0, FOLLOW = 1, AT_DOOR = 2, ARRIVED = 3, FAILED = 4, NO_WAY = 5;
+    private static final int PASS = 0, SOLID = 1, TALL = 2, DOOR = 3, LOCKED = 4, OPEN = 5, CLIMB = 6, WATER = 7, LAVA = 8, HURT = 9, STAIR = 10;
+
+    /** Sections Rust keeps, 4 KB each, and how many new ones may go over in one tick. */
+    private static final int MOST_SECTIONS = 4096, SENT_PER_TICK = 48;
+    /** Blocks to a player within which a mob is walked every tick, and every few; beyond, rarely. */
+    private static final double NEAR = 32, MIDDLE = 64;
+    private static final int LOOKS = 10, HITS = 20, BREAKING = 240, FORGETS = 100;
+
+    static final class Brain {
+        final List<WrappedGoal> goals = new ArrayList<>(), targets = new ArrayList<>();
+        /** Where the mind, a horde or a whim sends it while it has nobody to chase. */
+        Vec3 order, lastGoal;
+        long orderUntil, seen, attacks;
+        int state = IDLE, hurtStamp, breaking, stomping;
+        Vec3 aim = Vec3.ZERO;
+        boolean jump;
+        BlockPos door, egg;
+        /** For the tests and the debug view. */
+        int asked, looked;
+    }
+
+    /** Every mob of a kind that could run on Rust, and those that do. */
+    private static final Set<Zombie> KNOWN_MOBS = new LinkedHashSet<>();
+    static final Map<Zombie, Brain> BRAINS = new LinkedHashMap<>();
+    /** Rust failed on these; they stay vanilla. */
+    private static final Set<UUID> BANNED = new HashSet<>();
+    static final Set<UUID> WATCHERS = new HashSet<>();
+
+    private record Section(int level, long at) {}
+
+    private static final LinkedHashMap<Section, Boolean> SENT = new LinkedHashMap<>(64, 0.75f, true);
+    private static final Map<net.minecraft.resources.ResourceKey<Level>, Integer> LEVELS = new HashMap<>();
+    private static final Map<BlockState, Byte> CLASSES = new IdentityHashMap<>();
+    private static final ByteBuffer BLOCKS = Engine.buffer(1024), POINTS = Engine.buffer(2 * 384);
+    private static ByteBuffer in = Engine.buffer(2 * 64 * IN), out = Engine.buffer(2 * 64 * OUT);
+    /** What the last tick took, and every mob at full detail wherever the players are, for the tests. */
+    static long nanos;
+    static boolean fullDetail;
+
+    static void clear() {
+        BRAINS.clear();
+        KNOWN_MOBS.clear();
+        BANNED.clear();
+        WATCHERS.clear();
+        forget();
+    }
+
+    private static void forget() {
+        SENT.clear();
+        LEVELS.clear();
+        if (Engine.isRust()) NativeEngine.aiForget(-1, 0, 0, 0);
+    }
+
+    /** Whether a kind has its behaviour written in Rust at all. */
+    static boolean written(EntityType<?> kind) {
+        return kind == EntityType.ZOMBIE || kind == EntityType.HUSK || kind == EntityType.ZOMBIE_VILLAGER;
+    }
+
+    static String id(EntityType<?> kind) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(kind).toString();
+    }
+
+    static void join(Entity e) {
+        if (e instanceof Zombie z && !(z instanceof Drowned) && !(z instanceof ZombifiedPiglin) && written(z.getType())) KNOWN_MOBS.add(z);
+    }
+
+    static boolean runs(Entity mob) {
+        return BRAINS.containsKey(mob);
+    }
+
+    private static boolean wants(Zombie z) {
+        return ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get() && Engine.Part.MIND.ready() && z.isAlive() && !z.isNoAi() && !z.isPassenger()
+                && !BANNED.contains(z.getUUID()) && ServerConfig.RUST_AI_KINDS.get().contains(id(z.getType()));
+    }
+
+    /** Hands every mob to the brain the settings name. Who has no goals at all was made to stand still, and stays so. */
+    static void sync() {
+        KNOWN_MOBS.removeIf(z -> {
+            // The second: a join that another mod called off.
+            if (z.isRemoved() || !z.isAlive() || !z.isAddedToLevel()) {
+                BRAINS.remove(z);
+                return true;
+            }
+            var brain = BRAINS.get(z);
+            if (!wants(z)) {
+                if (brain != null) release(z);
+            } else if (brain == null) {
+                if (!z.goalSelector.getAvailableGoals().isEmpty()) adopt(z);
+            } else strip(z, brain);
+            return false;
+        });
+    }
+
+    private static void adopt(Zombie z) {
+        var brain = new Brain();
+        brain.hurtStamp = z.getLastHurtByMobTimestamp();
+        var path = z.getNavigation().getPath();
+        if (path != null && !path.isDone()) order(brain, Vec3.atBottomCenterOf(path.getTarget()), z.level().getGameTime() + 200);
+        BRAINS.put(z, brain);
+        strip(z, brain);
+        z.getNavigation().stop();
+    }
+
+    /** Also what another mod adds later. */
+    private static void strip(Zombie z, Brain brain) {
+        if (!z.goalSelector.getAvailableGoals().isEmpty()) {
+            brain.goals.addAll(z.goalSelector.getAvailableGoals());
+            z.goalSelector.removeAllGoals(g -> true);
+        }
+        if (!z.targetSelector.getAvailableGoals().isEmpty()) {
+            brain.targets.addAll(z.targetSelector.getAvailableGoals());
+            z.targetSelector.removeAllGoals(g -> true);
+        }
+    }
+
+    /** Back to the game's own goals, with the same target, place and wounds. */
+    private static void release(Zombie z) {
+        var brain = BRAINS.remove(z);
+        if (brain == null) return;
+        brain.goals.forEach(g -> z.goalSelector.addGoal(g.getPriority(), g.getGoal()));
+        brain.targets.forEach(g -> z.targetSelector.addGoal(g.getPriority(), g.getGoal()));
+        if (brain.door != null) z.level().destroyBlockProgress(z.getId(), brain.door, -1);
+        z.setSpeed(0);
+        z.setZza(0);
+        z.setAggressive(false);
+    }
+
+    private static void fail(Zombie z, String why) {
+        BANNED.add(z.getUUID());
+        release(z);
+        RealHumanCraft.LOG.warn("Rust AI failed for {} at {}, it goes on with the game's own: {}", id(z.getType()), z.blockPosition(), why);
+    }
+
+    /** Sent there unless it has someone to chase; false if it is not Rust's to send. */
+    static boolean go(Entity mob, Vec3 to) {
+        var brain = BRAINS.get(mob);
+        if (brain == null) return false;
+        order(brain, to, mob.level().getGameTime() + 200);
+        return true;
+    }
+
+    private static void order(Brain brain, Vec3 to, long until) {
+        brain.order = to;
+        brain.orderUntil = until;
+        brain.egg = null;
+    }
+
+    /** Forgets where they were sent. */
+    static void calm() {
+        BRAINS.values().forEach(b -> b.order = null);
+    }
+
+    static void tick(MinecraftServer server) {
+        long start = System.nanoTime();
+        sync();
+        if (!BRAINS.isEmpty()) walk(server);
+        if (!WATCHERS.isEmpty()) show(server);
+        nanos = System.nanoTime() - start;
+    }
+
+    private record Due(Zombie z, Brain brain, double far) {}
+
+    private static void walk(MinecraftServer server) {
+        long now = server.overworld().getGameTime();
+        int tired = Cost.MIND.level;
+        List<Due> due = new ArrayList<>();
+        BRAINS.forEach((z, brain) -> {
+            double far = fullDetail ? 0 : Double.MAX_VALUE;
+            for (var p : ((ServerLevel) z.level()).players()) far = Math.min(far, p.distanceToSqr(z));
+            // Short of time, the far wait longer first.
+            int every = far <= NEAR * NEAR ? (tired >= 3 ? 2 : 1) : far <= MIDDLE * MIDDLE ? 3 + tired : 20 << tired;
+            if ((now + z.getId()) % every == 0 || brain.asked == 0) due.add(new Due(z, brain, far));
+        });
+        due.sort(Comparator.comparingDouble((Due d) -> d.far).thenComparingInt(d -> d.z.getId()));
+        if (due.size() > 2048) due.subList(2048, due.size()).clear();
+
+        int room = HEAD + due.size() * IN;
+        if (in.capacity() < room * 8) {
+            in = Engine.buffer(room * 4);
+            out = Engine.buffer(due.size() * OUT * 4);
+        }
+        var f = in.asDoubleBuffer();
+        f.put(now).put(due.size());
+        int[] budget = {SENT_PER_TICK};
+        for (var d : due) {
+            var z = d.z;
+            Vec3 goal = null;
+            try {
+                goal = decide(z, d.brain, now);
+                if (goal != null) see((ServerLevel) z.level(), z.position(), goal, budget);
+            } catch (RuntimeException e) {
+                RealHumanCraft.LOG.error("Rust AI", e);
+                BANNED.add(z.getUUID());
+            }
+            d.brain.lastGoal = goal;
+            d.brain.asked++;
+            var level = (ServerLevel) z.level();
+            boolean breaks = z.canBreakDoors() && level.getDifficulty() == Difficulty.HARD && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+            f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0))
+                    .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
+        }
+        int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
+        if (written != due.size() * OUT) {
+            Engine.Part.MIND.failed(written);
+            List.copyOf(BRAINS.keySet()).forEach(RustAi::release);
+            forget();
+            return;
+        }
+        var o = out.asDoubleBuffer();
+        for (int i = 0; i < due.size(); i++) {
+            var brain = due.get(i).brain;
+            int at = i * OUT;
+            brain.state = (int) o.get(at);
+            brain.aim = new Vec3(o.get(at + 1), o.get(at + 2), o.get(at + 3));
+            brain.jump = o.get(at + 4) > 0;
+            brain.looked = (int) o.get(at + 5);
+        }
+        for (var z : List.copyOf(BRAINS.keySet())) {
+            var brain = BRAINS.get(z);
+            try {
+                if (brain.state == FAILED || BANNED.contains(z.getUUID())) fail(z, "its path search");
+                else act(z, brain, now);
+            } catch (RuntimeException e) {
+                fail(z, e.toString());
+            }
+        }
+    }
+
+    private static boolean restrained(Zombie z) {
+        return Vitals.down(z) || Vitals.out(z) || z.hasData(Grapple.GIVEN) || z.hasData(Grapple.BOUND) || Grapple.occupied(z);
+    }
+
+    /** Where it wants to go, after looking around: someone to chase, where it was sent, or a whim. */
+    private static Vec3 decide(Zombie z, Brain brain, long now) {
+        if (restrained(z)) return null;
+        var level = (ServerLevel) z.level();
+        var target = z.getTarget();
+        double range = z.getAttributeValue(Attributes.FOLLOW_RANGE);
+        if (target != null && (!target.isAlive() || !z.canAttack(target) || target.level() != level || z.distanceToSqr(target) > range * range)) {
+            z.setTarget(target = null);
+        }
+        // Whoever strikes it is turned on, and those around who have nothing to do join in.
+        var by = z.getLastHurtByMob();
+        if (z.getLastHurtByMobTimestamp() != brain.hurtStamp) {
+            brain.hurtStamp = z.getLastHurtByMobTimestamp();
+            if (by != null && !(by instanceof Zombie) && z.canAttack(by)) {
+                z.setTarget(target = by);
+                brain.seen = now;
+                for (var other : BRAINS.keySet()) {
+                    if (other != z && other.level() == level && other.getTarget() == null && other.distanceToSqr(z) < range * range) other.setTarget(by);
+                }
+            }
+        }
+        if ((target == null || !(target instanceof net.minecraft.world.entity.player.Player)) && (now + z.getId()) % LOOKS == 0) {
+            var found = look(level, z, range, target == null);
+            if (found != null) {
+                z.setTarget(target = found);
+                brain.seen = now;
+            }
+        }
+        if (target != null) {
+            if (z.getSensing().hasLineOfSight(target)) brain.seen = now;
+            else if (now - brain.seen > FORGETS) {
+                order(brain, target.position(), now + 200);
+                z.setTarget(null);
+                return brain.order;
+            }
+            brain.order = null;
+            return target.position();
+        }
+        if (brain.order != null && now < brain.orderUntil) return brain.order;
+        brain.order = null;
+        brain.egg = null;
+        if (level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING) && (now + z.getId()) % 100 == 0) {
+            var egg = BlockPos.findClosestMatch(z.blockPosition(), 6, 3, at -> level.getBlockState(at).is(Blocks.TURTLE_EGG));
+            if (egg.isPresent()) {
+                order(brain, Vec3.atBottomCenterOf(egg.get()), now + 200);
+                brain.egg = egg.get();
+            }
+        }
+        if (brain.order == null && z.getRandom().nextInt(120) == 0 && !z.isInWater()) {
+            var to = LandRandomPos.getPos(z, 10, 7);
+            if (to != null) order(brain, to, now + 200);
+        }
+        return brain.order;
+    }
+
+    /** As the game's own: a player in sight first, then villagers, golems and hatchlings. */
+    private static LivingEntity look(ServerLevel level, Zombie z, double range, boolean any) {
+        var sight = TargetingConditions.forCombat().range(range);
+        var player = level.getNearestPlayer(sight, z, z.getX(), z.getEyeY(), z.getZ());
+        if (player != null || !any) return player;
+        var box = z.getBoundingBox().inflate(range, 4, range);
+        var through = TargetingConditions.forCombat().range(range).ignoreLineOfSight();
+        LivingEntity found = level.getNearestEntity(level.getEntitiesOfClass(AbstractVillager.class, box), through, z, z.getX(), z.getEyeY(), z.getZ());
+        if (found == null) found = level.getNearestEntity(level.getEntitiesOfClass(IronGolem.class, box), sight, z, z.getX(), z.getEyeY(), z.getZ());
+        if (found == null) found = level.getNearestEntity(level.getEntitiesOfClass(Turtle.class, box, t -> t.isBaby() && !t.isInWater()), sight, z, z.getX(), z.getEyeY(), z.getZ());
+        return found;
+    }
+
+    private static void act(Zombie z, Brain brain, long now) {
+        var level = (ServerLevel) z.level();
+        if (brain.state != AT_DOOR && brain.door != null) {
+            level.destroyBlockProgress(z.getId(), brain.door, -1);
+            brain.door = null;
+            brain.breaking = 0;
+        }
+        // A rope or a hand may be leading it by the game's own navigation.
+        if (restrained(z)) return;
+        if (!z.getNavigation().isDone()) z.getNavigation().stop();
+        var target = z.getTarget();
+        z.setAggressive(target != null);
+        if (brain.state == FOLLOW) {
+            double dx = brain.aim.x - z.getX(), dz = brain.aim.z - z.getZ();
+            if (dx * dx + dz * dz > 1e-5) z.getMoveControl().setWantedPosition(brain.aim.x, brain.aim.y, brain.aim.z, 1);
+            if (brain.jump) z.getJumpControl().jump();
+        } else if (brain.state == AT_DOOR) knock(level, z, brain, BlockPos.containing(brain.aim));
+        else if (brain.state == ARRIVED && target == null && brain.egg == null) brain.order = null;
+        if (brain.egg != null && z.position().distanceToSqr(Vec3.atBottomCenterOf(brain.egg)) < 2) stomp(level, z, brain);
+        if (target == null) return;
+        z.getLookControl().setLookAt(target, 30, 30);
+        if (now >= brain.attacks && z.isWithinMeleeAttackRange(target) && z.getSensing().hasLineOfSight(target)) {
+            brain.attacks = now + HITS;
+            z.swing(InteractionHand.MAIN_HAND);
+            z.doHurtTarget(target);
+        }
+    }
+
+    /** The game's rule for breaking doors: on hard, wooden ones, twelve seconds of banging. */
+    private static void knock(ServerLevel level, Zombie z, Brain brain, BlockPos at) {
+        var door = level.getBlockState(at);
+        if (!(door.getBlock() instanceof DoorBlock) || door.getValue(DoorBlock.OPEN)) return;
+        brain.door = at;
+        z.getLookControl().setLookAt(Vec3.atCenterOf(at));
+        if (z.getRandom().nextInt(20) == 0) {
+            level.levelEvent(1019, at, 0);
+            z.swing(InteractionHand.MAIN_HAND);
+        }
+        level.destroyBlockProgress(z.getId(), at, ++brain.breaking * 10 / BREAKING);
+        if (brain.breaking >= BREAKING && net.neoforged.neoforge.common.CommonHooks.canEntityDestroy(level, at, z)) {
+            level.removeBlock(at, false);
+            level.levelEvent(1021, at, 0);
+            level.levelEvent(2001, at, Block.getId(door));
+            brain.breaking = 0;
+        }
+    }
+
+    private static void stomp(ServerLevel level, Zombie z, Brain brain) {
+        if (!level.getBlockState(brain.egg).is(Blocks.TURTLE_EGG)) {
+            brain.egg = null;
+            brain.order = null;
+            return;
+        }
+        if (z.onGround() && z.getRandom().nextInt(6) == 0) z.getJumpControl().jump();
+        if (++brain.stomping >= 60) {
+            level.destroyBlock(brain.egg, false, z);
+            brain.stomping = 0;
+        }
+    }
+
+    // --- What Rust knows of the blocks ------------------------------------
+
+    private static int level(ServerLevel level) {
+        return LEVELS.computeIfAbsent(level.dimension(), k -> LEVELS.size());
+    }
+
+    /** Sends what is missing of the box around the way from here to there. */
+    private static void see(ServerLevel level, Vec3 from, Vec3 to, int[] budget) {
+        var near = new Vec3(Math.clamp(to.x, from.x - 48, from.x + 48), Math.clamp(to.y, from.y - 24, from.y + 24), Math.clamp(to.z, from.z - 48, from.z + 48));
+        var low = BlockPos.containing(Math.min(from.x, near.x) - 6, Math.min(from.y, near.y) - 5, Math.min(from.z, near.z) - 6);
+        var high = BlockPos.containing(Math.max(from.x, near.x) + 6, Math.max(from.y, near.y) + 4, Math.max(from.z, near.z) + 6);
+        int id = level(level);
+        for (int x = low.getX() >> 4; x <= high.getX() >> 4; x++) {
+            for (int z = low.getZ() >> 4; z <= high.getZ() >> 4; z++) {
+                for (int y = low.getY() >> 4; y <= high.getY() >> 4; y++) {
+                    var key = new Section(id, SectionPos.asLong(x, y, z));
+                    // Reading it also keeps it from being the next to go.
+                    if (SENT.get(key) != null || budget[0] <= 0) continue;
+                    var chunk = level.getChunkSource().getChunkNow(x, z);
+                    if (chunk == null) continue;
+                    budget[0]--;
+                    send(level, chunk, id, x, y, z);
+                    SENT.put(key, true);
+                    if (SENT.size() > MOST_SECTIONS) {
+                        var old = SENT.keySet().iterator().next();
+                        SENT.remove(old);
+                        NativeEngine.aiForget(old.level, SectionPos.x(old.at), SectionPos.y(old.at), SectionPos.z(old.at));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void send(ServerLevel level, net.minecraft.world.level.chunk.LevelChunk chunk, int id, int x, int y, int z) {
+        int index = chunk.getSectionIndexFromSectionY(y);
+        var section = index >= 0 && index < chunk.getSectionsCount() ? chunk.getSection(index) : null;
+        boolean air = section == null || section.hasOnlyAir();
+        var at = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < 4096; i++) {
+            byte kind = 0;
+            if (!air) {
+                var state = section.getBlockState(i & 15, i >> 8, i >> 4 & 15);
+                if (!state.isAir()) {
+                    at.set((x << 4) + (i & 15), (y << 4) + (i >> 8), (z << 4) + (i >> 4 & 15));
+                    kind = blockClass(level, at, state);
+                }
+            }
+            BLOCKS.put(i, kind);
+        }
+        // After a failure Rust has lost every block it was sent.
+        if (NativeEngine.aiSection(id, x, y, z, BLOCKS) < 0) forget();
+    }
+
+    /** shortcut: one class per state, though a few shapes differ a little from place to place. */
+    static byte blockClass(ServerLevel level, BlockPos at, BlockState state) {
+        var known = CLASSES.get(state);
+        if (known == null) CLASSES.put(state, known = classify(level, at, state));
+        return known;
+    }
+
+    /** The game's own path types tell what hurts, so blocks of other mods count too. */
+    private static final class Types extends WalkNodeEvaluator {
+        static PathType of(ServerLevel level, BlockPos at) {
+            return getPathTypeFromState(level, at);
+        }
+    }
+
+    private static byte classify(ServerLevel level, BlockPos at, BlockState state) {
+        var type = Types.of(level, at);
+        if (type == PathType.LAVA || state.getFluidState().is(FluidTags.LAVA)) return of(LAVA, 0);
+        if (type == PathType.DAMAGE_FIRE || type == PathType.DAMAGE_OTHER || type == PathType.DAMAGE_CAUTIOUS || type == PathType.POWDER_SNOW) return of(HURT, 0);
+        var shape = state.getCollisionShape(level, at);
+        boolean opens = state.hasProperty(BlockStateProperties.OPEN);
+        if (opens && state.getValue(BlockStateProperties.OPEN) && (state.is(BlockTags.DOORS) || state.is(BlockTags.TRAPDOORS) || state.is(BlockTags.FENCE_GATES))) return of(OPEN, 0);
+        if (state.is(BlockTags.DOORS)) return of(state.is(BlockTags.WOODEN_DOORS) ? DOOR : LOCKED, 8);
+        if (state.is(BlockTags.CLIMBABLE)) return of(CLIMB, 0);
+        if (shape.isEmpty()) return of(state.getFluidState().is(FluidTags.WATER) ? WATER : PASS, 0);
+        double top = shape.max(net.minecraft.core.Direction.Axis.Y);
+        if (top > 1) return of(TALL, 12);
+        return of(state.getBlock() instanceof StairBlock ? STAIR : SOLID, (int) Math.ceil(top * 8));
+    }
+
+    private static byte of(int kind, int eighths) {
+        return (byte) (kind << 4 | eighths);
+    }
+
+    /** Called for every block that changes on the server. */
+    public static void changed(ServerLevel level, BlockPos at, BlockState state) {
+        if (SENT.isEmpty()) return;
+        var id = LEVELS.get(level.dimension());
+        if (id == null || !SENT.containsKey(new Section(id, SectionPos.asLong(at))) || !level.getServer().isSameThread()) return;
+        if (NativeEngine.aiBlock(id, at.getX(), at.getY(), at.getZ(), blockClass(level, at, state) & 0xff) < 0) forget();
+    }
+
+    static void unload(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+        var id = LEVELS.get(level.dimension());
+        if (id == null) return;
+        for (int y = level.getMinSection(); y < level.getMaxSection(); y++) {
+            if (SENT.remove(new Section(id, SectionPos.asLong(chunk.x, y, chunk.z))) != null) NativeEngine.aiForget(id, chunk.x, y, chunk.z);
+        }
+    }
+
+    static int sections() {
+        return SENT.size();
+    }
+
+    // --- The view for operators --------------------------------------------
+
+    /** The way still ahead of a mob. */
+    static List<Vec3> way(Zombie z) {
+        int n = NativeEngine.aiPath(z.getId(), POINTS, 192);
+        List<Vec3> way = new ArrayList<>();
+        var f = POINTS.asDoubleBuffer();
+        for (int i = 0; i + 2 < n; i += 3) way.add(new Vec3(f.get(i), f.get(i + 1), f.get(i + 2)));
+        return way;
+    }
+
+    /** Ways as sparks, and in the bar above the items what the mob being looked at is about. */
+    private static void show(MinecraftServer server) {
+        if (server.getTickCount() % 5 != 0) return;
+        for (var id : WATCHERS) {
+            var player = server.getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            Zombie looked = null;
+            double best = 0.9;
+            for (var z : BRAINS.keySet()) {
+                if (z.level() != player.level() || z.distanceToSqr(player) > 32 * 32) continue;
+                for (var at : way(z)) player.serverLevel().sendParticles(player, ParticleTypes.END_ROD, false, at.x, at.y + 0.2, at.z, 1, 0, 0, 0, 0);
+                double facing = z.getEyePosition().subtract(player.getEyePosition()).normalize().dot(player.getViewVector(1));
+                if (facing > best) {
+                    best = facing;
+                    looked = z;
+                }
+            }
+            if (looked == null) continue;
+            var b = BRAINS.get(looked);
+            var target = looked.getTarget();
+            String goal = target != null ? "chase " + target.getName().getString() + (looked.getSensing().hasLineOfSight(target) ? " (seen)" : " (not seen)")
+                    : b.egg != null ? "egg" : b.order != null ? "go " + BlockPos.containing(b.order).toShortString() : "idle";
+            String state = new String[] {"stand", "walk", "door", "there", "failed", "no way"}[b.state];
+            player.displayClientMessage(Component.literal(goal + " | " + state + " | way " + way(looked).size() + ", searched " + b.looked
+                    + " | " + BRAINS.size() + " mobs " + nanos / 1000 + " us, " + SENT.size() + " sections"), true);
+        }
+    }
+
+    private RustAi() {}
+}

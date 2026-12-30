@@ -1,11 +1,14 @@
 //! What mobs decide: where to go and what to do there. Java tells what is around and carries it out.
 
+mod drive;
 mod group;
 mod melee;
+pub mod nav;
 mod path;
 pub mod tuning;
 mod zombie;
 
+pub use drive::{Drive, AI_HEAD, AI_IN, AI_OUT};
 pub use group::{horde, mood, Mood};
 pub use melee::{melee, FIGHTER, FIGHTER_OUT};
 pub use path::step;

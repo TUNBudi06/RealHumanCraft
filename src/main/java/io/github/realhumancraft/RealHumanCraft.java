@@ -239,6 +239,7 @@ public final class RealHumanCraft {
             Throws.clear();
             Grapple.clear();
             Clever.clear();
+            RustAi.clear();
             Pieces.clear();
             Net.clear();
             Vitals.clear();
@@ -311,9 +312,13 @@ public final class RealHumanCraft {
                 Grapple.gone(l);
             }
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Unload e) -> {
+            if (e.getLevel() instanceof ServerLevel level) RustAi.unload(level, e.getChunk().getPos());
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
             if (e.getLevel().isClientSide) return;
             Clever.join(e.getEntity());
+            RustAi.join(e.getEntity());
             if (e.getEntity() instanceof LivingEntity l) Grapple.settle(l);
         });
         NeoForge.EVENT_BUS.addListener(Dressing::onChange);

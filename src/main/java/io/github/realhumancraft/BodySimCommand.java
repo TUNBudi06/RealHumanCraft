@@ -45,8 +45,24 @@ import net.neoforged.fml.loading.FMLEnvironment;
 
 /** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | corpses clear | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | revive &lt;player&gt; | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
- * | record | devices | export | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
+ * | ai debug | ai &lt;mob&gt; rust|vanilla | record | devices | export | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
 final class BodySimCommand {
+    /** Switches a kind over at once; living mobs keep their target, place and wounds. */
+    static int ai(CommandSourceStack source, net.minecraft.world.entity.EntityType<?> kind, boolean rust) {
+        if (!RustAi.written(kind)) {
+            source.sendFailure(Component.translatable("realhumancraft.ai.unwritten", kind.getDescription()));
+            return 0;
+        }
+        var kinds = new java.util.ArrayList<String>(ServerConfig.RUST_AI_KINDS.get());
+        kinds.remove(RustAi.id(kind));
+        if (rust) kinds.add(RustAi.id(kind));
+        ServerConfig.RUST_AI_KINDS.set(kinds);
+        if (rust) ServerConfig.RUST_AI.set(true);
+        RustAi.sync();
+        source.sendSuccess(() -> Component.translatable("realhumancraft.ai.kind", kind.getDescription(), rust ? "Rust" : "vanilla", RustAi.BRAINS.size()), true);
+        return 1;
+    }
+
     static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
         dispatcher.register(literal("bodysim").requires(s -> s.hasPermission(2))
                 .then(literal("status").executes(c -> status(c.getSource())))
@@ -54,6 +70,16 @@ final class BodySimCommand {
                     costs(c.getSource().getServer()).forEach(line -> c.getSource().sendSuccess(() -> line, false));
                     return 1;
                 }))
+                .then(literal("ai")
+                        .then(literal("debug").executes(c -> {
+                            var id = c.getSource().getPlayerOrException().getUUID();
+                            boolean on = RustAi.WATCHERS.add(id) || !RustAi.WATCHERS.remove(id);
+                            c.getSource().sendSuccess(() -> Component.translatable("realhumancraft.ai.debug", on ? "on" : "off"), false);
+                            return 1;
+                        }))
+                        .then(argument("mob", ResourceArgument.resource(context, Registries.ENTITY_TYPE)).suggests(SuggestionProviders.SUMMONABLE_ENTITIES)
+                                .then(literal("rust").executes(c -> ai(c.getSource(), ResourceArgument.getSummonableEntityType(c, "mob").value(), true)))
+                                .then(literal("vanilla").executes(c -> ai(c.getSource(), ResourceArgument.getSummonableEntityType(c, "mob").value(), false)))))
                 .then(literal("bench").executes(c -> bench(c.getSource())))
                 .then(literal("record").executes(c -> record(c.getSource())))
                 .then(literal("devices").executes(c -> devices(c.getSource())))

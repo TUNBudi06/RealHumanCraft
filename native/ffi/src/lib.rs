@@ -375,6 +375,91 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyGait(env: 
     guarded(Part::Bodies, || rhc_motion::gait(floats_mut(&env, &buffer, rhc_motion::GAIT_IN)?)?.try_into().ok())
 }
 
+static DRIVE: Mutex<Option<rhc_mind::Drive>> = Mutex::new(None);
+
+fn drive(work: impl FnOnce(&mut rhc_mind::Drive) -> Option<jint>) -> jint {
+    let mut held = DRIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    let result = guarded(Part::Mind, || work(held.get_or_insert_with(Default::default)));
+    // After a panic what it holds may be half written: Java sends it all again.
+    if result == PANICKED {
+        *held = None;
+    }
+    result
+}
+
+/// One tick of the mobs Rust runs: rhc_mind::Drive::tick. Returns the numbers written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiTick(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    drive(|d| {
+        let input = doubles(&env, &input, used.try_into().ok()?)?;
+        d.tick(input, doubles_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
+/// The block classes of one chunk section, 4096 bytes.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiSection(
+    env: JNIEnv,
+    _: JClass,
+    level: jint,
+    x: jint,
+    y: jint,
+    z: jint,
+    blocks: JByteBuffer,
+) -> jint {
+    drive(|d| d.section((level, x, y, z), bytes(&env, &blocks, rhc_mind::nav::SECTION.try_into().ok()?)?).then_some(0))
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiBlock(
+    _: JNIEnv,
+    _: JClass,
+    level: jint,
+    x: jint,
+    y: jint,
+    z: jint,
+    class: jint,
+) -> jint {
+    drive(|d| {
+        d.changed(level, [x, y, z], class.try_into().ok()?);
+        Some(0)
+    })
+}
+
+/// Drops one section, or everything when the level is below zero.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiForget(_: JNIEnv, _: JClass, level: jint, x: jint, y: jint, z: jint) -> jint {
+    drive(|d| {
+        if level < 0 {
+            d.clear();
+        } else {
+            d.world.forget((level, x, y, z));
+        }
+        Some(0)
+    })
+}
+
+/// The way still ahead of one mob, three numbers a point. Returns the numbers written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiPath(env: JNIEnv, _: JClass, id: jint, output: JByteBuffer, room: jint) -> jint {
+    drive(|d| {
+        let out = doubles_mut(&env, &output, room.try_into().ok()?)?;
+        let mut written = 0;
+        for (point, out) in d.path(id).zip(out.chunks_exact_mut(3)) {
+            out.copy_from_slice(&point);
+            written += 3;
+        }
+        Some(written)
+    })
+}
+
 /// One think of every zombie: rhc_mind::think. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindThink(
@@ -856,6 +941,17 @@ fn bytes<'a>(env: &JNIEnv, buffer: &'a JByteBuffer, count: jint) -> Option<&'a [
 fn floats<'a>(env: &JNIEnv, buffer: &'a JByteBuffer, count: usize) -> Option<&'a [f32]> {
     // SAFETY: size and alignment are checked, and Java leaves its buffers alone during a call.
     checked(env, buffer, count).map(|p| unsafe { std::slice::from_raw_parts(p, count) })
+}
+
+fn doubles<'a>(env: &JNIEnv, buffer: &'a JByteBuffer, count: usize) -> Option<&'a [f64]> {
+    // SAFETY: as above.
+    checked(env, buffer, count).map(|p| unsafe { std::slice::from_raw_parts(p, count) })
+}
+
+#[allow(clippy::mut_from_ref)]
+fn doubles_mut<'a>(env: &JNIEnv, buffer: &'a JByteBuffer, count: usize) -> Option<&'a mut [f64]> {
+    // SAFETY: as above, and Java always passes separate buffers for input and output.
+    checked(env, buffer, count).map(|p| unsafe { std::slice::from_raw_parts_mut(p, count) })
 }
 
 #[allow(clippy::mut_from_ref)]

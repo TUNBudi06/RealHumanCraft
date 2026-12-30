@@ -98,6 +98,7 @@ final class Undead {
         NOISES.clear();
         STOOD.clear();
         Paths.HEADING.clear();
+        RustAi.calm();
     }
 
     /** Explosions, and later gunshots, draw them from far off. */
@@ -192,6 +193,7 @@ final class Undead {
         struggle(now);
         tellGripped();
         Paths.tick();
+        RustAi.tick(server);
         if (server.getTickCount() % EVERY != 0) return;
         wash(now);
         NOISES.removeIf(n -> n.until < now);
@@ -246,7 +248,9 @@ final class Undead {
                 if (level.getBrightness(LightLayer.BLOCK, at) > 0 || level.isDay() && level.canSeeSky(at) || !level.getFluidState(at.below()).isEmpty()) continue;
                 var z = EntityType.ZOMBIE.spawn(level, at, MobSpawnType.EVENT);
                 if (z == null) continue;
-                z.getNavigation().moveTo(player.getX(), player.getY(), player.getZ(), 1);
+                // Rust takes it over in this tick.
+                RustAi.sync();
+                if (!RustAi.go(z, player.position())) z.getNavigation().moveTo(player.getX(), player.getY(), player.getZ(), 1);
                 made++;
             }
         }
@@ -358,7 +362,7 @@ final class Undead {
     }
 
     private static void think(ServerLevel level, long now) {
-        var zombies = level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Zombie.class), z -> z.isAlive() && !z.isNoAi() && !z.goalSelector.getAvailableGoals().isEmpty());
+        var zombies = level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Zombie.class), z -> z.isAlive() && !z.isNoAi() && (!z.goalSelector.getAvailableGoals().isEmpty() || RustAi.runs(z)));
         if (zombies.isEmpty()) return;
         List<LivingEntity> targets = new ArrayList<>();
         for (var p : level.players()) if (p.isAlive() && !p.isCreative() && !p.isSpectator()) targets.add(p);
