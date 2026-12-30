@@ -1,4 +1,4 @@
-//! How skeletons, creepers, spiders, illagers and witches go about a fight: where to stand, when to draw, swell or leap. What a mob has to
+//! How skeletons, creepers, spiders, illagers, witches, the drowned and the fliers go about a fight: where to stand, when to draw, swell or leap. What a mob has to
 //! remember goes to Java and comes back with the next call, so nothing is kept here.
 
 use crate::drive::{corner, wide, Drive};
@@ -16,6 +16,11 @@ const SPIDER: f64 = 2.0;
 const PILLAGER: f64 = 3.0;
 const VINDICATOR: f64 = 4.0;
 const WITCH: f64 = 5.0;
+const THROWER: f64 = 6.0;
+const PHANTOM: f64 = 7.0;
+const BLAZE: f64 = 8.0;
+const GHAST: f64 = 9.0;
+const VEX: f64 = 10.0;
 
 const TARGET: u32 = 1;
 const SEES: u32 = 2;
@@ -37,6 +42,8 @@ const PASSIVE: f64 = 0.0;
 const WALK: f64 = 1.0;
 const STEP_TO: f64 = 2.0;
 const STAND: f64 = 3.0;
+/// To a point through the air, without a way.
+const FLY: f64 = 4.0;
 
 const DRAW: f64 = 1.0;
 const SHOOT: f64 = 2.0;
@@ -44,6 +51,7 @@ const LOWER: f64 = 3.0;
 const SWELL: f64 = 4.0;
 const SHRINK: f64 = 5.0;
 const LEAP: f64 = 6.0;
+const CHARGE: f64 = 7.0;
 
 /// Closer than this an archer backs off, farther than the other it comes on.
 const TOO_NEAR: f64 = 6.0;
@@ -141,7 +149,7 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
     let (foe, yaw, flags) = ([row[8], row[9], row[10]], row[11].to_radians(), row[12] as u32);
     let (threat, draw, interval, memory) = ([row[13], row[14], row[15]], row[16], row[17], &row[18..23]);
     out.copy_from_slice(&[PASSIVE, at[0], at[1], at[2], 1.0, 0.0, memory[0], memory[1], memory[2], memory[3], memory[4]]);
-    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: false, breaks: false, wide: wide(width), climbs: false, dry: false };
+    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: false, breaks: false, wide: wide(width), climbs: false, dry: false, flies: false, dives: false };
     let who = Who { ground: Ground::new(&drive.world, walker), at, wide: walker.wide };
     let set = |out: &mut [f64], mode: f64, p: P, speed: f64| out[..5].copy_from_slice(&[mode, p[0], p[1], p[2], speed]);
     let dist = (at[0] - foe[0]).hypot(at[2] - foe[2]).hypot(at[1] - foe[1]);
@@ -154,6 +162,129 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
         let [x, z] = away(foe);
         -yaw.sin() * x + yaw.cos() * z
     };
+
+    // A number that differs from mob to mob and tick to tick, the same on every run.
+    let chance = |n: i64| ((now as i64).wrapping_mul(31).wrapping_add(id.wrapping_mul(7919)).wrapping_mul(2_654_435_761) >> 16).rem_euclid(n);
+    let sees = flags & SEES != 0;
+    let toward = {
+        let [x, z] = away(foe);
+        [-x, -z]
+    };
+    match kind {
+        PHANTOM => {
+            // Memory: 1 while it swoops, how far round it is, when it swoops next. `threat` is what it circles.
+            let (mut swoop, mut angle, mut next) = (memory[0], memory[1], memory[2]);
+            if next == 0.0 {
+                next = now + 200.0;
+            }
+            if flags & TARGET == 0 || flags & THREAT != 0 {
+                swoop = 0.0;
+            } else if swoop == 0.0 && now >= next {
+                swoop = 1.0;
+                next = now + (8 + chance(4)) as f64 * 20.0;
+            }
+            let radius = 5.0 + ((id + now as i64 / 400) % 11) as f64;
+            let height = -4.0 + ((id + now as i64 / 600) % 9) as f64 - 4.0;
+            let turn = if id % 2 == 0 { 1.0 } else { -1.0 };
+            let round = |angle: f64| [threat[0] + radius * angle.cos(), threat[1] + height, threat[2] + radius * angle.sin()];
+            if swoop == 0.0 && (at[0] - round(angle)[0]).hypot(at[1] - round(angle)[1]).hypot(at[2] - round(angle)[2]) < 2.0 {
+                angle += turn * 15.0_f64.to_radians();
+            }
+            let to = if swoop == 0.0 { round(angle) } else { [foe[0], foe[1] + 0.9, foe[2]] };
+            set(out, FLY, to, 1.0);
+            out[6..9].copy_from_slice(&[swoop, angle, next]);
+            return;
+        }
+        VEX => {
+            // Memory: 1 while it charges, where it drifts to, when it does either next. `threat` is where it was called to.
+            let charging = flags & TARGET != 0 && (memory[0] > 0.0 || now >= memory[4] && chance(7) == 0 && dist > 2.0);
+            let mut spot = [memory[1], memory[2], memory[3]];
+            if charging {
+                out[6] = 1.0;
+                set(out, FLY, eyes(foe), 1.0);
+                return;
+            }
+            out[6] = 0.0;
+            if spot == [0.0; 3] || chance(20) == 0 {
+                spot = [threat[0] + (chance(15) - 7) as f64, threat[1] + (chance(11) - 5) as f64, threat[2] + (chance(13) - 6) as f64];
+            }
+            out[7..10].copy_from_slice(&spot);
+            set(out, FLY, spot, 0.25);
+            return;
+        }
+        GHAST => {
+            // Memory: its charge; the game's counting: a cry at 10, a fireball at 20, then a rest.
+            let mut charge = memory[0];
+            if flags & TARGET != 0 && sees && dist < 64.0 {
+                charge += 1.0;
+                if charge == 10.0 {
+                    out[5] = CHARGE;
+                } else if charge >= 20.0 {
+                    out[5] = SHOOT;
+                    charge = -40.0;
+                }
+            } else if charge > 0.0 {
+                charge -= 1.0;
+            }
+            out[6] = charge;
+            return;
+        }
+        BLAZE => {
+            // Memory: when the next thing happens and how far into the volley it is.
+            if flags & TARGET == 0 {
+                out[5] = SHRINK;
+                out[7] = 0.0;
+                return;
+            }
+            if dist < 2.0 {
+                set(out, WALK, foe, 1.0);
+                return;
+            }
+            if !sees || dist > interval {
+                set(out, WALK, foe, 1.0);
+                return;
+            }
+            match who.step(away(foe), &[0.0, 45.0, -45.0]).filter(|_| dist < TOO_NEAR) {
+                Some(d) => set(out, STEP_TO, d, 0.8),
+                None => set(out, STAND, at, 1.0),
+            }
+            if now >= memory[0] {
+                let step = memory[1] + 1.0;
+                let (wait, deed, step) = match step as i32 {
+                    1 => (60.0, CHARGE, step),
+                    2..=4 => (6.0, SHOOT, step),
+                    _ => (100.0, SHRINK, 0.0),
+                };
+                out[5] = deed;
+                out[6] = now + wait;
+                out[7] = step;
+            }
+            return;
+        }
+        THROWER => {
+            if flags & TARGET == 0 || flags & BOW == 0 {
+                if draw >= 0.0 {
+                    out[5] = LOWER;
+                }
+                return;
+            }
+            if draw >= DRAWN / 2.0 && sees {
+                out[5] = SHOOT;
+                out[6] = now + 30.0;
+            } else if draw < 0.0 && now >= memory[0] && sees && dist <= 10.0 {
+                out[5] = DRAW;
+            }
+            if !sees || dist > 10.0 {
+                set(out, WALK, foe, 1.0);
+            } else if let Some(d) = who.step(away(foe), &[0.0, 45.0, -45.0]).filter(|_| dist < 5.0) {
+                set(out, STEP_TO, d, 1.0);
+            } else {
+                set(out, STAND, at, 1.0);
+            }
+            return;
+        }
+        _ => {}
+    }
 
     if flags & THREAT != 0 {
         if let Some(d) = who.step(away(threat), &[0.0, 45.0, -45.0, 90.0, -90.0]) {
@@ -180,7 +311,6 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
         }
         return;
     }
-    let sees = flags & SEES != 0;
     match kind {
         ARCHER => {
             if flags & (BOW | HURT_ARM) != BOW {
@@ -204,10 +334,6 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
                 out[5] = DRAW;
             }
             let side = if ((now as i64) / 40 + id) % 2 == 0 { 90.0 } else { -90.0 };
-            let toward = {
-                let [x, z] = away(foe);
-                [-x, -z]
-            };
             if dist < TOO_NEAR && sees {
                 match who.step(away(foe), &[0.0, 45.0, -45.0, 90.0, -90.0]) {
                     Some(d) => set(out, STEP_TO, d, 1.0),

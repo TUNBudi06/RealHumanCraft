@@ -20,6 +20,9 @@ pub const BREAKS: u32 = 4;
 pub const SWIMS: u32 = 8;
 pub const CLIMBS: u32 = 16;
 pub const DRY: u32 = 32;
+/// Flies; swims through water and walks on land.
+const FLIES: u32 = 64;
+const DIVES: u32 = 128;
 
 /// Stand still; walk to the point; break the door at the point; there; something failed; as near as it can get.
 pub const IDLE: f64 = 0.0;
@@ -146,7 +149,7 @@ fn read(row: &[f64]) -> Option<Ask> {
 }
 
 fn walker(ask: &Ask) -> Walker {
-    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0 }
+    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0, flies: ask.flags & FLIES != 0, dives: ask.flags & DIVES != 0 }
 }
 
 impl Drive {
@@ -277,6 +280,8 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
     }
     let Some(goal) = ask.goal else { return stay };
     let wet = ask.flags & WET != 0;
+    // Off the ground, height is steered like the rest.
+    let deep = ask.flags & FLIES != 0 || ask.flags & DIVES != 0 && wet;
     // Past every node that is reached, or that the next one is nearer than.
     // A wide body has less to spare on either side.
     let near = if ask.width > 1.0 { 0.2 } else { (0.2 + ask.width * 0.25).min(0.45) };
@@ -287,7 +292,7 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
         let passed = mob.path.get(mob.at + 1).is_some_and(|next| {
             next.floor == node.floor && flat(ask.at, middle(next, wide)) < flat(middle(node, wide), middle(next, wide)) - 0.25
         });
-        let level = (ask.at[1] - node.floor).abs() < if wet { 0.9 } else { 0.55 };
+        let level = (ask.at[1] - node.floor).abs() < if wet || deep { 0.9 } else { 0.55 };
         if !(level && (here < near || passed)) {
             break;
         }
@@ -317,6 +322,13 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
             mob.moved = now;
             return (AT_DOOR, [f64::from(x), f64::from(y), f64::from(z)], 0.0);
         }
+    }
+    if deep {
+        let mut to = mob.at;
+        while to + 1 < mob.path.len() && to + 1 < mob.at + AHEAD && clear_line(ground, ask, middle(&mob.path[to + 1], wide)) {
+            to += 1;
+        }
+        return (FOLLOW, middle(&mob.path[to], wide), 0.0);
     }
     // Head for the farthest step that can be walked to in a straight line.
     let mut to = mob.at;
@@ -393,12 +405,36 @@ fn straight(ground: &Ground, ask: &Ask, node: &Node) -> bool {
     let to = middle(node, wide(ask.width));
     let half = ask.width / 2.0 + 0.05;
     let steps = (flat(ask.at, to) * 4.0).ceil() as usize;
+    // The samples fall into few cells; each is looked at once.
+    let mut good = [[i32::MIN; 3]; 8];
+    let mut next = 0;
     (0..=steps).all(|i| {
         let t = i as f64 / steps.max(1) as f64;
         let (x, z) = (ask.at[0] + (to[0] - ask.at[0]) * t, ask.at[2] + (to[2] - ask.at[2]) * t);
         [-half, 0.0, half].iter().flat_map(|dx| [-half, 0.0, half].map(|dz| (dx, dz))).all(|(dx, dz)| {
             let at = cell([x + dx, ask.at[1], z + dz]);
-            ground.stand(at).is_some_and(|f| (f - node.floor).abs() < 0.05) && !ground.deep(at)
+            if good.contains(&at) {
+                return true;
+            }
+            let fits = ground.stand(at).is_some_and(|f| (f - node.floor).abs() < 0.05) && !ground.deep(at);
+            if fits {
+                good[next % good.len()] = at;
+                next += 1;
+            }
+            fits
+        })
+    })
+}
+
+/// Whether the body could go straight there through air or water.
+fn clear_line(ground: &Ground, ask: &Ask, to: [f64; 3]) -> bool {
+    let half = ask.width / 2.0;
+    let d = [to[0] - ask.at[0], to[1] - ask.at[1], to[2] - ask.at[2]];
+    let steps = ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() * 4.0).ceil() as usize;
+    (1..=steps).all(|i| {
+        let t = i as f64 / steps as f64;
+        [-half, half].iter().all(|dx| {
+            [-half, half].iter().all(|dz| ground.floor(cell([ask.at[0] + d[0] * t + dx * 0.95, ask.at[1] + d[1] * t, ask.at[2] + d[2] * t + dz * 0.95])).is_some())
         })
     })
 }

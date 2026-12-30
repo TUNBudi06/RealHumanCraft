@@ -51,7 +51,7 @@ public final class AiTests {
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
 
     /** A stone trough from x -2 to 12 and z -4 to 4, its floor at y -1. */
-    private record Arena(ServerLevel level, BlockPos from, List<ChunkPos> chunks) {
+    private record Arena(ServerLevel level, BlockPos from, List<ChunkPos> chunks, List<Mob> mobs) {
         static Arena build(GameTestHelper test, BiConsumer<ServerLevel, BlockPos> course) {
             var level = test.getLevel();
             var from = test.absolutePos(new BlockPos(1, 80, 1));
@@ -60,7 +60,7 @@ public final class AiTests {
             place(level, from, -2, 0, -4, 12, 2, 4, STONE);
             place(level, from, -1, 0, -3, 11, 2, 3, Blocks.AIR.defaultBlockState());
             course.accept(level, from);
-            return new Arena(level, from, chunks);
+            return new Arena(level, from, chunks, new java.util.ArrayList<>());
         }
 
         Vec3 at(int x, int y, int z) {
@@ -79,6 +79,8 @@ public final class AiTests {
                 done[0] = true;
                 RustAi.fullDetail = false;
                 level.getEntities((net.minecraft.world.entity.Entity) null, net.minecraft.world.phys.AABB.encapsulatingFullBlocks(from.offset(-2, -5, -4), from.offset(12, 4, 4)), e -> true).forEach(net.minecraft.world.entity.Entity::discard);
+                // The next test stands here at once: whoever flew off, and what they shot, must not reach it.
+                level.getEntities((net.minecraft.world.entity.Entity) null, new AABB(from).inflate(48), e -> e instanceof Mob m && mobs.contains(m) || e instanceof net.minecraft.world.entity.projectile.Projectile shot && mobs.contains(shot.getOwner())).forEach(net.minecraft.world.entity.Entity::discard);
                 place(level, from, -2, -6, -4, 12, 4, 4, Blocks.AIR.defaultBlockState());
                 chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
                 end.run();
@@ -94,6 +96,7 @@ public final class AiTests {
         <T extends Mob> T mob(GameTestHelper test, EntityType<T> type, int x, int z) {
             var mob = test.spawn(type, 1, 1, 1);
             mob.setPos(at(x, 0, z));
+            mobs.add(mob);
             mob.setCanPickUpLoot(false);
             if (type != EntityType.HUSK) mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
             mob.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(0.1);
@@ -151,7 +154,8 @@ public final class AiTests {
         all.putAll(more());
         all.forEach((name, course) -> tests.add(function(name.toLowerCase(java.util.Locale.ROOT) + "byrustai", true, test -> arrives(test, course, EntityType.HUSK, true))));
         for (var type : new EntityType<?>[] {EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER,
-                EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN}) {
+                EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN,
+                EntityType.DROWNED, EntityType.SILVERFISH, EntityType.ENDERMITE, EntityType.BLAZE}) {
             @SuppressWarnings("unchecked")
             var kind = (EntityType<? extends Mob>) type;
             all.forEach((name, course) -> {
@@ -203,16 +207,24 @@ public final class AiTests {
         var goal = arena.at(10, 0, 0);
         String[] end = {""};
         boolean[] passed = {false};
+        // An idle silverfish may creep into the stone, as the game's own, while the chunks are still loading: it has somewhere to be.
+        boolean[] sent = {false};
+        if (rust && type == EntityType.SILVERFISH) test.onEachTick(() -> {
+            if (sent[0] || !husk.isAlive()) return;
+            RustAi.sync();
+            RustAi.go(husk, husk.position());
+        });
         arena.run(test, tick -> {
             // One tick for it to be taken over.
             if (tick < 3) return false;
             if (rust) onlyRust(test, husk);
             boolean arrived = husk.position().distanceTo(goal) < 1.4;
+            sent[0] = true;
             if (rust) RustAi.go(husk, goal);
             else if (tick % 5 == 0) husk.getNavigation().moveTo(goal.x, goal.y, goal.z, 1);
             if (!arrived && unhurt(husk) && tick < ARRIVES) return false;
             passed[0] = arrived && unhurt(husk);
-            end[0] = "at " + husk.position().subtract(arena.at(0, 0, 0)) + " after " + tick + " ticks, unhurt " + unhurt(husk) + ServerTests.where(husk);
+            end[0] = "at " + husk.position().subtract(arena.at(0, 0, 0)) + " after " + tick + " ticks, unhurt " + unhurt(husk) + " health " + husk.getHealth() + "/" + husk.getMaxHealth() + " fire " + husk.getRemainingFireTicks() + " by " + (husk.getLastDamageSource() == null ? null : husk.getLastDamageSource().getMsgId()) + ServerTests.where(husk);
             return true;
         }, () -> {
             test.assertTrue(passed[0], end[0]);
@@ -369,7 +381,8 @@ public final class AiTests {
     }
 
     private static final EntityType<?>[] MORE = {EntityType.SKELETON, EntityType.STRAY, EntityType.BOGGED, EntityType.WITHER_SKELETON, EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER,
-            EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN, EntityType.IRON_GOLEM};
+            EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.WITCH, EntityType.ENDERMAN, EntityType.IRON_GOLEM,
+            EntityType.DROWNED, EntityType.PHANTOM, EntityType.BLAZE, EntityType.GHAST, EntityType.VEX, EntityType.SLIME, EntityType.MAGMA_CUBE, EntityType.SILVERFISH, EntityType.ENDERMITE};
 
     private static int arrows(Arena arena) {
         return arena.level.getEntitiesOfClass(AbstractArrow.class, new AABB(arena.at(-2, -2, -4), arena.at(12, 4, 4)), a -> true).size();
@@ -613,7 +626,7 @@ public final class AiTests {
         for (int i = 0; i < MORE.length; i++) {
             @SuppressWarnings("unchecked")
             var type = (EntityType<? extends Mob>) MORE[i];
-            mobs.add(arena.mob(test, type, i, i % 3 - 1));
+            mobs.add(arena.mob(test, type, i % 11, i % 3 - 1));
         }
         arena.until(test, 10, tick -> {
             if (tick < 5) return false;
@@ -639,6 +652,165 @@ public final class AiTests {
             test.assertTrue(moved, "an old choice was lost");
             return true;
         }, () -> "did not switch");
+    }
+
+    // --- The drowned, the fliers, the hoppers --------------------------------
+
+    /** Forces a wide square about an arena, for those who fly out of it; to be let go of by the caller. */
+    private static List<ChunkPos> wide(Arena arena) {
+        return forced(arena.level, arena.from.offset(-32, 0, -32), arena.from.offset(40, 0, 32));
+    }
+
+    private static <T extends net.minecraft.world.entity.Entity> int seen(Arena arena, Class<T> kind, java.util.Set<Integer> ids) {
+        arena.level.getEntitiesOfClass(kind, new net.minecraft.world.phys.AABB(arena.from).inflate(24)).forEach(e -> ids.add(e.getId()));
+        return ids.size();
+    }
+
+    /** A wall across a pool with a hole near its floor: only a way through the water gets past it. */
+    @GameTest(template = "empty", batch = "adrownedswimsthroughagapandout", timeoutTicks = 1600)
+    public static void aDrownedSwimsThroughAGapAndOut(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {
+            place(level, from, 2, -4, -3, 8, -1, 3, Blocks.WATER.defaultBlockState());
+            place(level, from, 5, -4, -3, 5, 2, 3, STONE);
+            place(level, from, 5, -4, 1, 5, -2, 1, Blocks.WATER.defaultBlockState());
+        });
+        var drowned = fighter(test, arena, EntityType.DROWNED, 3, -2);
+        drowned.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(32);
+        // To the floor of the pool, or it would only fall in.
+        drowned.setPos(arena.at(3, -4, -2));
+        var foe = arena.foe(test, 10, 0);
+        arena.until(test, 900, tick -> {
+            drowned.setTarget(foe);
+            if (tick == 3) onlyRust(test, drowned);
+            return drowned.distanceTo(foe) < 2;
+        }, () -> "did not come, at " + drowned.position().subtract(arena.at(0, 0, 0)) + " swims " + drowned.isSwimming() + ServerTests.where(drowned));
+    }
+
+    @GameTest(template = "empty", batch = "adrownedthrowsfromadistance", timeoutTicks = 1600)
+    public static void aDrownedThrowsFromADistance(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var drowned = armed(test, arena, EntityType.DROWNED, 6, 0, Items.TRIDENT);
+        var foe = arena.foe(test, 9, 0);
+        var thrown = new java.util.HashSet<Integer>();
+        arena.until(test, 300, tick -> {
+            drowned.setTarget(foe);
+            return seen(arena, net.minecraft.world.entity.projectile.ThrownTrident.class, thrown) >= 2 && drowned.distanceTo(foe) > 4.5;
+        }, () -> "thrown " + thrown.size() + ", distance " + drowned.distanceTo(foe));
+    }
+
+    @GameTest(template = "empty", batch = "aphantomcirclesandswoops", timeoutTicks = 1600)
+    public static void aPhantomCirclesAndSwoops(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var chunks = wide(arena);
+        var phantom = arena.mob(test, EntityType.PHANTOM, 2, 0);
+        phantom.setPos(arena.at(2, 12, 0));
+        // Phantoms burn by day whatever they wear.
+        phantom.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, -1));
+        var foe = arena.foe(test, 6, 0);
+        double[] high = {0};
+        arena.until(test, 900, tick -> {
+            hold(arena.level, chunks);
+            phantom.setTarget(foe);
+            if (tick == 3) onlyRust(test, phantom);
+            high[0] = Math.max(high[0], phantom.getY() - foe.getY());
+            boolean done = high[0] > 10 && foe.getLastHurtByMob() == phantom;
+            if (done || tick >= 899) chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
+            return done;
+        }, () -> "height " + high[0] + ", struck " + foe.getLastHurtByMob() + ", at " + phantom.position().subtract(foe.position()) + " alive " + phantom.isAlive() + " rust " + RustAi.runs(phantom));
+    }
+
+    @GameTest(template = "empty", batch = "ablazeloosesvolleysfromadistance", timeoutTicks = 1600)
+    public static void aBlazeLoosesVolleysFromADistance(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var blaze = fighter(test, arena, EntityType.BLAZE, 1, 0);
+        var foe = arena.foe(test, 9, 0);
+        var balls = new java.util.HashSet<Integer>();
+        arena.until(test, 400, tick -> {
+            blaze.setTarget(foe);
+            if (tick == 3) onlyRust(test, blaze);
+            return seen(arena, net.minecraft.world.entity.projectile.SmallFireball.class, balls) >= 3 && blaze.distanceTo(foe) > 5;
+        }, () -> "fireballs " + balls.size() + ", distance " + blaze.distanceTo(foe));
+    }
+
+    @GameTest(template = "empty", batch = "aghastdriftsandfires", timeoutTicks = 1600)
+    public static void aGhastDriftsAndFires(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var chunks = wide(arena);
+        var ghast = arena.mob(test, EntityType.GHAST, 0, 0);
+        ghast.setPos(arena.at(-8, 3, 0));
+        ghast.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(64);
+        var foe = arena.foe(test, 9, 0);
+        var start = ghast.position();
+        var balls = new java.util.HashSet<Integer>();
+        double[] drifted = {0};
+        arena.until(test, 600, tick -> {
+            hold(arena.level, chunks);
+            ghast.setTarget(foe);
+            // Its drifting has no bounds; far off or under the floor it sees nobody.
+            if (ghast.position().distanceTo(start) > 8) ghast.setPos(start);
+            if (tick == 3) onlyRust(test, ghast);
+            drifted[0] = Math.max(drifted[0], ghast.position().distanceTo(start));
+            boolean done = seen(arena, net.minecraft.world.entity.projectile.LargeFireball.class, balls) > 0 && drifted[0] > 1;
+            if (done || tick >= 599) {
+                chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
+                ghast.discard();
+            }
+            return done;
+        }, () -> "fireballs " + balls.size() + ", drifted " + drifted[0] + ServerTests.where(ghast));
+    }
+
+    @GameTest(template = "empty", batch = "avexcharges", timeoutTicks = 1600)
+    public static void aVexCharges(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 4, 0, -3, 4, 2, 3, STONE));
+        // It drifts several blocks about where it was called, past the arena's own chunks.
+        var chunks = wide(arena);
+        var vex = fighter(test, arena, EntityType.VEX, 1, 0);
+        var foe = arena.foe(test, 8, 0);
+        arena.until(test, 400, tick -> {
+            hold(arena.level, chunks);
+            vex.setTarget(foe);
+            if (tick == 3) onlyRust(test, vex);
+            boolean done = foe.getLastHurtByMob() == vex;
+            if (done || tick >= 399) chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
+            return done;
+        }, () -> "did not strike through the wall, at " + vex.position().subtract(foe.position()) + " charging " + vex.isCharging() + " alive " + vex.isAlive()
+                + " brain " + (RustAi.runs(vex) ? java.util.Arrays.toString(RustAi.BRAINS.get(vex).memory) : "not Rust's"));
+    }
+
+    @GameTest(template = "empty", batch = "aslimehopstoitsprey", timeoutTicks = 1600)
+    public static void aSlimeHopsToItsPrey(GameTestHelper test) {
+        hops(test, EntityType.SLIME);
+    }
+
+    @GameTest(template = "empty", batch = "amagmacubehopstoitsprey", timeoutTicks = 1600)
+    public static void aMagmaCubeHopsToItsPrey(GameTestHelper test) {
+        hops(test, EntityType.MAGMA_CUBE);
+    }
+
+    private static <T extends net.minecraft.world.entity.monster.Slime> void hops(GameTestHelper test, EntityType<T> type) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 4, 0, -3, 4, 0, 1, STONE));
+        var slime = fighter(test, arena, type, 1, -1);
+        slime.setSize(2, true);
+        slime.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(16);
+        var foe = arena.foe(test, 8, -1);
+        boolean[] hopped = {false};
+        arena.until(test, 800, tick -> {
+            slime.setTarget(foe);
+            if (tick == 3) onlyRust(test, slime);
+            hopped[0] |= tick > 20 && !slime.onGround();
+            return hopped[0] && slime.distanceTo(foe) < 2;
+        }, () -> "hopped " + hopped[0] + ServerTests.where(slime));
+    }
+
+    @GameTest(template = "empty", batch = "astrucksilverfishcallstheothers", timeoutTicks = 1600)
+    public static void aStruckSilverfishCallsTheOthers(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 6, 0, 0, 6, 0, 0, Blocks.INFESTED_STONE.defaultBlockState()));
+        var fish = fighter(test, arena, EntityType.SILVERFISH, 3, 0);
+        var foe = arena.foe(test, 1, 2);
+        arena.until(test, 200, tick -> {
+            if (tick == 5) fish.setLastHurtByMob(foe);
+            return tick > 5 && !arena.level.getBlockState(arena.from.offset(6, 0, 0)).is(Blocks.INFESTED_STONE);
+        }, () -> "the block still hides it" + ServerTests.where(fish));
     }
 
     // --- Illagers, witches, endermen, golems --------------------------------

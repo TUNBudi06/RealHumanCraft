@@ -124,6 +124,10 @@ pub struct Walker {
     pub climbs: bool,
     /// Water hurts it, however shallow.
     pub dry: bool,
+    /// Goes through any free air, in every direction.
+    pub flies: bool,
+    /// Swims through water in every direction, and walks on land.
+    pub dives: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -224,11 +228,37 @@ impl<'a> Ground<'a> {
 
     /// Where the feet stand when they are in this cell, if they can be there at all.
     pub fn floor(&self, at: Cell) -> Option<f64> {
+        if self.who.flies {
+            return self.open(at, |k| matches!(k, PASS | OPEN | CLIMB)).then_some(f64::from(at[1]));
+        }
+        if self.who.dives && self.open(at, |k| k == WATER) {
+            return Some(f64::from(at[1]));
+        }
         self.footing(at).or_else(|| {
             let hangs = self.who.climbs && self.wall(at) && self.columns(at).all(|c| self.grounded(c));
             let y = f64::from(at[1]);
             (hangs && self.clear(at, at[1], y + self.who.height)).then_some(y)
         })
+    }
+
+    /// Whether the feet are in a cell of such a kind and nothing is in the way of the body above.
+    fn open(&self, at: Cell, feet: impl Fn(u8) -> bool) -> bool {
+        let head = (f64::from(at[1]) + self.who.height - 0.001).floor() as i32;
+        self.columns(at).all(|[x, _, z]| feet(kind(self.class([x, at[1], z]))) && (at[1]..=head).all(|y| self.free([x, y, z])))
+    }
+
+    /// The steps of who flies or swims: to the sides, slanting only between two that are free, and straight up and down.
+    fn through(&self, from: Node, fits: impl Fn(Cell) -> bool, out: &mut Vec<(Node, u32)>) {
+        let [x, y, z] = from.cell;
+        for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0), (1, 0, 1), (1, 0, -1), (-1, 0, 1), (-1, 0, -1)] {
+            if dx != 0 && dz != 0 && !(fits([x + dx, y, z]) && fits([x, y, z + dz])) {
+                continue;
+            }
+            let cell = [x + dx, y + dy, z + dz];
+            if fits(cell) && out.iter().all(|(n, _)| n.cell != cell) {
+                out.push((Node { cell, floor: f64::from(cell[1]) }, if dx != 0 && dz != 0 { 14 } else { 10 }));
+            }
+        }
     }
 
     fn footing(&self, at: Cell) -> Option<f64> {
@@ -299,6 +329,14 @@ impl<'a> Ground<'a> {
     fn steps(&self, from: Node, wet: bool, out: &mut Vec<(Node, u32)>) {
         out.clear();
         let [x, y, z] = from.cell;
+        if self.who.flies {
+            self.through(from, |c| self.floor(c).is_some(), out);
+            self.keep_off(out);
+            return;
+        }
+        if self.who.dives && kind(self.class(from.cell)) == WATER {
+            self.through(from, |c| self.open(c, |k| k == WATER), out);
+        }
         for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
             let slanted = dx != 0 && dz != 0;
             let level = |n: &Node| (n.floor - from.floor).abs() <= STEP;
@@ -329,10 +367,10 @@ impl<'a> Ground<'a> {
             }
         }
         // Who cannot swim goes into deep water only to get out of it.
-        out.retain(|(to, _)| self.who.swims || wet || !self.deep(to.cell));
+        out.retain(|(to, _)| self.who.swims || self.who.dives || wet || !self.deep(to.cell));
         for (to, cost) in out.iter_mut() {
             let here = kind(self.class(to.cell));
-            if here == WATER {
+            if here == WATER && !self.who.dives {
                 *cost += if self.deep(to.cell) { 30 } else { 10 };
             }
             if here == DOOR || kind(self.class(up(to.cell, 1))) == DOOR {
@@ -342,6 +380,12 @@ impl<'a> Ground<'a> {
             if self.who.climbs && !matches!(kind(self.class(up(to.cell, -1))), SOLID | STAIR | TALL) {
                 *cost += 10;
             }
+        }
+        self.keep_off(out);
+    }
+
+    fn keep_off(&self, out: &mut [(Node, u32)]) {
+        for (to, cost) in out {
             if self.beside_danger(to.cell) {
                 *cost += 30;
             }
@@ -426,7 +470,7 @@ pub(crate) mod tests {
     }
 
     fn walker() -> Walker {
-        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false }
+        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false }
     }
 
     fn line(world: &mut World, x: i32, y: i32, z: std::ops::RangeInclusive<i32>, class: u8) {
@@ -437,6 +481,50 @@ pub(crate) mod tests {
 
     fn go(world: &World, who: Walker) -> Found {
         find(world, who, [0, 0, 0], [8, 0, 0], 2000)
+    }
+
+    #[test]
+    fn fliers_go_through_a_gap_and_round_a_wall_in_the_air() {
+        let mut world = flat();
+        assert!(world.put((0, 0, 1, 0), &[0; SECTION]));
+        let flyer = Walker { flies: true, height: 0.9, ..walker() };
+        let wall = |world: &mut World| (0..16).for_each(|y| line(world, 4, y, -16..=15, STONE));
+        wall(&mut world);
+        assert!(!find(&world, flyer, [0, 3, 0], [8, 3, 0], 1500).reached);
+        world.set(0, [4, 6, 2], 0);
+        let found = find(&world, flyer, [0, 3, 0], [8, 3, 0], 1500);
+        assert!(found.reached && found.way.iter().any(|n| n.cell == [4, 6, 2]), "{:?}", found.way);
+        // A body two wide does not fit that hole.
+        assert!(!find(&world, Walker { wide: 2, ..flyer }, [0, 3, 0], [8, 3, 0], 1500).reached);
+        for y in 0..16 {
+            line(&mut world, 4, y, 5..=15, 0);
+        }
+        assert!(find(&world, Walker { wide: 2, ..flyer }, [0, 3, 0], [8, 3, 0], 3000).reached);
+    }
+
+    #[test]
+    fn swimmers_keep_to_water_and_come_out_onto_land() {
+        let mut world = flat();
+        for x in -2..=3 {
+            for y in -4..0 {
+                line(&mut world, x, y, -3..=3, WATER << 4);
+            }
+        }
+        assert!(world.put((0, 0, -1, 0), &{
+            let mut s = [STONE; SECTION];
+            for x in 0..4 {
+                for y in 12..16 {
+                    for z in 0..4 {
+                        s[y << 8 | z << 4 | x] = WATER << 4;
+                    }
+                }
+            }
+            s
+        }));
+        let diver = Walker { dives: true, swims: true, ..walker() };
+        // Up from the bottom of the pool and onto the bank.
+        let found = find(&world, diver, [1, -4, 1], [8, 0, 1], 1500);
+        assert!(found.reached, "{:?}", found.way);
     }
 
     #[test]

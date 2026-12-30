@@ -52,7 +52,7 @@ final class GoreScenes {
 
     /** Throwing, holding and rope: someone {@code far} ahead who does nothing of their own, and a script of keys. */
     private static Scene hands(String name, int ticks, String what, String who, float far, String words) {
-        return new Scene("fight_" + name, ticks, "close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with " + what,
+        return new Scene("fight_" + name, ticks, "close", "gore ALL", DAY, "wipe", CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with " + what,
                 "summon " + who + " ~ ~ ~" + far + " {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[" + (name.equals("choke") ? "0f" : "180f") + ",0f]}",
                 "summon armor_stand ~-" + (name.startsWith("throw") || name.startsWith("line") || name.equals("cancel") ? "5 ~1.2 ~1.4" : name.equals("collar") ? "4.5 ~1.2 ~1.4" : name.equals("choked") || name.equals("stamp") || name.equals("backbutt") ? "3 ~1.2 ~-0.4" : "3 ~1.2 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}",
                 DevChecks.STRIKE + words);
@@ -83,7 +83,7 @@ final class GoreScenes {
 
     /** How one moves oneself, seen from the side: what is held, a script of keys, and what is set up before. */
     private static Scene moves(String name, int ticks, String what, String words, String... before) {
-        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR, "bodysim heal", "gamemode survival",
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "wipe", CLEAR, "bodysim heal", "gamemode survival",
                 "item replace entity @s weapon.mainhand with " + what,
                 // Whoever goes somewhere needs more room to be seen in.
                 "summon armor_stand " + (name.equals("crawl_top") ? "~-2.8 ~1.7 ~1.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,34f]}" : (name.equals("jump_run") || name.equals("land_roll") ? "~-7 ~1 ~5" : name.startsWith("side_") ? "~-2.2 ~1.1 ~0.6" : "~-3.4 ~0.3 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,6f]}")));
@@ -94,8 +94,8 @@ final class GoreScenes {
 
     /** Husks with their whole AI coming for the viewer over what {@code built} puts up, seen from the side and above. */
     private static Scene mobs(String name, int ticks, int husks, int far, String... built) {
-        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "tp @e[type=!player] ~ -500 ~", CLEAN, SWEEP, CLEAR,
-                "fill ~-9 ~ ~-2 ~9 ~5 ~18 minecraft:air", "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with minecraft:air",
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "wipe", CLEAR,
+                "fill ~-9 ~ ~-2 ~9 ~5 ~18 minecraft:air", "fill ~-9 ~-3 ~-2 ~9 ~-2 ~18 minecraft:dirt", "fill ~-9 ~-1 ~-2 ~9 ~-1 ~18 minecraft:grass_block", "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with minecraft:air",
                 "summon armor_stand ~-10 ~6 ~7 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,34f]}"));
         all.addAll(List.of(built));
         for (int i = 0; i < husks; i++) all.add(String.format(Locale.ROOT, "summon husk ~%.1f ~ ~%.1f {Silent:1b,CanPickUpLoot:0b}", husks == 1 ? 0 : i % 4 * 1.1 - 1.6, far + i / 4 * 1.0));
@@ -150,6 +150,10 @@ final class GoreScenes {
             mobs("enderman", 90, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "time set 14000", "effect give @s minecraft:night_vision infinite", "summon enderman ~ ~ ~9",
                     "damage @e[type=enderman,limit=1] 1 minecraft:player_attack by @s"),
             mobs("golem", 130, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon iron_golem ~2 ~ ~4 {PlayerCreated:1b}", "summon husk ~-2 ~ ~11 {Silent:1b,CanPickUpLoot:0b}"),
+            mobs("drowned", 140, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "time set 14000", "effect give @s minecraft:night_vision infinite", "fill ~-3 ~-2 ~5 ~3 ~-1 ~10 minecraft:water", "summon drowned ~ ~-2 ~9 {ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}"),
+            mobs("phantom", 320, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "time set 14000", "effect give @s minecraft:night_vision infinite", "summon phantom ~ ~6 ~9", "tp @e[type=armor_stand,limit=1] ~-22 ~9 ~7 -90 8"),
+            mobs("blaze", 160, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "effect give @s minecraft:fire_resistance infinite", "summon blaze ~ ~ ~9"),
+            mobs("slime", 100, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon slime ~ ~ ~9 {Size:2}"),
             mobs("horde", 80, 12, 13, "fill ~-5 ~ ~7 ~-2 ~1 ~7 minecraft:stone_bricks", "fill ~1 ~ ~7 ~5 ~1 ~7 minecraft:stone_bricks"),
             moves("crouch", 50, "minecraft:air", "sneak w w w off"), moves("crouch_sword", 50, "minecraft:iron_sword", "sneak w w w off"), moves("crouch_look", 60, "minecraft:air", "look w sneak w w go w w off"), moves("creep", 66, "minecraft:air", "sneak w go w w w w w w off"), moves("crouch_half", 50, "minecraft:iron_sword", "stance w sneak w w off"),
             moves("crouch_stairs", 44, "minecraft:air", "sneak w w w off", "setblock ~ ~ ~ minecraft:stone_stairs[facing=east]", "tp @s ~ ~1.05 ~"),

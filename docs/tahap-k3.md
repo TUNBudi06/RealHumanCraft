@@ -1,6 +1,6 @@
 # Tahap K3: AI mob di Rust (irisan 1: dasar dan zombie; irisan 2: skeleton, creeper, spider)
 
-**Irisan 1.** Keluarga zombie yang berjalan di darat (zombie, husk, zombie villager) sekarang dijalankan seluruhnya oleh Rust. Goal dan target goal vanilla mereka dicabut, termasuk yang ditambahkan mod lain; semuanya dikembalikan kalau jenis itu dipindah ke vanilla. Drowned dan zombified piglin masih vanilla.
+**Irisan 1.** Keluarga zombie yang berjalan di darat (zombie, husk, zombie villager) sekarang dijalankan seluruhnya oleh Rust. Goal dan target goal vanilla mereka dicabut, termasuk yang ditambahkan mod lain; semuanya dikembalikan kalau jenis itu dipindah ke vanilla. Zombified piglin masih vanilla.
 
 ## Irisan 2: skeleton, creeper, spider
 
@@ -64,6 +64,24 @@ Skeleton, stray, bogged, wither skeleton, creeper, spider, dan cave spider sekar
 - **Enderman:** netral; marah karena ditatap (5 tick) atau dipukul; teleport saat ditatap dari dekat atau tertinggal jauh seperti vanilla, sisanya (kena air, hujan, proyektil, siang) ada di entitinya. Jalurnya menghindari air dangkal juga. Mengambil dan menaruh blok dengan peluang dan aturan `mobGriefing` yang sama.
 - **Golem besi:** menyerang monster selain creeper, membela villager yang membenci seorang pemain (hanya golem desa), tidak menyerang pembuatnya, kembali ke desa dan berkeliling di dekat warga, menawarkan bunga. Lebar 2 sel, tinggi 2,7 di A*.
 
+## Irisan 4: drowned, yang terbang, slime, silverfish
+
+Drowned, phantom, blaze, ghast, vex, slime, magma cube, silverfish, dan endermite sekarang dijalankan Rust dan **menyala sebagai bawaan** (semua tesnya lulus). Keputusannya di `tactics.rs`, tangannya di `RustAiMore.java`.
+
+- **Jalur 3D** (`nav.rs`): yang terbang lewat sel udara mana pun yang muat badannya; drowned berjalan di darat dan berenang ke segala arah di air. Anggaran simpul sama.
+- **Drowned:** siang hanya mengincar yang di air; menganggur menuju air (siang) atau tepi dan permukaan (malam). Pembawa trisula melempar dan menjaga jarak. Dorongan renangnya ditiru sendiri, karena move control game hanya berenang di jalur navigasinya.
+- **Phantom:** berputar di atas jangkar, menukik berkala, batal kalau kena, menabrak, atau ada kucing. Aturan insomnia tidak disentuh.
+- **Blaze:** tiga bola api per giliran, mundur kalau dekat. **Ghast:** melayang acak, teriak lalu menembak seperti hitungan game. **Vex:** ikut sasaran pemiliknya, menembus tembok tanpa jalur.
+- **Slime dan magma cube:** arah lompatan dari jalur; lompatan dan damage tetap milik entitinya.
+- **Silverfish:** memanggil yang bersembunyi sesudah dipukul, masuk ke batu kalau menganggur (sedetik sesudah diambil alih).
+- Mob yang badannya lebih dari 8 blok (skala besar) tetap vanilla, supaya Rust tidak menolak seluruh kumpulan.
+
+**Tetap vanilla:** hoglin, zoglin, dan piglin brute memakai brain, bukan goal. Menggantinya berarti menulis ulang jamur warped, anak, kawin, dan rumah brute; belum dikerjakan, supaya tidak ada dua AI. Evoker, ravager, shulker, breeze, warden juga belum.
+
+**Waktu tick 100 mob campur.** Pemeriksaan garis lurus di `drive.rs` sekarang melihat tiap sel sekali: `RustAi.tick` turun dari 0,68-0,82 ms ke 0,58-0,70 ms (tiga kali jalan). Tick utuh masih lebih lambat dari vanilla: 3,5-3,9 ms lawan 2,3-2,6 ms (sebelumnya 3,1-3,7 lawan 2,8-3,3); deraunya besar. Pengukuran per bagian: MIND 0,81 lawan 0,07 (AI vanilla tidak ikut terhitung di sana) dan FALLEN 0,40 lawan 0,24; sisanya belum terurai. Pada 300 dan 500 mob Rust tetap lebih cepat (5,2 lawan 6,7; 7,8-8,6 lawan 11,6-12,2).
+
+**Masih lemah:** drowned malam, menuju air siang hari, kucing lawan phantom, pasang anak dari pemilik vex, dan silverfish masuk batu belum punya tes; blaze tidak terbang di jalur 3D (ia berjalan dan naik seperti vanilla); vex dan phantom tanpa jalur.
+
 ## Jarak dan anggaran
 
 Setiap tick dalam 32 blok dari pemain, setiap 3 tick sampai 64, setiap 20 tick di luar itu. Kalau anggaran `MIND` terlampaui, yang jauh dijarangkan dulu.
@@ -98,7 +116,7 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 - Jalur kasar antar chunk. Tujuan jauh dicapai sepotong demi sepotong, dan labirin besar bisa membuat mob berhenti di jalan buntu.
 - Mendatangi desa (`MoveThroughVillage`), menoleh ke pemain saat menganggur, memperingatkan lewat `HurtByTarget` persis seperti vanilla.
-- Berenang, terbang, dan membuka pintu dengan tangan.
+- Membuka pintu dengan tangan.
 - Penunggang dan tunggangan (tetap vanilla).
 - Bentuk blok yang berbeda menurut posisi dipakai satu kelas per keadaan.
 - Tes dua klien dan dunia dengan mod worldgen.
@@ -106,4 +124,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Slime dan magma cube, silverfish, endermite (belum dikerjakan), drowned (3D air), lalu tingkat penuh lainnya, lalu tingkat port (hewan).
+Hoglin, zoglin, piglin brute, evoker, ravager, shulker, breeze, warden, lalu tingkat penuh lainnya, lalu tingkat port (hewan).

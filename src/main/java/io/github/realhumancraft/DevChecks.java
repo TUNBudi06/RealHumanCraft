@@ -1108,6 +1108,14 @@ final class DevChecks {
                 });
                 case "throw" -> server.execute(() -> server.getPlayerList().getPlayers().getFirst().drop(true));
                 case "close" -> mc.setScreen(null);
+                // Gone without dying: a killed mob leaves its body to lie in the next scene.
+                case "wipe" -> server.execute(() -> {
+                    var p = server.getPlayerList().getPlayers().getFirst();
+                    var all = new ArrayList<net.minecraft.world.entity.Entity>();
+                    p.serverLevel().getAllEntities().forEach(e -> { if (!(e instanceof net.minecraft.world.entity.player.Player)) all.add(e); });
+                    all.forEach(net.minecraft.world.entity.Entity::discard);
+                    Fallen.sweep(p.serverLevel());
+                });
                 case "respawn" -> { if (!mc.player.isAlive()) mc.player.respawn(); }
                 case "stay" -> GhostView.stay();
                 case "notes" -> mc.setScreen(new DeathView.Notes(mc.screen, DeathView.last));

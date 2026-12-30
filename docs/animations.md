@@ -539,6 +539,10 @@ Semua jalur dihitung `native/motion/src/strike.rs`; server menyapu bilahnya, kli
 | Witch menjaga jarak dan melempar (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_witch`): mundur dan bergeser halus, ramuan terlempar; kaki terlalu kecil untuk menilai selip |
 | Enderman marah (AI Rust) | TPP | Dipukul; pemain menatapnya | difoto (`fight_ai_enderman`): diam selama ditatap seperti vanilla, lalu maju tanpa sentakan |
 | Golem membela (AI Rust) | TPP | Ada monster | difoto (`fight_ai_golem`): berbalik dan mengejar halus, pukulan memakai animasi vanilla |
+| Drowned berenang dan naik ke darat (AI Rust) | TPP | Ada lawan di darat, malam | difoto (`fight_ai_drowned`): berenang ke tepi tanpa sentakan atau patah arah; dorongan lemah yang membuatnya diam di kolam sudah diperbaiki |
+| Phantom berputar dan menukik (AI Rust) | TPP | Ada pemain | difoto sebagian (`fight_ai_phantom`): naik dan miring halus, lalu keluar bingkai; tukikan belum terlihat di film (hanya dites) |
+| Blaze melayang dan menembak (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_blaze`): bola api beruntun, diam di tempat tanpa getar |
+| Slime melompat (AI Rust) | TPP | Ada lawan | difoto (`fight_ai_slime`): lompatan dan putaran arah halus |
 
 ## Tangkis dan menghindar (tahap 7b)
 
