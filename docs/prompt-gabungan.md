@@ -1,9 +1,9 @@
 # Prompt gabungan RealHumanCraft
 
-Satu rencana untuk semua permintaanmu. Teks asli prompt awal, lanjutan 1, 3, dan 4 ada di bawah, dikelompokkan per topik. Teks asli lanjutan 5 dan 6 tetap di `prompt-lanjutan-5.md` dan `prompt-lanjutan-6.md`; di sini hanya urutan dan koreksinya. Prompt 2 tidak berdiri sendiri karena sudah kamu gabung ke dalam prompt 3, jadi tidak ada yang kurang.
+Satu rencana untuk semua permintaanmu. Teks asli prompt awal, lanjutan 1, 3, dan 4 ada di bawah, dikelompokkan per topik. Teks asli lanjutan 5 sampai 9 tetap di `prompt-lanjutan-5.md` sampai `prompt-lanjutan-9.md`; di sini hanya urutan dan koreksinya. Prompt 2 tidak berdiri sendiri karena sudah kamu gabung ke dalam prompt 3, jadi tidak ada yang kurang.
 
 **Cara membaca**
-- Tiap bagian punya kode asal: `A` prompt awal, `L1`, `L3`, `L4` lanjutan. Contoh: `L4-24` adalah butir 24 di lanjutan 4. `L5` dan `L6` menunjuk ke file promptnya: `L5-13` adalah butir 13, `L5 b.708` adalah baris 708.
+- Tiap bagian punya kode asal: `A` prompt awal, `L1`, `L3`, `L4` lanjutan. Contoh: `L4-24` adalah butir 24 di lanjutan 4. `L5` sampai `L9` menunjuk ke file promptnya: `L5-13` adalah butir 13, `L5 b.708` adalah baris 708.
 - Kalimat "bagian 26" di dalam teks menunjuk ke bagian 26 **prompt asalnya sendiri**, jadi di teks `L1` artinya `L1-26`.
 - Kalau dua teks bertentangan, yang berlaku adalah tabel "Kalau bertabrakan" di bawah. Sisanya: prompt yang lebih baru menang.
 - Kalau beberapa prompt membahas hal yang sama, itu **satu sistem** yang diperluas, bukan sistem kedua.
@@ -25,13 +25,38 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 6 | Medis: pengobatan per bagian tubuh (mulai dari layar tubuh interaktif), item sisanya, bius, transplantasi, racun | Bab 9, L5-1 sampai L5-7 bagian medis | **sedang dikerjakan**, lihat `tahap-6-medis.md` |
 | K2 | Koreksi besar: tanpa HP untuk semua makhluk, satu jalur data tubuh, versi save, pilihan GPU per sistem dan `realhumancraft-perf.log`, satu render untuk FPP dan TPP | L6 b.223-237, b.407-421, b.325-331, b.399-405, L5 b.373-411 | selesai |
 | 7 | Pertarungan dan mode bertarung otomatis, gerakan per senjata, lempar, item 3D, lalu jongkok, tiarap, lompat, panjat, duduk | Bab 10, L3-7.146 sampai L3-7.175, L5-13 sampai L5-20, L5-24, L5-25, L5-30, L5-31, L5-34 sampai L5-36, L6 b.239-323 | sedang dikerjakan |
-| K3 | AI semua mob di Rust: tingkat penuh dulu, lalu tingkat port (hewan, piglin, bos) | L6 b.370-397 | belum |
+| K3 | AI semua mob di Rust: tingkat penuh dulu, lalu tingkat port (hewan, piglin, bos) | L6 b.370-397 | sedang dikerjakan, lihat `tahap-k3.md` |
 | 8 | AI villager dan simulasi bertingkat. Rancangan dan perkiraan CPU/RAM kutunjukkan dulu | L3-5 di bab 12, L5-37 sampai L5-52, L5 b.266-371 | belum |
 | 9 | Dunia medis: dokter, klinik, ambulans, farmasi, kartu medis | Bab 11, L5-8 sampai L5-12, L5-29 | belum |
 | 10 | Desa, perak, kehidupan, pengembara, jalan, pembangunan, kota, kendaraan, ekonomi. Rancangan dan perkiraan CPU/RAM dulu | Bab 12, L5-26 sampai L5-28, L5-53 sampai L5-96, bagian ekonomi dan kendaraan L5 | belum |
 | 11 | Jagal hewan, buku panduan, quest, preset, perintah admin | Bab 13 dan 15 | belum |
 | 12 | Fisika suara, lalu voice chat sendiri, dialog, API suara villager, mod senjata | Bab 14, L1-43, L5-21 sampai L5-23, L5 b.491-546 | belum |
 | 13 | Sistem lanjutan 6: umur, sekolah, profesi, pemain sebagai pengembara, dunia yang berjalan sendiri, bandit, tambang, alat | Sisa L6, urutannya di L6 b.491-502 | belum |
+| 14 | HUD, tombol, dan pengaturan tambahan; item vanilla tanpa HP (ramuan, golden apple, totem, efek status); medis dan pertolongan tambahan, juga di desa | L7 b.12-37, b.175-179 | belum |
+| 15 | Hewan vanilla tambahan; pertanian dan peternakan ditulis ulang, tanpa tanaman atau hewan baru | L7 b.39-47, b.147-173 | belum |
+| 16 | Cahaya dinamis sendiri, efek visual dunia, optimasi tambahan | L7 b.49-56, b.64-87 | belum |
+| 17 | Multiplayer dan kompatibilitas, alat pengembang | L7 b.101-118 | belum |
+| 18 | Ekonomi dan sosial lanjutan 7 | L7 b.120-146 | belum |
+| 19 | Penginapan, tukang air, pasar ikan, penyelundup, peta, alamat, pengeras suara; uang harus berputar; suara alam, langkah, dan tubuh | L8 b.5-65, b.348-364 | belum |
+| 20 | Desa dari mod struktur, gaya per biome, Terralith, Tectonic, dan YUNG's, penjelajah gua | L8 b.67-99, L9 b.209 | belum |
+| 21 | Katrol, kereta tambang, kereta gantung, lift, pedati, perahu layar, tembok, gerbang, jam dinding | L8 b.101-116, b.137-143 | belum |
+| 22 | Mesin gerak: poros, roda gigi, sabuk, gearbox, mesin, aus. **Rancangan data dan perkiraan CPU/RAM untuk tahap 22 sampai 28 kutunjukkan dulu** | L8 b.153-171, b.345 | belum |
+| 23 | Pembangkit dan bangunannya | L8 b.173-216 | belum |
+| 24 | Jaringan listrik dan proteksi | L8 b.218-238 | belum |
+| 25 | Elektronik, PLC, ruang kendali | L8 b.240-272 | belum |
+| 26 | Listrik di desa, dijalankan villager | L8 b.128-136, b.145-151, b.274-283, b.295-326 | belum |
+| 27 | Air dengan gravitasi dan aliran, PLTA, pengolahan air, irigasi | L8 b.285-293, 1653, 1657, 1664, 1665, 1677 | belum |
+| 28 | Alat listrik dan bahan bakar | L8 b.328-343 sisanya | belum |
+| 28a | Animasi baru untuk semua mob, villager bertubuh manusia, penghalus reaksi dan gerak, gerak alami 1901 sampai 1920, video per mob sampai kamu setujui | L9 b.317-397 | belum |
+| 28b | Dasar AI baru: tingkat T1 sampai T4, 24 KB per villager, sistem sinyal dan API-nya | L9 b.170-194, b.399-493 | belum |
+| 28c | Kehidupan harian: kelompok A, K, L | L9 b.17-29, b.142-160 | belum |
+| 28d | Menyapa dan reaksi ke pemain: kelompok B, C | L9 b.31-57 | belum |
+| 28e | Hukum dan reputasi: kelompok D, E | L9 b.59-81 | belum |
+| 28f | Kejadian di jalan dan geng: kelompok F, G | L9 b.83-107 | belum |
+| 28g | Pertarungan, hewan, ekonomi yang terlihat: kelompok H, I, J | L9 b.109-140 | belum |
+| 28h | Transisi halus untuk semua kelompok (M), uji beban, laporan | L9 b.162-168, b.495-499 | belum |
+| 29 | Tambang yang lebih hidup, paling akhir | L8 b.118-126 | belum |
+| Terpisah | Add-on renderer cahaya, bukan bagian mod utama. Dikerjakan setelah mod stabil | L7 b.58-62 | nanti |
 
 **Yang kuubah dari urutan aslimu, dan alasannya**
 - **Koreksi dipecah tiga.** K1 kecil dan memperbaiki yang sekarang salah, jadi duluan. K2 harus sebelum pertarungan, karena serangan dan kematian dibangun di atasnya. K3 sebelum villager, karena villager memakai AI yang sama.
@@ -39,6 +64,9 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 - **Aturan pengikat L6 b.423-489** (prioritas, jalan keluar kalau macet, tombol mati per sistem, versi sederhana dulu) berlaku mulai sekarang di semua tahap.
 - **Gore 3D sebelum zombie.** Lanjutan 4 minta zombie dulu. Tapi model zombie baru harus memakai tubuh bersegmen dari gore 3D. Kalau zombie dulu, modelnya dibuat dua kali.
 - **Dokter dan klinik setelah AI villager.** Dokter, perawat, dan petani obat adalah villager, jadi memakai AI yang sama.
+- **Lanjutan 7, 8, dan 9** memakai urutan tahap yang tertulis di L8 b.369-394 dan L9 b.501-510. Aturan 3D, animasi lengkap dan halus (L7 b.5-10), dan keamanan data (L7 b.89-99) berlaku mulai sekarang di semua tahap.
+- **Yang ditarik ke tahap 8:** bentuk data villager 24 KB, tingkat T1 sampai T4, dan jalur sinyal dibuat sejak awal, supaya tahap 28b memperluas dan tidak menulis ulang. Fiturnya tetap di tahap 28b.
+- **Pose orang yang diikat** (L8 b.367) adalah koreksi hasil yang sudah ada, jadi masuk sisa tahap 7.
 - **Sisa tahap B sampai F** dari lanjutan 1 dibagi ke tahap 3 sampai 12, jadi tidak ada yang hilang.
 - Bab 1, bab 2, aturan animasi di bab 4, dan batas komputasi (`L3-10`) berlaku di semua tahap. Bab 16 hanya disimpan sebagai arsip.
 
@@ -66,7 +94,16 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | Batas waktu tick | L1-4 minta 2 md | Target 8 md untuk seluruh mod, batas keras 20 md (L5 b.329) |
 | VRAM | L1-7 minta 512 MB | Bawaan sekitar 2 GB di dGPU (L5 b.715) |
 | Voice chat | L3 memberi opsi Simple Voice Chat | Voice chat sendiri saja, setelah fisika suara stabil (L5 b.491) |
-| Ingatan villager | L5 menyebut 50-100 dan 500 | 500, bisa diatur; ukuran data boleh besar |
+| Ingatan dan hubungan villager | L5 menyebut 50-100 dan 500 ingatan, 250 hubungan. L9 minta 256 ingatan dan 128 hubungan | 256 dan 128, dalam jatah 24 KB per villager (L9 b.414). Bisa diatur |
+| Jarak tingkat AI | L5 memakai 96 dan 192 blok, L9 48 dan 128 blok | T1 sampai 48, T2 sampai 128, T3 lebih jauh, T4 tidak dimuat (L9 b.404) |
+| Kelistrikan | L8 b.129 sederhana, L8 b.153 lengkap | Lengkap; yang sederhana jadi lapisan dasarnya |
+| "Dikerjakan sekarang" di listrik dan air | Judul L8 b.153 dan b.285, tapi L8 b.346 menaruhnya di tahap 22-28 | Tahap 22 sampai 28 |
+| Hitungan listrik dan air | L8 minta 3-5 md | Di thread Rust terpisah. Bagian di server tetap masuk target 8 md, batas keras 20 md |
+| Cadangan CPU kalau GPU gagal | GPU wajib, L7 b.87 dan b.105 | Di client hanya sementara lalu kembali ke GPU. Server tanpa GPU jalan di CPU dengan peringatan |
+| Golden apple | L6 luka hanya sembuh lewat pengobatan, L7 b.34 menyembuhkan semua | Menyembuhkan semua, termasuk anggota tubuh yang putus. Bisa dibuat realistis di config |
+| Dagang villager | Menu vanilla, L9 b.354 menyembunyikannya | Menu vanilla dipakai sampai ekonomi perak dan stok nyata jadi, lalu disembunyikan |
+| Bahasa suara | L5: tanpa suara bicara bawaan, L8 b.39 pengumuman Jepang | Hanya pengeras suara desa yang berbahasa Jepang, bisa dimatikan |
+| Lama perpindahan animasi | L9 b.323 150-400 md, b.368 150-300 md | 150-300 md, memenuhi keduanya |
 | Tahan klik kanan | Item medis membuka layar tubuh, senjata lempar membidik | Tergantung item yang dipegang |
 | Satu tombol, beberapa aksi | L5-32 melarang bentrok dalam konteks yang sama | Berlaku untuk semua tombol mod dan semua tahap: sedikit tombol, fungsinya berganti menurut keadaan (item, yang dilihat, kondisi tubuh, bertarung, dicengkeram). Fitur baru memakai sistem ini dulu sebelum menambah tombol. Yang jalan adalah aksi yang syaratnya terpenuhi; kalau ada beberapa, yang paling mendesak menang. G adalah tombol aksi, urutannya: turunkan tubuh yang sedang dibawa, cabut panah di badan sendiri, seret atau panggul tubuh yang dilihat, usap darah di muka. Tiap aksi tetap bisa diberi tombol sendiri di Controls. HUD menampilkan aksi yang akan jalan. Yang dihitung bentrok hanya aksi yang bisa aktif bersamaan tanpa urutan prioritas |
 | Suara | Mod akan dijual | Hanya suara yang boleh dijual dan disebar ulang, dicatat di `SOUNDS_LICENSE.md`. Yang meragukan ditanyakan (L5 b.722) |
@@ -108,7 +145,8 @@ Tidak ada yang menghalangi K1 dan tahap 6.
 | Kapan saja | Tes server dua pemain butuh persetujuan EULA Minecraft | Balas "aku setuju EULA Minecraft" |
 | Tahap 5 | A-5B: infeksi setelah 3 gigitan. L4-13: tiap gigitan punya peluang. Pakai yang mana? | Tiap gigitan punya peluang, gigitan ketiga yang tidak diobati pasti menular |
 | Tahap H | Daftar semua tombol dan bentroknya sebelum dikunci (L5-32) | Kukirim di tahap H; aksi baru menyusul di tahapnya masing-masing |
-| Tahap 12 | Mod senjata api mana yang didukung? | - |
+| Tahap 12 | L1-43 minta dukungan mod senjata api, L9 b.15 bilang tidak ada mod senjata yang dipakai. Dihapus dari tahap 12? | Ya, ikuti lanjutan 9 |
+| Tahap 8 | Model manusia untuk villager (28a) dimajukan ke sebelum tahap 8? | Ya. AI villager butuh tubuh dan animasi itu, dan bug lengan bersilang hilang lebih cepat. Mob lain tetap di 28a |
 
 ## Daftar isi
 

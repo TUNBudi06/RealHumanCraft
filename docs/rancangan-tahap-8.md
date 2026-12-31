@@ -1,6 +1,6 @@
 # Rancangan tahap 8: AI villager
 
-Belum dikoding. Menunggu persetujuan. Sumber permintaan: bab 12 bagian `L3-5` di `prompt-gabungan.md`, dan `prompt-lanjutan-5.md` baris 266-371.
+Belum dikoding. Menunggu persetujuan. Sumber permintaan: bab 12 bagian `L3-5` di `prompt-gabungan.md`, `prompt-lanjutan-5.md` baris 266-371, dan bentuk data dari `prompt-lanjutan-9.md` baris 399-493.
 
 ## Isi tahap ini
 
@@ -14,27 +14,32 @@ Villager yang hidup: punya sifat, kebutuhan, jadwal, ingatan, teman, dan emosi, 
 2. **Rust berpikir di thread pekerja.** Server tidak menunggu; hasil dipakai di tick berikutnya. Kalau belum siap, villager meneruskan yang sedang dikerjakan.
 3. **Java menjalankan** perintahnya setelah dicek lagi: jalan ke sini, duduk, makan, sapa, kabur.
 
-Brain vanilla didiamkan seperti pada hoglin (`BrainMixin`), indranya tetap jalan. Pencarian jalan memakai `nav.rs` dan `drive.rs` yang sudah ada. Dagang, stok ulang, dan profesi tetap milik vanilla, jadi profesi dari mod lain tetap jalan.
+Brain vanilla didiamkan seperti pada hoglin (`BrainMixin`), indranya tetap jalan. Pencarian jalan memakai `nav.rs` dan `drive.rs` yang sudah ada. Dagang, stok ulang, dan profesi tetap vanilla di tahap ini. Menu dagangnya baru diganti setelah ekonomi perak jadi.
 
 | Lapisan | Isi |
 |---|---|
 | Identitas | nama, umur, keluarga, rumah, tempat kerja, 7 sifat (0-100), kesukaan |
 | Kebutuhan | lapar, haus, capek, bersih, teman, aman, sehat (dari sistem tubuh) |
 | Keputusan | sampai 40 pilihan dinilai, yang tertinggi menang dengan sedikit acak, lalu rencana sampai 8 langkah |
-| Ingatan | 500 per villager, memudar; yang besar bertahan |
-| Hubungan | 250 per villager, dua arah |
+| Ingatan | 256 per villager, memudar; yang besar bertahan |
+| Hubungan | 128 per villager, dua arah |
 | Emosi | takut, marah, sedih, senang, jijik, terkejut; menular di keramaian |
 | Persepsi | sudut pandang, terhalang blok, malam dan hujan, suara |
 
 Villager yang sedang tidur, kerja, atau makan tidak dinilai ulang, kecuali ada kejadian penting.
 
-## Tiga tingkat jarak
+## Empat tingkat jarak
 
-| Tingkat | Jarak | Berpikir | Isi |
+| Tingkat | Jarak | Keputusan | Isi |
 |---|---|---|---|
-| Penuh | sampai 96 blok | tiap 1 detik, bergilir | semua |
-| Sedang | sampai 192 blok | tiap 4 detik | tanpa komentar dan kegiatan kecil |
-| Jauh atau tidak dimuat | lebih jauh | tiap 2 menit game per desa | dihitung ringkas |
+| T1 | sampai 48 blok | tiap 1-2 tick, bergilir | semua |
+| T2 | 48-128 blok | tiap 5 tick | tanpa komentar, lirikan, dan kegiatan kecil |
+| T3 | lebih jauh, chunk dimuat | tiap 20 tick atau lebih | jalur kasar, hanya kejadian penting |
+| T4 | chunk tidak dimuat | tiap jam dunia, per desa | dihitung ringkas |
+
+Kalau jatah waktu habis, villager terjauh turun tingkat dulu. Pencarian jalur baru paling banyak 4 sampai 6 per tick. Jalur yang sering dipakai disimpan.
+
+Suara, teriakan, api, dan lonceng lewat satu antrean sinyal sejak awal. Blok sensor dan API-nya menyusul di tahap 28b.
 
 ## Perkiraan beban
 
@@ -42,14 +47,16 @@ Ini **perkiraan**, belum diukur untuk villager. Dasarnya AI mob yang sudah jadi:
 
 | Villager dekat pemain | Thread server per tick | Thread pekerja per tick | RAM data villager |
 |---|---|---|---|
-| 50 | 0,3-0,6 ms | di bawah 0,1 ms | 1-2 MB |
-| 200 | 1-2 ms | 0,1-0,3 ms | 4-6 MB |
-| 500 | 2,5-4,5 ms | 0,3-0,8 ms | 10-15 MB |
+| 50 | 0,3-0,6 ms | sekitar 1-2 ms | 1,2 MB |
+| 200 | 1-2 ms | sekitar 2-3 ms | 4,8 MB |
+| 500 | 2,5-4,5 ms | sekitar 3-5 ms | 12 MB |
 
-- RAM: ingatan 500 x 32 byte, hubungan 250 x 16 byte, sisanya sekitar 1 KB, jadi sekitar 21 KB per villager.
-- Batas keras AI villager 8 ms per tick. Kalau mendekati batas, yang terjauh ditunda dulu.
+- Angka thread pekerja mengikuti perkiraan di lanjutan 9: 40 villager T1 1-2 ms, 150 villager T2 sekitar 1 ms.
+- RAM: jatah tetap 24 KB per villager. Isinya antara lain ingatan 256 x 32 byte, hubungan 128 x 16 byte, dan cadangan 8 KB. Luka dan organ dihitung terpisah.
+- Data yang hampir penuh dipangkas dari ingatan terlemah. Keluarga, utang, rumah, dan catatan saksi aktif tidak dipangkas.
+- Target AI di thread server 2-3 ms per tick. Seluruh mod tetap target 8 ms, batas keras 20 ms.
 - Simpanan: sekitar 5-15 KB per villager di disk setelah dikompres.
-- Diukur dengan 50, 200, dan 500 villager sebelum nilai bawaan dikunci. Kalau lebih berat dari vanilla tanpa alasan, dibetulkan dulu.
+- Diukur dengan 50, 100, 300, 500, dan 1.000 villager sebelum nilai bawaan dikunci. Kalau lebih berat dari vanilla tanpa alasan, dibetulkan dulu.
 
 ## Penyimpanan
 
@@ -68,6 +75,6 @@ Tiap irisan bisa dimainkan, dites, dan difilmkan.
 
 ## Yang perlu kamu putuskan
 
-1. **Jumlah villager dengan AI penuh.** Saran: 200 di laptopmu, bisa dinaikkan.
+1. **Model manusia untuk villager dibuat dulu.** Saran: ya, sebelum irisan 1. Kalau tidak, animasinya dibuat dua kali. Lanjutan 9 menaruhnya di tahap 28a.
 2. **Nama villager.** Saran: nama Indonesia dan internasional campur, daftar di file yang bisa diubah.
 3. **Villager di dunia lama.** Saran: diberi identitas otomatis; profesi, level, dan dagangannya tidak berubah.
