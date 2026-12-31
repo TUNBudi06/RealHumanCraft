@@ -614,3 +614,5 @@ Tidak ada pose baru: kaki, badan, dan kepala tetap digerakkan `MoveControl`, `Lo
 | Ravager menerobos daun (AI Rust) | TPP | Daun di antara ia dan target | difoto (`fight_ai_ravager`): menerobos daun lalu menyeruduk, gerak halus |
 | Shulker membuka dan menembak (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_shulker`): terbuka dan menembak, diam di tempat; tutupnya tampak melayang terlalu tinggi (bukan dari AI, belum dicari) |
 | Zoglin, hoglin, brute menyerbu (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_zoglin`, `fight_ai_hoglin`, `fight_ai_brute`): berjalan halus, berhenti di dekat pemain, ayunan kepala tanpa berputar di tempat |
+| Warden meraung, mendatangi, memukul (AI Rust) | TPP | Kena serang dari jauh | difoto (`fight_ai_warden`): raungan penuh, jalan, ayunan, layar pemain menggelap; lompatan ala laba-laba yang terlihat di film pertama sudah diperbaiki |
+| Breeze meluncur, menembak, melompat (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_breeze`), di dalam kotak barrier supaya tidak keluar gambar |

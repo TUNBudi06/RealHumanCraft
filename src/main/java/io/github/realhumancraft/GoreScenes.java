@@ -163,6 +163,13 @@ final class GoreScenes {
             mobs("zoglin", 110, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon zoglin ~ ~ ~8", "tp @e[type=armor_stand,limit=1] ~-7 ~1.2 ~2 -90 8"),
             mobs("brute", 120, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon piglin_brute ~ ~ ~8 {IsImmuneToZombification:1b}", "tp @e[type=armor_stand,limit=1] ~-7 ~1.2 ~2 -90 8"),
             mobs("hoglin", 110, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon hoglin ~ ~ ~8 {IsImmuneToZombification:1b}", "tp @e[type=armor_stand,limit=1] ~-7 ~1.2 ~2 -90 8"),
+            // Hit from afar: angry, it roars, then comes and strikes.
+            mobs("warden", 180, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "effect give @s minecraft:night_vision infinite", "attribute @s minecraft:generic.knockback_resistance base set 1", "summon warden ~ ~ ~8", "tp @e[type=armor_stand,limit=1] ~-5.5 ~1.4 ~4 -90 4",
+                    "damage @e[type=warden,limit=1] 1 minecraft:thrown by @e[type=armor_stand,limit=1] from @s"),
+            mobs("breeze", 200, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", // Boxed in by what is not seen, or it leaps out of the picture; the player is not to be blown about.
+                    "attribute @s minecraft:generic.explosion_knockback_resistance base set 1", "effect clear @s minecraft:darkness",
+                    "fill ~-2 ~ ~-1 ~-2 ~6 ~10 minecraft:barrier", "fill ~2 ~ ~-1 ~2 ~6 ~10 minecraft:barrier", "fill ~-1 ~ ~10 ~1 ~6 ~10 minecraft:barrier", "fill ~-1 ~ ~-1 ~1 ~6 ~-1 minecraft:barrier",
+                    "summon breeze ~ ~ ~8", "tp @e[type=armor_stand,limit=1] ~-6.5 ~1.6 ~4.5 -90 6"),
             // Farm animals, the camera close to them.
             mobs("tempt", 160, 0, 0, "bodysim ai minecraft:cow rust", held("wheat"), "summon cow ~ ~ ~7", "tp @e[type=armor_stand,limit=1] ~-4 ~0.6 ~3 -90 10"),
             mobs("pigs", 200, 0, 0, "bodysim ai minecraft:pig rust", "summon pig ~ ~ ~4 {InLove:600}", "summon pig ~ ~ ~7 {InLove:600}", "tp @e[type=armor_stand,limit=1] ~-3.5 ~0.4 ~5.5 -90 14"),

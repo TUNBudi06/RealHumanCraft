@@ -153,9 +153,18 @@ final class RustAiBrutes {
     }
 
     private static void away(Hoglin z, Brain brain, Vec3 from, long now) {
+        // An older walk that passes the threat is dropped, as the game drops it when a retreat starts, or it gets cornered.
+        if (brain.order != null && brain.order.subtract(z.position()).dot(from.subtract(z.position())) >= 0) brain.order = null;
         // Keeps the place it is already making for, so it does not turn about each tick.
         // Or the last one could not be reached, and it has got as near to it as it can.
-        if (brain.order == null || brain.order.distanceToSqr(from) <= z.position().distanceToSqr(from) || brain.state == RustAi.NO_WAY && z.getRandom().nextInt(10) == 0) send(brain, DefaultRandomPos.getPosAway(z, 16, 7, from), now);
+        if (brain.order != null && !(brain.state == RustAi.NO_WAY && z.getRandom().nextInt(10) == 0)) return;
+        // Ten tries, as the game's own: in close quarters most spots are no good.
+        for (int i = 0; i < 10; i++) {
+            var to = DefaultRandomPos.getPosAway(z, 16, 7, from);
+            if (to == null) continue;
+            send(brain, to, now);
+            return;
+        }
     }
 
     /**

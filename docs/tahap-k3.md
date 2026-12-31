@@ -23,7 +23,7 @@ Skeleton, stray, bogged, wither skeleton, creeper, spider, dan cave spider sekar
 
 ## Irisan 5: evoker, ravager, shulker, zoglin, hoglin, piglin brute
 
-Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**. Breeze dan warden tetap vanilla.
+Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**.
 
 - **Evoker:** menjauhi pemain yang lebih dekat dari 8 blok, diam selama merapal. Mantra (taring, memanggil vex, wololo) memakai goal mantra milik game sebagai "tangan": syarat, jeda, suara, dan partikelnya persis vanilla; jalan dan pemilihan target dari mod ini.
 - **Ravager:** mengejar dan menyeruduk lewat Rust; kalau ada daun di antara dia dan target (dan `mobGriefing` menyala) ia menerobos lurus, daun hancur oleh kode entitinya. Pingsan sesaat dan raungan tetap milik entitinya. Selama ditunggangi mob, ia dikembalikan ke AI game, karena penunggang mengendalikannya lewat goal game.
@@ -33,7 +33,7 @@ Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**. Breeze dan wa
 - **Raid dan patroli:** evoker dan ravager yang ikut raid atau patroli tetap vanilla.
 - **Perbaikan yang ketahuan lewat tes:** drowned sekarang mau terjun ke air yang dalam dari tepi (dulu jalur menolaknya).
 
-**Tetap vanilla dan sebabnya:** breeze (lompat jauh, meluncur, wind charge, dan pose-nya semuanya ada di behavior brain) dan warden (marah, getaran, mengendus, keluar-masuk tanah, raungan, sonic boom, dan pose-nya saling terkait di brain). Menulis ulang setengahnya akan menghasilkan warden setengah jadi, jadi belum dikerjakan.
+**Waktu itu tetap vanilla:** breeze dan warden (lihat Irisan 7).
 
 **Masih lemah:** brute tidak menutup lagi pintu yang dibukanya; hoglin dan zoglin tidak punya gerakan menoleh iseng; keputusan ketiga mob brain ada di Java, belum di Rust; ingatan target brute dan hoglin dibaca seperti vanilla tetapi batas "tidak bisa dijangkau" (`CANT_REACH_WALK_TARGET_SINCE`) tidak dihitung.
 
@@ -56,6 +56,20 @@ Sapi, mooshroom, babi, domba, dan ayam bisa dijalankan Rust, tetapi **bawaannya 
 
   Sebabnya: AI vanilla untuk hewan diam sudah sangat murah. Sebagian besar waktu `RustAi.tick` habis di `aiTick` saat ada yang berjalan; server tes tick tanpa jeda, jadi kemungkinan besar itu menunggu thread pencari jalan. Di game sungguhan bisa lebih ringan, tetapi belum terukur.
 - **Perbaikan yang ketahuan lewat tes:** badan selebar 0,625 sampai 1 (sapi, domba, babi) tidak lagi nyangkut di gerbang pagar terbuka atau memotong sudut ke api; target yang dipasang dari luar saat tidak terlihat (pemilik vex, perintah) tidak lagi langsung dibuang; vex yang serangannya berhenti tanpa kena tidak lagi menggantung di atas lawan.
+
+## Irisan 7: warden dan breeze, dua bug
+
+Warden dan breeze sekarang dijalankan Rust dan **menyala sebagai bawaan**.
+
+- **Cara kerja** (`RustAiHands.java`, `mixin/BrainMixin`): indra, ingatan, dan pergantian aktivitas brain tetap milik game. Pose dan serangan berwaktu memakai objek behavior milik brain mob itu sendiri sebagai "tangan" (keluar tanah, masuk tanah, turun dari tunggangan, raungan, mengendus, sonic boom, berenang, menoleh; breeze: tembak, tembak saat terjebak, lompat jauh, pilih titik meluncur), jadi waktunya persis dan pindah AI tidak memutus apa pun. Pukulan warden memakai `MeleeAttack` milik game.
+- **Ditulis ulang di sisi mod:** memilih lawan yang diraung atau diserang, melepas lawan, kapan mengendus, ke mana berjalan (santai, memeriksa suara, mengejar), batas lama berjalan, dan pose meluncur breeze. Jalur dan langkahnya Rust.
+- **Tetap dari entitinya:** tingkat marah, getaran, detak jantung, sulur, kegelapan, animasi, dan breeze memantulkan panah.
+- **Beda dari vanilla:** warden tidak mulai berjalan atau mengendus selagi baru dipanggil, supaya selalu jadi keluar tanah. Jalur Rust tidak lewat lava, padahal warden vanilla tahan.
+- **Masih lemah:** breeze di Rust lebih jarang meluncur (sekitar 19 lawan 29 kali per 70 detik); jumlah tembakan dan lompatannya sama.
+- **Sakelar:** `/bodysim ai warden|breeze rust|vanilla`, atau `rustAiVanillaKinds`.
+- **Bug hoglin (diperbaiki):** waktu mundur, hoglin tetap memakai tujuan jalan lama yang melewati piglin, lalu terpojok di belakang mereka. Vanilla menghapus tujuan lama saat mulai mundur. Sekarang tujuan yang mendekati ancaman dibuang, dan mencari tempat baru dicoba sepuluh kali.
+- **Ketahuan lewat film (diperbaiki):** warden dan breeze sempat ikut taktik bertarung dengan nomor laba-laba, sehingga warden melompati mangsanya.
+- **Bug sapi (belum terbukti, tidak diubah):** sapi berhenti sekitar 1,5 blok sebelum tujuan tidak terulang dalam kira-kira 2.500 kali coba di lintasan kampung, termasuk posisi awal acak dan parit air.
 
 ## Pembagian kerja
 
@@ -158,4 +172,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Breeze, warden, lalu tingkat penuh lainnya, lalu sisa tingkat port (kelinci, beruang kutub, hewan lain).
+Tingkat penuh lainnya, lalu sisa tingkat port (kelinci, beruang kutub, hewan lain).

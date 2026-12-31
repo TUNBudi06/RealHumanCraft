@@ -55,7 +55,7 @@ public final class AiTests {
         static Arena build(GameTestHelper test, BiConsumer<ServerLevel, BlockPos> course) {
             var level = test.getLevel();
             var from = test.absolutePos(new BlockPos(1, 80, 1));
-            var chunks = forced(level, from.offset(-2, 0, -4), from.offset(12, 0, 4));
+            var chunks = new java.util.ArrayList<>(forced(level, from.offset(-2, 0, -4), from.offset(12, 0, 4)));
             place(level, from, -2, -6, -4, 12, -1, 4, STONE);
             place(level, from, -2, 0, -4, 12, 2, 4, STONE);
             place(level, from, -1, 0, -3, 11, 2, 3, Blocks.AIR.defaultBlockState());
@@ -674,7 +674,10 @@ public final class AiTests {
 
     /** Forces a wide square about an arena, for those who fly out of it; to be let go of by the caller. */
     private static List<ChunkPos> wide(Arena arena) {
-        return forced(arena.level, arena.from.offset(-32, 0, -32), arena.from.offset(40, 0, 32));
+        var chunks = forced(arena.level, arena.from.offset(-32, 0, -32), arena.from.offset(40, 0, 32));
+        // Waited for as well: what flies into a chunk whose entities are not there yet is unloaded with it.
+        arena.chunks.addAll(chunks);
+        return chunks;
     }
 
     private static <T extends net.minecraft.world.entity.Entity> int seen(Arena arena, Class<T> kind, java.util.Set<Integer> ids) {
@@ -732,7 +735,8 @@ public final class AiTests {
             boolean done = high[0] > 10 && foe.getLastHurtByMob() == phantom;
             if (done || tick >= 899) chunks.forEach(c -> arena.level.setChunkForced(c.x, c.z, false));
             return done;
-        }, () -> "height " + high[0] + ", struck " + foe.getLastHurtByMob() + ", at " + phantom.position().subtract(foe.position()) + " alive " + phantom.isAlive() + " rust " + RustAi.runs(phantom));
+        }, () -> "height " + high[0] + ", struck " + foe.getLastHurtByMob() + ", at " + phantom.position().subtract(foe.position()) + " alive " + phantom.isAlive() + " rust " + RustAi.runs(phantom)
+                + " removed " + phantom.getRemovalReason() + " health " + phantom.getHealth() + " by " + (phantom.getLastDamageSource() == null ? null : phantom.getLastDamageSource().getMsgId()));
     }
 
     @GameTest(template = "empty", batch = "ablazeloosesvolleysfromadistance", timeoutTicks = 1600)
@@ -1310,8 +1314,12 @@ public final class AiTests {
             piglins.add(piglin);
         }
         arena.until(test, 1500, tick -> {
-            // Once it has counted them, it gores one.
-            if (tick == 60) hoglin.doHurtTarget(piglins.get(1));
+            // Once it has counted them, it gores one, while already on its way to a spot behind them.
+            if (tick == 60) {
+                hoglin.setPos(arena.at(7, 0, 0));
+                RustAi.go(hoglin, arena.at(11, 0, -3));
+                hoglin.doHurtTarget(piglins.get(1));
+            }
             return tick > 60 && hoglin.distanceTo(piglins.get(1)) > 6 && hoglin.getTarget() == null;
         }, () -> {
             var mind = hoglin.getBrain();
@@ -1324,6 +1332,182 @@ public final class AiTests {
                     + " piglin " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_VISIBLE_ADULT_PIGLIN)
                     + " counts " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.VISIBLE_ADULT_PIGLIN_COUNT)
                     + " " + mind.getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.VISIBLE_ADULT_HOGLIN_COUNT);
+        });
+    }
+
+    // --- The warden and the breeze -------------------------------------------
+
+    private static net.minecraft.world.entity.monster.warden.Warden warden(GameTestHelper test, Arena arena, int x, int z) {
+        var warden = arena.mob(test, EntityType.WARDEN, x, z);
+        // One put there by hand would dig straight in again, as the game's own.
+        warden.getBrain().setMemoryWithExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.DIG_COOLDOWN, net.minecraft.util.Unit.INSTANCE, 100_000);
+        return warden;
+    }
+
+    private static boolean posed(net.minecraft.world.entity.Entity e, net.minecraft.world.entity.Pose pose) {
+        return e.getPose() == pose;
+    }
+
+    @GameTest(template = "empty", batch = "awardenroarswalksupandstrikes", timeoutTicks = 3200)
+    public static void aWardenRoarsWalksUpAndStrikes(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 4, 0, -1, 4, 2, 3, STONE));
+        var warden = warden(test, arena, 0, 0);
+        var foe = arena.foe(test, 9, 0);
+        boolean[] seen = new boolean[2];
+        arena.until(test, 1500, tick -> {
+            onlyRust(test, warden);
+            if (tick == 3) warden.increaseAngerAt(foe, 100, false);
+            seen[0] |= posed(warden, net.minecraft.world.entity.Pose.ROARING) && warden.getTarget() == null;
+            // It only strikes once it has come round the wall.
+            seen[1] |= foe.getLastHurtByMob() == warden && warden.distanceTo(foe) < 4 && foe.getLastDamageSource() != null && foe.getLastDamageSource().is(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK);
+            return seen[0] && seen[1] && warden.getTarget() == foe;
+        }, () -> "roared " + seen[0] + ", struck " + seen[1] + ", target " + warden.getTarget() + ServerTests.where(warden));
+    }
+
+    /** The spider's tactics would have it leap at its prey. */
+    @GameTest(template = "empty", batch = "awardenwalksuptoitspreyonitsfeet", timeoutTicks = 2400)
+    public static void aWardenWalksUpToItsPreyOnItsFeet(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var warden = warden(test, arena, 0, 0);
+        var foe = arena.foe(test, 9, 0);
+        double[] high = {0};
+        arena.until(test, 1200, tick -> {
+            if (tick == 3) {
+                warden.increaseAngerAt(foe, 150, false);
+                warden.setAttackTarget(foe);
+            }
+            if (foe.getLastHurtByMob() == null) high[0] = Math.max(high[0], warden.getY() - arena.from.getY());
+            return high[0] < 0.3 && foe.getLastHurtByMob() == warden;
+        }, () -> "rose " + high[0] + ", target " + warden.getTarget() + ServerTests.where(warden));
+    }
+
+    @GameTest(template = "empty", batch = "awardenboomswhoitcannotreach", timeoutTicks = 3200)
+    public static void aWardenBoomsWhoItCannotReach(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> place(level, from, 8, 0, -1, 10, 3, 1, STONE));
+        var warden = warden(test, arena, 1, 0);
+        var foe = arena.foe(test, 9, 0);
+        foe.setPos(arena.at(9, 4, 0));
+        arena.until(test, 2000, tick -> {
+            if (tick == 3) warden.increaseAngerAt(foe, 150, false);
+            return foe.getLastDamageSource() != null && foe.getLastDamageSource().is(net.minecraft.world.damagesource.DamageTypes.SONIC_BOOM);
+        }, () -> "no boom, target " + warden.getTarget() + " pose " + warden.getPose() + " foe " + foe.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(warden));
+    }
+
+    @GameTest(template = "empty", batch = "awardenlooksintoanoise", timeoutTicks = 2400)
+    public static void aWardenLooksIntoANoise(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var warden = warden(test, arena, 0, 0);
+        arena.until(test, 1200, tick -> {
+            if (tick == 3) net.minecraft.world.entity.monster.warden.WardenAi.setDisturbanceLocation(warden, BlockPos.containing(arena.at(9, 0, 2)));
+            // Told anew while it has not arrived: it forgets a noise after five seconds.
+            else if (tick % 80 == 0) net.minecraft.world.entity.monster.warden.WardenAi.setDisturbanceLocation(warden, BlockPos.containing(arena.at(9, 0, 2)));
+            return warden.position().distanceTo(arena.at(9, 0, 2)) < 3;
+        }, () -> "never got there" + ServerTests.where(warden));
+    }
+
+    @GameTest(template = "empty", batch = "awardensniffsoutwhoisnear", timeoutTicks = 2400)
+    public static void aWardenSniffsOutWhoIsNear(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var warden = warden(test, arena, 1, 0);
+        warden.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(24);
+        var foe = arena.foe(test, 8, 0);
+        boolean[] sniffed = {false};
+        arena.until(test, 1500, tick -> {
+            sniffed[0] |= posed(warden, net.minecraft.world.entity.Pose.SNIFFING);
+            // Each sniff adds to its anger at the one it smells.
+            return sniffed[0] && warden.getAngerManagement().getActiveAnger(foe) > 0;
+        }, () -> "sniffed " + sniffed[0] + ", anger " + warden.getAngerManagement().getActiveAnger(foe) + ServerTests.where(warden));
+    }
+
+    @GameTest(template = "empty", batch = "awardencomesoutandgoesbackin", timeoutTicks = 3200)
+    public static void aWardenComesOutAndGoesBackIn(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var warden = arena.mob(test, EntityType.WARDEN, 4, 0);
+        warden.setPose(net.minecraft.world.entity.Pose.EMERGING);
+        warden.getBrain().setMemoryWithExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.IS_EMERGING, net.minecraft.util.Unit.INSTANCE, 134);
+        // As one called up by a shrieker: not to dig for a while.
+        warden.getBrain().setMemoryWithExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.DIG_COOLDOWN, net.minecraft.util.Unit.INSTANCE, 100_000);
+        boolean[] seen = new boolean[3];
+        arena.until(test, 2000, tick -> {
+            if (!warden.isRemoved()) onlyRust(test, warden);
+            seen[0] |= posed(warden, net.minecraft.world.entity.Pose.EMERGING);
+            seen[1] |= seen[0] && posed(warden, net.minecraft.world.entity.Pose.STANDING);
+            // Its calm is over: every noise would have put that off.
+            if (seen[1]) warden.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.DIG_COOLDOWN);
+            seen[2] |= posed(warden, net.minecraft.world.entity.Pose.DIGGING);
+            return seen[1] && seen[2] && warden.isRemoved();
+        }, () -> "out " + seen[0] + " " + seen[1] + ", dug " + seen[2] + ", gone " + warden.isRemoved() + " pose " + warden.getPose());
+    }
+
+    private static net.minecraft.world.entity.monster.breeze.Breeze breeze(GameTestHelper test, Arena arena, int x, int z) {
+        var breeze = arena.mob(test, EntityType.BREEZE, x, z);
+        breeze.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(24);
+        return breeze;
+    }
+
+    @GameTest(template = "empty", batch = "abreezeshootsslidesandleaps", timeoutTicks = 3600)
+    public static void aBreezeShootsSlidesAndLeaps(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var breeze = breeze(test, arena, 1, 0);
+        var golem = still(test, arena, EntityType.IRON_GOLEM, 8, 0);
+        boolean[] seen = new boolean[3];
+        arena.until(test, 2500, tick -> {
+            onlyRust(test, breeze);
+            // Those that leave the trough are put back, so that it goes on.
+            if (breeze.getY() < arena.from.getY() - 1) breeze.setPos(arena.at(1, 0, 0));
+            seen[0] |= !arena.level.getEntitiesOfClass(net.minecraft.world.entity.projectile.windcharge.BreezeWindCharge.class, breeze.getBoundingBox().inflate(16), c -> c.getOwner() == breeze).isEmpty();
+            seen[1] |= posed(breeze, net.minecraft.world.entity.Pose.SLIDING) && breeze.getDeltaMovement().horizontalDistanceSqr() > 1e-3;
+            seen[2] |= posed(breeze, net.minecraft.world.entity.Pose.LONG_JUMPING) && !breeze.onGround();
+            return seen[0] && seen[1] && seen[2] && breeze.getTarget() == golem;
+        }, () -> {
+            var why = "shot " + seen[0] + ", slid " + seen[1] + ", leapt " + seen[2] + ", target " + breeze.getTarget() + " pose " + breeze.getPose() + ServerTests.where(breeze);
+            breeze.discard();
+            return why;
+        });
+    }
+
+    @GameTest(template = "empty", batch = "thewardenandbreezeswitchbothways", timeoutTicks = 2400)
+    public static void theWardenAndBreezeSwitchBothWays(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var warden = warden(test, arena, 1, 0);
+        var breeze = arena.mob(test, EntityType.BREEZE, 8, 2);
+        var foe = arena.foe(test, 8, -2);
+        var kinds = java.util.List.of("minecraft:warden", "minecraft:breeze");
+        boolean[] roared = {false};
+        long[] switched = {0};
+        java.util.Map<?, ?>[] wounds = new java.util.Map<?, ?>[1];
+        arena.until(test, 1500, tick -> {
+            if (tick == 3) warden.increaseAngerAt(foe, 100, false);
+            // Half way through its roar, to the game's own and, ten ticks on, back.
+            if (switched[0] == 0 && warden.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.ROAR)) {
+                Injuries.hit(warden, new Injuries.Blow(Injuries.Kind.CUT, 4, "left_forearm", warden.getEyePosition(), null, null, true));
+                wounds[0] = Injuries.copy(Injuries.of(warden));
+                test.assertTrue(!wounds[0].isEmpty(), "not wounded");
+                ServerConfig.RUST_AI_VANILLA.set(kinds);
+                RustAi.sync();
+                test.assertTrue(!RustAi.runs(warden) && !RustAi.runs(breeze), "still Rust's");
+                test.assertTrue(Injuries.of(warden).equals(wounds[0]), "wounds lost on the way to vanilla");
+                switched[0] = tick;
+            }
+            if (switched[0] != 0 && tick == switched[0] + 10) {
+                ServerConfig.RUST_AI_VANILLA.set(java.util.List.of());
+                RustAi.sync();
+                onlyRust(test, warden);
+                onlyRust(test, breeze);
+                // Wounds go on changing in the ten ticks between, so they are compared across each switch.
+                var now = Injuries.copy(Injuries.of(warden));
+                ServerConfig.RUST_AI_VANILLA.set(kinds);
+                RustAi.sync();
+                ServerConfig.RUST_AI_VANILLA.set(java.util.List.of());
+                RustAi.sync();
+                test.assertTrue(Injuries.of(warden).equals(now), "wounds lost on the way back");
+                roared[0] = posed(warden, net.minecraft.world.entity.Pose.ROARING);
+            }
+            // The same roar ends in the same target.
+            return switched[0] != 0 && tick > switched[0] + 10 && roared[0] && warden.getTarget() == foe;
+        }, () -> {
+            ServerConfig.RUST_AI_VANILLA.set(java.util.List.of());
+            return "roaring still " + roared[0] + ", wounds " + Injuries.of(warden) + ", target " + warden.getTarget() + " pose " + warden.getPose();
         });
     }
 

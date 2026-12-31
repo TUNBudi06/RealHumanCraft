@@ -98,7 +98,7 @@ public final class RustAi {
     private static final double NEAR = 32, MIDDLE = 64;
     private static final int LOOKS = 10, HITS = 20, BREAKING = 240, FORGETS = 100;
 
-    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER, PILLAGER, VINDICATOR, WITCH, ENDERMAN, GOLEM, DROWNED, PHANTOM, BLAZE, GHAST, VEX, SLIME, SILVERFISH, ENDERMITE, EVOKER, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, FARM }
+    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER, PILLAGER, VINDICATOR, WITCH, ENDERMAN, GOLEM, DROWNED, PHANTOM, BLAZE, GHAST, VEX, SLIME, SILVERFISH, ENDERMITE, EVOKER, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, FARM }
 
     static final class Brain {
         final List<WrappedGoal> goals = new ArrayList<>(), targets = new ArrayList<>();
@@ -106,6 +106,9 @@ public final class RustAi {
         Vec3 order, lastGoal;
         long orderUntil, seen, attacks;
         int state = IDLE, hurtStamp, breaking, stomping;
+        /** A warden's or breeze's walk, when it ends, and until when it stands about. */
+        net.minecraft.world.entity.ai.memory.WalkTarget walk;
+        long walkEnds, rests;
         Vec3 aim = Vec3.ZERO;
         boolean jump, climb;
         BlockPos door, egg;
@@ -198,6 +201,8 @@ public final class RustAi {
         if (kind == EntityType.ZOGLIN) return Family.ZOGLIN;
         if (kind == EntityType.HOGLIN) return Family.HOGLIN;
         if (kind == EntityType.PIGLIN_BRUTE) return Family.BRUTE;
+        if (kind == EntityType.WARDEN) return Family.WARDEN;
+        if (kind == EntityType.BREEZE) return Family.BREEZE;
         if (kind == EntityType.COW || kind == EntityType.MOOSHROOM || kind == EntityType.PIG || kind == EntityType.SHEEP || kind == EntityType.CHICKEN) return Family.FARM;
         return kind == EntityType.IRON_GOLEM ? Family.GOLEM : null;
     }
@@ -252,7 +257,7 @@ public final class RustAi {
             if (!wants(z)) {
                 if (brain != null) release(z);
             } else if (brain == null) {
-                if (RustAiBrutes.is(z) || z.goalSelector.getAvailableGoals().stream().anyMatch(g -> !Clever.ours(g.getGoal()))) adopt(z);
+                if (RustAiBrutes.is(z) || RustAiHands.is(z) || z.goalSelector.getAvailableGoals().stream().anyMatch(g -> !Clever.ours(g.getGoal()))) adopt(z);
             } else strip(z, brain);
             return false;
         });
@@ -298,6 +303,7 @@ public final class RustAi {
         z.setZza(0);
         z.setXxa(0);
         z.setAggressive(false);
+        if (z instanceof net.minecraft.world.entity.monster.breeze.Breeze) RustAiHands.slid(z);
         if (z instanceof AbstractSkeleton skeleton) {
             skeleton.stopUsingItem();
             skeleton.reassessWeaponGoal();
@@ -319,11 +325,11 @@ public final class RustAi {
 
     /** Whom it is after: for those with a brain that is a memory of it, and Mob.setTarget does nothing. */
     static void aim(Mob z, LivingEntity who) {
-        if (!RustAiBrutes.is(z)) z.setTarget(who);
+        if (!RustAiBrutes.is(z) && !RustAiHands.is(z)) z.setTarget(who);
         else z.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET, java.util.Optional.ofNullable(who));
     }
 
-    private static void fail(Mob z, String why) {
+    static void fail(Mob z, String why) {
         BANNED.add(z.getUUID());
         release(z);
         RealHumanCraft.LOG.warn("Rust AI failed for {} at {}, it goes on with the game's own: {}", id(z.getType()), z.blockPosition(), why);
@@ -427,7 +433,7 @@ public final class RustAi {
                     // A brute opens them; see act().
                     || z instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute;
             f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
-                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned ? DIVES : 0) | (d.brain.farm != null ? SWIMS : 0))
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned ? DIVES : 0) | (d.brain.farm != null || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0))
                     .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
         }
         int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
@@ -558,7 +564,7 @@ public final class RustAi {
     }
 
     private static boolean fights(Family family) {
-        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, FARM -> false; default -> true; };
+        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, FARM -> false; default -> true; };
     }
 
     private static boolean loaded(Mob z) {
@@ -570,7 +576,7 @@ public final class RustAi {
         p.setChargingCrossbow(false);
     }
 
-    private static boolean restrained(Mob z) {
+    static boolean restrained(Mob z) {
         return Vitals.down(z) || Vitals.out(z) || z.hasData(Grapple.GIVEN) || z.hasData(Grapple.BOUND) || Grapple.occupied(z);
     }
 
@@ -580,6 +586,7 @@ public final class RustAi {
         if (brain.farm != null) return brain.farm.to;
         var level = (ServerLevel) z.level();
         if (RustAiBrutes.is(z)) return RustAiBrutes.decide(level, z, brain, now);
+        if (RustAiHands.is(z)) return RustAiHands.goal(z, brain, now);
         var target = z.getTarget();
         var family = family(z.getType());
         // A phantom seeks its prey far below, whatever its attribute says.
@@ -823,7 +830,8 @@ public final class RustAi {
             z.yBodyRot = z.getYRot();
             return;
         }
-        if (target == null) return;
+        // Their looking and striking are their own behaviours'.
+        if (target == null || RustAiHands.is(z)) return;
         z.getLookControl().setLookAt(target, 30, 30);
         if (z instanceof net.minecraft.world.entity.monster.Drowned && z.isHolding(Items.TRIDENT)) return;
         if (z instanceof Creeper || z instanceof Witch || z instanceof net.minecraft.world.entity.monster.Evoker || z instanceof AbstractSkeleton && z.isHolding(s -> s.getItem() instanceof BowItem)
