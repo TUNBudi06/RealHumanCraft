@@ -596,6 +596,20 @@ public final class ServerTests {
         for (var at : net.minecraft.core.BlockPos.betweenClosed(from.offset(x, y, z), from.offset(x2, y2, z2))) level.setBlockAndUpdate(at, block);
     }
 
+    /** Turning and curing each make a new entity, with the same person's face. */
+    @GameTest(template = "empty")
+    public static void turnedAndCuredKeepTheirFace(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        int face = FolkSync.seed(villager);
+        var zombie = villager.convertTo(EntityType.ZOMBIE_VILLAGER, false);
+        net.neoforged.neoforge.event.EventHooks.onLivingConvert(villager, zombie);
+        var cured = zombie.convertTo(EntityType.VILLAGER, false);
+        net.neoforged.neoforge.event.EventHooks.onLivingConvert(zombie, cured);
+        test.assertTrue(face != 0 && FolkSync.seed(zombie) == face && FolkSync.seed(cured) == face, "face " + face + ", turned " + FolkSync.seed(zombie) + ", cured " + FolkSync.seed(cured));
+        cured.discard();
+        test.succeed();
+    }
+
     /** A zombie that reaches someone grabs, and bites a moment later, even while it burns. */
     @GameTest(template = "empty", batch = "bites2", timeoutTicks = 1200)
     public static void zombiesGrabAndBite(GameTestHelper test) {
@@ -3407,10 +3421,10 @@ public final class ServerTests {
     @GameTest(template = "empty", batch = "graft2")
     public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
         var healer = person(test);
-        // A villager's arms are folded and textured differently: no donor.
+        // A villager is no donor: nothing carries whose face the limb had.
         var own = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
         var mine = limb(test, own);
-        test.assertTrue(Grafts.read(mine, test.getLevel()) == null, "a villager's arm fits a player's layout");
+        test.assertTrue(Grafts.read(mine, test.getLevel()) == null, "a villager's arm was taken for a donor's");
         // A limb remembers whose it was, and one's own is never rejected.
         var donor = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
         var back = limb(test, donor);

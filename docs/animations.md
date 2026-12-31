@@ -616,3 +616,22 @@ Tidak ada pose baru: kaki, badan, dan kepala tetap digerakkan `MoveControl`, `Lo
 | Zoglin, hoglin, brute menyerbu (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_zoglin`, `fight_ai_hoglin`, `fight_ai_brute`): berjalan halus, berhenti di dekat pemain, ayunan kepala tanpa berputar di tempat |
 | Warden meraung, mendatangi, memukul (AI Rust) | TPP | Kena serang dari jauh | difoto (`fight_ai_warden`): raungan penuh, jalan, ayunan, layar pemain menggelap; lompatan ala laba-laba yang terlihat di film pertama sudah diperbaiki |
 | Breeze meluncur, menembak, melompat (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_breeze`), di dalam kotak barrier supaya tidak keluar gambar |
+
+## Villager sebagai manusia (tahap 28a-1)
+
+Villager, pedagang keliling, dan zombie villager digambar dengan badan pemain, jadi semua baris di atas yang berlaku untuk orang (napas, langkah, siku, lutut, luka, ragdoll, diikat) berlaku juga untuk mereka. Semuanya TPP. Difilmkan dengan adegan `fight_folk_*`.
+
+| Nama | Pemicu | Detik | Status |
+|---|---|---|---|
+| Gaya jalan sendiri (panjang langkah, ayunan, irama) | Selalu, tetap per orang | loop | difoto (`fight_folk_walk`, `fight_folk_hurt`) |
+| Melirik sekitar; yang beruban agak menunduk | Selalu | loop | jadi |
+| Menawarkan barang | Memegang barang | 0,25 | difoto (`fight_folk_cycle`) |
+| Bekerja: tangan menggapai dan menepuk | Sedang bekerja di tempat kerjanya | loop | difoto (`fight_folk_cycle`) |
+| Bersorak | Sesudah raid dimenangkan | loop | difoto (`fight_folk_cycle`) |
+| Menggeleng | Menolak (penghitung murung vanilla) | loop | jadi, belum difoto |
+| Makan atau minum | Memakai barang | loop | jadi, belum difoto |
+| Berkedip | Jeda sendiri 2,5 sampai 6 detik | 0,15 | difoto (`fight_folk_cycle`) |
+| Ekspresi tenang, sakit, takut, marah, senang (dua tingkat) | Rasa sakit, panik, kena pukul, menolak, berdagang | berangsur | difoto (`fight_folk_face`); marah belum difoto khusus |
+| Mata tertutup | Tidur, pingsan, mati | loop | difoto (`fight_folk_sleep`) |
+
+Perubahan sudut lengan terbesar dalam satu tick pada film `fight_folk_cycle` (diam, kerja, sorak, dagang, ganti profesi, berulang) sekitar 4,6 derajat. Lengan yang dulu mendadak lurus sudah tidak ada karena lengan bersilang tidak ada lagi.

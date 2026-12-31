@@ -1,4 +1,8 @@
 {
+  "realhumancraft.configuration.humanVillagers": "Villager berwujud manusia",
+  "realhumancraft.configuration.humanVillagers.tooltip": "Villager, pedagang keliling, dan zombie villager tampil seperti manusia. Muat ulang resource (F3+T) setelah diubah.",
+  "realhumancraft.configuration.villagerFaces": "Jarak wajah villager",
+  "realhumancraft.configuration.villagerFaces.tooltip": "Sedekat apa, dalam blok, wajah berkedip dan berekspresi.",
   "key.categories.realhumancraft": "RealHumanCraft",
   "key.realhumancraft.panel": "Panel info mesin",
   "realhumancraft.engine.rust": "Rust",

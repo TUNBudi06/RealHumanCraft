@@ -135,7 +135,61 @@ final class GoreScenes {
         return "item replace entity @s weapon.offhand with minecraft:" + item;
     }
 
+    /** Villagers to be looked at: who stands where, seen by a camera at {@code eye}, and a script of words. */
+    private static Scene folk(String name, int ticks, String eye, String words, String... who) {
+        List<String> all = new ArrayList<>(List.of("close", "gore ALL", DAY, "wipe", CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with minecraft:air",
+                "fill ~-9 ~ ~-1 ~9 ~4 ~9 minecraft:air", "summon armor_stand " + eye.substring(0, eye.indexOf('|')) + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[" + eye.substring(eye.indexOf('|') + 1) + "]}"));
+        all.addAll(List.of(who));
+        all.add(DevChecks.STRIKE + words);
+        return new Scene("fight_folk_" + name, ticks, all.toArray(String[]::new));
+    }
+
+    /** With their wits but no legs to speak of: without any AI the game holds them to be in the air, and they stand like it. */
+    private static final String STAYS = ",NoAI:0b,attributes:[{id:\"minecraft:generic.movement_speed\",base:0}]";
+
+    private static String villager(double x, double z, int turned, String job, String type, String more) {
+        return String.format(Locale.ROOT, "summon villager ~%.2f ~ ~%.2f {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[%df,0f],VillagerData:{profession:\"minecraft:%s\",type:\"minecraft:%s\",level:5}%s}", x, z, turned, job, type, more);
+    }
+
+    private static String[] jobs(int half) {
+        String[] jobs = {"farmer", "fisherman", "shepherd", "fletcher", "librarian", "cartographer", "cleric", "armorer", "weaponsmith", "toolsmith", "butcher", "leatherworker", "mason", "nitwit", "none"};
+        List<String> all = new ArrayList<>();
+        for (int i = half * 8; i < Math.min(jobs.length, half * 8 + 8); i++) all.add(villager(3.5 - i % 8, 3.6, 180, jobs[i], "plains", STAYS));
+        if (half == 1) all.add("summon wandering_trader ~-3.5 ~ ~3.6 {NoAI:1b,Silent:1b,Rotation:[180f,0f]}");
+        return all.toArray(String[]::new);
+    }
+
+    private static String[] people() {
+        String[] types = {"plains", "desert", "jungle", "savanna", "snow", "swamp", "taiga"};
+        List<String> all = new ArrayList<>();
+        for (int i = 0; i < 14; i++) all.add(villager(i < 7 ? 2.7 - i * 0.9 : 2.25 - (i - 7) * 0.9, i < 7 ? 5.4 : 3.6, 180, "none", types[i % 7], STAYS));
+        for (int i = 0; i < 3; i++) all.add(villager(1 - i, 2.4, 180, "none", types[i * 2], ",Age:-24000"));
+        return all.toArray(String[]::new);
+    }
+
+    private static final String ONE = "@e[tag=d]";
+    private static final String GIVE = "/item+replace+entity+" + ONE + "+weapon.mainhand+with+minecraft:emerald", TAKE = "/item+replace+entity+" + ONE + "+weapon.mainhand+with+minecraft:air";
+
     static final List<Scene> ALL = List.of(
+            folk("jobs", 24, "~ ~2 ~0|0f,20f", "w", jobs(0)),
+            folk("jobs2", 24, "~ ~2 ~0|0f,20f", "w", jobs(1)),
+            folk("people", 24, "~ ~2 ~0|0f,20f", "w", people()),
+            folk("sides", 24, "~ ~0.5 ~0.9|0f,6f", "w", villager(1.65, 3, 180, "butcher", "plains", ""), villager(0.55, 3, 90, "farmer", "plains", ""), villager(-0.55, 3, 0, "librarian", "plains", ""), villager(-1.65, 3, -90, "weaponsmith", "plains", "")),
+            folk("face", 180, "~ ~0.2 ~1.15|0f,0f", "w w w w " + GIVE + " w w w w " + TAKE + " w w /damage+" + ONE.replace("]", ",limit=1]") + "+1 w w w /bodysim+hit+chest+blunt+9+@e[tag=d,limit=1] w w w w w w",
+                    villager(0, 1.15, 180, "none", "plains", "")),
+            folk("walk", 90, "~ ~0.4 ~0.2|0f,8f", "goto w w w w w w w w w", villager(3.2, 3, 90, "farmer", "plains", ",NoAI:0b"), villager(4.6, 3.8, 90, "librarian", "desert", ",NoAI:0b")),
+            folk("cycle", 250, "~ ~0.5 ~0.6|0f,6f", "w " + ("work w w cheer w w idle w " + GIVE + " w w " + TAKE + " w /data+merge+entity+@e[tag=d,limit=1]+{VillagerData:{profession:\"minecraft:mason\"}} work w w idle w ").repeat(3),
+                    villager(0, 2.6, 160, "toolsmith", "plains", STAYS)),
+            folk("hurt", 110, "~ ~0.4 ~0.2|0f,8f", "/bodysim+hit+left_shin+blunt+8+@e[tag=d,limit=1] w w goto w w w w w w w w w w", villager(3.2, 3, 90, "shepherd", "taiga", ",NoAI:0b")),
+            folk("cut", 80, "~ ~0.5 ~0.6|0f,8f", "w /bodysim+amputate+left_forearm+@e[tag=d,limit=1] w w w w w w w w w", villager(0, 2.6, 180, "butcher", "snow", STAYS)),
+            folk("die", 80, "~ ~0.6 ~0.3|0f,14f", "w /damage+@e[tag=d,limit=1]+1000+minecraft:generic w w w w w w w w", villager(0, 2.8, 150, "cartographer", "savanna", ",NoAI:0b,NoGravity:0b")),
+            folk("sleep", 60, "~-0.5 ~1.6 ~0.7|0f,40f", "sleep w w w w w w", villager(0.5, 2.6, 180, "cleric", "swamp", "")),
+            // Nothing forced: they look for work at the blocks there, do it, and run when a zombie comes.
+            folk("live", 560, "~ ~2 ~0.6|0f,20f", "w ".repeat(38) + "/summon+zombie+~3+~+~6+{IsBaby:0b} w", "time set 2500", "fill ~-5 ~ ~1 ~5 ~2 ~9 minecraft:barrier outline", "fill ~-4 ~ ~2 ~4 ~2 ~8 minecraft:air",
+                    "setblock ~2 ~ ~5 minecraft:composter", "setblock ~-2 ~ ~5 minecraft:lectern", "setblock ~0 ~ ~7 minecraft:smithing_table",
+                    villager(3, 3.5, 180, "none", "plains", ",NoAI:0b"), villager(0, 3.5, 180, "none", "savanna", ",NoAI:0b"), villager(-3, 3.5, 180, "none", "taiga", ",NoAI:0b")),
+            folk("twin", 40, "~ ~0.5 ~0.7|0f,8f", "twin w w w", villager(0.55, 2.4, 180, "armorer", "jungle", ""), "fill ~-3 ~3 ~1 ~3 ~3 ~4 minecraft:oak_slab",
+                    "summon zombie_villager ~-0.55 ~ ~2.4 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[180f,0f],VillagerData:{profession:\"minecraft:armorer\",type:\"minecraft:jungle\",level:5}}"),
             mobs("round", 90, 1, 15, "fill ~-1 ~ ~9 ~3 ~1 ~9 minecraft:stone_bricks", "fill ~-3 ~ ~5 ~0 ~ ~5 minecraft:oak_fence", "setblock ~2 ~ ~3 minecraft:campfire"),
             mobs("door", 90, 1, 14, "fill ~-5 ~ ~6 ~5 ~1 ~6 minecraft:stone_bricks", "setblock ~ ~ ~6 minecraft:oak_door[facing=south,open=true,half=lower]", "setblock ~ ~1 ~6 minecraft:oak_door[facing=south,open=true,half=upper]"),
             mobs("stairs", 90, 1, 8, "fill ~-2 ~ ~-1 ~2 ~2 ~1 minecraft:stone_bricks", "fill ~-2 ~ ~2 ~2 ~1 ~2 minecraft:stone_bricks", "fill ~-2 ~ ~3 ~2 ~ ~3 minecraft:stone_bricks",

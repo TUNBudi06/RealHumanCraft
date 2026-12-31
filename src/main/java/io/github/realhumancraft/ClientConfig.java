@@ -121,6 +121,8 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Gore> GORE;
     static final ModConfigSpec.ConfigValue<List<? extends String>> EXCEPT, ONLY;
     static final ModConfigSpec.EnumValue<Hinting> HINTS;
+    static final ModConfigSpec.BooleanValue FOLK;
+    static final ModConfigSpec.IntValue FACES;
     static final ModConfigSpec.BooleanValue SIMPLE_STEPS, HIGHLIGHT, FIRST_PERSON_BODY, HIT_STOP, ITEMS_LIE;
     static final ModConfigSpec.EnumValue<Corner> HINT_PLACE;
     static final ModConfigSpec.EnumValue<Guard> STANCE;
@@ -199,6 +201,8 @@ final class ClientConfig {
         b.translation("realhumancraft.configuration.firstPersonBody");
         FIRST_PERSON_BODY = b.comment("In first person you see your own body from the eyes of its head; off, Minecraft's own hands and camera").define("firstPersonBody", true);
         b.translation("realhumancraft.configuration.regionHighlight");
+        FOLK = b.comment("Villagers, wandering traders and zombie villagers look like people; reload resources (F3+T) after a change").define("humanVillagers", true);
+        FACES = b.comment("How near, in blocks, a villager's face blinks and shows how they feel").defineInRange("villagerFaces", 24, 0, 128);
         HIGHLIGHT = b.comment("With a treatment in hand, the part of a patient under the crosshair lights up faintly").define("regionHighlight", true);
         b.translation("realhumancraft.configuration.keyHints");
         HINTS = b.comment("Keys that can be used now; NEW_ONLY hides a hint once you know it").defineEnum("keyHints", Hinting.NEW_ONLY);

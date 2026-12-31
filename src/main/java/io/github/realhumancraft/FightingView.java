@@ -356,10 +356,10 @@ public final class FightingView {
         n[Fighting.BEFORE] = p.act();
         n[Fighting.STOP] = p.act() > 0 ? view.acted - view.since : -1;
         if (p.move() == Posture.TIED) {
-            // How far into a stride and how much they walk; a villager's trunk is thicker than a person's.
+            // How far into a stride and how much they walk; an illager's trunk is thicker than a person's.
             n[Fighting.DIST] = body.walkAnimation.position(partial) * 0.6662f;
             n[Fighting.WAS] = Math.min(1, body.walkAnimation.speed(partial) * 3);
-            n[Fighting.CLUMSY] = body instanceof net.minecraft.world.entity.npc.AbstractVillager || body instanceof net.minecraft.world.entity.monster.AbstractIllager ? 1 : 0;
+            n[Fighting.CLUMSY] = body instanceof net.minecraft.world.entity.monster.AbstractIllager ? 1 : 0;
             // Up from their knees to be led, not at once.
             n[Fighting.CHARGE] = Mth.lerp(partial, view.knelt0, view.knelt);
         }
@@ -438,11 +438,8 @@ public final class FightingView {
             if (model instanceof HumanoidModel<?> m) hide(m.body);
             if (model instanceof PlayerModel<?> p) hide(p.jacket);
             if (model instanceof IllagerModel<?> illager) hide(illager.root().getChild("body"));
-            if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) hide(villager.root().getChild("body"));
         }
         var view = VIEWS.get(body);
-        // All villagers share the model, so the folded arms come back for everyone else.
-        if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) villager.root().getChild("arms").visible = view == null || !holds(body) || PartPoser.drawingRagdoll();
         if (view == null || !holds(body) || PartPoser.drawingRagdoll()) return;
         var blow = view.blow;
         float[] numbers;
@@ -501,15 +498,6 @@ public final class FightingView {
             var left = root.getChild("left_arm");
             right.visible = left.visible = true;
             put(out, full, fullLegs, null, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
-        } else if (model instanceof net.minecraft.client.model.VillagerModel<?> villager) {
-            var root = villager.root();
-            // The arms are ours to start from nothing each time.
-            for (var arm : new ModelPart[] {VillagerArms.RIGHT, VillagerArms.LEFT}) {
-                arm.resetPose();
-                arm.setPos(arm == VillagerArms.RIGHT ? -5 : 5, 2, 0);
-                PartPoser.bend(arm, 0);
-            }
-            put(out, full, fullLegs, null, root.getChild("head"), root.getChild("body"), VillagerArms.RIGHT, VillagerArms.LEFT, root.getChild("right_leg"), root.getChild("left_leg"));
         }
     }
 

@@ -134,7 +134,10 @@ public final class Skin {
 
     /** What a player, or a part of one, looks like. */
     static PlayerSkin of(LivingEntity body) {
-        return body instanceof Remains r ? PieceView.skin(r) : ((AbstractClientPlayer) body).getSkin();
+        if (body instanceof Remains r) return PieceView.skin(r);
+        if (body instanceof AbstractClientPlayer p) return p.getSkin();
+        // A villager's own skin, with a calm face so that its colour is read only once.
+        return new PlayerSkin(Folk.skin(body, true), null, null, null, PlayerSkin.Model.WIDE, false);
     }
 
     static int tone(LivingEntity player) {

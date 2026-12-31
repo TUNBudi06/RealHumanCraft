@@ -11,7 +11,6 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.monster.ZombieVillager;
 import net.minecraft.world.entity.monster.ZombifiedPiglin;
 
 /** Rot, dark veins, broken teeth and clouded eyes over the zombie's own picture. */
@@ -28,7 +27,7 @@ final class ZombieLook<T extends LivingEntity, M extends EntityModel<T>> extends
 
     /** The kinds whose picture is laid out like a player's. */
     static boolean fits(LivingEntity body) {
-        return body instanceof Zombie && !(body instanceof ZombieVillager) && !(body instanceof ZombifiedPiglin);
+        return body instanceof Zombie && !(body instanceof ZombifiedPiglin);
     }
 
     /** shortcut: age counts from when this client first saw it; store it on the server if that shows. */

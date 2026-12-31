@@ -32,7 +32,7 @@ final class Highlight {
         pose.translate(at.x + box[10], at.y + box[11], at.z + box[12]);
         pose.mulPose(new Quaternionf(box[6], box[7], box[8], box[9]));
         var buffers = mc.renderBuffers().bufferSource();
-        // Seen through what sticks out in front of it, such as a villager's folded arms.
+        // Seen through what sticks out in front of it, such as an arm held across the chest.
         var out = buffers.getBuffer(RenderType.textBackgroundSeeThrough());
         var at4 = pose.last().pose();
         for (var face : FACES) {

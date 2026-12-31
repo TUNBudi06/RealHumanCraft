@@ -78,6 +78,10 @@ public final class RealHumanCraft {
         modBus.addListener(Clinic::register);
         modBus.addListener((EntityAttributeCreationEvent e) -> e.put(Things.REMAINS, Mob.createMobAttributes().build()));
         modBus.addListener(Watches::register);
+        modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
+        NeoForge.EVENT_BUS.addListener(FolkSync::converted);
+        NeoForge.EVENT_BUS.addListener(FolkSync::seen);
+        NeoForge.EVENT_BUS.addListener(FolkSync::tick);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
                 .playToClient(Net.Keys.TYPE, Net.Keys.CODEC, (p, c) -> Net.receive(p))
                 .playToClient(Net.Change.TYPE, Net.Change.CODEC, (p, c) -> Net.receive(c.player().level(), p))
@@ -95,6 +99,7 @@ public final class RealHumanCraft {
                 .playToServer(Care.Pin.TYPE, Care.Pin.CODEC, (p, c) -> Care.pin((ServerPlayer) c.player(), p))
                 .playToClient(Care.Felt.TYPE, Care.Felt.CODEC, (p, c) -> BodyScreen.felt(p))
                 .playToClient(Care.Struggle.TYPE, Care.Struggle.CODEC, (p, c) -> Struggling.receive(p))
+                .playToClient(FolkSync.Told.TYPE, FolkSync.Told.CODEC, (p, c) -> FolkSync.receive(p, c.player().level().getGameTime()))
                 .playToClient(Splash.TYPE, Splash.CODEC, (p, c) -> Blood.receive(p))
                 .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
                 .playToClient(Actions.Held.TYPE, Actions.Held.CODEC, (p, c) -> Works.holds(p))

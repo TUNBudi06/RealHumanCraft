@@ -217,12 +217,11 @@ public final class Limbs {
         var parts = NAMED.computeIfAbsent(model, m -> PartPoser.capture(() -> m.renderToBuffer(new PoseStack(), Ragdoll.NOWHERE, 0, 0, -1)).visited.stream()
                 .collect(Collectors.toMap(p -> ((PartPoser.Named) (Object) p).rhc$name(), p -> p, (a, b) -> a)));
         // Of a piece nothing is there but itself, what sits on it, and what holds it.
-        var kept = !Pieces.is(body) ? null : parts.entrySet().stream().filter(e -> left.get(e.getKey()) instanceof Left l && !l.hidden() || e.getKey().equals("arms") && Folded.any(left)).map(Map.Entry::getValue).toList();
+        var kept = !Pieces.is(body) ? null : parts.entrySet().stream().filter(e -> left.get(e.getKey()) instanceof Left l && !l.hidden()).map(Map.Entry::getValue).toList();
         parts.forEach((name, part) -> {
             boolean there = kept == null || kept.stream().anyMatch(k -> k.getAllParts().anyMatch(p -> p == part) || part.getAllParts().anyMatch(p -> p == k));
             set(there ? left.get(name) : NOTHING, false, part);
         });
-        if (parts.get("arms") instanceof ModelPart arms) Folded.set(left, arms);
     }
 
     /** How bright a blaze still burns, 0 to 1. */
@@ -352,24 +351,6 @@ public final class Limbs {
     }
 
     private static final Left NOTHING = new Left(1, 0, null, null, 0, null);
-
-    /** The arms of villagers, which are folded into one part: two boxes at the sides and one across. */
-    private static final class Folded {
-        private static final Map<ModelPart, List<ModelPart.Cube>> WHOLE = new WeakHashMap<>();
-
-        /** Something of an arm is left on a piece. */
-        static boolean any(Map<String, Left> left) {
-            return !left.get("left_arm").hidden() || !left.get("right_arm").hidden();
-        }
-
-        static void set(Map<String, Left> left, ModelPart arms) {
-            if (leftOf(arms) == NOTHING) return;
-            boolean l = left.get("left_arm") != null && left.get("left_arm").to < 1, r = left.get("right_arm") != null && left.get("right_arm").to < 1;
-            var whole = WHOLE.computeIfAbsent(arms, a -> a.cubes);
-            // Both hands are in the box across, so it goes with either of them.
-            arms.cubes = !l && !r ? whole : whole.stream().filter(c -> c.minX < 0 == c.maxX > 0 ? false : !(c.minX >= 0 ? l && left.get("left_arm").to < 0.5f : r && left.get("right_arm").to < 0.5f)).toList();
-        }
-    }
 
     private Limbs() {}
 }

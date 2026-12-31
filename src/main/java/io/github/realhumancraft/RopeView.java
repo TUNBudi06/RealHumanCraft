@@ -58,10 +58,7 @@ final class RopeView<T extends LivingEntity, M extends EntityModel<T>> extends R
         } else if (model instanceof IllagerModel<?> illager) {
             right = illager.root().getChild("right_arm");
             left = illager.root().getChild("left_arm");
-        } else {
-            right = VillagerArms.RIGHT;
-            left = VillagerArms.LEFT;
-        }
+        } else return;
         boolean slim = model instanceof PlayerModel<?> && body instanceof AbstractClientPlayer p && p.getSkin().model() == PlayerSkin.Model.SLIM;
         var vertices = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
         var wrists = new Vector3f[2];

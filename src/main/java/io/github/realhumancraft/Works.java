@@ -418,7 +418,7 @@ public final class Works {
                 size[1] = spot.wide;
             }
             var on = lies == null ? standing(target, spot, from, partial) : lies.on(spot.part, spot.at.y, from, partial);
-            // A villager has no arm of its own to find: on one that lies, its trunk is closer than where the arm would stand.
+            // A body without arms of its own, such as an illager's: on one that lies, its trunk is closer than where the arm would stand.
             if (on == null && lies != null) on = lies.on("body", spot.at.y, from, partial);
             if (on == null) {
                 // No person: about where a person has it, on the side that is turned to the helper.

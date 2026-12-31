@@ -1,4 +1,8 @@
 {
+  "realhumancraft.configuration.humanVillagers": "Human villagers",
+  "realhumancraft.configuration.humanVillagers.tooltip": "Villagers, traders and zombie villagers look like people. Reload resources (F3+T) after a change.",
+  "realhumancraft.configuration.villagerFaces": "Villager face distance",
+  "realhumancraft.configuration.villagerFaces.tooltip": "How near, in blocks, faces blink and change.",
   "key.categories.realhumancraft": "RealHumanCraft",
   "key.realhumancraft.panel": "Engine info panel",
   "realhumancraft.engine.rust": "Rust",

@@ -1,5 +1,7 @@
 package io.github.realhumancraft;
 
+import net.minecraft.core.Direction;
+
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.core.component.DataComponents;
@@ -882,6 +884,7 @@ final class DevChecks {
             // "w" waits, "grab" takes hold of what is stuck, "kill" drops whoever carries it.
             if (words[at].equals("w")) continue;
             if (hands(mc, server, words[at])) continue;
+            if (folk(server, words[at])) continue;
             // "near" goes beside whoever fell with it; the client has to have got there before "grab".
             if (words[at].equals("near")) {
                 server.execute(() -> {
@@ -1337,6 +1340,35 @@ final class DevChecks {
                 return false;
             }
         }
+        return true;
+    }
+
+    /** Words of the villager films: "/cmd+with+spaces" for the server, and what commands cannot do to those tagged d. */
+    private static boolean folk(net.minecraft.client.server.IntegratedServer server, String word) {
+        if (!word.startsWith("/") && !List.of("goto", "idle", "work", "cheer", "sleep", "twin").contains(word)) return false;
+        server.execute(() -> {
+            var p = server.getPlayerList().getPlayers().getFirst();
+            if (word.startsWith("/")) {
+                server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4).withSuppressedOutput(), word.substring(1).replace('+', ' '));
+                return;
+            }
+            var all = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, p.getBoundingBox().inflate(12), e -> e.getTags().contains("d"));
+            for (var mob : all) {
+                if (word.equals("goto")) mob.getNavigation().moveTo(mob.getX() - 8, mob.getY(), mob.getZ(), 0.5);
+                else if (word.equals("sleep")) {
+                    var foot = mob.blockPosition();
+                    var bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.WEST);
+                    p.serverLevel().setBlockAndUpdate(foot, bed);
+                    p.serverLevel().setBlockAndUpdate(foot.west(), bed.setValue(BedBlock.PART, BedPart.HEAD));
+                    mob.startSleeping(foot.west());
+                } else if (word.equals("twin") && mob instanceof net.minecraft.world.entity.monster.ZombieVillager) {
+                    all.stream().filter(v -> v instanceof Villager).findFirst().ifPresent(v -> {
+                        mob.setData(FolkSync.SEED, FolkSync.seed(v));
+                        Net.tell(mob, new FolkSync.Told(mob.getId(), FolkSync.seed(v), FolkSync.IDLE));
+                    });
+                } else if (!word.equals("twin")) Net.tell(mob, new FolkSync.Told(mob.getId(), 0, List.of("idle", "work", "cheer").indexOf(word)));
+            }
+        });
         return true;
     }
 

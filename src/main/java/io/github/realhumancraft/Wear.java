@@ -28,25 +28,16 @@ final class Wear {
     /** The part of a model that a region is on, between its top and bottom. */
     record Limb(PartPoser.Found found, float x0, float x1, float z0, float z1, float top, float bottom) {}
 
-    /** The box of a part that carries {@code name}; villagers have both arms in one part, the right one first. */
+    /** The box of a part that carries {@code name}. */
     static ModelPart.Cube cube(PartPoser.Found f, String name) {
-        String is = ((PartPoser.Named) (Object) f.part()).rhc$name();
         var cubes = f.part().cubes;
-        if (cubes.isEmpty()) return null;
-        if (is.equals(name)) return cubes.getFirst();
-        return is.equals("arms") && cubes.size() > 1 && name.endsWith("_arm") ? cubes.get(name.startsWith("left_") ? 1 : 0) : null;
+        return !cubes.isEmpty() && ((PartPoser.Named) (Object) f.part()).rhc$name().equals(name) ? cubes.getFirst() : null;
     }
 
     private static Limb limb(List<PartPoser.Found> parts, String region) {
         String name = Works.partOf(region);
         boolean low = region.endsWith("forearm") || region.endsWith("shin");
-        // A villager's robe hides the thighs, so things go around the robe there.
-        boolean robe = region.endsWith("thigh") && parts.stream().anyMatch(f -> ((PartPoser.Named) (Object) f.part()).rhc$name().equals("arms"));
         for (var f : parts) {
-            if (robe) {
-                if (!((PartPoser.Named) (Object) f.part()).rhc$name().equals("body")) continue;
-                return region.startsWith("left_") ? new Limb(f, 0.2f, 4.5f, -3.5f, 3.5f, 12, 18) : new Limb(f, -4.5f, -0.2f, -3.5f, 3.5f, 12, 18);
-            }
             var box = cube(f, name);
             if (box == null) continue;
             float middle = (box.minY + box.maxY) / 2;
@@ -102,7 +93,7 @@ final class Wear {
             out = null;
         }
         // Painted on the skin of players; creatures get a patch.
-        if (body instanceof Player || body instanceof Remains) return;
+        if (body instanceof Player || body instanceof Remains || Folk.is(body)) return;
         for (var mark : Marks.of(body)) {
             if (!state.containsKey(mark.region() + ".iodine") || mark.peak() <= 0 || Wounds3d.covered(body, mark.part())) continue;
             var limb = limb(parts, mark.region());

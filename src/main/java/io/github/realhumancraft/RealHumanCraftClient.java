@@ -77,6 +77,12 @@ public final class RealHumanCraftClient {
         modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));
         modBus.addListener(RealHumanCraftClient::addLayers);
         modBus.addListener(Works::models);
+        // Villagers as people; the setting is read again whenever resources are reloaded.
+        modBus.addListener((EntityRenderersEvent.RegisterRenderers e) -> {
+            e.registerEntityRenderer(EntityType.VILLAGER, x -> ClientConfig.FOLK.get() ? new Folk.Renderer<>(x) : new net.minecraft.client.renderer.entity.VillagerRenderer(x));
+            e.registerEntityRenderer(EntityType.WANDERING_TRADER, x -> ClientConfig.FOLK.get() ? new Folk.Renderer<>(x) : new net.minecraft.client.renderer.entity.WanderingTraderRenderer(x));
+            e.registerEntityRenderer(EntityType.ZOMBIE_VILLAGER, x -> ClientConfig.FOLK.get() ? new Folk.Renderer<>(x) : new net.minecraft.client.renderer.entity.ZombieVillagerRenderer(x));
+        });
         // A mod that draws dropped items its own way keeps them.
         if (!net.neoforged.fml.ModList.get().isLoaded("itemphysic") && !net.neoforged.fml.ModList.get().isLoaded("itemphysiclite")) {
             modBus.addListener((net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers e) -> e.registerEntityRenderer(net.minecraft.world.entity.EntityType.ITEM, LyingItems::new));
@@ -122,7 +128,7 @@ public final class RealHumanCraftClient {
                 Motion.drawingWorld = false;
                 Cost.Side.CLIENT.pictures++;
             }
-            // After every model has been drawn, or the folded arms of a villager would be drawn over it.
+            // After every model has been drawn, or something drawn later would cover it.
             if (e.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
                 Highlight.draw(Minecraft.getInstance(), e.getPoseStack(), e.getCamera().getPosition(), e.getPartialTick().getGameTimeDeltaPartialTick(false));
             }
@@ -149,6 +155,7 @@ public final class RealHumanCraftClient {
             FightingView.clear();
             HandsView.clear();
             Blood.clear();
+            Folk.clear();
             Cost.Side.CLIENT.reset();
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")
@@ -203,16 +210,16 @@ public final class RealHumanCraftClient {
         }
         for (var type : e.getEntityTypes()) {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
+                // Wounds are painted on a villager's skin as on a player's.
+                if (renderer instanceof Folk.Renderer) ((List) renderer.layers).addFirst(new Skin.Layer<>(renderer));
                 renderer.addLayer(new Embedded.Layer(renderer));
                 renderer.addLayer(new Stumps(renderer));
-                if (renderer.getModel() instanceof net.minecraft.client.model.VillagerModel) renderer.addLayer(new VillagerArms(renderer));
-                if (renderer.getModel() instanceof HumanoidModel || renderer.getModel() instanceof net.minecraft.client.model.VillagerModel
-                        || renderer.getModel() instanceof net.minecraft.client.model.IllagerModel) renderer.addLayer(new RopeView(renderer));
+                if (renderer.getModel() instanceof HumanoidModel || renderer.getModel() instanceof net.minecraft.client.model.IllagerModel) renderer.addLayer(new RopeView(renderer));
                 if (renderer.getModel() instanceof HumanoidModel) {
                     renderer.addLayer(new ZombieLook(renderer));
                     renderer.addLayer(new Battered(renderer));
-                } else if (!(renderer.getModel() instanceof net.minecraft.client.model.VillagerModel)) continue;
-                renderer.addLayer(new Wounds3d(renderer));
+                    renderer.addLayer(new Wounds3d(renderer));
+                }
             }
         }
     }
