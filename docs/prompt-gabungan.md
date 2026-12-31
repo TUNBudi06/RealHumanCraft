@@ -26,11 +26,12 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | K2 | Koreksi besar: tanpa HP untuk semua makhluk, satu jalur data tubuh, versi save, pilihan GPU per sistem dan `realhumancraft-perf.log`, satu render untuk FPP dan TPP | L6 b.223-237, b.407-421, b.325-331, b.399-405, L5 b.373-411 | selesai |
 | 7 | Pertarungan dan mode bertarung otomatis, gerakan per senjata, lempar, item 3D, lalu jongkok, tiarap, lompat, panjat, duduk | Bab 10, L3-7.146 sampai L3-7.175, L5-13 sampai L5-20, L5-24, L5-25, L5-30, L5-31, L5-34 sampai L5-36, L6 b.239-323 | sedang dikerjakan |
 | K3 | AI semua mob di Rust: tingkat penuh dulu, lalu tingkat port (hewan, piglin, bos) | L6 b.370-397 | sedang dikerjakan, lihat `tahap-k3.md` |
-| 8 | AI villager dan simulasi bertingkat. Rancangan dan perkiraan CPU/RAM kutunjukkan dulu | L3-5 di bab 12, L5-37 sampai L5-52, L5 b.266-371 | belum |
+| 28a-1 | Model manusia untuk villager dan penghalus geraknya. Dimajukan ke sebelum tahap 8, disetujui 31 Desember 2026 | L9 b.347-373 | belum |
+| 8 | AI villager dan simulasi bertingkat. Rancangannya disetujui 31 Desember 2026: `rancangan-tahap-8.md` | L3-5 di bab 12, L5-37 sampai L5-52, L5 b.266-371 | belum |
 | 9 | Dunia medis: dokter, klinik, ambulans, farmasi, kartu medis | Bab 11, L5-8 sampai L5-12, L5-29 | belum |
 | 10 | Desa, perak, kehidupan, pengembara, jalan, pembangunan, kota, kendaraan, ekonomi. Rancangan dan perkiraan CPU/RAM dulu | Bab 12, L5-26 sampai L5-28, L5-53 sampai L5-96, bagian ekonomi dan kendaraan L5 | belum |
 | 11 | Jagal hewan, buku panduan, quest, preset, perintah admin | Bab 13 dan 15 | belum |
-| 12 | Fisika suara, lalu voice chat sendiri, dialog, API suara villager, mod senjata | Bab 14, L1-43, L5-21 sampai L5-23, L5 b.491-546 | belum |
+| 12 | Fisika suara, lalu voice chat sendiri, dialog, API suara villager, senjata (ditahan sampai lanjutan 10) | Bab 14, L1-43, L5-21 sampai L5-23, L5 b.491-546 | belum |
 | 13 | Sistem lanjutan 6: umur, sekolah, profesi, pemain sebagai pengembara, dunia yang berjalan sendiri, bandit, tambang, alat | Sisa L6, urutannya di L6 b.491-502 | belum |
 | 14 | HUD, tombol, dan pengaturan tambahan; item vanilla tanpa HP (ramuan, golden apple, totem, efek status); medis dan pertolongan tambahan, juga di desa | L7 b.12-37, b.175-179 | belum |
 | 15 | Hewan vanilla tambahan; pertanian dan peternakan ditulis ulang, tanpa tanaman atau hewan baru | L7 b.39-47, b.147-173 | belum |
@@ -47,7 +48,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 26 | Listrik di desa, dijalankan villager | L8 b.128-136, b.145-151, b.274-283, b.295-326 | belum |
 | 27 | Air dengan gravitasi dan aliran, PLTA, pengolahan air, irigasi | L8 b.285-293, 1653, 1657, 1664, 1665, 1677 | belum |
 | 28 | Alat listrik dan bahan bakar | L8 b.328-343 sisanya | belum |
-| 28a | Animasi baru untuk semua mob, villager bertubuh manusia, penghalus reaksi dan gerak, gerak alami 1901 sampai 1920, video per mob sampai kamu setujui | L9 b.317-397 | belum |
+| 28a | Animasi baru untuk semua mob, penghalus reaksi dan gerak, gerak alami 1901 sampai 1920, video per mob sampai kamu setujui | L9 b.317-346, b.375-397 | belum |
 | 28b | Dasar AI baru: tingkat T1 sampai T4, 24 KB per villager, sistem sinyal dan API-nya | L9 b.170-194, b.399-493 | belum |
 | 28c | Kehidupan harian: kelompok A, K, L | L9 b.17-29, b.142-160 | belum |
 | 28d | Menyapa dan reaksi ke pemain: kelompok B, C | L9 b.31-57 | belum |
@@ -145,8 +146,7 @@ Tidak ada yang menghalangi K1 dan tahap 6.
 | Kapan saja | Tes server dua pemain butuh persetujuan EULA Minecraft | Balas "aku setuju EULA Minecraft" |
 | Tahap 5 | A-5B: infeksi setelah 3 gigitan. L4-13: tiap gigitan punya peluang. Pakai yang mana? | Tiap gigitan punya peluang, gigitan ketiga yang tidak diobati pasti menular |
 | Tahap H | Daftar semua tombol dan bentroknya sebelum dikunci (L5-32) | Kukirim di tahap H; aksi baru menyusul di tahapnya masing-masing |
-| Tahap 12 | L1-43 minta dukungan mod senjata api, L9 b.15 bilang tidak ada mod senjata yang dipakai. Dihapus dari tahap 12? | Ya, ikuti lanjutan 9 |
-| Tahap 8 | Model manusia untuk villager (28a) dimajukan ke sebelum tahap 8? | Ya. AI villager butuh tubuh dan animasi itu, dan bug lengan bersilang hilang lebih cepat. Mob lain tetap di 28a |
+| Tahap 12 | Senjata tetap ada, kemungkinan dibuat sendiri dari awal dan bukan lewat mod senjata lain. Rinciannya? | Bagian senjata ditahan sampai lanjutan 10 |
 
 ## Daftar isi
 

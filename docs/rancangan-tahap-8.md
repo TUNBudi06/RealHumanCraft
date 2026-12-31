@@ -1,6 +1,6 @@
 # Rancangan tahap 8: AI villager
 
-Belum dikoding. Menunggu persetujuan. Sumber permintaan: bab 12 bagian `L3-5` di `prompt-gabungan.md`, `prompt-lanjutan-5.md` baris 266-371, dan bentuk data dari `prompt-lanjutan-9.md` baris 399-493.
+Disetujui 31 Desember 2026. Dikoding setelah AI mob (K3) dan model manusia villager selesai. Sumber permintaan: bab 12 bagian `L3-5` di `prompt-gabungan.md`, `prompt-lanjutan-5.md` baris 266-371, dan bentuk data dari `prompt-lanjutan-9.md` baris 399-493.
 
 ## Isi tahap ini
 
@@ -73,8 +73,8 @@ Tiap irisan bisa dimainkan, dites, dan difilmkan.
 5. **Penjaga dan pemanah:** ronda, lonceng, bergiliran, mengungsi.
 6. **Jauh dan lama:** simulasi ringkas saat ditinggal, kalender, tes 50 tahun game, tes file rusak.
 
-## Yang perlu kamu putuskan
+## Keputusan
 
-1. **Model manusia untuk villager dibuat dulu.** Saran: ya, sebelum irisan 1. Kalau tidak, animasinya dibuat dua kali. Lanjutan 9 menaruhnya di tahap 28a.
-2. **Nama villager.** Saran: nama Indonesia dan internasional campur, daftar di file yang bisa diubah.
-3. **Villager di dunia lama.** Saran: diberi identitas otomatis; profesi, level, dan dagangannya tidak berubah.
+1. **Model manusia untuk villager dibuat dulu**, sebelum irisan 1.
+2. **Nama villager.** Nama Indonesia dan internasional campur, daftar di file yang bisa diubah.
+3. **Villager di dunia lama.** Diberi identitas otomatis; profesi, level, dan dagangannya tidak berubah.
