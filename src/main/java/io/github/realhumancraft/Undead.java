@@ -364,7 +364,9 @@ final class Undead {
     }
 
     private static void think(ServerLevel level, long now) {
-        var zombies = level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Zombie.class), z -> z.isAlive() && !z.isNoAi() && (!z.goalSelector.getAvailableGoals().isEmpty() || RustAi.runs(z)));
+        var zombies = level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Zombie.class), z -> z.isAlive() && !z.isNoAi()
+                // A zombified piglin keeps its own mind: it is left alone unless provoked.
+                && !(z instanceof net.minecraft.world.entity.monster.ZombifiedPiglin) && (!z.goalSelector.getAvailableGoals().isEmpty() || RustAi.runs(z)));
         if (zombies.isEmpty()) return;
         List<LivingEntity> targets = new ArrayList<>();
         for (var p : level.players()) if (p.isAlive() && !p.isCreative() && !p.isSpectator()) targets.add(p);

@@ -60,7 +60,8 @@ public final class GrappleTests {
             long from = test.getLevel().getGameTime();
             test.startSequence().thenWaitUntil(() -> test.assertTrue(test.getLevel().getGameTime() - from > Throws.FULL, "winding up"))
                     .thenExecute(() -> Throws.toss(thrower, new Throws.Toss(Throws.THROW, thrower.getYRot(), thrower.getXRot(), 1)))
-                    .thenWaitUntil(() -> test.assertTrue(thrower.getMainHandItem().isEmpty() && wounded(villager), "nothing hit: " + Injuries.of(villager)))
+                    .thenWaitUntil(() -> test.assertTrue(thrower.getMainHandItem().isEmpty() && wounded(villager), "nothing hit: " + Injuries.of(villager) + ", held " + thrower.getMainHandItem() + ", at " + villager.position().subtract(thrower.position())
+                            + ", flying " + test.getLevel().getEntitiesOfClass(Thrown.class, thrower.getBoundingBox().inflate(12)).stream().map(t -> t.position().subtract(thrower.position())).toList()))
                     .thenExecute(() -> {
                         test.assertValueEqual(count(test, thrower, villager, Items.IRON_AXE), 1, "axes");
                         villager.discard();

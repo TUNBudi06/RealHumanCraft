@@ -1,6 +1,6 @@
 # Tahap K3: AI mob di Rust (irisan 1: dasar dan zombie; irisan 2: skeleton, creeper, spider)
 
-**Irisan 1.** Keluarga zombie yang berjalan di darat (zombie, husk, zombie villager) sekarang dijalankan seluruhnya oleh Rust. Goal dan target goal vanilla mereka dicabut, termasuk yang ditambahkan mod lain; semuanya dikembalikan kalau jenis itu dipindah ke vanilla. Zombified piglin masih vanilla.
+**Irisan 1.** Keluarga zombie yang berjalan di darat (zombie, husk, zombie villager) sekarang dijalankan seluruhnya oleh Rust. Goal dan target goal vanilla mereka dicabut, termasuk yang ditambahkan mod lain; semuanya dikembalikan kalau jenis itu dipindah ke vanilla. Zombified piglin menyusul di irisan 8.
 
 ## Irisan 2: skeleton, creeper, spider
 
@@ -41,20 +41,12 @@ Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**.
 
 ## Irisan 6: hewan ternak (tingkat port)
 
-Sapi, mooshroom, babi, domba, dan ayam bisa dijalankan Rust, tetapi **bawaannya vanilla**: pada uji waktu Rust tidak lebih ringan. Nyalakan per jenis dengan `/bodysim ai <mob> rust` atau config `rustAiFarmKinds`.
+Sapi, mooshroom, babi, domba, dan ayam dijalankan Rust. Waktu itu bawaannya vanilla karena tidak lebih ringan; sejak irisan 8 **menyala sebagai bawaan**.
 
 - **Sama seperti vanilla:** mengambang, panik (ke air kalau terbakar), kawin, tergoda makanan (babi juga wortel pancing; 5 detik tidak tergoda lagi sesudah makanan disimpan), anak mengikuti induk, domba makan rumput, jalan santai yang menghindari air, menoleh ke pemain dan ke sekitar. Bertelur, melayang, menunggang babi, petir pada mooshroom tetap milik entitinya (tidak diubah dan tidak dites khusus).
 - **Tempat:** keputusan di `RustAiFarm.java`, jalur dan langkah di Rust. Mengambang, makan rumput, dan menoleh memakai goal milik game sebagai "tangan". Hewan yang diam tidak dikirim ke Rust; yang jauh dari pemain memutuskan lebih jarang dengan peluang yang disesuaikan.
-- **Tetap vanilla:** hewan yang diberi goal oleh mod lain (dari awal atau belakangan), ayam yang ditunggangi (chicken jockey), dan semua hewan lain (kelinci dan beruang kutub belum dikerjakan).
-- **Waktu tick** (hewan diam dan jalan santai, tiga kali jalan, rata-rata ms per tick):
-
-| Hewan | Vanilla | Rust |
-|---|---|---|
-| 100 | 1,2 sampai 1,5 | 1,6 sampai 1,8 |
-| 300 | 3,6 sampai 4,0 | 4,1 sampai 4,3 |
-| 500 | 6,4 sampai 7,3 | 6,9 sampai 7,8 |
-
-  Sebabnya: AI vanilla untuk hewan diam sudah sangat murah. Sebagian besar waktu `RustAi.tick` habis di `aiTick` saat ada yang berjalan; server tes tick tanpa jeda, jadi kemungkinan besar itu menunggu thread pencari jalan. Di game sungguhan bisa lebih ringan, tetapi belum terukur.
+- **Tetap vanilla:** hewan yang diberi goal oleh mod lain (dari awal atau belakangan) dan ayam yang ditunggangi (chicken jockey).
+- **Waktu tick:** angka terbaru ada di irisan 8.
 - **Perbaikan yang ketahuan lewat tes:** badan selebar 0,625 sampai 1 (sapi, domba, babi) tidak lagi nyangkut di gerbang pagar terbuka atau memotong sudut ke api; target yang dipasang dari luar saat tidak terlihat (pemilik vex, perintah) tidak lagi langsung dibuang; vex yang serangannya berhenti tanpa kena tidak lagi menggantung di atas lawan.
 
 ## Irisan 7: warden dan breeze, dua bug
@@ -69,7 +61,78 @@ Warden dan breeze sekarang dijalankan Rust dan **menyala sebagai bawaan**.
 - **Sakelar:** `/bodysim ai warden|breeze rust|vanilla`, atau `rustAiVanillaKinds`.
 - **Bug hoglin (diperbaiki):** waktu mundur, hoglin tetap memakai tujuan jalan lama yang melewati piglin, lalu terpojok di belakang mereka. Vanilla menghapus tujuan lama saat mulai mundur. Sekarang tujuan yang mendekati ancaman dibuang, dan mencari tempat baru dicoba sepuluh kali.
 - **Ketahuan lewat film (diperbaiki):** warden dan breeze sempat ikut taktik bertarung dengan nomor laba-laba, sehingga warden melompati mangsanya.
-- **Bug sapi (belum terbukti, tidak diubah):** sapi berhenti sekitar 1,5 blok sebelum tujuan tidak terulang dalam kira-kira 2.500 kali coba di lintasan kampung, termasuk posisi awal acak dan parit air.
+- **"Bug sapi" (terjawab, bukan bug AI):** sapi yang tampak berhenti 1,4-1,5 blok sebelum tujuan ternyata masih berjalan lurus ke sana ketika batas 300 tick tes habis. Lintasan terpanjang butuh 231 tick tanpa beban; di bawah beban jawaban jalur datang terlambat, karena server tes tick tanpa jeda. Batas tes untuk ternak sekarang 600 tick.
+
+## Irisan 8: piglin, zombified piglin, golem salju, beruang kutub, hewan ber-brain; semua bawaan Rust
+
+Keputusan 1 Januari 2027: setiap jenis yang sudah dipindah **menyala sebagai bawaan**, lebih ringan atau tidak. Vanilla hanya pilihan per jenis (`rustAiVanillaKinds`, `/bodysim ai <mob> vanilla`) dan cadangan kalau Rust gagal (dicatat di log). `rustAiFarmKinds` tidak dipakai lagi.
+
+"Di Rust" di sini tidak selalu berarti keputusannya ditulis dalam bahasa Rust. Tabel kedua menulis siapa yang memutuskan.
+
+### Semua jenis vanilla
+
+| Keadaan | Jenis |
+|---|---|
+| Bawaan Rust | zombie, husk, zombie villager, drowned, skeleton, stray, bogged, wither skeleton, creeper, spider, cave spider, pillager, vindicator, evoker, ravager, vex, witch, iron golem, snow golem, enderman, endermite, silverfish, slime, magma cube, phantom, blaze, ghast, shulker, breeze, warden, zoglin, hoglin, piglin, piglin brute, zombified piglin, polar bear, sapi, mooshroom, babi, domba, ayam, kambing, unta, armadillo, sniffer, allay |
+| Masih vanilla, belum dikerjakan (hewan darat) | kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, kelelawar; juga chicken jockey (ayam dan penunggangnya) |
+| Masih vanilla, irisan lain | axolotl, ikan (cod, salmon, pufferfish, tropical), cumi dan glow squid, lumba-lumba, guardian, elder guardian, kecebong (mob air); ender dragon, wither; villager dan pedagang keliling (tahap 8) |
+| Tidak dikerjakan | giant dan illusioner (tidak muncul di permainan biasa) |
+
+Katak dicoba dan dibatalkan: move control-nya hanya bergerak di jalur navigasi game, jadi Rust tidak bisa menggerakkannya.
+
+Jenis bawaan Rust tetap vanilla selama: `NoAi`, menumpang sesuatu, ravager, hoglin, atau hewan ternak yang dikendalikan mob penunggang, unta yang dinaiki, raider yang sedang raid, patroli, atau Johnny, badan lebih dari 8 blok, dan hewan ternak yang diberi goal mod lain.
+
+### Siapa yang memutuskan
+
+Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (`RustAi.look`) atau indra brain game, tidak di Rust.
+
+| Jenis | Keputusan selain memilih target |
+|---|---|
+| skeleton dan variannya, creeper, spider, cave spider, pillager, vindicator, witch, drowned, phantom, blaze, ghast, vex, evoker | taktik bertarung di Rust (`tactics.rs`); kapan menganggur dan ke mana di Java; mantra evoker memakai goal game |
+| zombie, husk, zombie villager | pikiran gerombolan di Rust (`zombie.rs`); kejar dan pukul di Java |
+| enderman, golem besi, silverfish, slime, magma cube, endermite, ravager, shulker | Java; buka-tutup dan peluru shulker memakai goal game |
+| zoglin, hoglin, piglin brute | Java (`RustAiBrutes`), dari ingatan brain game |
+| warden, breeze | Java untuk memilih lawan dan berjalan; pose dan serangan memakai behavior game |
+| piglin, kambing, unta, armadillo, sniffer, allay | **behavior game** semuanya (barter, mengagumi emas, marah, berburu, kabur, joget, menunggang, menyeruduk, menggali, mengambil barang). Hanya jalan (`MoveToTargetSink`) yang diganti Rust |
+| zombified piglin, golem salju, beruang kutub | Java; marah universal dan mengambang beruang memakai goal game |
+| sapi, mooshroom, babi, domba, ayam | Java (`RustAiFarm`); mengambang, makan rumput, menoleh memakai goal game |
+
+### Perilaku
+
+- **Piglin** (dewasa dan bayi): semua behavior brain dijalankan sebagai "tangan", jadi aturan dan animasinya milik game. Pintu kayu dibuka (tidak ditutup lagi). Jalan yang tidak bisa dicapai dicatat (`CANT_REACH_WALK_TARGET_SINCE`). Selama menunggang ia kembali ke AI game.
+- **Zombified piglin:** netral; marah bersama, memanggil kawan, masa marah dari entitinya; marah universal; telur penyu diinjak seperti zombie.
+- **Bug lama yang diperbaiki:** pikiran gerombolan zombie (`Undead`) ikut mengatur zombified piglin, sehingga ia menyerang villager dan pemain tanpa diprovokasi, juga saat AI-nya vanilla. Sekarang ia tidak diikutkan.
+- **Golem salju:** melempar tiap 20 tick dalam 10 blok, diam selagi melempar, menghindari air.
+- **Beruang kutub:** netral; menyerang pemain kalau ada anaknya, yang membuatnya marah, dan rubah; berdiri sebelum memukul; anak lari kalau dipukul dan mengikuti induk; yang dewasa panik kalau terbakar.
+- **Ikatan:** mob yang dituntun tali dijalankan oleh game selama tali menariknya.
+
+### Tes (`PortTests.java`)
+
+- Rust dan vanilla: barter dua emas batangan (jumlah emas tidak pernah bertambah atau hilang lebih dari satu), piglin dengan pedang dan crossbow, piglin menjauhi api jiwa, zombified piglin marah bersama, kambing, unta, armadillo, sniffer tergoda makanan, kambing menyeruduk, allay mengambil barang.
+- Rust saja: pindah AI di tengah mengagumi emas, pemain berbaju emas dibiarkan, piglin berubah di overworld, golem salju melempar, beruang berdiri lalu memukul rubah.
+- **Belum dites:** piglin memungut dan memakai baju emas, marah karena emas ditambang atau peti dibuka, berburu hoglin, kabur dari zombified, merayakan dan berjoget, menunggang, bayi piglin; unta duduk, armadillo menggulung, sniffer menggali; beruang dengan anak atau melawan pemain; sistem luka, ragdoll, digendong, dan grapple khusus pada jenis baru (memakai jalur yang sama dengan jenis lama).
+
+### Waktu tick
+
+Satu server tes, rata-rata ms per tick, dua kali jalan sesudah jalan pertama yang dingin.
+
+| Jenis | 100: vanilla / Rust | 300: vanilla / Rust | 500: vanilla / Rust |
+|---|---|---|---|
+| hewan ternak (diam, jalan santai) | 1,2-1,6 / 1,7-2,1 | 3,8-4,1 / 3,7-3,9 | 6,5-6,7 / 6,7-7,1 |
+| campur (husk, skeleton, creeper, spider) | 2,4-2,9 / 2,4-2,5 | 7,1-8,2 / 5,4-6,0 | 10,0-12,8 / 8,5-8,7 |
+| husk | 3,0-3,1 / 2,1 | 6,7 / 5,4-5,8 | 11,4-11,6 / 7,5-8,2 |
+| beruang kutub | 2,2-2,5 / 3,7-3,8 | 5,0-5,1 / 6,0-6,8 | 7,8-8,3 / 8,5-9,2 |
+| golem salju | 1,3-1,4 / 1,7-1,9 | 3,5-3,9 / 3,9-4,1 | 5,9-6,0 / 5,9-6,4 |
+| piglin | 3,0-3,2 / 3,2-3,3 | 9,1-9,7 / 8,7-9,5 | 15,8-16,2 / 16,4-16,7 |
+| zombified piglin | 3,4 / 1,9-2,1 | 9,0-9,3 / 4,2-4,5 | 12,1-12,7 / 5,6-5,9 |
+
+Apa adanya:
+
+- **Lebih lambat di Rust:** beruang kutub (di semua jumlah), hewan ternak pada 100 (sekitar 0,4 sampai 0,9 ms), golem pada 100.
+- **Hewan ternak:** `RustAi.tick` hanya 0,2 ms dari selisih itu, jadi bukan menunggu thread jalur. Sebab sisanya belum ditemukan.
+- **Beruang:** `RustAi.tick` 1,8 sampai 2,3 ms pada 100 dan 300 tetapi hanya 1,0 pada 500. Dugaan: badannya lebar sehingga pencarian jalan lama, dan server tes yang tick tanpa jeda menunggu pekerja saat tick-nya pendek. Belum dibuktikan dan tidak diperbaiki.
+- **Piglin:** sama saja dengan vanilla, karena keputusannya tetap behavior game.
+- Game sungguhan memberi jeda 50 ms antar tick; itu belum diukur.
 
 ## Pembagian kerja
 
@@ -165,11 +228,11 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 - Jalur kasar antar chunk. Tujuan jauh dicapai sepotong demi sepotong, dan labirin besar bisa membuat mob berhenti di jalan buntu.
 - Mendatangi desa (`MoveThroughVillage`), menoleh ke pemain saat menganggur, memperingatkan lewat `HurtByTarget` persis seperti vanilla.
 - Membuka pintu dengan tangan.
-- Penunggang dan tunggangan (tetap vanilla).
+- Penunggang dan tunggangan (tetap vanilla, termasuk hoglin yang ditunggangi dan unta yang dinaiki).
 - Bentuk blok yang berbeda menurut posisi dipakai satu kelas per keadaan.
 - Tes dua klien dan dunia dengan mod worldgen.
 - Persepsi, ingatan, dan perencana yang lebih dalam dari permintaan: irisan ini memakai pemilih tahap 5.
 
 ## Jenis berikutnya
 
-Tingkat penuh lainnya, lalu sisa tingkat port (kelinci, beruang kutub, hewan lain).
+Sisa tingkat port darat di tabel irisan 8, lalu mob air, ender dragon dan wither, lalu keputusan yang masih di game atau Java. Villager dan pedagang keliling di tahap 8.

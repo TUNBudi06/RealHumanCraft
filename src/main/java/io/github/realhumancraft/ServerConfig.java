@@ -70,8 +70,7 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.rustAiVanillaKinds");
         RUST_AI_VANILLA = b.comment("Kinds left on the game's own AI, such as minecraft:witch").defineListAllowEmpty("rustAiVanillaKinds", java.util.List.of(), () -> "minecraft:zombie", o -> o instanceof String);
         b.translation("realhumancraft.configuration.rustAiFarmKinds");
-        // Opted in, not out: with a hundred to five hundred of them Rust was not measured lighter than the game's own.
-        RUST_AI_FARM = b.comment("Farm animals run by Rust: minecraft:cow, mooshroom, pig, sheep, chicken. None by default, as it is not lighter than the game's own AI")
+        RUST_AI_FARM = b.comment("No longer used: every kind is Rust's unless it is in rustAiVanillaKinds")
                 .defineListAllowEmpty("rustAiFarmKinds", java.util.List.of(), () -> "minecraft:cow", o -> o instanceof String);
         b.translation("realhumancraft.configuration.combat");
         COMBAT = b.comment("Blows wind up and the blade hits what it meets; off for Minecraft's own attack").define("combat", true);

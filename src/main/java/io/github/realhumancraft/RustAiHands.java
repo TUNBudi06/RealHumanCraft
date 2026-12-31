@@ -12,6 +12,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.animal.allay.Allay;
+import net.minecraft.world.entity.animal.armadillo.Armadillo;
+import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.entity.animal.sniffer.Sniffer;
 import net.minecraft.world.entity.ai.behavior.Behavior;
 import net.minecraft.world.entity.ai.behavior.BehaviorControl;
 import net.minecraft.world.entity.ai.behavior.BehaviorUtils;
@@ -19,6 +24,7 @@ import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.EntityTracker;
 import net.minecraft.world.entity.ai.behavior.LookAtTargetSink;
 import net.minecraft.world.entity.ai.behavior.MeleeAttack;
+import net.minecraft.world.entity.ai.behavior.MoveToTargetSink;
 import net.minecraft.world.entity.ai.behavior.Swim;
 import net.minecraft.world.entity.ai.behavior.warden.Digging;
 import net.minecraft.world.entity.ai.behavior.warden.Emerging;
@@ -36,13 +42,15 @@ import net.minecraft.world.entity.monster.breeze.LongJump;
 import net.minecraft.world.entity.monster.breeze.Shoot;
 import net.minecraft.world.entity.monster.breeze.ShootWhenStuck;
 import net.minecraft.world.entity.monster.breeze.Slide;
+import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.schedule.Activity;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 
 /**
- * The warden and the breeze. Their senses, memories and activities go on as the game's. Their timed poses and attacks
+ * Piglins, goats, camels, armadillos, sniffers and allays run every behaviour of theirs but the one that walks (MoveToTargetSink): bartering, anger, hunting, fleeing,
+ * dancing, ramming, jumping, digging and fetching stay the game's own. The warden and the breeze. Their senses, memories and activities go on as the game's. Their timed poses and attacks
  * are the game's own behaviour objects, taken from their brain and run as hands, so their timings are its own and a
  * switch breaks nothing off. Whom to go for and where to walk is decided here, by the rules of the behaviours this
  * replaces, and the walk target is walked by Rust.
@@ -52,8 +60,13 @@ public final class RustAiHands {
     private static final Set<Class<?>> HANDS = Set.of(Swim.class, LookAtTargetSink.class, Emerging.class, ForceUnmount.class, Digging.class,
             Roar.class, Sniffing.class, SonicBoom.class, Shoot.class, ShootWhenStuck.class, LongJump.class, Slide.class);
 
-    static boolean is(Mob z) {
-        return z instanceof Warden || z instanceof Breeze;
+    public static boolean is(Mob z) {
+        return z instanceof Warden || z instanceof Breeze || whole(z);
+    }
+
+    /** Whose whole brain but the walking goes on as hands. */
+    static boolean whole(Mob z) {
+        return z instanceof Piglin || z instanceof Goat || z instanceof Camel || z instanceof Armadillo || z instanceof Sniffer || z instanceof Allay;
     }
 
     /** Where it walks to: its walk target, or else where another part of this mod sent it. */
@@ -77,19 +90,23 @@ public final class RustAiHands {
         try {
             long now = level.getGameTime();
             if (z instanceof Warden warden) warden(level, warden, brain, now);
-            else breeze((Breeze) z, brain, now);
+            else if (z instanceof Breeze breeze) breeze(breeze, brain, now);
             walked(z, brain, now);
             // As the brain does it: first all that may start, then all that run go on.
             behaviors.values().forEach(by -> by.forEach((activity, all) -> {
                 if (!z.getBrain().isActive(activity)) return;
-                for (var b : all) if (HANDS.contains(b.getClass()) && b.getStatus() == Behavior.Status.STOPPED) b.tryStart(level, self, now);
+                for (var b : all) if (hand(z, b) && b.getStatus() == Behavior.Status.STOPPED) b.tryStart(level, self, now);
             }));
             behaviors.values().forEach(by -> by.values().forEach(all -> {
-                for (var b : all) if (HANDS.contains(b.getClass()) && b.getStatus() == Behavior.Status.RUNNING) b.tickOrStop(level, self, now);
+                for (var b : all) if (hand(z, b) && b.getStatus() == Behavior.Status.RUNNING) b.tickOrStop(level, self, now);
             }));
         } catch (RuntimeException e) {
             RustAi.fail(z, e.toString());
         }
+    }
+
+    private static boolean hand(Mob z, BehaviorControl<?> b) {
+        return whole(z) ? !(b instanceof MoveToTargetSink) : HANDS.contains(b.getClass());
     }
 
     private static final BehaviorControl<Mob> MELEE = MeleeAttack.create(18);
@@ -189,7 +206,16 @@ public final class RustAiHands {
                     z.setPose(Pose.SLIDING);
                 }
             }
-            if (at.distManhattan(z.blockPosition()) > walk.getCloseEnoughDist() && now < brain.walkEnds) return;
+            boolean there = at.distManhattan(z.blockPosition()) <= walk.getCloseEnoughDist();
+            boolean stuck = false;
+            if (whole(z)) {
+                // What the walking behaviour notes, and others read to give up on what cannot be reached.
+                // Not at once: Rust may still be answering about the walk before.
+                stuck = brain.state == RustAi.NO_WAY && brain.walkEnds - now < 130;
+                if (there || brain.state == RustAi.FOLLOW) mind.eraseMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE);
+                else if (stuck && !mind.hasMemoryValue(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE)) mind.setMemory(MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, now);
+            }
+            if (!there && !stuck && now < brain.walkEnds) return;
             mind.eraseMemory(MemoryModuleType.WALK_TARGET);
         }
         if (brain.walk == null) return;

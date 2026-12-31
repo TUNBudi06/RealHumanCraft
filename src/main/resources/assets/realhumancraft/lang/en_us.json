@@ -419,7 +419,7 @@
   "realhumancraft.configuration.zombiesNear": "Zombies per area",
   "realhumancraft.configuration.rustAi": "Mob AI in Rust",
   "realhumancraft.configuration.rustAiKinds": "Old list of Rust AI kinds",
-  "realhumancraft.configuration.rustAiFarmKinds": "Farm animals run by Rust",
+  "realhumancraft.configuration.rustAiFarmKinds": "Old list of farm animals on Rust",
   "realhumancraft.configuration.rustAiVanillaKinds": "Kinds left on vanilla AI",
   "realhumancraft.configuration.rustAiMoreKinds": "Second old list of Rust AI kinds",
   "realhumancraft.ai.kind": "%s now uses %s AI (%s living mobs on Rust)",

@@ -224,6 +224,11 @@ final class GoreScenes {
                     "attribute @s minecraft:generic.explosion_knockback_resistance base set 1", "effect clear @s minecraft:darkness",
                     "fill ~-2 ~ ~-1 ~-2 ~6 ~10 minecraft:barrier", "fill ~2 ~ ~-1 ~2 ~6 ~10 minecraft:barrier", "fill ~-1 ~ ~10 ~1 ~6 ~10 minecraft:barrier", "fill ~-1 ~ ~-1 ~1 ~6 ~-1 minecraft:barrier",
                     "summon breeze ~ ~ ~8", "tp @e[type=armor_stand,limit=1] ~-6.5 ~1.6 ~4.5 -90 6"),
+            // Those that came to Rust with the animals: bartering, snowballs, and a bear up on its hind legs.
+            mobs("barter", 220, 0, 0, "summon piglin ~ ~ ~6 {IsImmuneToZombification:1b,CannotHunt:1b,HandItems:[{id:\"minecraft:golden_sword\",count:1},{}]}", "item replace entity @s armor.head with minecraft:golden_helmet",
+                    "summon item ~ ~ ~3.5 {Item:{id:\"minecraft:gold_ingot\",count:1},PickupDelay:20}", "tp @e[type=armor_stand,limit=1] ~-4.5 ~1.4 ~2.6 -90 8"),
+            mobs("snowman", 120, 0, 0, "summon snow_golem ~ ~ ~2", "summon husk ~ ~ ~9", "tp @e[type=armor_stand,limit=1] ~-5 ~0.8 ~5 -90 6"),
+            mobs("bear", 140, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon polar_bear ~ ~ ~7", "summon polar_bear ~1.5 ~ ~8 {Age:-24000}", "tp @e[type=armor_stand,limit=1] ~-6 ~1 ~3.5 -90 6"),
             // Farm animals, the camera close to them.
             mobs("tempt", 160, 0, 0, "bodysim ai minecraft:cow rust", held("wheat"), "summon cow ~ ~ ~7", "tp @e[type=armor_stand,limit=1] ~-4 ~0.6 ~3 -90 10"),
             mobs("pigs", 200, 0, 0, "bodysim ai minecraft:pig rust", "summon pig ~ ~ ~4 {InLove:600}", "summon pig ~ ~ ~7 {InLove:600}", "tp @e[type=armor_stand,limit=1] ~-3.5 ~0.4 ~5.5 -90 14"),
