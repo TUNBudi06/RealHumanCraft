@@ -1295,7 +1295,14 @@ final class DevChecks {
             case "sneak" -> keys.keyShift.setDown(true);
             case "butt" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.STRIKE, Fighting.OVER));
             case "g" -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.GRAB, 0));
-            case "lockme", "sqme", "drop", "yield", "tie", "weak", "roll", "ai" -> server.execute(() -> {
+            // So that the scenes after do not start with tied hands.
+            case "freeme" -> server.execute(() -> Grapple.freed(server.getPlayerList().getPlayers().getFirst()));
+            case "tieme" -> server.execute(() -> {
+                var p = server.getPlayerList().getPlayers().getFirst();
+                p.setData(Grapple.BOUND, new Grapple.Bound(0, "", new ItemStack(net.minecraft.world.item.Items.LEAD)));
+                Grapple.settle(p);
+            });
+            case "lockme", "sqme", "drop", "yield", "tie", "bind", "weak", "roll", "ai" -> server.execute(() -> {
                 var p = server.getPlayerList().getPlayers().getFirst();
                 for (var other : p.serverLevel().getEntitiesOfClass(Mob.class, p.getBoundingBox().inflate(5), Mob::isAlive)) {
                     // From behind, which the one filmed cannot turn to.
@@ -1305,6 +1312,10 @@ final class DevChecks {
                         Grapple.grab(other, p);
                     }
                     if (word.equals("sqme")) Grapple.squeeze(other, true);
+                    if (word.equals("bind")) {
+                        other.setData(Grapple.BOUND, new Grapple.Bound(0, "", ItemStack.EMPTY));
+                        Grapple.settle(other);
+                    }
                     if (word.equals("roll")) Grapple.roll(p);
                     // Only one that may think follows a rope.
                     if (word.equals("ai")) other.setNoAi(false);

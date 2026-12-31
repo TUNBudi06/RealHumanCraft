@@ -113,6 +113,8 @@ struct Key {
     head: V3,
     /// Where each elbow points, x outward; nothing for the usual.
     pole: [V3; 2],
+    /// The shoulders drawn back.
+    back: f32,
 }
 
 impl Key {
@@ -135,6 +137,7 @@ impl Key {
             nod: f(a.nod, b.nod),
             head: p(a.head, b.head),
             pole: [p(a.pole[0], b.pole[0]), p(a.pole[1], b.pole[1])],
+            back: f(a.back, b.back),
         }
     }
 
@@ -166,6 +169,7 @@ impl Key {
             nod: f(from.nod, to.nod),
             head: p(from.head, to.head, a.head, b.head),
             pole: [p(from.pole[0], to.pole[0], a.pole[0], b.pole[0]), p(from.pole[1], to.pole[1], a.pole[1], b.pole[1])],
+            back: f(from.back, to.back),
         }
     }
 }
@@ -673,9 +677,15 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
     // Arms: the right one holds.
     for (i, hand) in [k.hand, k.other].into_iter().enumerate() {
         let s = if i == 0 { 1.0 } else { -1.0 };
-        let shoulder = moved(v(-5.0 * s, 2.0, 0.0));
-        let to = model(hand) - shoulder;
-        let pole = k.pole[i];
+        let shoulder = moved(v(-5.0 * s, 2.0, k.back));
+        // Tied, hand and elbow go with the trunk, or a bend or a sway would put the arm into it.
+        let tied = m == hold::TIED;
+        let to = if tied { moved(model(hand)) } else { model(hand) } - shoulder;
+        let mut pole = k.pole[i];
+        if tied {
+            let p = trunk.turn(v(-pole.x * s, -pole.y, -pole.z));
+            pole = v(-p.x * s, -p.y, -p.z);
+        }
         let [x, y, z, elbow] = if pole.len() < 0.1 { work_reach(to, s) } else { reach_with(to, s, [-pole.x, -pole.y, -pole.z]) };
         let at = 9 + i * 7;
         put(out, at, shoulder);

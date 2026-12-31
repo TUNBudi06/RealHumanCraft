@@ -642,13 +642,18 @@ final class Grapple {
         ACTIVE.add(body);
         slow(body, tied && !given ? -0.6f : -1, true);
         Posture.set(body, new Posture(tied ? Posture.TIED : Posture.KNEEL, -1, body.level().getGameTime(), 0, tied && given ? 1 : 0, 0, 0));
+        if (tied) {
+            // Whatever the hands were at ends here.
+            body.stopUsingItem();
+            if (body instanceof ServerPlayer p) p.closeContainer();
+        }
         if (body instanceof Mob mob) {
             mob.setTarget(null);
             mob.getNavigation().stop();
         }
     }
 
-    private static void freed(LivingEntity body) {
+    static void freed(LivingEntity body) {
         ACTIVE.remove(body);
         body.removeData(BOUND);
         body.removeData(GIVEN);

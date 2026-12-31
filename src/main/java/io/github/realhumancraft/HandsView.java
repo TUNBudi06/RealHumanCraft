@@ -207,23 +207,6 @@ final class HandsView {
                 LevelRenderer.renderLineBox(pose, lines, end.x - 0.05, end.y - 0.05, end.z - 0.05, end.x + 0.05, end.y + 0.05, end.z + 0.05, 1, 0.3f, 0.2f, 0.9f);
             }
         }
-        // The rope of whoever is led, from the leader's hand to their wrists.
-        for (var e : mc.level.entitiesForRendering()) {
-            if (!(e instanceof LivingEntity body) || Posture.move(body) != Posture.TIED) continue;
-            var posture = Posture.of(body);
-            if (!(mc.level.getEntity(posture.partner()) instanceof Player leader)) continue;
-            var from = leader.getPosition(partial).add(Vec3.directionFromRotation(0, leader.yBodyRot).scale(0.3)).add(0, 0.8, 0);
-            var to = body.getPosition(partial).subtract(Vec3.directionFromRotation(0, body.yBodyRot).scale(0.22)).add(0, 0.75 * body.getScale(), 0);
-            if (lines == null) lines = buffers.getBuffer(RenderType.lines());
-            var last = from;
-            double sag = Math.max(0, 2.2 - from.distanceTo(to)) * 0.25 + 0.05;
-            for (int i = 1; i <= 8; i++) {
-                double t = i / 8.0;
-                var next = from.lerp(to, t).add(0, -sag * Math.sin(Math.PI * t), 0);
-                segment(pose, lines, last.subtract(camera), next.subtract(camera), 0.6f, 0.45f, 0.25f, 1);
-                last = next;
-            }
-        }
         if (lines != null) buffers.endBatch(RenderType.lines());
     }
 

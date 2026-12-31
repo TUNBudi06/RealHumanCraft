@@ -47,6 +47,8 @@ public final class FightingView {
         Fighting.Blow blow;
         /** How far the guard is up, and was a tick before. */
         float up, was;
+        /** How far down a tied one is, eased, and a tick before. */
+        float knelt, knelt0;
         long struck = -STAYS;
         boolean threatened;
         net.minecraft.world.item.Item held;
@@ -256,6 +258,9 @@ public final class FightingView {
         if ((ticks + body.getId()) % 10 == 0) view.threatened = threatened(mc, body);
         view.was = view.up;
         var posture = Posture.of(body);
+        view.knelt0 = view.knelt;
+        if (posture != null && posture.move() == Posture.TIED) view.knelt = view.up == 0 ? posture.charge() : Mth.approach(view.knelt, posture.charge(), 0.2f);
+        else view.knelt = view.knelt0 = posture != null && posture.move() == Posture.KNEEL ? 1 : 0;
         if (posture != null) {
             if (view.posture == null || view.leaving || view.posture.move() != posture.move()) {
                 view.before = view.up > 0 ? view.out : null;
@@ -350,6 +355,14 @@ public final class FightingView {
         n[Fighting.TIME] = ticks - view.since + partial;
         n[Fighting.BEFORE] = p.act();
         n[Fighting.STOP] = p.act() > 0 ? view.acted - view.since : -1;
+        if (p.move() == Posture.TIED) {
+            // How far into a stride and how much they walk; a villager's trunk is thicker than a person's.
+            n[Fighting.DIST] = body.walkAnimation.position(partial) * 0.6662f;
+            n[Fighting.WAS] = Math.min(1, body.walkAnimation.speed(partial) * 3);
+            n[Fighting.CLUMSY] = body instanceof net.minecraft.world.entity.npc.AbstractVillager || body instanceof net.minecraft.world.entity.monster.AbstractIllager ? 1 : 0;
+            // Up from their knees to be led, not at once.
+            n[Fighting.CHARGE] = Mth.lerp(partial, view.knelt0, view.knelt);
+        }
         return n;
     }
 
@@ -459,6 +472,8 @@ public final class FightingView {
         float over = view.posture == null || view.before == null ? 1 : Mth.clamp((ticks - view.since + partial) / 4, 0, 1);
         // Put where they are to tie, finish or wrestle, they do not walk there.
         float walks = view.posture != null && view.posture.move() >= Posture.TYING ? 0 : Math.min(1, body.walkAnimation.speed(partial) * 2);
+        // Tied, the legs only half leave the pose: short, careful steps.
+        if (view.posture != null && view.posture.move() == Posture.TIED) walks = Math.min(0.55f, walks);
         float legs = weight * (1 - walks * (blow == null ? 1 : 0.5f));
         boolean crouched = view.posture == null && body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
         float full = weight, fullLegs = legs;

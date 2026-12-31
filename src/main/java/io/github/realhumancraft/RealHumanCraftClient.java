@@ -199,12 +199,15 @@ public final class RealHumanCraftClient {
             renderer.addLayer(new WatchView.Layer(renderer));
             renderer.addLayer(new BagView(renderer));
             renderer.addLayer(new Works.Layer(renderer));
+            renderer.addLayer(new RopeView<>(renderer));
         }
         for (var type : e.getEntityTypes()) {
             if (((EntityRenderer) e.getRenderer((EntityType) type)) instanceof LivingEntityRenderer renderer) {
                 renderer.addLayer(new Embedded.Layer(renderer));
                 renderer.addLayer(new Stumps(renderer));
                 if (renderer.getModel() instanceof net.minecraft.client.model.VillagerModel) renderer.addLayer(new VillagerArms(renderer));
+                if (renderer.getModel() instanceof HumanoidModel || renderer.getModel() instanceof net.minecraft.client.model.VillagerModel
+                        || renderer.getModel() instanceof net.minecraft.client.model.IllagerModel) renderer.addLayer(new RopeView(renderer));
                 if (renderer.getModel() instanceof HumanoidModel) {
                     renderer.addLayer(new ZombieLook(renderer));
                     renderer.addLayer(new Battered(renderer));

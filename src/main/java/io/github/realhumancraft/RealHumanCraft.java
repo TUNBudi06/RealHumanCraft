@@ -392,6 +392,25 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem e) -> {
             if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e) -> {
+            if (Grapple.occupied(e.getPlayer())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent.Hands e) -> {
+            if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Pre e) -> {
+            if (e.getPlayer().hasData(Grapple.BOUND)) e.setCanPickup(net.neoforged.neoforge.common.util.TriState.FALSE);
+        });
+        // Tied mobs: no doors, crops or things off the ground, and nothing shot or called up.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityMobGriefingEvent e) -> {
+            if (e.getEntity() != null && e.getEntity().hasData(Grapple.BOUND)) e.setCanGrief(false);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {
+            if (e.getLevel().isClientSide || e.loadedFromDisk()) return;
+            var by = e.getEntity() instanceof net.minecraft.world.entity.projectile.Projectile shot ? shot.getOwner()
+                    : e.getEntity() instanceof net.minecraft.world.entity.projectile.EvokerFangs fangs ? fangs.getOwner() : null;
+            if (by != null && by.hasData(Grapple.BOUND)) e.setCanceled(true);
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> {
             var by = e.getSource().getDirectEntity();
             if (Fighting.landing == null && Undead.biting == null && by != null && Grapple.harmless(by)) e.setCanceled(true);

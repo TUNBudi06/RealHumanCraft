@@ -423,4 +423,62 @@ public final class GrappleTests {
                     }).thenSucceed();
         });
     }
+
+    private static <T extends LivingEntity> T bind(T body) {
+        body.setData(Grapple.BOUND, new Grapple.Bound(0, "", ItemStack.EMPTY));
+        Grapple.settle(body);
+        return body;
+    }
+
+    @GameTest(template = "empty", batch = "tiedhands")
+    public static void tyingSomeoneEndsWhatTheirHandsWereAt(GameTestHelper test) {
+        var player = player(test, new ItemStack(Items.SHIELD));
+        player.startUsingItem(InteractionHand.MAIN_HAND);
+        player.containerMenu = net.minecraft.world.inventory.ChestMenu.threeRows(1, player.getInventory());
+        test.assertTrue(player.isUsingItem(), "never raised");
+        bind(player);
+        test.assertTrue(!player.isUsingItem(), "still using an item");
+        test.assertTrue(player.containerMenu == player.inventoryMenu, "the chest is still open");
+        player.discard();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "tiedhands")
+    public static void tiedHandsBreakNoBlock(GameTestHelper test) {
+        var player = bind(player(test, ItemStack.EMPTY));
+        var at = THERE.add(0, 0, 0);
+        var pos = net.minecraft.core.BlockPos.containing(at);
+        test.setBlock(pos, net.minecraft.world.level.block.Blocks.DIRT);
+        player.gameMode.destroyBlock(test.absolutePos(pos));
+        test.assertBlockPresent(net.minecraft.world.level.block.Blocks.DIRT, pos);
+        test.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR);
+        player.discard();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "tiedhands")
+    public static void tiedHandsPickUpAndSwapNothing(GameTestHelper test) {
+        var player = bind(player(test, ItemStack.EMPTY));
+        var item = new ItemEntity(test.getLevel(), player.getX(), player.getY(), player.getZ(), new ItemStack(Items.DIAMOND));
+        item.setNoPickUpDelay();
+        test.getLevel().addFreshEntity(item);
+        item.playerTouch(player);
+        test.assertTrue(item.isAlive() && player.getInventory().countItem(Items.DIAMOND) == 0, "picked up");
+        test.assertTrue(net.neoforged.neoforge.common.CommonHooks.onLivingSwapHandItems(player).isCanceled(), "hands swapped");
+        item.discard();
+        player.discard();
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "tiedhands")
+    public static void tiedMobsShootNothingAndWorkAtNothing(GameTestHelper test) {
+        var pillager = bind(GrappleTests.<Mob>other(test, EntityType.PILLAGER, 0));
+        var arrow = EntityType.ARROW.create(test.getLevel());
+        arrow.setOwner(pillager);
+        arrow.setPos(pillager.getX(), pillager.getEyeY(), pillager.getZ());
+        test.assertTrue(!test.getLevel().addFreshEntity(arrow), "a tied one shoots");
+        test.assertTrue(!net.neoforged.neoforge.event.EventHooks.canEntityGrief(test.getLevel(), pillager), "a tied one works at blocks and things");
+        pillager.discard();
+        test.succeed();
+    }
 }

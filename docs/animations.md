@@ -583,7 +583,7 @@ Gerak dari `strike.rs` dan `hold.rs`, jadi FPP dan TPP sama. "difoto" berarti su
 | Penghabisan: sayat leher | 27 | FPP + TPP | tangan kiri memegang kepala, kanan menyayat | difoto |
 | Penghabisan: hantam | 28 | FPP + TPP | angkat di atas kepala, hantam | difoto |
 | Berlutut angkat tangan | 23 | TPP | menyerah | difoto |
-| Terikat (berdiri atau berlutut) | 24 | TPP | pergelangan di belakang, sesekali menarik | difoto sebagian |
+| Terikat (berdiri, dituntun, atau berlutut) | 24 | FPP + TPP | lengan diputar ke belakang dan bersilang di pergelangan, bahu ditarik, badan agak bungkuk; jalan pelan dengan langkah pendek dan bahu bergoyang; sesekali meronta; lilitan tali 3D dengan simpul dan dua ujung, tali tuntun berakhir di simpul (`hold.rs` TIED, `RopeView`) | difoto (`shots/tied8`) |
 | Mengikat / melepas ikatan | 25 | FPP + TPP | tali dililit, disimpul, ditarik | difoto |
 
 ## Tepi, bergelantungan, duduk (tahap 7d)

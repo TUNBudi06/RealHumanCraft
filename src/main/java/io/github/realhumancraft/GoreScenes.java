@@ -54,7 +54,7 @@ final class GoreScenes {
     private static Scene hands(String name, int ticks, String what, String who, float far, String words) {
         return new Scene("fight_" + name, ticks, "close", "gore ALL", DAY, "wipe", CLEAR, "bodysim heal", "gamemode survival", "item replace entity @s weapon.mainhand with " + what,
                 "summon " + who + " ~ ~ ~" + far + " {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[" + (name.equals("choke") ? "0f" : "180f") + ",0f]}",
-                "summon armor_stand ~-" + (name.startsWith("throw") || name.startsWith("line") || name.equals("cancel") ? "5 ~1.2 ~1.4" : name.equals("collar") ? "4.5 ~1.2 ~1.4" : name.equals("choked") || name.equals("stamp") || name.equals("backbutt") ? "3 ~1.2 ~-0.4" : "3 ~1.2 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}",
+                "summon armor_stand " + (name.equals("tied_me") || name.equals("tied_walk") ? "~ ~1.1 ~-2.6 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[0f,8f]}" : name.startsWith("tied") ? "~ ~1.1 ~3.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[180f,8f]}" : "~-" + (name.startsWith("throw") || name.startsWith("line") || name.equals("cancel") ? "5 ~1.2 ~1.4" : name.equals("collar") ? "4.5 ~1.2 ~1.4" : name.equals("choked") || name.equals("stamp") || name.equals("backbutt") ? "3 ~1.2 ~-0.4" : "3 ~1.2 ~0.7") + " {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[-90f,8f]}"),
                 DevChecks.STRIKE + words);
     }
 
@@ -225,6 +225,9 @@ final class GoreScenes {
             hands("stamp", 60, "minecraft:air", "vindicator", 1.2f, "lockme w w stamp w w w"), hands("backbutt", 60, "minecraft:air", "vindicator", 1.2f, "lockme w w backbutt w w w"),
             hands("lead", 200, "minecraft:lead", "villager", 1.2f, "yield w w tie w w w w w w w w w w w tie ai w walk w w w w w w w off"),
             hands("untie", 180, "minecraft:lead", "villager", 1.2f, "yield w w tie w w w w w w w w w w w sneak tie w w w w w w w off"),
+            hands("tied_back", 90, "minecraft:air", "vindicator", 1.2f, "w bind w w w w w w"),
+            hands("tied_walk", 200, "minecraft:lead", "villager", 1.2f, "yield w w tie w w w w w w w w w w w tie ai w walk w w w w w w w off"),
+            hands("tied_me", 110, "minecraft:air", "villager", 2.2f, "w tieme w w w w go w w w off w freeme"),
             hands("tie", 120, "minecraft:lead", "vindicator", 1.2f, "yield w w tie"), hands("tie_villager", 120, "minecraft:lead", "villager", 1.2f, "yield w w tie"),
             own("empty", 20), own("empty_down", 20, "down"), own("empty_up", 20, "up"), own("empty_feet", 20, "feet"),
             own("sword", 20, held("iron_sword")), own("sword_down", 20, held("iron_sword"), "down"),

@@ -145,3 +145,10 @@ Belum (makanan, buku, ember, dan fisika item menyusul di irisan kedua di bawah):
 - **Sudah dicek dari irisan pertama:** kilau mantra, bilah daya tahan, pedang di kepala, pedang jatuh rebah, trisula dilempar, dan paket resource lain yang membawa `iron_sword` menang.
 
 Belum: kompas dan jam (jarumnya lewat banyak bingkai model, dibiarkan vanilla), peta terisi (punya gambarnya sendiri), ember berisi ikan, item mod ini sendiri, model lain yang tidak disebut di atas. Permukaan tidak dilihat ulang kalau hanya balok di bawah ujung barang yang berubah. Salinan di onggokan memakai tinggi tanah salinan pertama.
+
+# Pose orang terikat (koreksi)
+
+- **Pose** (`hold.rs` TIED): lengan di belakang badan, lengan bawah bersilang, siku keluar, bahu ditarik. Tangan dan siku diukur pada badan, jadi bungkuk dan goyangan tidak membuat lengan menembus badan. Badan villager dan illager lebih tebal, lengannya dibuat lebih ke belakang. Berjalan: langkah hanya separuh ayunan vanilla dan bahu bergoyang. Bangun dari berlutut dihaluskan 5 tick.
+- **Tali** (`RopeView`): lapisan gambar yang diukur dari lengan yang sedang digambar, tanpa simulasi. Tiga lilitan di tiap pergelangan, ikatan yang merangkul keduanya, simpul, dan dua ujung pendek. Tali tuntun menggantikan garis lama.
+- **Tangan tidak bisa dipakai** (server): selain yang sudah ditolak, sekarang juga mematahkan balok, memungut barang, menukar tangan, sisa pakai item dan peti yang sedang terbuka saat diikat, serta mob terikat membuka pintu, memanen, memungut, memanah, atau memanggil taring.
+- **Belum:** ikatan kaki, borgol, penjara, mati rasa. Menjatuhkan barang (tombol Q) masih bisa. Orang terikat yang terkapar ragdoll tidak digambari tali.

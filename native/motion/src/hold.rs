@@ -17,7 +17,7 @@ const CLINCHED: i32 = 20;
 const LOCK: i32 = 21;
 const LOCKED: i32 = 22;
 const KNEEL: i32 = 23;
-const TIED: i32 = 24;
+pub(super) const TIED: i32 = 24;
 const TYING: i32 = 25;
 const FINISH_DOWN: i32 = 26;
 const FINISH_SLASH: i32 = 27;
@@ -214,13 +214,23 @@ pub fn key(class: usize, m: i32, weak: f32, charge: f32, t: f32, dist: f32, heig
             k
         }
         TIED => {
-            // Wrists crossed at the small of the back; `charge` of 1 keeps them on their knees.
-            let pull = shake(3.0) * 0.25 * pulse(t % 90.0, 60.0, 90.0);
-            let down = charge;
-            let mut k = still(v(0.6 + pull, 13.0 - 6.0 * down, -3.5), v(-0.6 - pull, 12.5 - 6.0 * down, -3.5));
-            (k.kneel, k.drop, k.lean, k.nod) = (down, 0.4 + 5.6 * down, 0.1 + 0.02 * breath, 0.2);
+            // Arms turned behind the back, forearms crossed; `charge` of 1 keeps them on their knees. `dist` is how
+            // far into a stride, `height` how much they walk, `weak` is 1 for a thick body. Hands and elbows are
+            // measured on the trunk (see pose in strike.rs), so no bend or sway puts an arm through it.
+            let (deep, walks, down) = (weak, height.clamp(0.0, 1.0), charge);
+            // Now and then they fight the rope.
+            let every = (t + seed * 90.0) % 110.0;
+            let fight = pulse(every, 70.0, 105.0);
+            let pull = v(0.35, 0.5, 0.2) * (shake(3.0) * fight) + v(0.0, 0.8, -0.4) * fight;
+            let right = v(0.35 + 0.75 * deep, 17.4, -4.9 - 0.8 * deep) + pull;
+            let left = v(-0.35 - 0.75 * deep, 18.2, -5.2 - 0.8 * deep) + v(-pull.x, pull.y, pull.z);
+            let mut k = still(right, left);
+            (k.kneel, k.drop) = (down, 0.4 + 5.6 * down + 0.5 * walks * dist.sin().abs());
+            (k.lean, k.nod, k.back) = (0.14 + 0.02 * breath + 0.05 * walks + 0.05 * fight, 0.2 + 0.15 * walks, 1.5);
+            // Arms that cannot swing: the shoulders do.
+            k.twist = 0.13 * walks * dist.sin() + 0.1 * shake(1.0) * fight;
             k.feet = [-1.0, 1.0];
-            k.pole = [v(1.0, 0.0, -0.6); 2];
+            k.pole = [v(1.2 + 0.8 * deep, 0.4 + 0.4 * deep, -0.5 - deep); 2];
             k
         }
         TYING => {
@@ -424,9 +434,43 @@ mod tests {
     }
 
     #[test]
-    fn a_tied_body_has_its_hands_behind_and_a_kneeling_one_is_on_its_knees() {
-        let tied = key(7, TIED, 0.0, 0.0, 5.0, 0.0, 0.0, 0, -1.0, 0.0).unwrap();
-        assert!(tied.hand.z < -2.0 && tied.other.z < -2.0 && tied.hand.x.abs() < 2.0);
+    fn a_tied_body_has_its_wrists_together_behind_and_its_arms_outside_the_trunk() {
+        for (deep, walks) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)] {
+            let mut was: Option<[f32; STRIKE_OUT]> = None;
+            for i in 0..900 {
+                let t = i as f32 * 0.25;
+                let input: [f32; STRIKE_IN] = [7.0, TIED as f32, 4.0, deep, 0.0, t * 0.6, 1.0, 0.3, 0.0, t, -1.0, 0.0, walks];
+                let mut out = [0.0; STRIKE_OUT];
+                assert_eq!(strike(&input, &mut out), Some(STRIKE_OUT));
+                // Back into the trunk's own frame.
+                let [lean, twist] = [out[6], out[7]];
+                let trunk = super::super::about(v(0.0, 1.0, 0.0), twist) * super::super::about(v(1.0, 0.0, 0.0), lean);
+                let base = V3::from(&out[3..6]);
+                let inside = |p: V3| trunk.conj().turn(p - base);
+                let mut wrists = [V3::default(); 2];
+                for (side, wrist) in wrists.iter_mut().enumerate() {
+                    let at = 9 + side * 7;
+                    let s = if side == 0 { -1.0 } else { 1.0 };
+                    let arm = super::super::part(V3::from(&out[at + 3..at + 6]));
+                    let bend = super::super::about(v(1.0, 0.0, 0.0), -out[at + 6]);
+                    let joint = v(0.0, 4.0, 0.0);
+                    let point = |y: f32| inside(V3::from(&out[at..at + 3]) + arm.turn(joint + bend.turn(v(s, y, 0.0) - joint)));
+                    *wrist = point(8.5);
+                    // The middle of the forearm and the wrist stay behind the back, clear of the trunk.
+                    for y in [6.0, 7.0, 8.5] {
+                        assert!(point(y).z > 2.0 + deep + 0.8, "arm {side} through the trunk at {t}: {:?}", point(y));
+                    }
+                    assert!(point(4.0).x * s > 3.5, "elbow {side} not out at {t}: {:?}", point(4.0));
+                }
+                assert!((wrists[0] - wrists[1]).len() < 5.5, "wrists apart at {t}: {wrists:?}");
+                if let Some(was) = was {
+                    for at in [9, 12, 16, 19] {
+                        assert!((V3::from(&out[at..at + 3]) - V3::from(&was[at..at + 3])).len() < 0.6, "jumps at {t}");
+                    }
+                }
+                was = Some(out);
+            }
+        }
         assert!(run(KNEEL, 5.0, 0.0, 0.0, 0.0, 0.0, -1.0)[29] > 1.4);
     }
 }
