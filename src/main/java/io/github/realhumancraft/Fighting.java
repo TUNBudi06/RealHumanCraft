@@ -117,6 +117,8 @@ public final class Fighting {
     static final int RIGHT = 0, LEFT = 1, OVER = 2, THRUST = 3, RUN = 4, JUMP = 5, LOW = 6, DRAW = 7, ELBOW = 8;
     /** Moves that are no blow, except for the answer to a parry. */
     static final int GUARD = 9, RECOIL = 10, RIPOSTE = 11, BACK = 12, HEAVE = 15, HEADBUTT = 16;
+    /** A weapon for both hands carried about while nothing threatens, both hands on its haft: see strike.rs. */
+    static final int CARRY = -2;
     /** Where the numbers of a blow are in what strike.rs reads. */
     static final int CLASS = 0, MOVE = 1, SPEED = 2, CLUMSY = 3, PITCH = 4, DIST = 5, SIDE = 6, SEED = 7, CHARGE = 8, TIME = 9, STOP = 10, BEFORE = 11, WAS = 12;
     static final int IN = 13, OUT = 52;

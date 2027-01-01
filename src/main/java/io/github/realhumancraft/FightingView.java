@@ -68,6 +68,8 @@ public final class FightingView {
         /** Ticks the picture still stands after a hit, and whether it did this tick. */
         float frozen;
         boolean stopped;
+        /** How far a weapon for both hands is carried in both, and a tick before. */
+        float carry, carried;
     }
 
     private static final Map<LivingEntity, View> VIEWS = new HashMap<>();
@@ -275,9 +277,19 @@ public final class FightingView {
             view.blow = null;
             HandsView.place(body, posture);
         } else if (view.posture != null) view.leaving = true;
+        view.carried = view.carry;
+        view.carry = Mth.approach(view.carry, view.posture == null && carries(body, arm) ? 1 : 0, 0.15f);
         float rises = view.posture != null ? 4 : RISES;
         view.up = Mth.clamp(view.up + (view.posture != null ? view.leaving ? -1 : 1 : guards(mc, body, view, arm) ? 1f : -1f) / rises, 0, 1);
         if (view.leaving && view.up == 0 && view.was == 0) view.posture = null;
+    }
+
+    /** Whether both hands carry what is held: a weapon for both, while the body is free to. */
+    static boolean carries(LivingEntity body, Fighting.Arm arm) {
+        return (arm == Fighting.Arm.AXE || arm == Fighting.Arm.SPEAR || arm == Fighting.Arm.GREAT) && !(body instanceof Zombie) && body.getOffhandItem().isEmpty()
+                && !body.isUsingItem() && !body.isSleeping() && !body.isPassenger() && !body.isVisuallySwimming() && !body.onClimbable()
+                && body.getPose() != Pose.FALL_FLYING && !Vitals.down(body) && !Injuries.of(body).containsKey("left_forearm.lost") && !Injuries.of(body).containsKey("left_upper_arm.lost")
+                && !ClientConfig.NO_STANCE.get().contains(BuiltInRegistries.ITEM.getKey(body.getMainHandItem().getItem()).toString());
     }
 
     private static boolean threatened(Minecraft mc, LivingEntity body) {
@@ -316,7 +328,7 @@ public final class FightingView {
     /** Whether the arms are this class's to move, so nothing else puts a thing in them. */
     static boolean holds(LivingEntity body) {
         var view = VIEWS.get(body);
-        return view != null && Fighting.enabled() && (view.blow != null || view.posture != null || view.up > 0 || view.was > 0);
+        return view != null && Fighting.enabled() && (view.blow != null || view.posture != null || view.up > 0 || view.was > 0 || view.carry > 0 || view.carried > 0);
     }
 
     /** Whether a leg is what strikes: then the view is to see the legs, not the arms. */
@@ -442,6 +454,21 @@ public final class FightingView {
         var view = VIEWS.get(body);
         if (view == null || !holds(body) || PartPoser.drawingRagdoll()) return;
         var blow = view.blow;
+        float carried = Mth.lerp(partial, view.carried, view.carry);
+        if (carried > 0 && model instanceof HumanoidModel<?> hm) {
+            var n = numbers(body, Fighting.Arm.of(body.getMainHandItem()), Fighting.CARRY);
+            n[Fighting.TIME] = (body.tickCount % 100000) + partial;
+            n[Fighting.CHARGE] = Math.min(1, body.walkAnimation.speed(partial) * 2);
+            n[Fighting.SEED] = (body.getId() * 0.6180339f) % 1;
+            var c = Fighting.solve(n);
+            if (c != null) {
+                boolean low = body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
+                // The legs go on walking as they do.
+                put(c, carried * carried * (3 - 2 * carried), 0, low ? Motion.crouched(body) : null, hm.head, hm.body, hm.rightArm, hm.leftArm, hm.rightLeg, hm.leftLeg);
+                sleeves(hm);
+            }
+            if (blow == null && view.posture == null && view.up == 0 && view.was == 0) return;
+        }
         float[] numbers;
         float weight;
         if (view.posture != null) {
@@ -482,14 +509,7 @@ public final class FightingView {
         if (model instanceof HumanoidModel<?> m) {
             if (over < 1) put(view.before, full, fullLegs, low, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
             put(out, weight, legs, low, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
-            m.hat.copyFrom(m.head);
-            if (m instanceof PlayerModel<?> p) {
-                p.jacket.copyFrom(p.body);
-                p.rightSleeve.copyFrom(p.rightArm);
-                p.leftSleeve.copyFrom(p.leftArm);
-                p.rightPants.copyFrom(p.rightLeg);
-                p.leftPants.copyFrom(p.leftLeg);
-            }
+            sleeves(m);
         } else if (model instanceof IllagerModel<?> illager) {
             var root = illager.root();
             // Crossed arms give way to the two that hold.
@@ -498,6 +518,17 @@ public final class FightingView {
             var left = root.getChild("left_arm");
             right.visible = left.visible = true;
             put(out, full, fullLegs, null, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
+        }
+    }
+
+    private static void sleeves(HumanoidModel<?> m) {
+        m.hat.copyFrom(m.head);
+        if (m instanceof PlayerModel<?> p) {
+            p.jacket.copyFrom(p.body);
+            p.rightSleeve.copyFrom(p.rightArm);
+            p.leftSleeve.copyFrom(p.leftArm);
+            p.rightPants.copyFrom(p.rightLeg);
+            p.leftPants.copyFrom(p.leftLeg);
         }
     }
 

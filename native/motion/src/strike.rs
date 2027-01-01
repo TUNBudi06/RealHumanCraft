@@ -56,6 +56,8 @@ const TUGS: f32 = 3.0;
 const HEADBUTT: i32 = 16;
 /// From here on a posture that lasts, built in hold.rs.
 const AIM: i32 = 17;
+/// A weapon for both hands carried about while nothing threatens: below 0 like the stance.
+const CARRY: i32 = -2;
 
 #[path = "hold.rs"]
 mod hold;
@@ -115,6 +117,8 @@ struct Key {
     pole: [V3; 2],
     /// The shoulders drawn back.
     back: f32,
+    /// Pixels the other hand holds further along the haft than usual, for a weapon held in both hands.
+    slide: f32,
 }
 
 impl Key {
@@ -138,6 +142,7 @@ impl Key {
             head: p(a.head, b.head),
             pole: [p(a.pole[0], b.pole[0]), p(a.pole[1], b.pole[1])],
             back: f(a.back, b.back),
+            slide: f(a.slide, b.slide),
         }
     }
 
@@ -170,6 +175,7 @@ impl Key {
             head: p(from.head, to.head, a.head, b.head),
             pole: [p(from.pole[0], to.pole[0], a.pole[0], b.pole[0]), p(from.pole[1], to.pole[1], a.pole[1], b.pole[1])],
             back: f(from.back, to.back),
+            slide: f(from.slide, to.slide),
         }
     }
 }
@@ -199,6 +205,125 @@ fn smooth(t: f32) -> f32 {
 /// Pixels of blade beyond the grip: what hits.
 fn blade(class: usize) -> f32 {
     [14.0, 12.0, 8.0, 22.0, 12.0, 19.0, 6.0, 2.0, 12.0, 10.0][class]
+}
+
+/// Where the other hand holds a weapon that takes both, in pixels along the haft from the first (towards the point is
+/// positive), or None for one hand.
+fn haft(class: usize) -> Option<f32> {
+    match class {
+        AXE => Some(-3.5),
+        GREAT => Some(-4.0),
+        SPEAR => Some(6.0),
+        _ => None,
+    }
+}
+
+/// Whether both hands are on the haft in this move: not while flung off a parry, hauling, or striking with the elbow
+/// or the head, and not in the postures, which place both hands themselves.
+fn grips(class: usize, m: i32) -> bool {
+    haft(class).is_some()
+        && m < AIM
+        && m != DRAW
+        && (m < 0 || !matches!(shape(class, m), Shape::Recoil | Shape::Heave | Shape::Elbow | Shape::Butt))
+}
+
+/// Ticks one way of carrying lasts before the next, and ticks to change from one to the next.
+const CARRIES: f32 = 240.0;
+const CHANGES: f32 = 30.0;
+
+/// Ways to carry a weapon that takes both hands: right hand, where the haft points, twist, lean, nod, slide. The first
+/// five also do for walking; the others only for standing about.
+#[rustfmt::skip]
+const HEAVY: [(V3, V3, f32, f32, f32, f32); 10] = [
+    // Low, the head up on the left.
+    (v(3.5, 13.5, 3.0), v(-0.75, 0.35, 0.55), 0.10, 0.02, 0.00, 0.0),
+    // Across the chest.
+    (v(2.0, 16.0, 5.0), v(-0.60, 0.80, 0.10), 0.15, 0.04, 0.05, 0.0),
+    // High across the chest, the head by the left shoulder.
+    (v(1.5, 17.5, 5.5), v(-0.50, 0.85, 0.20), 0.20, 0.03, 0.00, 0.5),
+    // Low across the thighs.
+    (v(3.0, 13.0, 3.5), v(-0.90, 0.10, 0.40), 0.05, 0.00, 0.08, -0.5),
+    // Angled ahead, ready.
+    (v(3.0, 15.0, 6.0), v(-0.30, 0.55, 0.78), 0.25, 0.08, 0.05, 0.0),
+    // The head on the ground, both hands on the end of the haft.
+    (v(2.0, 12.5, 5.0), v(0.05, -0.90, 0.45), 0.00, 0.06, 0.20, 0.0),
+    // Leaning on it.
+    (v(1.0, 12.0, 6.0), v(0.00, -0.95, 0.30), -0.05, 0.15, 0.12, 0.5),
+    // Looking over the edge.
+    (v(2.0, 17.5, 7.0), v(-0.20, 0.60, 0.77), 0.15, 0.05, 0.35, 0.0),
+    // Low and loose, the weight on one leg.
+    (v(3.8, 13.0, 2.5), v(-0.70, 0.30, 0.60), -0.10, 0.00, 0.05, -1.0),
+    // Across the chest, the head down on the left.
+    (v(2.5, 17.0, 5.0), v(-0.70, -0.50, 0.50), 0.10, 0.02, 0.10, 0.0),
+];
+#[rustfmt::skip]
+const LONG: [(V3, V3, f32, f32, f32, f32); 10] = [
+    // Across the body, the point up on the left.
+    (v(3.5, 15.5, 4.5), v(-0.60, 0.75, 0.25), 0.25, 0.03, 0.00, 0.0),
+    // Low and ready, the point ahead.
+    (v(4.0, 14.5, 3.5), v(-0.45, 0.40, 0.80), 0.35, 0.06, 0.05, -1.0),
+    // Upright in front of the chest.
+    (v(2.5, 15.5, 5.0), v(-0.25, 0.95, 0.15), 0.20, 0.02, 0.00, 0.0),
+    // Low along the right side, the point ahead and down.
+    (v(4.0, 14.0, 4.0), v(-0.30, 0.05, 0.95), 0.40, 0.05, 0.10, -1.5),
+    // High, the point up and ahead.
+    (v(3.0, 16.5, 5.0), v(-0.40, 0.70, 0.60), 0.30, 0.04, -0.05, 0.0),
+    // The butt on the ground, the haft upright.
+    (v(2.0, 12.5, 4.5), v(-0.10, 0.99, 0.10), 0.05, 0.02, 0.00, 0.5),
+    // Leaning on it.
+    (v(1.5, 13.0, 5.0), v(-0.20, 0.97, 0.15), -0.05, 0.12, 0.10, 0.0),
+    // Looking up at the point.
+    (v(2.5, 15.0, 5.0), v(-0.30, 0.90, 0.30), 0.15, 0.00, -0.25, 0.0),
+    // Across the body, low and loose.
+    (v(3.8, 14.0, 3.5), v(-0.75, 0.50, 0.40), 0.15, 0.00, 0.05, -0.5),
+    // Upright at the side, the weight on one leg.
+    (v(3.5, 13.5, 4.0), v(-0.05, 0.98, 0.20), -0.10, 0.00, 0.00, 0.0),
+];
+
+/// Carried about: one way after another, chosen by `seed`, changing every CARRIES ticks; walking (0 to 1) only the
+/// ways that do for it, with the step in the arms. Each way has its own breathing and weight from foot to foot.
+fn carry(class: usize, t: f32, seed: f32, walking: f32) -> Key {
+    let ways = if class == SPEAR { &LONG } else { &HEAVY };
+    let count = if walking > 0.3 { 5 } else { ways.len() };
+    let pick = |n: f32| {
+        let h = ((seed * 7919.0 + n * 104.729).sin() * 43758.545).fract().abs();
+        (h * count as f32) as usize % count
+    };
+    let epoch = (t / CARRIES).floor();
+    let key = |i: usize| {
+        let (hand, blade, twist, lean, nod, slide) = ways[i];
+        Key { hand, blade, twist, lean, nod, slide, drop: 0.6, feet: [-1.0, 1.0], ..Key::default() }
+    };
+    let (now, before) = (key(pick(epoch)), key(pick(epoch - 1.0)));
+    let mut k = Key::mix(&before, &now, smooth((t - epoch * CARRIES) / CHANGES));
+    let breath = (t * 0.09 + seed * 5.0).sin();
+    k.hand.y += 0.3 * breath;
+    k.lean += 0.015 * breath;
+    k.twist += 0.04 * (t * 0.03 + seed).sin() * (1.0 - walking);
+    // The step: the weapon bobs and swings a little with each foot.
+    let step = (t * 0.65).sin() * walking;
+    k.hand = k.hand + v(0.3 * step, 0.5 * step.abs(), 0.0);
+    k.twist += 0.05 * step;
+    // Now and then the other hand lets go a little and takes hold again.
+    let regrip = ((t - epoch * CARRIES - 120.0) / 18.0).clamp(0.0, 1.0);
+    k.slide += 1.5 * (regrip * PI).sin() * (1.0 - walking);
+    k
+}
+
+/// Moves the hands of a two-handed hold, together along the haft, until both arms reach: the hand of the first
+/// (in the space of the parts) and the way from it to the other.
+fn fit(hand: &mut V3, to_other: V3, shoulders: [V3; 2]) {
+    const REACHES: f32 = 8.6;
+    for _ in 0..6 {
+        let first = *hand - shoulders[0];
+        if first.len() > REACHES {
+            *hand = *hand - first.unit_or(v(0.0, 1.0, 0.0)) * (first.len() - REACHES);
+        }
+        let second = *hand + to_other - shoulders[1];
+        if second.len() > REACHES {
+            *hand = *hand - second.unit_or(v(0.0, 1.0, 0.0)) * (second.len() - REACHES);
+        }
+    }
 }
 
 /// How a weapon is held while nothing happens.
@@ -584,7 +709,9 @@ pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
         return Some(STRIKE_OUT);
     }
     let plan = Plan::new(class, if m >= ELBOW { m.min(HEADBUTT) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
-    let mut key = if m < 0 {
+    let mut key = if m == CARRY {
+        carry(plan.class, t, seed, charge)
+    } else if m < 0 {
         let mut g = plan.guard;
         // Weight goes from foot to foot, and the point is never quite still.
         let breath = (t * 0.09).sin();
@@ -660,6 +787,9 @@ fn part(rot: V3) -> Quat {
     about(v(0.0, 0.0, 1.0), rot.z) * about(v(0.0, 1.0, 0.0), rot.y) * about(v(1.0, 0.0, 0.0), rot.x)
 }
 
+/// Where the left palm is in its arm, against the shoulder.
+const PALM: V3 = v(1.0, 10.0, -2.0);
+
 /// The direction an item in a right arm points, as Minecraft holds it, against the arm.
 const HELD: V3 = v(0.0, 0.1736, -0.9848);
 
@@ -674,19 +804,45 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
     put(out, 6, v(k.lean, k.twist, 0.0));
     out[51] = k.nod;
 
-    // Arms: the right one holds.
+    // Arms: the right one holds. A weapon that takes both hands has the other hand on its haft wherever the first one
+    // takes it, as far as both arms reach.
+    let both = grips(class, m).then(|| haft(class).unwrap_or(0.0) + k.slide);
+    let mut first = model(k.hand);
+    if let Some(along) = both {
+        let way = model(k.hand + k.blade.unit_or(v(0.0, 0.0, 1.0))) - model(k.hand);
+        fit(&mut first, way * along, [moved(v(-5.0, 2.0, k.back)), moved(v(5.0, 2.0, k.back))]);
+    }
+    let mut haft_at = None;
     for (i, hand) in [k.hand, k.other].into_iter().enumerate() {
         let s = if i == 0 { 1.0 } else { -1.0 };
         let shoulder = moved(v(-5.0 * s, 2.0, k.back));
         // Tied, hand and elbow go with the trunk, or a bend or a sway would put the arm into it.
         let tied = m == hold::TIED;
-        let to = if tied { moved(model(hand)) } else { model(hand) } - shoulder;
+        let to = match (i, haft_at) {
+            (1, Some(at)) => at,
+            (0, _) if both.is_some() => first,
+            _ if tied => moved(model(hand)),
+            _ => model(hand),
+        } - shoulder;
         let mut pole = k.pole[i];
         if tied {
             let p = trunk.turn(v(-pole.x * s, -pole.y, -pole.z));
             pole = v(-p.x * s, -p.y, -p.z);
         }
-        let [x, y, z, elbow] = if pole.len() < 0.1 { work_reach(to, s) } else { reach_with(to, s, [-pole.x, -pole.y, -pole.z]) };
+        let solve = |to: V3| if pole.len() < 0.1 { work_reach(to, s) } else { reach_with(to, s, [-pole.x, -pole.y, -pole.z]) };
+        let mut to = to;
+        let mut turned = solve(to);
+        if let (1, Some(at)) = (i, haft_at) {
+            // The palm, not the end of the arm, goes round the haft.
+            for _ in 0..3 {
+                let [x, y, z, elbow] = turned;
+                let joint = v(0.0, 4.0, 0.0);
+                let palm = shoulder + part(v(x, y, z)).turn(joint + about(v(1.0, 0.0, 0.0), -elbow).turn(PALM - joint));
+                to = to + (at - palm);
+                turned = solve(to);
+            }
+        }
+        let [x, y, z, elbow] = turned;
         let at = 9 + i * 7;
         put(out, at, shoulder);
         put(out, at + 3, v(x, y, z));
@@ -716,6 +872,7 @@ fn pose(class: usize, m: i32, k: &Key, side: f32, out: &mut [f32]) {
             out[40] = wrist.w;
             put(out, 41, grip);
             put(out, 44, grip + want * blade(class));
+            haft_at = both.map(|along| grip + want.unit_or(HELD) * along);
         }
     }
     // Legs: the hips sink with bent knees, and each foot keeps to its place.
@@ -804,6 +961,70 @@ mod tests {
 
     fn at(out: &[f32], i: usize) -> V3 {
         V3::from(&out[i..i + 3])
+    }
+
+    /// The left palm, as Minecraft turns the arm.
+    fn left_hand(out: &[f32]) -> V3 {
+        let joint = v(0.0, 4.0, 0.0);
+        at(out, 16) + part(at(out, 19)).turn(joint + about(v(1.0, 0.0, 0.0), -out[22]).turn(PALM - joint))
+    }
+
+    /// How far the left hand is from the haft's line, and where along it from the grip.
+    fn off_haft(out: &[f32]) -> (f32, f32) {
+        let (grip, way) = (at(out, 41), (at(out, 44) - at(out, 41)).unit_or(v(0.0, 0.0, 1.0)));
+        let rel = left_hand(out) - grip;
+        let along = rel.dot(way);
+        ((rel - way * along).len(), along)
+    }
+
+    #[test]
+    fn both_hands_stay_on_the_haft_through_every_move_and_carry() {
+        for class in [AXE, SPEAR, GREAT] {
+            let mut moves = vec![CARRY, -1, GUARD, RIPOSTE, DODGE_BACK, DODGE_LEFT, DODGE_RIGHT];
+            moves.extend(0..=LOW);
+            for m in moves {
+                for seed in [0.1f32, 0.5, 0.9] {
+                    for walk in [0.0f32, 1.0] {
+                        let mut t = 0.0;
+                        while t < if m < 0 { 800.0 } else { 40.0 } {
+                            let mut i = input(class, m, t);
+                            i[7] = seed;
+                            i[8] = if m == CARRY { walk } else { 0.0 };
+                            let out = run(&i);
+                            let (off, along) = off_haft(&out);
+                            assert!(off < 1.0, "class {class} move {m} seed {seed} at {t}: {off} px off the haft");
+                            let want = haft(class).unwrap();
+                            assert!((along - want).abs() < 3.5, "class {class} move {m} at {t}: at {along} along, not {want}");
+                            t += if m < 0 { 7.0 } else { 0.5 };
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_carry_changes_now_and_then_and_never_jumps() {
+        for class in [AXE, SPEAR] {
+            let mut last: Option<[f32; STRIKE_OUT]> = None;
+            let mut seen = std::collections::HashSet::new();
+            let mut t = 0.0;
+            while t < 6000.0 {
+                let mut i = input(class, CARRY, t);
+                i[8] = 0.0;
+                let out = run(&i);
+                seen.insert((at(&out, 44) - at(&out, 41)).array().map(|x| (x * 2.0).round() as i32));
+                if let Some(before) = last {
+                    for (now, then, what) in [(at(&out, 41), at(&before, 41), "grip"), (left_hand(&out), left_hand(&before), "other hand")] {
+                        let moved = (now - then).len();
+                        assert!(moved < 1.5, "class {class} at {t}: the {what} moves {moved} px in a tick");
+                    }
+                }
+                last = Some(out);
+                t += 1.0;
+            }
+            assert!(seen.len() >= 10, "class {class}: only {} ways", seen.len());
+        }
     }
 
     #[test]

@@ -565,3 +565,39 @@ Berlaku untuk semua humanoid (villager, penjaga desa, bandit dari kelompok pilla
 - Semua animasi memakai IK penuh dan animasi prosedural supaya terlihat realistis, bukan keyframe tetap saja: tangan dikunci ke titik pegang (senjata, gagang pintu, anak tangga, tubuh korban, alat kerja), kaki menapak mengikuti permukaan (foot IK di tangga, lereng, blok tidak rata), kepala dan mata mengikuti target (look-at), tulang belakang dan bahu menyesuaikan (full-body IK), dan gaya fisik (tarikan, dorongan, tabrakan, recoil) disambung ke ragdoll XPBD lewat active ragdoll / blend fisik. Keyframe tetap dipakai sebagai pose dasar dan variasi, lalu IK dan fisika menyesuaikannya dengan dunia.
 - Dimulai dari cabut paksa (full IK), lalu senjata dua tangan, memanjat tangga, membuka pintu, dan seterusnya. Solver IK dan prosedural dihitung di Rust dengan anggaran tick dan LOD (jauh = IK disederhanakan).
 - Daftar semua animasi yang sudah ada di kode dicatat di docs/animasi-terpasang.md sebagai bahan rombak.
+
+### Respawn dan gentayangan (penegasan dan bug, pemilik mod 1 Januari 2027 23:59)
+- **Aturan:** respawn biasa = tubuh baru yang normal dan sehat, tanpa luka dan tanpa cacat (ini default config). Luka dan cacat hanya tetap ada kalau pemain memilih gentayangan (ghost) lalu dihidupkan kembali di tubuh yang sama (lanjutan 1 bagian 14-15). Opsi config "cacat ikut respawn" tetap ada tapi mati secara default.
+- **Bug:** saat ini setelah respawn tubuh pemain masih membawa luka. Perbaiki supaya respawn mereset semua luka, darah, organ, tulang, infeksi, bius, dan efek tubuh lain.
+- **Fitur belum ada:** layar mati dengan pilihan respawn atau gentayangan, masa gentayangan dengan batas waktu, dan proses menolong atau menghidupkan kembali mayat (lanjutan 1 bagian 15 dan bagian menolong arwah) belum dibangun. Bangun sesuai rencana itu.
+
+### Mati dan gentayangan: 2451-2460 (semua dipilih pemilik mod 2 Januari 2027, masuk fitur gentayangan)
+2451. **Melihat tubuh sendiri:** saat gentayangan, kamera keluar dari badan dan pemain melihat mayatnya.
+2452. **Dunia memudar:** warna menjadi abu-abu dan suara teredam selama gentayangan.
+2453. **Melihat penolong:** arwah bisa mengikuti orang yang sedang merawat mayatnya.
+2454. **Waktu gentayangan mengikuti kondisi mayat:** mayat yang rusak parah membuat waktunya lebih pendek.
+2455. **Dihidupkan dengan RJP atau alat:** teman atau dokter melakukan pertolongan sesuai penyebab kematian.
+2456. **Bangun lemah:** setelah dihidupkan badan lemas, pusing, dan mudah pingsan sebentar.
+2457. **Ingatan kabur:** sesaat bingung arah dan lupa apa yang baru terjadi.
+2458. **Mayat dijarah saat gentayangan:** bandit bisa mengambil barang dari mayat, arwah hanya bisa melihat.
+2459. **Mayat dimakan zombie:** kalau dimakan sampai habis, tidak bisa dihidupkan lagi.
+2460. **Respawn meninggalkan mayat lama:** mayat lama tetap ada dan barangnya bisa diambil.
+Unpicked: 2431-2450.
+
+### Mengambil barang ala PUBG (pemilik mod 2 Januari 2027 00:10)
+- **Tanpa auto pick up (default):** item di tanah tidak otomatis masuk inventori saat dilewati. Pemain mengambil item dengan menekan tombol ambil (bisa di-remap) sambil membidik item, dengan animasi membungkuk atau jongkok mengambil (IK tangan ke item).
+- **Auto pick up opsional:** bisa diaktifkan di pengaturan bagi yang mau.
+- **Panel sekitar (ala PUBG):** saat membuka inventori, di samping muncul daftar item di sekitar pemain (radius kecil, termasuk isi mayat dan peti yang terbuka). Item dipindah dengan drag and drop dari panel sekitar ke inventori, ke slot tubuh atau tas, atau sebaliknya untuk dijatuhkan; klik cepat memindahkan satu tumpuk. Cocok untuk mengambil banyak item sekaligus.
+- Berat dan kapasitas tas tetap berlaku; item yang terlalu berat tidak bisa diambil. Aman untuk multiplayer (diproses di server, satu item hanya bisa diambil satu orang).
+
+### Hewan dan gerak tubuh: 2431, 2432, 2441-2443, 2450 (dipilih pemilik mod 2 Januari 2027)
+2431. **Hewan takut pemain yang sering membunuh:** kawanan mengingat dan lari lebih cepat dari pemain itu.
+2432. **Induk melindungi anak:** induk menyerang kalau anaknya didekati.
+2441. **Perpindahan berat badan:** berhenti dari lari membuat badan condong ke depan dulu baru tegak.
+2442. **Kaki menahan di lereng:** satu lutut menekuk lebih dalam di tanah miring (foot IK).
+2443. **Mengerem saat lari:** kaki sedikit selip di tanah licin, lumpur, atau salju.
+2450. **Gerak sesuai umur dan badan:** lansia berjalan pelan dan bungkuk, anak lincah, orang gemuk lebih berat.
+Unpicked: 2433-2440, 2444-2449.
+
+### Rombak semua animasi dasar pemain dengan IK (pemilik mod 2 Januari 2027 00:20)
+- Semua animasi dasar pemain bawaan Minecraft dirombak memakai IK penuh dan prosedural (aturan IK di atas), FPP dan TPP: berjalan, berlari, berhenti, melompat, jatuh, jongkok, berenang, terbang (elytra dan mode kreatif), memanjat, memukul tangan kosong, mengayun kapak, pedang, dan pisau, menambang, menaruh blok, makan dan minum, memakai busur, memegang tameng, tidur, dan duduk. Berat badan, inersia, dan keseimbangan terasa; kaki menapak nyata; ayunan senjata mengikuti berat senjata dan tenaga.

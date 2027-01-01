@@ -176,9 +176,19 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - Tiga animasi keyframe tarik dan satu keyframe meronta yang sempat dibuat sudah dihapus karena diganti IK ini. `tear_rip` tetap untuk saat putus.
 - Belum: anggota korban ditarik lewat ragdoll XPBD (sekarang lewat IK korban dan regangan model), kaki penarik yang mencari pijakan di blok, dan full-body IK.
 
+## Senjata dua tangan dengan IK (2376, kedua dari aturan IK penuh)
+
+- Kapak, palu atau pedang besar, dan tombak (trident) dipegang dua tangan. Tangan kedua dikunci ke gagang lewat IK di `strike.rs` pada setiap bingkai, bukan hanya di keyframe. Pegangannya di depan tangan pertama untuk tombak, dan di bawahnya untuk kapak dan palu.
+- Kalau kedua tangan tidak sampai, kedua tangan digeser bersama sepanjang gagang sampai dua lengan sama-sama sampai. Telapak tangan, bukan ujung lengan, yang menempel ke gagang.
+- Berlaku di semua serangan, kuda-kuda, balas serangan, dan menghindar. Tidak berlaku saat terpental dari tangkisan, menarik senjata yang tertancap, menyiku, menyundul, dan mencabut senjata.
+- Membawa senjata saat tidak bertarung (`carry`): 10 cara untuk kapak dan palu, dan 10 cara untuk tombak. Lima di antaranya juga dipakai saat berjalan. Ganti cara tiap 12 detik dengan perpindahan halus 1,5 detik. Ada napas, goyang badan, ayunan langkah saat berjalan, dan sesekali tangan kedua melonggar lalu memegang lagi. Kaki tetap jalan seperti biasa.
+- Satu tangan saja kalau tangan kiri memegang barang, lengan kiri hilang, sedang memakai barang, tidur, berenang, naik kendaraan, memanjat, terbang, atau roboh.
+- Tes: `both_hands_stay_on_the_haft_through_every_move_and_carry` (telapak kurang dari 1 px dari garis gagang) dan `a_carry_changes_now_and_then_and_never_jumps` (kurang dari 1,5 px per tick, minimal 10 cara).
+- Belum: senjata api (belum ada di mod), pistol dua tangan saat membidik, jari putus yang melemahkan pegangan, dan pegangan goyang karena cedera.
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
-1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376).
+1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.
 2. Memanjat tangga: tangan dan kaki sudah ke anak tangga, tinggal full-body.
 3. Membuka pintu: tangan ke gagang.
 4. Reaksi kena serangan: dari keyframe ke dorongan fisik (active ragdoll).
