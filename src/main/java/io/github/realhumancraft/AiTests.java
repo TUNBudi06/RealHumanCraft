@@ -1097,6 +1097,10 @@ public final class AiTests {
         var attacker = arena.foe(test, 10, 0);
         arena.until(test, 300, tick -> {
             onlyRust(test, golem);
+            // Another arena that ends turns full detail off; far from any player the golem would look about too seldom.
+            RustAi.fullDetail = true;
+            // The nearer one only stands there: one that turns on the golem is, rightly, after villagers and golems too.
+            near.setTarget(null);
             if (tick % 40 == 5) villager.hurt(arena.level.damageSources().mobAttack(attacker), 0.5f);
             return golem.getTarget() == attacker;
         }, () -> "went for " + golem.getTarget() + " (the one nearer is " + near + ") and not the one hurting the villager" + ServerTests.where(golem));
@@ -1111,11 +1115,18 @@ public final class AiTests {
         var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
         var arena = Arena.build(test, (level, from) -> corridor(level, from, door));
         var husk = arena.husk(test);
+        // As far as it would go after them: the arena's own 0.1 drops them at once.
+        husk.getAttribute(Attributes.FOLLOW_RANGE).setBaseValue(32);
         var player = player(test, arena, 9, 0);
         long[] broke = {0};
         arena.until(test, 900, tick -> {
             onlyRust(test, husk);
             if (tick == 3) husk.setTarget(player);
+            if (husk.getTarget() != player) {
+                // A failed test must not leave a player about or the difficulty changed for those after it.
+                gone(arena, player);
+                server.setDifficulty(usual, true);
+            }
             test.assertTrue(husk.getTarget() == player, "gave up on who is behind the door after " + tick + " ticks");
             if (broke[0] == 0 && arena.level.getBlockState(arena.from.offset(5, 0, 0)).isAir()) broke[0] = tick;
             boolean done = broke[0] > 0;

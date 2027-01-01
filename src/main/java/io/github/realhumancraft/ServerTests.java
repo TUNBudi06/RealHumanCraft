@@ -2130,14 +2130,17 @@ public final class ServerTests {
         slime.setSize(4, true);
         Injuries.hit(slime, new Injuries.Blow(Injuries.Kind.CUT, 6, null, null, null));
         test.assertTrue(slime.getSize() == 2 && level.getEntitiesOfClass(Slime.class, slime.getBoundingBox().inflate(3)).size() == 2, "a sword does not split it: " + slime.getSize());
-        Injuries.hit(slime, new Injuries.Blow(Injuries.Kind.BLUNT, 1.5f, null, null, null));
-        Vitals.live(List.of(slime), 1, 0, Vitals.NOTHING);
-        test.assertTrue(slime.getScale() < 1, "it does not shrink: " + Injuries.of(slime));
+        // A cut that reaches the core ends a slime (see blade.rs), so the blunt blow goes to one still whole.
+        var jelly = test.spawnWithNoFreeWill(EntityType.SLIME, 1, 1, 1);
+        jelly.setSize(2, true);
+        Injuries.hit(jelly, new Injuries.Blow(Injuries.Kind.BLUNT, 1.5f, null, null, null));
+        Vitals.live(List.of(jelly), 1, 0, Vitals.NOTHING);
+        test.assertTrue(jelly.getScale() < 1, "it does not shrink: " + Injuries.of(jelly));
 
         var blaze = test.spawnWithNoFreeWill(EntityType.BLAZE, 1, 1, 1);
         Injuries.hit(blaze, new Injuries.Blow(Injuries.Kind.CUT, 6, "body", null, null));
         test.assertTrue(Injuries.of(blaze).keySet().stream().noneMatch(k -> k.startsWith("body.")), "fire with a wound: " + Injuries.of(blaze));
-        for (var one : List.of(skeleton, golem, zombie, slime, blaze)) one.discard();
+        for (var one : List.of(skeleton, golem, zombie, slime, jelly, blaze)) one.discard();
         level.getEntitiesOfClass(Slime.class, slime.getBoundingBox().inflate(3)).forEach(Slime::discard);
         test.succeed();
     }
