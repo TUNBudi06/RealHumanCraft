@@ -174,7 +174,7 @@ public final class Ragdolls {
     private static final int PATIENCE = 30;
 
     static void onDeath(LivingEntity entity, DeathPayload death) {
-        if (!Engine.Part.RAGDOLLS.ready() || Cost.RAGDOLLS.stopped || !ClientConfig.allows(entity.getType())) return;
+        if (Cost.RAGDOLLS.stopped || !ClientConfig.allows(entity.getType())) return;
         if (of(entity) instanceof Ragdoll lies) {
             // Dies or is knocked about while it lies there.
             lies.how = death;
@@ -261,7 +261,22 @@ public final class Ragdolls {
         }
         sink();
         for (var r : List.copyOf(ALL)) if (expired(r, mc)) remove(r, !r.entity.isAlive() && !Pieces.is(r.entity));
-        if (!Engine.Part.RAGDOLLS.ready() || Cost.RAGDOLLS.stopped) clear();
+        if (Cost.RAGDOLLS.stopped) clear();
+        // Resting: they lie as they lay.
+        if (!Engine.Part.RAGDOLLS.ready()) return;
+        if (lost) {
+            lost = false;
+            // In the same order, each from the pose the old one had.
+            var old = List.copyOf(ALL);
+            ALL.clear();
+            BY_ENTITY.clear();
+            for (var r : old) {
+                var made = Ragdoll.create(r.entity, DeathPayload.quiet(r.entity, DeathPayload.Manner.LIMP), Vec3.ZERO, Skeletons.of(r.entity.getType()), r);
+                if (made == null) continue;
+                ALL.add(made);
+                BY_ENTITY.put(r.entity, made);
+            }
+        }
         // A lower limit counts at once, not with the next death.
         while (ALL.size() > ClientConfig.ragdolls() && makeRoom()) { }
         Cost.RAGDOLLS.batch = ALL.size();
@@ -284,7 +299,6 @@ public final class Ragdolls {
         STRIKES.clear();
         float[] result = RagdollWorld.CLIENT.tick(input, room);
         if (result == null) {
-            clear();
             return;
         }
         micros += (result[0] - micros) * 0.1;
@@ -357,6 +371,12 @@ public final class Ragdolls {
         for (int i = 0; i < 12; i++) {
             level.addParticle(ParticleTypes.POOF, p.x + level.random.nextGaussian() * 0.3, p.y + level.random.nextFloat() * 0.3, p.z + level.random.nextGaussian() * 0.3, 0, 0.02, 0);
         }
+    }
+
+    private static boolean lost;
+
+    static void lost() {
+        lost = true;
     }
 
     static void clear() {

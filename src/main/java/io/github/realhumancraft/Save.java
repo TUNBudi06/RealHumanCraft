@@ -54,8 +54,7 @@ final class Save {
     static void migrate(LivingEntity body) {
         var data = body.getPersistentData();
         int have = data.getInt(FORMAT);
-        // A step that needs Rust waits until there is Rust.
-        if (held || have >= VERSION || Health.hasBody(body) && !Engine.bodies()) return;
+        if (held || have >= VERSION) return;
         for (int i = have; i < VERSION; i++) STEPS.get(i).accept(body);
         data.putInt(FORMAT, VERSION);
     }

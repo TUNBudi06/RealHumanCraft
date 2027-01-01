@@ -4,7 +4,7 @@ Mod Minecraft (NeoForge 1.21.1) dengan simulasi tubuh manusia: ragdoll untuk sem
 
 *A Minecraft mod (NeoForge 1.21.1) that simulates the human body. The heavy work runs in a Rust library.*
 
-**Status:** pondasi, animasi dasar, optimasi, ragdoll, gerak tubuh, serta gore dan efek 3D selesai, masih dikembangkan. Library Rust baru tersedia untuk Linux x64; di sistem lain mod memakai cadangan Java yang lebih sederhana, tanpa ragdoll.
+**Status:** pondasi, animasi dasar, optimasi, ragdoll, gerak tubuh, serta gore dan efek 3D selesai, masih dikembangkan. Library Rust baru tersedia untuk Linux x64, dan mod tidak berjalan tanpanya: di sistem lain game berhenti saat mulai dengan pesan yang menyebut platform dan sebabnya.
 
 ## Membangun
 

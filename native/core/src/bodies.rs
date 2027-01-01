@@ -1,5 +1,4 @@
 //! Mass and momentum of every living body, the input the ragdoll solver starts from.
-//! JavaEngine.java holds the emergency copy of this formula: change both together.
 
 /// width, height (m), velocity x, y, z (blocks per tick)
 pub const INPUT: usize = 5;

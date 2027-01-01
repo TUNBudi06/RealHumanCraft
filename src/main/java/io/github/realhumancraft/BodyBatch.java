@@ -15,6 +15,8 @@ final class BodyBatch {
 
     private final List<Entity> bodies = new ArrayList<>();
     private ByteBuffer in = Engine.buffer(256 * Engine.INPUT), out = Engine.buffer(256 * Engine.OUTPUT);
+    private ByteBuffer next = Engine.buffer(256 * Engine.OUTPUT);
+    private final List<Entity> done = new ArrayList<>();
     private double micros;
 
     void begin() {
@@ -30,7 +32,10 @@ final class BodyBatch {
         int n = bodies.size();
         if (in.capacity() < n * Engine.INPUT * 4) {
             in = Engine.buffer(n * 2 * Engine.INPUT);
-            out = Engine.buffer(n * 2 * Engine.OUTPUT);
+            next = Engine.buffer(n * 2 * Engine.OUTPUT);
+            var grown = Engine.buffer(n * 2 * Engine.OUTPUT);
+            grown.put(0, out, 0, out.capacity());
+            out = grown;
         }
         for (int b = 0; b < n; b++) {
             Entity e = bodies.get(b);
@@ -41,7 +46,14 @@ final class BodyBatch {
             in.putFloat(i, e.getBbWidth()).putFloat(i + 4, e.getBbHeight());
             in.putFloat(i + 8, (float) v.x).putFloat(i + 12, (float) v.y).putFloat(i + 16, (float) v.z);
         }
-        Engine.step(in, out, n);
+        // On an error the last answers stay, with the bodies they belong to.
+        if (Engine.step(in, next, n)) {
+            var spare = out;
+            out = next;
+            next = spare;
+            done.clear();
+            done.addAll(bodies);
+        }
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * 0.05;
     }
 
@@ -56,7 +68,7 @@ final class BodyBatch {
 
     /** The latest result for {@code entity}, or null if it wasn't in the batch. */
     Reading read(Entity entity) {
-        int b = bodies.indexOf(entity);
+        int b = done.indexOf(entity);
         if (b < 0) return null;
         int o = b * Engine.OUTPUT * 4;
         return new Reading(out.getFloat(o), out.getFloat(o + 4), out.getFloat(o + 8));

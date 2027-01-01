@@ -55,6 +55,15 @@ fn guarded_world(server: bool, work: impl FnOnce(&mut world::World) -> Option<ji
     result
 }
 
+/// After a panic the pictures under way may be half painted, so they are begun again.
+fn guarded_studio(work: impl FnOnce() -> Option<jint>) -> jint {
+    let result = guarded(Part::Skin, work);
+    if result == PANICKED {
+        *studio() = Studio::default();
+    }
+    result
+}
+
 /// Makes the next call into a part panic; see Engine.Part.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_panicNext(_: JNIEnv, _: JClass, part: jint) {
@@ -67,8 +76,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_lastPanic(env:
     text(&env, panics::last())
 }
 
-/// Processes `count` bodies. Returns `count`, or a negative code that makes
-/// Java switch to its fallback.
+/// Processes `count` bodies. Returns `count`, or a negative code.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_step(
     env: JNIEnv,
@@ -722,7 +730,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinAdd(
     input: JByteBuffer,
     used: jint,
 ) -> jint {
-    guarded(Part::Skin, || {
+    guarded_studio(|| {
         let plan = skin::plan(floats(&env, &input, used.try_into().ok()?)?)?;
         studio().add(id, plan);
         Some(0)
@@ -740,7 +748,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinTick(
     drawing: jint,
 ) -> jint {
     let game = Game::read(f32::from(busy), drawing as f32);
-    guarded(Part::Skin, || {
+    guarded_studio(|| {
         studio().tick(Mode::read(mode as f32, percent as f32), game);
         Some(0)
     })
@@ -755,7 +763,7 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_skinTake(
     output: JByteBuffer,
     room: jint,
 ) -> jint {
-    guarded(Part::Skin, || {
+    guarded_studio(|| {
         let Some(pixels) = studio().take(id) else { return Some(0) };
         let to = checked::<u32>(&env, &output, room.try_into().ok()?).filter(|_| pixels.len() <= room as usize)?;
         // SAFETY: the size was just checked, and our own memory can't overlap a buffer of Java's.

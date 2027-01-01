@@ -347,6 +347,9 @@ pub fn poses(input: &[f32], output: &mut [f32]) -> Option<usize> {
 /// as fractions of that region's box, its direction in that region's own space, the region it came
 /// out of or -1, where it came out, the share that armour let through, where it went in against the
 /// feet in the world, then the new state.
+/// Blocks from which a blow's origin tells nothing any more; also false for an unknown one, which is not a number.
+const FAR: f32 = 1000.0;
+
 pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
     let Input { head, regions: parts, organs, state: old, frame } = Input::read(input)?;
     let (kind_id, energy, width) = (head[0] as usize, head[1].max(0.0), head[4]);
@@ -435,7 +438,8 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
             let mut target = || bounds.at(0.2 + 0.6 * dice.next(), 0.2 + 0.6 * dice.next(), 0.2 + 0.6 * dice.next());
             let point = body.regions[first].pose.out(target());
             let given = V3::from(&head[11..14]);
-            let from = if aimed.is_none() && head[8].is_finite() {
+            // From very far off the sums are too coarse to meet a body, so such a blow comes from nowhere in particular.
+            let from = if aimed.is_none() && V3::from(&head[8..11]).len() < FAR {
                 frame.inside(V3::from(&head[8..11]))
             } else {
                 // Aimed blows come from the front.
@@ -775,6 +779,8 @@ mod tests {
     fn a_blow_beside_the_body_still_lands_and_bad_input_is_refused() {
         let out = Blow { from: v(-0.29, 0.3, 5.0), dir: v(0.0, 0.0, -1.0), ..Default::default() }.once();
         assert!(out[RESULT..].iter().any(|x| *x > 0.0));
+        let far = Blow { from: v(-1.0e7, 0.6, -2.5e6), dir: v(0.0, 0.0, 1.0), ..Default::default() }.once();
+        assert!(far[RESULT..].iter().any(|x| *x > 0.0));
         let mut out = [0.0; 64];
         assert_eq!(hit(&[0.0; 8], &mut out), None);
         let mut input = vec![0.0; HEADER];

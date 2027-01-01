@@ -239,15 +239,36 @@ final class Vitals {
             away = batch;
             return;
         }
-        Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
-        finish(batch);
+        if (Engine.live(in, INPUT.size(), reply(batch.room), batch.room)) finish(batch);
     }
 
     /** Lets go of the closed world. */
     static void clear() {
-        away = null;
+        forget();
         WOUNDED.clear();
-        if (Engine.isRust()) NativeEngine.bodiesForget();
+        OWED.clear();
+        Injuries.forgetOwed();
+    }
+
+    /** Rust is being reset: what was on its way through it will not come back, and the bodies are as they were. */
+    static void forget() {
+        away = null;
+        NativeEngine.bodiesForget();
+    }
+
+    /** Medicine and food Rust could not be asked about yet: healed, protein, carbs, vitamins, water. */
+    private static final Map<LivingEntity, float[]> OWED = new java.util.WeakHashMap<>();
+
+    private static void owe(Batch batch, float healed, Nutrition meal) {
+        if (healed == 0 && meal.equals(NOTHING)) return;
+        for (var job : batch.jobs) {
+            var owed = OWED.computeIfAbsent(job.entity, e -> new float[5]);
+            owed[0] += healed;
+            owed[1] += meal.protein();
+            owed[2] += meal.carbs();
+            owed[3] += meal.vitamins();
+            owed[4] += meal.water();
+        }
     }
 
     /** Bytes all bodies take in memory, about 16 for each value. */
@@ -288,8 +309,8 @@ final class Vitals {
         lethal = false;
         var batch = gather(List.of(body), 0, -1, NOTHING, healed);
         if (!batch.jobs.isEmpty()) {
-            Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
-            finish(batch);
+            if (Engine.live(in, INPUT.size(), reply(batch.room), batch.room)) finish(batch);
+            else owe(batch, healed, NOTHING);
         }
         settling = before;
         return lethal;
@@ -301,9 +322,11 @@ final class Vitals {
         count = batch.jobs.size();
         PerfLog.doing(Engine.Part.VITALS, "bodies living through time", null);
         if (count == 0) return;
-        Engine.live(in, INPUT.size(), reply(batch.room), batch.room);
-        finish(batch);
+        if (Engine.live(in, INPUT.size(), reply(batch.room), batch.room)) finish(batch);
+        else owe(batch, 0, meal);
     }
+
+    private static final float[] NONE = new float[5];
 
     /** A dragon's crystals write its number instead of healing it, so they are asked for here. */
     private static float given(LivingEntity body, float seconds) {
@@ -332,12 +355,13 @@ final class Vitals {
             if (anatomy == null || !e.isAlive() || e instanceof Player p && p.getAbilities().invulnerable) continue;
             var state = Injuries.of(e);
             Health.fill(e);
+            var owed = OWED.getOrDefault(e, NONE);
             int resting = rest >= 0 ? rest : e.isSleeping() ? 2 : state.containsKey(REST) ? 1 : 0;
             int start = input.size();
             input.addAll(FloatArrayList.of(0, seconds, Health.person(e) && Bodies.of(e) == Bodies.Kind.FLESH ? 1 : Bodies.of(e).number,
                     e.isSprinting() ? 2 : still(e) ? 0 : 1, resting, pressing(e) ? 1 : 0, ServerConfig.HEALING_SPEED.get().floatValue(),
-                    healed + given(e, seconds), 0, e.getAirSupply() <= 0 || !e.isSpectator() && Injuries.smothered(e) ? 1 : Grapple.air(e),
-                    meal.protein(), meal.carbs(), meal.vitamins(), meal.water(), anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,
+                    healed + owed[0] + given(e, seconds), 0, e.getAirSupply() <= 0 || !e.isSpectator() && Injuries.smothered(e) ? 1 : Grapple.air(e),
+                    meal.protein() + owed[1], meal.carbs() + owed[2], meal.vitamins() + owed[3], meal.water() + owed[4], anatomy.regions().size(), anatomy.organs(), ServerConfig.ZOMBIE_MINUTES.get().floatValue() * 60,
                     person && inDanger(e) ? 1 : 0, person && (e.swinging || Carry.by(e) != null) ? 1 : 0, Company.held(e) ? 1 : 0));
             input.addElements(input.size(), anatomy.roles());
             input.addElements(input.size(), anatomy.inner());
@@ -378,6 +402,7 @@ final class Vitals {
             }
             // A look between two rounds takes no time.
             if (seconds > 0) passed(job.entity, after, seconds);
+            OWED.remove(job.entity);
             apply(job.entity, after, (int) result[at + 1], result[at + 2]);
             at += 3;
         }

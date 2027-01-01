@@ -32,7 +32,7 @@ final class RagdollWorld {
         int id = NativeEngine.ragdollAdd(server, in, input.size(), out, room);
         if (id < 0) {
             // One strange model is no reason to stop all the others.
-            if (id == Engine.PANICKED) Engine.Part.RAGDOLLS.failed(id);
+            if (id == Engine.PANICKED) failed(id);
             else RealHumanCraft.LOG.warn("Rust refused a ragdoll ({})", id);
             return null;
         }
@@ -42,12 +42,19 @@ final class RagdollWorld {
         return result;
     }
 
+    /** Rust clears the whole world after a panic; its side makes its bodies again. */
+    private void failed(int result) {
+        Engine.Part.RAGDOLLS.failed(result);
+        if (server) Fallen.lost();
+        else Ragdolls.lost();
+    }
+
     /** One tick for all of them; null when Rust gave up. The array is used again next time. */
     float[] tick(FloatArrayList input, int room) {
         send(input, room);
         int written = NativeEngine.ragdollTick(server, in, input.size(), out, room);
         if (written < 0) {
-            Engine.Part.RAGDOLLS.failed(written);
+            failed(written);
             return null;
         }
         if (spare.length < written) spare = new float[written * 2];

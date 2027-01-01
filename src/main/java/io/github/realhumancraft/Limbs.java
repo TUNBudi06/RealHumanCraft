@@ -269,15 +269,19 @@ public final class Limbs {
     }
 
     private static List<ModelPart.Cube> cut(Boxes boxes, Left left, boolean worn, boolean below) {
-        return boxes.cut.computeIfAbsent(new Shape(left, ClientConfig.GORE.get().ordinal(), below), k -> {
-            var box = boxes.whole.getFirst();
-            boolean hangs = left.hang > 0;
-            var upper = hangs && below ? left.torn.other() : left.upper;
-            var lower = hangs && !below ? left.torn : left.lower;
-            float from = hangs && below ? left.hang : left.from, to = hangs && !below ? left.hang : left.to;
-            var ends = new Stumps.End[] {end(left, upper, box), end(left, lower, box)};
-            return boxes.whole.stream().map(c -> shell(c, from, to, ends, worn)).toList();
-        });
+        var shape = new Shape(left, ClientConfig.GORE.get().ordinal(), below);
+        var made = boxes.cut.get(shape);
+        if (made != null) return made;
+        var box = boxes.whole.getFirst();
+        boolean hangs = left.hang > 0;
+        var upper = hangs && below ? left.torn.other() : left.upper;
+        var lower = hangs && !below ? left.torn : left.lower;
+        float from = hangs && below ? left.hang : left.from, to = hangs && !below ? left.hang : left.to;
+        var ends = new Stumps.End[] {end(left, upper, box), end(left, lower, box)};
+        made = boxes.whole.stream().map(c -> shell(c, from, to, ends, worn)).toList();
+        // Made while Rust rests, the ends are flat: made again when it is back.
+        if (Engine.Part.GORE.ready()) boxes.cut.put(shape, made);
+        return made;
     }
 
     private static Stumps.End end(Left left, Cut cut, ModelPart.Cube box) {
@@ -303,7 +307,7 @@ public final class Limbs {
             if (bottom - top < 0.01f) {
                 var end = ends[n.y <= 0 ? 0 : 1];
                 if (end == null) faces.add(face);
-                // Without Rust a flat end has to do.
+                // A flat end: no more than a side of the box.
                 else if (end.flat()) faces.add(part(face, 0, 1, 0, 0, n.y <= 0 ? high : low, n.y <= 0 ? high : low));
                 continue;
             }

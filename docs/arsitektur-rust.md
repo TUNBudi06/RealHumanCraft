@@ -37,22 +37,40 @@ Panah berarti "memakai". `physiology`, `wounds`, `ragdoll`, `motion`, dan `blood
 
 ## Kalau Rust error
 
-1. Setiap fungsi yang dipanggil Java lewat `guarded` di `panics.rs`. Panic ditahan di sana, dan Java menerima kode `-2`.
-2. Log mendapat pesan error lengkap dengan jejak fungsinya.
-3. Hanya bagian yang rusak yang istirahat 30 detik, lalu dicoba lagi. Bagian lain jalan terus.
-4. Pemain mendapat satu pesan singkat di chat.
+Tidak ada pengganti di Java.
 
-| Bagian | Penggantinya selama istirahat |
+- **Library tidak bisa dimuat** (platform belum ada, file rusak): game berhenti saat mulai. Pesannya dua bahasa dan menyebut platform serta sebabnya.
+- **Satu bagian panic atau menolak:**
+  1. Setiap fungsi yang dipanggil Java lewat `guarded` di `panics.rs`. Panic ditahan di sana, Java menerima kode `-2`, dan Rust membuang keadaan bagian itu yang mungkin setengah jadi.
+  2. Log mendapat pesan error lengkap sekali untuk satu rentetan, dan pemain satu pesan di chat.
+  3. Bagian itu saja istirahat 1 detik, dua kali lebih lama tiap gagal lagi dalam semenit, paling lama 30 detik.
+  4. Selama itu yang ia gerakkan menyimpan keadaan terakhirnya.
+
+| Bagian | Selama istirahat |
 |---|---|
-| Berat tubuh, pukulan, kondisi tubuh | Hitungan cadangan yang lebih sederhana di Java |
-| Luka di kulit | Tidak dilukis, tapi tetap dihitung |
-| Ragdoll | Animasi mati dan pingsan biasa |
-| Pengatur beban | Detail tetap penuh, dibatasi pengaturan pemain saja |
-| Darah di luar tubuh | Partikel debu Minecraft saat kena pukul, tanpa noda |
+| Pukulan | Disimpan dan diulang sesudahnya (sesudah panic dicoba sekali lagi seketika dulu). Hilang kalau dunia ditutup sebelum itu |
+| Kondisi tubuh | Tidak berubah; obat dan makanan dicatat dan diberikan sesudahnya |
+| Berat tubuh dan gaya jalan | Angka terakhir; tubuh yang belum pernah ditanya berjalan seperti sehat |
+| Tindakan (pengobatan, operasi) | Menunggu |
+| Mob di Rust | Berdiri diam, tetap milik Rust |
+| Ragdoll | Diam di pose terakhir, lalu dibuat lagi dari pose itu |
+| Luka di kulit, darah | Gambar dan noda terakhir; percikan baru menunggu |
+| Tunggul potongan | Ujung rata sampai bentuknya bisa dihitung |
+| Luka 3D, kotak kena, gerak dan gaya pegang | Tidak digambar atau tidak dijalankan |
 
 Kartu grafis yang hilang di tengah jalan bukan panic: ragdoll langsung pindah ke CPU.
 
-Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `cache`, `motion`, `blood`, atau `budget`.
+Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `cache`, `motion`, `blood`, `budget`, `gore`, atau `mind`.
+
+## Yang masih dikerjakan Java
+
+Java adalah jembatan ke game: entity, event, jaringan, simpan, render, input, config, dan menerapkan jawaban Rust. Keputusan yang masih ada di Java atau di kode game:
+
+- Jenis serangan dari sumber kerusakan, akibat sesudah Rust menjawab (armor, gigitan menularkan, tubuh terbelah berarti mati), dan kapan tubuh berarti mati bagi Minecraft.
+- Syarat mulai dan batalnya tindakan, pegangan, gendong, lempar, dan tali.
+- AI: hewan darat dan air yang hanya jalannya di Rust (irisan 6, 9, 10: perilakunya goal dan brain game), villager, fase ender dragon, mob yang diberi goal oleh mod lain, dan mob yang kamu pindah ke vanilla lewat perintah atau `rustAiVanillaKinds`.
+- `Paths`: kalau Rust tidak menemukan jalan yang lebih dekat, pencarian game yang dipakai.
+- Nyawa makhluk tanpa anatomi: angka Minecraft biasa.
 
 ## Thread, SIMD, dan waktu
 
@@ -65,6 +83,6 @@ Cara mencoba: `/bodysim panic bodies`, `hits`, `vitals`, `skin`, `ragdolls`, `ca
 
 - Satu sistem satu modul, fungsi pendek, dan komentar pembuka yang menjelaskan isi file.
 - Angka setelan ditaruh di file setelan. Tubuh sudah semua di `tuning.rs`. Di `wounds` dan `ragdoll` angkanya masih di bagian atas tiap file dan sebagian di dalam fungsi; dipindah bertahap waktu bagian itu disentuh.
-- `ragdoll.wgsl`, `ragdoll.cu`, dan `solver.rs` harus diubah bersama (cara membuat ulang `ragdoll.ptx` ada di baris pertama `ragdoll.cu`), begitu juga `skin.rs` dan `skin.wgsl`, `bodies.rs` dan `JavaEngine.java`, `vitals.rs` dan `Vitals.KEYS`. Ada tes yang membandingkan hitungan CPU dan GPU ragdoll.
+- `ragdoll.wgsl`, `ragdoll.cu`, dan `solver.rs` harus diubah bersama (cara membuat ulang `ragdoll.ptx` ada di baris pertama `ragdoll.cu`), begitu juga `skin.rs` dan `skin.wgsl`, `vitals.rs` dan `Vitals.KEYS`. Ada tes yang membandingkan hitungan CPU dan GPU ragdoll.
 - Sebelum disimpan, dari folder `native`: `cargo fmt`, `cargo clippy --all-targets`, dan `cargo test`, semuanya tanpa peringatan.
 - Program GPU tidak boleh menyimpan larik besar di variabel sendiri: kartu memesannya untuk semua thread sekaligus, ratusan MB. Pakai buffer kerja (`Program.work`).

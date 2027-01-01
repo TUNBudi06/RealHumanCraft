@@ -199,11 +199,13 @@ final class Undead {
         NOISES.removeIf(n -> n.until < now);
         if (server.getTickCount() % MOOD == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) moods(level);
         if (server.getTickCount() % GATHER == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) gather(level);
-        if (!ServerConfig.ZOMBIE_AI.get() || !Engine.Part.MIND.ready()) {
+        if (!ServerConfig.ZOMBIE_AI.get()) {
             HOLDS.clear();
             Paths.HEADING.clear();
             return;
         }
+        // Resting: everyone keeps what they were at.
+        if (!Engine.Part.MIND.ready()) return;
         long start = System.nanoTime();
         PerfLog.doing(Engine.Part.MIND, "zombies thinking", null);
         for (var level : server.getAllLevels()) think(level, now);

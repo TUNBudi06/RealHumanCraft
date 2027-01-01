@@ -7,31 +7,52 @@ import java.util.Locale;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import net.minecraft.network.chat.Component;
 
-/** Chooses between Rust and the Java fallback. */
+/**
+ * The way into Rust. Nothing in Java stands in for it: the game does not start without the library, and a part that
+ * fails is reset and asked again, while what it drives stays as it was.
+ */
 final class Engine {
     /** Floats per body; must match native/src/bodies.rs. */
     static final int INPUT = 5, OUTPUT = 3;
 
-    /**
-     * What Rust does for the game, in the order of Part in native/ffi/src/panics.rs. Each fails by itself: it rests for
-     * a while with its fallback, and the others go on.
-     */
+    /** What Rust does for the game, in the order of Part in native/ffi/src/panics.rs. Each fails by itself. */
     enum Part {
         BODIES, HITS, VITALS, SKIN, RAGDOLLS, CACHE, MOTION, BLOOD, BUDGET, GORE, MIND;
 
         private volatile long until = System.nanoTime();
+        /** Seconds of the last rest, 0 before the first error. */
+        private int pause;
 
         boolean ready() {
-            return useRust && System.nanoTime() - until >= 0;
+            return System.nanoTime() - until >= 0;
         }
 
-        void failed(int result) {
-            rest(REST);
-            RealHumanCraft.LOG.error("Rust failed at {} ({}), its fallback takes over for {} seconds. {}", this, result, REST, result == PANICKED ? NativeEngine.lastPanic() : "");
-            TROUBLE.add(this);
-            PerfLog.failed(name().toLowerCase(Locale.ROOT), this, "Rust returned " + result + (result == PANICKED ? "\n" + NativeEngine.lastPanic() : ""), null);
+        /** Resets the part and lets it rest: a second, twice as long each time it fails again soon after. */
+        synchronized void failed(int result) {
+            long now = System.nanoTime();
+            boolean again = pause > 0 && now - until < QUIET * 1_000_000_000L;
+            pause = again ? Math.min(MOST, pause * 2) : 1;
+            until = now + pause * 1_000_000_000L;
+            // Once for a run of errors, never for every tick.
+            if (!again) {
+                String story = result == PANICKED ? NativeEngine.lastPanic() : "";
+                RealHumanCraft.LOG.error("Rust failed at {} ({}), it is reset and asked again. {}", this, result, story);
+                TROUBLE.add(this);
+                PerfLog.failed(name().toLowerCase(Locale.ROOT), this, "Rust returned " + result + "\n" + story, null);
+            }
+            reset();
+        }
+
+        /** What Java holds about a part's state in Rust; Rust clears its own after a panic (native/ffi). */
+        private void reset() {
+            switch (this) {
+                case VITALS -> Vitals.forget();
+                case MIND -> RustAi.forget();
+                default -> {}
+            }
         }
 
         void rest(int seconds) {
@@ -43,68 +64,74 @@ final class Engine {
         }
     }
 
-    /** Seconds a part rests after an error, and the result that means Rust panicked. */
-    static final int REST = 30, PANICKED = -2;
+    /** The result that means Rust panicked. */
+    static final int PANICKED = -2;
+    /** The longest rest, and the seconds without an error after which the next one starts over. */
+    private static final int MOST = 30, QUIET = 60;
     private static final Queue<Part> TROUBLE = new ConcurrentLinkedQueue<>();
 
-    private static volatile boolean loaded;
-    private static volatile boolean useRust;
-    /** Why Rust is unavailable; empty while it works. */
-    private static volatile String error = "";
+    /** No answer for now: whoever asked leaves everything as it was and asks again later. */
+    static final class Waits extends RuntimeException {
+        Waits() {
+            super(null, null, false, false);
+        }
+    }
 
+    /** Loads the library, or stops the game: there is no running without it. */
     static void init(Path gameDir) {
         try {
             NativeEngine.load(gameDir);
-            loaded = useRust = true;
-            RealHumanCraft.LOG.info("Rust engine loaded for {}", NativeEngine.PLATFORM);
-            Device.log();
         } catch (Exception | LinkageError e) {
-            fail(String.valueOf(e.getMessage()));
+            throw new IllegalStateException(unloadable(NativeEngine.PLATFORM, String.valueOf(e.getMessage())), e);
         }
+        RealHumanCraft.LOG.info("Rust engine loaded for {}", NativeEngine.PLATFORM);
+        Device.log();
     }
 
-    static void step(ByteBuffer in, ByteBuffer out, int count) {
-        if (Part.BODIES.ready()) {
-            try {
-                int result = NativeEngine.step(in, out, count);
-                if (result == count) return;
-                Part.BODIES.failed(result);
-            } catch (LinkageError e) {
-                fail(String.valueOf(e.getMessage()));
-            }
-        }
-        JavaEngine.step(in, out, count);
+    /** In both languages at once: the game shows this before it has read any language file. */
+    static String unloadable(String platform, String reason) {
+        return "Real Human Craft can't load its engine for " + platform + " and does not run without it: " + reason
+                + "\nReal Human Craft tidak bisa memuat mesinnya untuk " + platform + " dan tidak berjalan tanpanya: " + reason;
     }
 
-    static void hit(ByteBuffer in, int used, ByteBuffer out, int room) {
-        if (Part.HITS.ready()) {
-            try {
-                int result = NativeEngine.bodyHit(in, used, out, room);
-                if (result == room) return;
-                // One odd blow is no reason to give up on Rust.
-                if (result == PANICKED) Part.HITS.failed(result);
-                else RealHumanCraft.LOG.warn("Rust refused a blow ({})", result);
-            } catch (LinkageError e) {
-                fail(String.valueOf(e.getMessage()));
-            }
-        }
-        JavaEngine.hit(in, out, room);
+    /** False when nothing was computed: {@code out} then holds nothing to use. */
+    static boolean step(ByteBuffer in, ByteBuffer out, int count) {
+        if (!Part.BODIES.ready()) return false;
+        int result = NativeEngine.step(in, out, count);
+        if (result == count) return true;
+        Part.BODIES.failed(result);
+        return false;
     }
 
-    static void live(ByteBuffer in, int used, ByteBuffer out, int room) {
-        if (Part.VITALS.ready()) {
-            try {
-                int result = NativeEngine.bodiesLive(in, used, out, room);
-                if (result == room) return;
-                Part.VITALS.failed(result);
-            } catch (LinkageError e) {
-                fail(String.valueOf(e.getMessage()));
-            }
+    /**
+     * A blow is asked again at once after a panic. 1 with the answer in {@code out}; 0 to keep the blow and ask later;
+     * -1 when Rust will not take it, which asking again would not change.
+     */
+    static int hit(ByteBuffer in, int used, ByteBuffer out, int room) {
+        if (!Part.HITS.ready()) return 0;
+        int result = NativeEngine.bodyHit(in, used, out, room);
+        if (result == PANICKED) {
+            Part.HITS.failed(result);
+            result = NativeEngine.bodyHit(in, used, out, room);
         }
-        JavaEngine.live(in, used, out);
+        if (result == room) return 1;
+        if (result == PANICKED) {
+            Part.HITS.failed(result);
+            return 0;
+        }
+        RealHumanCraft.LOG.warn("Rust refused a blow ({})", result);
+        return -1;
     }
 
-    /** Starts the same for bodies nobody is near. Returns a number to {@link #fetch} the result with, or 0 when it has to be done at once. */
+    static boolean live(ByteBuffer in, int used, ByteBuffer out, int room) {
+        if (!Part.VITALS.ready()) return false;
+        int result = NativeEngine.bodiesLive(in, used, out, room);
+        if (result == room) return true;
+        Part.VITALS.failed(result);
+        return false;
+    }
+
+    /** Starts the same for bodies nobody is near. Returns a number to {@link #fetch} the result with, or 0 when it wasn't started. */
     static int later(ByteBuffer in, int used, int room) {
         if (!Part.VITALS.ready()) return 0;
         int result = NativeEngine.bodiesLater(in, used, room);
@@ -120,95 +147,71 @@ final class Engine {
         return result;
     }
 
-    /** Share of a treatment that has arrived after a share {@code time} of its time; without Rust it follows the clock. */
+    /** An answer of 0 or more, asked for only while the part is well. */
+    private static int answer(Part part, IntSupplier call) {
+        if (!part.ready()) throw new Waits();
+        int result = call.getAsInt();
+        if (result >= 0) return result;
+        part.failed(result);
+        throw new Waits();
+    }
+
+    /** Share of a treatment that has arrived after a share {@code time} of its time. */
     static float workDone(int kind, float time) {
-        int result = Part.MOTION.ready() ? NativeEngine.workDone(kind, time) : -1;
-        if (result >= 0) return result / 1000f;
-        if (Part.MOTION.ready()) Part.MOTION.failed(result);
-        return kind < 2 ? (float) Math.floor(time) : time;
+        return answer(Part.MOTION, () -> NativeEngine.workDone(kind, time)) / 1000f;
     }
 
     /** What a dose of general anaesthetic adds to the blood; see native/physiology/src/surgery.rs. */
     static float dose(float strength, float kilos, float blood) {
-        int result = Part.VITALS.ready() ? NativeEngine.anaestheticDose(strength, kilos, blood) : -1;
-        if (result >= 0) return result / 1000f;
-        if (Part.VITALS.ready()) Part.VITALS.failed(result);
-        return strength;
+        return answer(Part.VITALS, () -> NativeEngine.anaestheticDose(strength, kilos, blood)) / 1000f;
     }
 
-    /** How an operation ends; without Rust the hands alone decide. */
+    /** How an operation ends. */
     static Surgery surgery(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood, float roll) {
-        int result = Part.VITALS.ready() ? NativeEngine.surgery(quality, patient, self, light, table, clean, pain, blood, roll) : -1;
-        if (result >= 0 && result < Surgery.values().length) return Surgery.values()[result];
-        if (Part.VITALS.ready()) Part.VITALS.failed(result);
-        return quality >= Actions.FAIR ? Surgery.FULL : Surgery.FLAW;
+        return Surgery.values()[answer(Part.VITALS, () -> NativeEngine.surgery(quality, patient, self, light, table, clean, pain, blood, roll))];
     }
 
-    /** A float that Rust sends as its bits; below 0 it is an error, and {@code plain} has to do. */
-    private static float value(int result, float plain) {
-        if (result >= 0) return Float.intBitsToFloat(result);
-        if (Part.VITALS.ready()) Part.VITALS.failed(result);
-        return plain;
+    /** A float that Rust sends as its bits. */
+    private static float value(IntSupplier call) {
+        return Float.intBitsToFloat(answer(Part.VITALS, call));
     }
 
-    /** What a limb for a donor is worth; see native/physiology/src/transplant.rs. Without Rust only its age counts. */
+    /** What a limb for a donor is worth; see native/physiology/src/transplant.rs. */
     static float donor(float age, float bone, float open, float ragged, float infection, float rot, boolean undead) {
-        float plain = Math.clamp((1200 - age) / 900, 0, 1);
-        return Part.VITALS.ready() ? value(NativeEngine.donor(age, bone, open, ragged, infection, rot, undead), plain) : plain;
+        return value(() -> NativeEngine.donor(age, bone, open, ragged, infection, rot, undead));
     }
 
-    /** How joining a limb ends; without Rust the hands alone decide. */
+    /** How joining a limb ends. */
     static Surgery transplant(float quality, int patient, boolean self, float light, boolean table, float clean, float pain, float blood,
             float donor, boolean sterileLimb, boolean sterileTools, boolean makeshift, boolean own, float roll) {
-        int result = Part.VITALS.ready() ? NativeEngine.transplant(quality, patient, self, light, table, clean, pain, blood, donor, sterileLimb, sterileTools, makeshift, own, roll) : -1;
-        if (result >= 0 && result < Surgery.values().length) return Surgery.values()[result];
-        if (Part.VITALS.ready()) Part.VITALS.failed(result);
-        return quality >= Actions.FAIR ? Surgery.FULL : Surgery.FLAW;
+        return Surgery.values()[answer(Part.VITALS,
+                () -> NativeEngine.transplant(quality, patient, self, light, table, clean, pain, blood, donor, sterileLimb, sterileTools, makeshift, own, roll))];
     }
 
+    /** As it was while Rust can't be asked. */
     static float graftWeak(float weak, boolean resting, boolean fed, float seconds) {
-        float plain = Math.max(0, weak - seconds / 2400);
-        return Part.VITALS.ready() ? value(NativeEngine.graftWeak(weak, resting, fed, seconds), plain) : plain;
+        try {
+            return value(() -> NativeEngine.graftWeak(weak, resting, fed, seconds));
+        } catch (Waits w) {
+            return weak;
+        }
     }
 
     static float graftReject(float reject, boolean foreign, boolean medicine, float seconds) {
-        float plain = Math.clamp(reject + (foreign && !medicine ? seconds / 2400 : -seconds / 600), 0, 1);
-        return Part.VITALS.ready() ? value(NativeEngine.graftReject(reject, foreign, medicine, seconds), plain) : plain;
+        try {
+            return value(() -> NativeEngine.graftReject(reject, foreign, medicine, seconds));
+        } catch (Waits w) {
+            return reject;
+        }
     }
 
     /** Tells players once about every part that failed; client and server both ask. */
     static void report(Consumer<Component> tell) {
-        for (Part part; (part = TROUBLE.poll()) != null; ) tell.accept(Component.translatable("realhumancraft.trouble", part.title(), REST));
-    }
-
-    /** Returns false when Rust was asked for but isn't available. */
-    static boolean select(boolean rust) {
-        useRust = rust && loaded;
-        return useRust == rust;
-    }
-
-    /** Whether Rust can wound bodies and let them live right now; the fallback in Java knows no death of organs. */
-    static boolean bodies() {
-        return useRust && System.nanoTime() >= Part.HITS.until && System.nanoTime() >= Part.VITALS.until;
-    }
-
-    static boolean isRust() {
-        return useRust;
-    }
-
-    static String error() {
-        return error;
+        for (Part part; (part = TROUBLE.poll()) != null; ) tell.accept(Component.translatable("realhumancraft.trouble", part.title()));
     }
 
     static ByteBuffer buffer(int floats) {
         return ByteBuffer.allocateDirect(floats * 4).order(ByteOrder.nativeOrder());
-    }
-
-    private static void fail(String reason) {
-        loaded = useRust = false;
-        error = reason;
-        RealHumanCraft.LOG.error("Rust engine unavailable, using the Java fallback: {}", reason);
-        PerfLog.warn("Rust engine unavailable, the Java fallback runs on the CPU: " + reason);
     }
 
     private Engine() {}

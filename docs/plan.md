@@ -17,9 +17,9 @@ Crate yang kamu sebut sendiri dan boleh dipakai: `jni` (tahap 1), `rayon` dan `w
 ## Aturan yang berlaku di semua tahap
 
 1. Fitur belum selesai kalau animasi FPP dan TPP-nya belum ada di `docs/animations.md` dengan status "jadi". Tahap 3-7 karena itu memakai animasi versi awal sejak fiturnya dibuat; tahap 8 dan 9 menghaluskan dan melengkapinya.
-2. Hitungan ada di `native/`. Java hanya entity, render, input, jaringan, config, dan fallback darurat.
+2. Hitungan ada di `native/`. Java hanya entity, render, input, jaringan, dan config.
 3. Data lewat satu buffer batch per tick, bukan satu panggilan per entity.
-4. Rust gagal dimuat atau error: pindah ke fallback Java, tidak crash.
+4. Rust gagal dimuat: game berhenti dengan pesan. Rust error saat jalan: bagian itu diulang, tidak crash, tanpa pengganti di Java (keputusan 1 Januari 2027).
 5. Tidak ada yang dipindah ke GPU sebelum benchmark CPU vs GPU dilaporkan.
 6. Tiap tahap berakhir dengan: build, tes di game, tes server dedicated, waktu tick sebelum/sesudah, daftar animasi yang belum ada, cara ngetes, commit.
 
@@ -61,7 +61,7 @@ Server tidak pernah memakai GPU. Fisiologi satu pemain dan damage satu hit selal
 
 ## Risiko
 
-- **Windows dan macOS.** Komputer ini cuma bisa membuat library Linux. Kamu minta fokus ke Linux dulu, jadi ini dikerjakan nanti. Tiga platform lain harus dibuat di mesinnya masing-masing atau di layanan build. Sampai itu ada, mod di sana berjalan dengan fallback Java.
+- **Windows dan macOS.** Komputer ini cuma bisa membuat library Linux. Kamu minta fokus ke Linux dulu, jadi ini dikerjakan nanti. Tiga platform lain harus dibuat di mesinnya masing-masing atau di layanan build. Sampai itu ada, mod tidak berjalan di sana.
 - **Mod lain.** Mob mod lain yang memakai model biasa dapat kerangka otomatis. Mob yang digambar GeckoLib untuk sementara jatuh sebagai satu bagian kaku, sampai GeckoLib dipasang.
 - **Shader.** Sodium dan Iris dipakai untuk tes, tanpa shader pack, sesuai permintaanmu. Tampilan dengan shader pack karena itu tidak dicek.
 - **Beban.** Batas jumlah ragdoll dan LOD sudah ditentukan dari hasil ukur, lihat `docs/tahap-2.md`.

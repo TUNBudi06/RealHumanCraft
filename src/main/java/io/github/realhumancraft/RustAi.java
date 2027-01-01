@@ -161,8 +161,8 @@ public final class RustAi {
     /** Every mob of a kind that could run on Rust, and those that do. */
     private static final Set<Mob> KNOWN_MOBS = new LinkedHashSet<>();
     static final Map<Mob, Brain> BRAINS = new LinkedHashMap<>();
-    /** Rust failed on these; they stay vanilla. */
-    private static final Set<UUID> BANNED = new HashSet<>();
+    /** Failed once already, so that the log says so once. */
+    private static final Set<UUID> LOGGED = new HashSet<>();
     static final Set<UUID> WATCHERS = new HashSet<>();
 
     private record Section(int level, long at) {}
@@ -180,15 +180,15 @@ public final class RustAi {
     static void clear() {
         BRAINS.clear();
         KNOWN_MOBS.clear();
-        BANNED.clear();
+        LOGGED.clear();
         WATCHERS.clear();
         LEVELS.clear();
         forget();
     }
 
-    private static void forget() {
+    static void forget() {
         SENT.clear();
-        if (Engine.isRust()) NativeEngine.aiForget(-1, 0, 0, 0);
+        NativeEngine.aiForget(-1, 0, 0, 0);
     }
 
     /** Whether a kind has its behaviour written in Rust at all. */
@@ -259,6 +259,8 @@ public final class RustAi {
         var to = Vec3.atBottomCenterOf(path.getTarget());
         double dx = to.x - z.getX(), dz = to.z - z.getZ(), near = Math.max(0.5, z.getBbWidth() / 2);
         if (dx * dx + dz * dz < near * near && Math.abs(to.y - z.getY()) < 1.5) return false;
+        // While Rust rests the walk waits.
+        if (!Engine.Part.MIND.ready()) return true;
         // What Rust says is only about this walk once it has been asked about it.
         if (brain.lastGoal == null || brain.lastGoal.distanceToSqr(to) > 9) return true;
         long now = z.level().getGameTime();
@@ -290,10 +292,10 @@ public final class RustAi {
     }
 
     private static boolean wants(Mob z) {
-        return ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get() && Engine.Part.MIND.ready() && z.isAlive() && !z.isNoAi() && !z.isPassenger()
+        return ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get() && z.isAlive() && !z.isNoAi() && !z.isPassenger()
                 // A ridden camel is steered by its rider.
                 && !(z instanceof net.minecraft.world.entity.animal.camel.Camel && z.isVehicle())
-                && z.getBbWidth() <= 8 && z.getBbHeight() <= 8 && !BANNED.contains(z.getUUID()) && !ServerConfig.RUST_AI_VANILLA.get().contains(id(z.getType())) && !scripted(z)
+                && z.getBbWidth() <= 8 && z.getBbHeight() <= 8 && !ServerConfig.RUST_AI_VANILLA.get().contains(id(z.getType())) && !scripted(z)
                 // Whoever rides a ravager steers it through its move control, with the game's own goals.
                 // A chicken jockey's chicken is steered the same way.
                 // And whoever rides a hoglin.
@@ -445,9 +447,25 @@ public final class RustAi {
     }
 
     static void fail(Mob z, String why) {
-        BANNED.add(z.getUUID());
-        release(z);
-        RealHumanCraft.LOG.warn("Rust AI failed for {} at {}, it goes on with the game's own: {}", id(z.getType()), z.blockPosition(), why);
+        var brain = BRAINS.get(z);
+        if (brain != null) {
+            // It stays Rust's: it stops, forgets what it was about and is asked again.
+            halt(z, brain);
+            idle(brain);
+            brain.order = null;
+            brain.state = IDLE;
+            brain.asked = 0;
+        }
+        if (LOGGED.add(z.getUUID())) RealHumanCraft.LOG.warn("Rust AI failed for {} at {}, it is asked again: {}", id(z.getType()), z.blockPosition(), why);
+    }
+
+    /** Stands still; one that is only led stops by itself, see {@link #follow}. */
+    private static void halt(Mob z, Brain brain) {
+        if (brain.led()) return;
+        z.getNavigation().stop();
+        z.setSpeed(0);
+        z.setZza(0);
+        z.setXxa(0);
     }
 
     /** Sent there unless it has someone to chase; false if it is not Rust's to send. */
@@ -481,8 +499,10 @@ public final class RustAi {
     static void tick(MinecraftServer server) {
         long start = System.nanoTime();
         sync();
-        if (!BRAINS.isEmpty()) walk(server);
-        if (!WATCHERS.isEmpty()) show(server);
+        if (Engine.Part.MIND.ready()) {
+            if (!BRAINS.isEmpty()) walk(server);
+            if (!WATCHERS.isEmpty()) show(server);
+        } else BRAINS.forEach(RustAi::halt);
         nanos = System.nanoTime() - start;
     }
 
@@ -540,8 +560,7 @@ public final class RustAi {
                     fighters.add(i);
                 }
             } catch (RuntimeException e) {
-                RealHumanCraft.LOG.error("Rust AI", e);
-                BANNED.add(z.getUUID());
+                fail(z, e.toString());
             }
         }
         if (!fighters.isEmpty() && !tactics(due, fighters, goals, now)) return;
@@ -579,7 +598,7 @@ public final class RustAi {
         for (var z : List.copyOf(BRAINS.keySet())) {
             var brain = BRAINS.get(z);
             try {
-                if (brain.state == FAILED || BANNED.contains(z.getUUID())) fail(z, "its path search");
+                if (brain.state == FAILED) fail(z, "its path search");
                 else act(z, brain, now);
             } catch (RuntimeException e) {
                 fail(z, e.toString());
@@ -587,10 +606,10 @@ public final class RustAi {
         }
     }
 
+    /** Everyone stays Rust's and stands until it answers again. */
     static void broken(int code) {
         Engine.Part.MIND.failed(code);
-        List.copyOf(BRAINS.keySet()).forEach(RustAi::release);
-        forget();
+        BRAINS.forEach(RustAi::halt);
     }
 
     /** What tactics.rs is told of each of these, and what it says; false if Rust failed. */
@@ -1270,8 +1289,8 @@ public final class RustAi {
             }
             BLOCKS.put(i, kind);
         }
-        // After a failure Rust has lost every block it was sent.
-        if (NativeEngine.aiSection(id, x, y, z, BLOCKS) < 0) forget();
+        int sent = NativeEngine.aiSection(id, x, y, z, BLOCKS);
+        if (sent < 0) broken(sent);
     }
 
     /** shortcut: one class per state, though a few shapes differ a little from place to place. */
@@ -1312,7 +1331,8 @@ public final class RustAi {
         if (SENT.isEmpty()) return;
         var id = LEVELS.get(level.dimension());
         if (id == null || !SENT.containsKey(new Section(id, SectionPos.asLong(at))) || !level.getServer().isSameThread()) return;
-        if (NativeEngine.aiBlock(id, at.getX(), at.getY(), at.getZ(), blockClass(level, at, state) & 0xff) < 0) forget();
+        int told = NativeEngine.aiBlock(id, at.getX(), at.getY(), at.getZ(), blockClass(level, at, state) & 0xff);
+        if (told < 0) broken(told);
     }
 
     static void unload(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {

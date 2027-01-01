@@ -43,7 +43,7 @@ abstract class Shelf<T> extends SimplePreparableReloadListener<Map<ResourceLocat
     private final String folder;
     private final int number;
     private Set<ResourceLocation> names = Set.of();
-    /** Everything, when there is no Rust to keep it on disk; otherwise null. */
+    /** Everything, when it can't be kept on disk; otherwise null. */
     private Map<ResourceLocation, byte[]> held = Map.of();
     private final Map<ResourceLocation, Optional<T>> used = new ConcurrentHashMap<>();
 
@@ -94,6 +94,11 @@ abstract class Shelf<T> extends SimplePreparableReloadListener<Map<ResourceLocat
         if (held != null) return held.get(id);
         synchronized (Shelf.class) {
             int length = NativeEngine.cacheRead(number, id.toString(), room, room.capacity());
+            // Asked once more at once: a page is only read.
+            if (length == Engine.PANICKED) {
+                Engine.Part.CACHE.failed(length);
+                length = NativeEngine.cacheRead(number, id.toString(), room, room.capacity());
+            }
             if (length > room.capacity()) {
                 room = bytes(length);
                 length = NativeEngine.cacheRead(number, id.toString(), room, length);
@@ -128,11 +133,11 @@ abstract class Shelf<T> extends SimplePreparableReloadListener<Map<ResourceLocat
         held = null;
         try {
             Path dir = FMLPaths.GAMEDIR.get().resolve("realhumancraft/cache"), file = dir.resolve(folder + "-" + hash(files) + ".bin");
-            boolean known = Engine.isRust() && Files.exists(file) && NativeEngine.cacheOpen(number, file.toString()) >= 0;
+            boolean known = Files.exists(file) && NativeEngine.cacheOpen(number, file.toString()) >= 0;
             if (!known) {
                 held = compile(files);
                 // Something wrong in a file must be in the log every time, so then nothing is kept.
-                if (Engine.isRust() && held.size() == files.size() && write(dir, file) && NativeEngine.cacheOpen(number, file.toString()) == held.size()) held = null;
+                if (held.size() == files.size() && write(dir, file) && NativeEngine.cacheOpen(number, file.toString()) == held.size()) held = null;
             }
             names = held != null ? held.keySet() : NativeEngine.cacheNames(number).lines().map(ResourceLocation::parse).collect(Collectors.toUnmodifiableSet());
             RealHumanCraft.LOG.info("{} {} files {}", names.size(), folder, known ? "found in the cache" : held == null ? "compiled into the cache" : "kept in memory");

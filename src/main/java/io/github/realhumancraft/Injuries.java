@@ -5,6 +5,9 @@ import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.objects.Object2FloatOpenHashMap;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.function.BooleanSupplier;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -156,44 +159,62 @@ final class Injuries {
         }
         var met = Fighting.landing != null && Fighting.landing.victim() == victim && source.getDirectEntity() == Fighting.landing.attacker() ? Fighting.landing : null;
         Kind kind = met != null ? met.kind() : Undead.biting != null && source.getDirectEntity() == Undead.biting ? Kind.BITE : kind(source);
-        Result result = null;
-        float harm = 0;
         if (kind != null) {
             // The blade knows where it went in and which way.
             var blow = met != null ? new Blow(kind, amount, met.region(), met.origin(), met.way(), null, met.attacker().getType().is(CLAWS), -1, met.deep()) : blow(kind, victim, source, amount);
             if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
-            boolean headless = Pieces.ruined(of(victim)), ours = Armor.ours(victim, source);
-            var pegs = Prosthetics.worn(of(victim));
-            result = hit(victim, blow, ours);
-            if (met != null) Fighting.struck = result;
-            if (result != null && blow.arrow != null) Stuck.takeTrident(source);
-            // Wood and iron neither bleed nor hurt.
-            if (result != null && pegs.contains(result.region) && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.PROJECTILE || kind == Kind.BLUNT || kind == Kind.BITE)) {
-                e.setNewDamage(absorbed);
-                return;
-            }
-            // Armour that stops the teeth stops the infection.
-            if (result != null && kind == Kind.BITE && source.getDirectEntity() instanceof net.minecraft.world.entity.monster.Zombie && result.letIn > 0.3f) Undead.bitten(victim, result.region);
-            if (result != null) Scrapes.after(victim, source, amount);
-            if (result != null && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.SEVER) && source.getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
-            if (result != null && ours) {
-                amount = blow.damage * result.letIn;
-                if (Armor.afterHit(victim, source, kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
-            }
-            // Fire wears out more than the skin.
-            if (kind == Kind.BURN || result == null || Health.boss(victim)) harm = amount;
-            if (result != null && !body) e.setNewDamage(amount);
-            // Nobody lives on in two halves.
-            if (result != null && Pieces.ruined(of(victim)) && !headless) {
-                e.setNewDamage(Health.LETHAL);
-                return;
-            }
-            if (body) e.setNewDamage(settle(victim, harm / victim.getMaxHealth()) ? Health.LETHAL : absorbed);
-            if (result != null && (body ? e.getNewDamage() < Health.LETHAL : e.getNewDamage() < victim.getHealth())) Tumbles.afterHit(victim, source, blow, result);
+            boolean ours = Armor.ours(victim, source);
+            float dealt = amount, kept = absorbed, before = e.getNewDamage();
+            float left = struck(victim, source, blow, ours, met, dealt, kept, before);
+            if (Float.isNaN(left)) {
+                // Nothing reaches the body or its health until Rust has said where this went.
+                e.setNewDamage(body ? absorbed : before);
+                var later = blow;
+                OWED.add(() -> {
+                    if (gone(victim)) return true;
+                    float end = struck(victim, source, later, ours, met, dealt, kept, before);
+                    if (Float.isNaN(end)) return false;
+                    if (body && end >= Health.LETHAL) Health.end(victim, source);
+                    return true;
+                });
+            } else e.setNewDamage(left);
         } else if (body) {
             without(victim, source, amount / victim.getMaxHealth());
             e.setNewDamage(settle(victim, 0) ? Health.LETHAL : absorbed);
         }
+    }
+
+    /**
+     * Everything a blow does once Rust has said where it went. Returns the damage that goes on to Minecraft's number,
+     * or NaN with nothing done when there was no answer.
+     */
+    private static float struck(LivingEntity victim, DamageSource source, Blow blow, boolean ours, Fighting.Landing met, float amount, float absorbed, float before) {
+        boolean body = Health.decides(victim), headless = Pieces.ruined(of(victim));
+        var kind = blow.kind;
+        var pegs = Prosthetics.worn(of(victim));
+        var result = land(victim, blow, ours);
+        if (unanswered) return Float.NaN;
+        float harm = 0, left = before;
+        if (met != null && met == Fighting.landing) Fighting.struck = result;
+        if (result != null && blow.arrow != null) Stuck.takeTrident(source);
+        // Wood and iron neither bleed nor hurt.
+        if (result != null && pegs.contains(result.region) && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.PROJECTILE || kind == Kind.BLUNT || kind == Kind.BITE)) return absorbed;
+        // Armour that stops the teeth stops the infection.
+        if (result != null && kind == Kind.BITE && source.getDirectEntity() instanceof net.minecraft.world.entity.monster.Zombie && result.letIn > 0.3f) Undead.bitten(victim, result.region);
+        if (result != null) Scrapes.after(victim, source, amount);
+        if (result != null && (kind == Kind.CUT || kind == Kind.PIERCE || kind == Kind.SEVER) && source.getDirectEntity() instanceof LivingEntity attacker) Drips.cut(attacker);
+        if (result != null && ours) {
+            amount = blow.damage * result.letIn;
+            if (Armor.afterHit(victim, source, kind, result, blow.damage) && victim instanceof Player && result.letIn < 0.6f) Vitals.react(victim, "armor_hit");
+        }
+        // Fire wears out more than the skin.
+        if (kind == Kind.BURN || result == null || Health.boss(victim)) harm = amount;
+        if (result != null && !body) left = amount;
+        // Nobody lives on in two halves.
+        if (result != null && Pieces.ruined(of(victim)) && !headless) return Health.LETHAL;
+        if (body) left = settle(victim, harm / victim.getMaxHealth()) ? Health.LETHAL : absorbed;
+        if (result != null && (body ? left < Health.LETHAL : left < victim.getHealth())) Tumbles.afterHit(victim, source, blow, result);
+        return left;
     }
 
     private static boolean settle(LivingEntity victim, float harm) {
@@ -284,6 +305,37 @@ final class Injuries {
 
     /** @param armor whether what the victim wears counts */
     static Result hit(LivingEntity victim, Blow blow, boolean armor) {
+        var result = land(victim, blow, armor);
+        if (unanswered) OWED.add(() -> gone(victim) || land(victim, blow, armor) != null || !unanswered);
+        return result;
+    }
+
+    /** Blows Rust could not be asked about yet; true once landed. shortcut: lost if the world is closed first. */
+    private static final Deque<BooleanSupplier> OWED = new ArrayDeque<>();
+    /** Whether the last {@link #land} got no answer. */
+    private static boolean unanswered;
+
+    private static boolean gone(LivingEntity victim) {
+        return victim.isRemoved() || !victim.isAlive();
+    }
+
+    /** Lands what is owed. One that fails again goes to the back, so that it holds up nobody else. */
+    static void again() {
+        if (OWED.isEmpty() || !Engine.Part.HITS.ready()) return;
+        for (int n = OWED.size(); n > 0; n--) {
+            var owed = OWED.poll();
+            if (owed.getAsBoolean()) continue;
+            OWED.add(owed);
+            break;
+        }
+    }
+
+    static void forgetOwed() {
+        OWED.clear();
+    }
+
+    private static Result land(LivingEntity victim, Blow blow, boolean armor) {
+        unanswered = false;
         var anatomy = Anatomy.of(victim);
         if (anatomy == null) return null;
         PerfLog.doing(Engine.Part.HITS, blow.kind.id() + " blow", victim);
@@ -300,7 +352,12 @@ final class Injuries {
         var pegs = Prosthetics.worn(state);
         for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, Prosthetics.hides(pegs, anatomy.keys().get(i)) ? 0 : state.getOrDefault(anatomy.keys().get(i), 0f));
 
-        Engine.hit(in, used, out, RESULT + size);
+        int answer = Engine.hit(in, used, out, RESULT + size);
+        if (answer <= 0) {
+            // A refused blow hits no part, and only its harm to the whole body counts.
+            unanswered = answer == 0;
+            return null;
+        }
 
         Map<String, Float> after = copy(state);
         for (int i = 0; i < size; i++) {

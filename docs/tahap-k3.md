@@ -65,7 +65,7 @@ Warden dan breeze sekarang dijalankan Rust dan **menyala sebagai bawaan**.
 
 ## Irisan 8: piglin, zombified piglin, golem salju, beruang kutub, hewan ber-brain; semua bawaan Rust
 
-Keputusan 1 Januari 2027: setiap jenis yang sudah dipindah **menyala sebagai bawaan**, lebih ringan atau tidak. Vanilla hanya pilihan per jenis (`rustAiVanillaKinds`, `/bodysim ai <mob> vanilla`) dan cadangan kalau Rust gagal (dicatat di log). `rustAiFarmKinds` tidak dipakai lagi.
+Keputusan 1 Januari 2027: setiap jenis yang sudah dipindah **menyala sebagai bawaan**, lebih ringan atau tidak. Vanilla hanya pilihan per jenis (`rustAiVanillaKinds`, `/bodysim ai <mob> vanilla`) (sejak irisan 12 tidak ada lagi yang pindah sendiri). `rustAiFarmKinds` tidak dipakai lagi.
 
 "Di Rust" di sini tidak selalu berarti keputusannya ditulis dalam bahasa Rust. Tabel kedua menulis siapa yang memutuskan.
 
@@ -258,6 +258,14 @@ Server tes berjalan tanpa jeda, sedangkan server sungguhan memberi para pekerja 
 - **Belum dites:** ledakan di akhir isi tenaga, merusak blok, jumlah tembakan samping secara tepat, luka dan ragdoll pada wither, dragon yang benar-benar terbang di End.
 - Tidak ada adegan film (tidak ada film lagi).
 
+## Irisan 12: tanpa cadangan Java, dan mode demo
+
+- `JavaEngine.java` dan semua hasil pengganti di Java dihapus, begitu juga `/bodysim engine rust|java`. Aturan saat gagal ada di `docs/arsitektur-rust.md`, bagian "Kalau Rust error"; daftar yang masih dikerjakan Java ada di bawahnya.
+- Tanpa library, game berhenti saat mulai.
+- Tes: tiap bagian dibuat panic; tubuh yang gagal dihitung tidak berubah; pukulan saat gagal tetap sampai; mob yang pikirannya gagal tetap Rust dan jalan lagi. Pengecekan diri di game memakai angka tetap sebagai ganti perbandingan dengan Java.
+- **Mode demo:** `./gradlew runClientPlain -Prhc.demo=1` membuka dunia uji (dibuat ulang tiap kali, di `run/plain`), kendali tetap di pemain. `/demo <nama>` menyiapkan adegan dari `GoreScenes` di sekitar pemain, `/demo next` adegan berikutnya. Perintah ini hanya ada di mode itu.
+- **Belum dites:** library rusak di client asli (pesannya dicek di server tes), ragdoll dan gambar kulit yang pulih sesudah gagal, dan semua adegan demo selain satu.
+
 ## Pembagian kerja
 
 | Bagian | Tempat |
@@ -326,7 +334,7 @@ Setiap tick dalam 32 blok dari pemain, setiap 3 tick sampai 64, setiap 20 tick d
 - Config `rustAi` (semua) dan `rustAiVanillaKinds` (jenis yang dibiarkan vanilla; bawaan kosong, jadi jenis baru otomatis ikut). Daftar lama `rustAiKinds`/`rustAiMoreKinds` hanya dibaca saat server mulai: jenis yang dulu dihapus dari sana dipindah ke daftar baru.
 - `/bodysim ai <mob> rust|vanilla`: pindah saat itu juga, target, posisi, dan luka tetap.
 - `/bodysim ai debug`: percikan di sepanjang jalur dan satu baris di atas hotbar tentang mob yang dipandang (tujuan, keadaan, panjang jalur, simpul, waktu).
-- Kalau Rust gagal untuk satu mob, ia pindah ke vanilla dengan satu baris log (kecuali wither dan ender dragon, yang tetap Rust dan dicoba lagi). `rustAi` juga butuh `zombieAi` menyala.
+- Kalau Rust gagal untuk satu mob, ia tetap milik Rust: berhenti, mulai dari awal, satu baris log, lalu ditanya lagi (irisan 12). `rustAi` juga butuh `zombieAi` menyala.
 - `rustPaths` hanya berarti untuk zombie yang masih vanilla.
 
 ## Tes

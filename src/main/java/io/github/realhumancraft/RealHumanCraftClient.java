@@ -61,7 +61,7 @@ public final class RealHumanCraftClient {
     public RealHumanCraftClient(IEventBus modBus, ModContainer mod) {
         mod.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         mod.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
-        if (Engine.isRust()) Ragdolls.findCards();
+        Ragdolls.findCards();
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.register(PANEL);
             e.register(Senses.LIE);
@@ -310,7 +310,6 @@ public final class RealHumanCraftClient {
 
     /** Runs beside the game, because it takes a few seconds. */
     private static int bench(CommandSourceStack source) {
-        if (!Engine.isRust()) return 0;
         source.sendSystemMessage(text("gpu.benching"));
         var run = new Thread(() -> {
             var out = Engine.buffer(256);
@@ -381,7 +380,6 @@ public final class RealHumanCraftClient {
         List<Component> lines = new ArrayList<>();
         lines.add(text("panel.title"));
         lines.add(text("status.engine", BodySimCommand.engineName(), NativeEngine.PLATFORM));
-        if (!Engine.error().isEmpty()) lines.add(text("status.error", Engine.error()));
         lines.add(text("status.batch", BodyBatch.CLIENT.count(), BodySimCommand.num(BodyBatch.CLIENT.micros())));
         var body = BodyBatch.CLIENT.read(mc.player);
         if (body != null) {

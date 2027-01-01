@@ -39,11 +39,14 @@ final class Paths {
     static void walk(PathfinderMob mob, Vec3 goal) {
         // Who is Rust's altogether searches and walks there by itself.
         if (RustAi.go(mob, goal)) return;
-        if (!ServerConfig.RUST_PATHS.get() || !Engine.Part.MIND.ready()) {
+        if (!ServerConfig.RUST_PATHS.get()) {
             mob.getNavigation().moveTo(goal.x, goal.y, goal.z, 1);
             return;
         }
+        if (!Engine.Part.MIND.ready()) return;
         var next = next(mob, goal);
+        // A failed search: it stays with what it was doing.
+        if (!Engine.Part.MIND.ready()) return;
         // As near as Rust gets: the game's own search takes over, which also knows how to break a door.
         if (next == null) {
             HEADING.remove(mob);

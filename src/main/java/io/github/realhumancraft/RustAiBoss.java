@@ -18,10 +18,14 @@ public final class RustAiBoss {
     static int failing;
 
     static double[] ask(int question, double... numbers) {
+        if (!Engine.Part.MIND.ready()) throw new Engine.Waits();
         var in = IN.asDoubleBuffer();
         in.put(question).put(numbers);
         int written = NativeEngine.aiBoss(IN, 1 + numbers.length, OUT, 32);
-        if (written <= 0) throw new IllegalStateException("boss question " + question + " gave " + written);
+        if (written <= 0) {
+            if (written == Engine.PANICKED) Engine.Part.MIND.failed(written);
+            throw new IllegalStateException("boss question " + question + " gave " + written);
+        }
         var o = new double[written];
         OUT.asDoubleBuffer().get(o);
         return o;
@@ -29,7 +33,7 @@ public final class RustAiBoss {
 
     /** Whether the dragon's ways are Rust's; it has no goals, so no brain either. */
     public static boolean routes(EnderDragon dragon) {
-        return !dragon.level().isClientSide && ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get() && Engine.Part.MIND.ready()
+        return !dragon.level().isClientSide && ServerConfig.RUST_AI.get() && ServerConfig.ZOMBIE_AI.get()
                 && !ServerConfig.RUST_AI_VANILLA.get().contains(RustAi.id(dragon.getType()));
     }
 
@@ -56,7 +60,7 @@ public final class RustAiBoss {
             }
             o = ask(ROUTE, q);
         } catch (RuntimeException e) {
-            if (LOGGED.add(dragon)) RealHumanCraft.LOG.warn("Rust AI failed for the ender dragon, it is asked again: {}", e.toString());
+            if (!(e instanceof Engine.Waits) && LOGGED.add(dragon)) RealHumanCraft.LOG.warn("Rust AI failed for the ender dragon, it is asked again: {}", e.toString());
             return null;
         }
         if (o[0] == 0) return null;

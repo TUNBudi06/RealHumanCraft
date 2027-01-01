@@ -147,7 +147,7 @@ public final class Fighting {
     private static final ThreadLocal<ByteBuffer> BUFFER = ThreadLocal.withInitial(() -> Engine.buffer(OUT));
 
     static boolean enabled() {
-        return ServerConfig.COMBAT.get() && Engine.Part.MOTION.ready();
+        return ServerConfig.COMBAT.get();
     }
 
     /** The path at one moment, or null. */
@@ -229,7 +229,9 @@ public final class Fighting {
         float[] lengths() {
             if (lengths == null || lengthsFor != numbers[CHARGE]) {
                 var out = solve(numbers);
-                lengths = out == null ? new float[] {5, 3, 1, 6} : java.util.Arrays.copyOfRange(out, LENGTHS, LENGTHS + 4);
+                // No answer: as last known, and asked again.
+                if (out == null) return lengths != null ? lengths : new float[] {5, 3, 1, 6};
+                lengths = java.util.Arrays.copyOfRange(out, LENGTHS, LENGTHS + 4);
                 lengthsFor = numbers[CHARGE];
             }
             return lengths;
@@ -677,7 +679,8 @@ public final class Fighting {
             HELD.remove(held);
             held.meet.run();
         }
-        if (BLOWS.isEmpty()) return;
+        // Resting: blows stay where they are.
+        if (BLOWS.isEmpty() || !Engine.Part.MOTION.ready()) return;
         for (var who : new ArrayList<>(BLOWS.keySet())) {
             var blow = BLOWS.get(who);
             if (who == null || blow == null) continue;

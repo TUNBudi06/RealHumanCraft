@@ -917,6 +917,11 @@ final class Actions {
                 stop(player, r);
                 continue;
             }
+            // While Rust rests the action waits, its clock with it.
+            if (!Engine.Part.MOTION.ready() || !Engine.Part.VITALS.ready()) {
+                r.start++;
+                continue;
+            }
             float before = r.time;
             r.time = Math.min(1, (now - r.start) / (float) r.what.ticks);
             hear(player, r.what.kind, before, r.time);
@@ -946,7 +951,12 @@ final class Actions {
                 amputate(player, r);
             }
             if (r.limb != null && r.time >= SAW_LAID) lay(player, r);
-            float done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
+            float done;
+            try {
+                done = r.what.kind.work < 0 ? (float) Math.floor(r.time) : Engine.workDone(r.what.kind.work, r.time);
+            } catch (Engine.Waits w) {
+                continue;
+            }
             if (done > r.done && !r.what.kind.atEnd()) {
                 if (!r.used) use(player, r);
                 r.used = true;
@@ -956,9 +966,15 @@ final class Actions {
             if (r.time < 1) continue;
             RUNNING.remove(player);
             if (r.what.kind.atEnd()) {
+                // Nothing is done or used up before Rust has answered.
+                try {
+                    finish(player, r);
+                } catch (Engine.Waits w) {
+                    RUNNING.put(player, r);
+                    continue;
+                }
                 // A transplant takes the limb and wears the tools itself.
                 if (r.what.kind.isItem() && r.what.kind != Kind.TRANSPLANT) use(player, r);
-                finish(player, r);
             }
             record(player, r, r.how != null ? r.how : !r.byHand || r.what.kind == Kind.MASK ? "done" : r.quality >= WELL ? "well" : r.quality >= FAIR ? "fair" : "badly");
             // The old one is off, now the new one.

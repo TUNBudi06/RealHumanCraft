@@ -62,7 +62,7 @@ final class Clever {
     }
 
     private static boolean thinks(Mob mob) {
-        return ServerConfig.CLEVER.get() && Fighting.enabled() && Engine.Part.MIND.ready() && !mob.isNoAi() && mob.isAlive() && !mob.isBaby() && !mob.isPassenger()
+        return ServerConfig.CLEVER.get() && Fighting.enabled() && !mob.isNoAi() && mob.isAlive() && !mob.isBaby() && !mob.isPassenger()
                 && !Vitals.down(mob) && !Vitals.out(mob) && Fighting.Arm.of(mob.getMainHandItem()) != Fighting.Arm.BOW;
     }
 
@@ -198,6 +198,11 @@ final class Clever {
         public void tick() {
             LivingEntity target = mob.getTarget();
             if (target == null) return;
+            if (!Engine.Part.MIND.ready()) {
+                mob.getNavigation().stop();
+                mob.getMoveControl().strafe(0, 0);
+                return;
+            }
             // Piglins walk by their brain.
             mob.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             if (plan.act == FLEE) {

@@ -205,6 +205,7 @@ impl Drive {
                 continue;
             };
             mob.fresh = false;
+            mob.failed = false;
             mob.path = found.way;
             mob.at = 0;
             mob.goal = goal;
@@ -246,7 +247,7 @@ impl Drive {
             let wait = if mob.reached || mob.searched.is_none() { AGAIN } else { NO_WAY_AGAIN };
             // One batch at a time: while one is out, nobody new asks.
             let due = self.jobs.is_none() && mob.searched.is_none_or(|t| mob.dirty || now.saturating_sub(t) >= wait && (moved || stuck || !mob.reached));
-            if due && !mob.failed && (searches.len() as u32) < PER_TICK / PER_SEARCH {
+            if due && (searches.len() as u32) < PER_TICK / PER_SEARCH {
                 mob.fresh |= mob.searched.is_none();
                 mob.searched = Some(now);
                 mob.dirty = false;
@@ -510,6 +511,8 @@ mod tests {
         assert_eq!(run(&mut drive, 1, 0.5, 0.5, goal)[0], IDLE);
         let (mut x, mut z) = (0.5, 0.5);
         for tick in 2..200 {
+            // The search runs beside the ticks, which here would otherwise outrun it.
+            std::thread::sleep(std::time::Duration::from_millis(1));
             let o = run(&mut drive, tick, x, z, goal);
             if o[0] == ARRIVED {
                 return;

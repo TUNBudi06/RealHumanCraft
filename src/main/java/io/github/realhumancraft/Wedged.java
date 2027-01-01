@@ -66,7 +66,7 @@ final class Wedged {
     /** How far what {@code who} holds stays in what it met, in blocks, or -1 and it comes out again. */
     static float stays(LivingEntity who, Fighting.Arm arm, int surface, boolean stabs, float deep, float charge) {
         var stack = who.getMainHandItem();
-        if (stack.isEmpty() || who instanceof Player p && p.getAbilities().instabuild || !Engine.Part.MOTION.ready()
+        if (stack.isEmpty() || who instanceof Player p && p.getAbilities().instabuild
                 || arm != Fighting.Arm.SWORD && arm != Fighting.Arm.AXE && arm != Fighting.Arm.KNIFE && arm != Fighting.Arm.SPEAR && arm != Fighting.Arm.GREAT) return -1;
         var sharpness = who.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS);
         var buffer = BUFFER.get();

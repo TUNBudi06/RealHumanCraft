@@ -53,7 +53,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - **Goyang kursor:** dari nyeri, darah hilang, kurang tidur atau adrenalin habis, terhuyung, dan tangan pengganti yang belum terlatih (`vital.skill`); diri sendiri 1,3 kali. Belum ada nilai keahlian medis di mod, jadi tidak ada bantuan bidik dokter.
 - **Punggung sendiri** tidak bisa diperban: dada dan perut digelapkan saat dilihat dari belakang atau kalau semua lukanya di punggung (ketuk juga ditolak).
 - **Server yang memutuskan** (`Actions.step`): klien hanya mengirim mutu (0-1), tarikan perban, sasaran, dan bagian. Harus ada tindakan yang sedang menunggu langkah, pada sasaran dan bagian itu; NaN ditolak; nilai dijepit 0-1; dikirim sebelum 0,75 detik paling tinggi dinilai sedang; tidak dikirim 30 detik: batal. Selesainya tidak pernah lebih cepat daripada ketuk. Terpukul, bergerak, atau Esc: batal, item utuh.
-- Nilai baru per bagian tubuh (`tight`, `slack`, `seam`) ikut tersimpan dan tersinkron; save lama terbaca (nol). Angkanya di `native/physiology/src/tuning.rs`. Tanpa Rust, ketiganya tidak berpengaruh.
+- Nilai baru per bagian tubuh (`tight`, `slack`, `seam`) ikut tersimpan dan tersinkron; save lama terbaca (nol). Angkanya di `native/physiology/src/tuning.rs`.
 - Kodenya: `Steps.java` (langkah dan gambarnya), `BodyScreen.java`, `Actions.java`.
 
 ## Bius dan operasi
@@ -65,7 +65,6 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - **Langkahnya tiga:** tarik pisau menyusuri garis, cari titik rusak lalu tahan diam, jahit 5 titik.
 - **Hasil** (`native/physiology/src/surgery.rs`): berhasil; cacat (separuh diperbaiki, bekas lebih besar); infeksi; gagal (berdarah lagi, tidak diperbaiki). Dipengaruhi mutu tangan, tidur/mati rasa/sadar, ke diri sendiri, terang tempatnya, antiseptik, nyeri, dan darah. Berbaring di meja operasi menaikkan peluangnya.
 - Otak, mata, telinga, dan tulang belakang hanya pulih paling banyak separuh dari yang menetap.
-- Tanpa Rust: hasil hanya dari mutu tangan, dan dosis tidak memperhitungkan berat maupun darah.
 
 ## Bentuk dan gerak torniket, bidai, gips, antiseptik, salep, kit jahit
 
@@ -129,7 +128,7 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Resep: 4 tongkat dan 2 wol (baris `tongkat, wol, tongkat` dua kali). Klik kanan lantai untuk meletakkan; jongkok sambil memukul melipatnya jadi barang, hanya kalau kosong dan tidak dipegang.
 - **Membaringkan:** tubuh yang digendong diletakkan dengan klik kanan tandu atau tombol meletakkan. Pemain sadar berbaring dengan klik kanan dari samping dengan tangan kosong, bangun dengan Shift. Pengobatan tetap bisa; tandu bukan meja operasi.
 - **Mengangkat:** klik kanan dengan tangan kosong di ujung depan atau belakang, klik lagi untuk melepas. Dua orang: tandu setinggi pinggang, keduanya berjalan 75%, lebih dari sekitar 3,4 blok yang menyimpang melepas. Sendirian: diseret, 40%. Pukulan 4 dari 20 darah ke atas membuat pegangan lepas.
-- Saat diangkat tandu tidak menabrak blok. Tubuh tanpa ragdoll (hewan, atau tanpa Rust) hanya dipindahkan, tidak dipegang.
+- Saat diangkat tandu tidak menabrak blok. Tubuh tanpa ragdoll (hewan) hanya dipindahkan, tidak dipegang.
 
 ## Tas medis
 

@@ -82,6 +82,8 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
         var last = known.get(body);
         if (last != null && last.state == state && last.crutch == crutch) return last.gait;
         var gait = likePerson(body) ? ask(body, state, crutch) : SOUND;
+        // No answer: as it last was.
+        if (gait == null) return last == null ? SOUND : last.gait;
         known.put(body, new Known(state, crutch, gait));
         return gait;
     }
@@ -146,11 +148,7 @@ record Gait(Way way, float right, float left, float speed, float jump, float str
             if (written > 0) return new Gait(Way.values()[(int) n.get(0)], n.get(1), n.get(2), n.get(3), n.get(4), n.get(5), n.get(6));
             Engine.Part.BODIES.failed(written);
         }
-        // Without Rust: just enough to get about.
-        boolean right = in[0] + in[1] > 0 && rightLeg == 0, left = in[5] + in[6] > 0 && leftLeg == 0, arms = in[10] + in[11] == 0 || in[13] + in[14] == 0 || in[25] + in[26] > 0;
-        if (in[16] + in[17] > 0 || right && left) return new Gait(Way.CRAWL, 1, 1, 0.4f, 0, arms ? 1 : 0, 1);
-        return right || left ? new Gait(Way.HOP, right ? 1 : 0, left ? 1 : 0, 0.42f, 0.92f, arms ? 1 : 0, 1)
-                : new Gait(Way.WALK, 0, 0, Math.min(rightLeg, leftLeg) == 1 || rightLeg + leftLeg == 1 ? 0.65f : rightLeg + leftLeg > 0 ? 0.85f : 1, 1, arms ? 1 : 0, 1);
+        return null;
     }
 
     /** The hand someone was born to use; the client only needs its own, and that comes from Minecraft's setting. */

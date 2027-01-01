@@ -75,7 +75,6 @@ public final class ServerTests {
         var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
         test.runAfterDelay(5, () -> {
             var body = BodyBatch.SERVER.read(cow);
-            test.assertTrue(Engine.isRust(), "Rust not loaded: " + Engine.error());
             test.assertTrue(body != null && Math.abs(body.mass() - 122.47f) < 0.1f, "wrong cow mass: " + body);
             test.assertTrue(Skeletons.payload().files().size() > 80, "skeleton files missing");
             // Runs the death message code, which must not touch client classes.
@@ -86,8 +85,6 @@ public final class ServerTests {
         });
     }
 
-    /** Fails every part of Rust on purpose: each must answer with a code, and the game must go on with the fallback. */
-    /** The serum early on, and the test that shows it. */
     /** Where a straight thing comes to rest: level on level ground, leaning on a step, level while its middle is carried. */
     @GameTest(template = "empty")
     public static void aThingRestsOnWhatIsUnderIt(GameTestHelper test) {
@@ -640,6 +637,7 @@ public final class ServerTests {
         return zombie;
     }
 
+    /** Fails every part of Rust on purpose: each must answer with a code, rest, and answer again after it. */
     @GameTest(template = "empty")
     public static void rustErrorsNeverStopTheGame(GameTestHelper test) {
         var in = Engine.buffer(64);
@@ -663,12 +661,47 @@ public final class ServerTests {
             test.assertTrue(result == Engine.PANICKED && NativeEngine.lastPanic().contains("on purpose"), part + " gave " + result);
         }
         NativeEngine.panicNext(Engine.Part.BODIES.ordinal());
-        Engine.step(in, out, 1);
-        test.assertTrue(Math.abs(out.getFloat(0) - 70) < 0.1f && !Engine.Part.BODIES.ready() && Engine.Part.VITALS.ready() && Engine.isRust(), "one part must rest alone");
+        test.assertTrue(!Engine.step(in, out, 1) && !Engine.Part.BODIES.ready() && Engine.Part.VITALS.ready(), "one part must rest alone");
         var told = new ArrayList<Component>();
         Engine.report(told::add);
         Engine.Part.BODIES.rest(0);
-        test.assertTrue(told.size() == 1 && Engine.Part.BODIES.ready(), "players heard " + told);
+        test.assertTrue(told.size() == 1 && Engine.step(in, out, 1) && Math.abs(out.getFloat(0) - 69.984f) < 0.01f, "players heard " + told + ", then " + out.getFloat(0));
+        test.succeed();
+    }
+
+    /** What a failing part drives stays as it was, and nothing meant for it is lost. Alone: a resting part rests for every test. */
+    @GameTest(template = "empty", batch = "apartfails")
+    public static void aFailedPartLeavesTheBodyAsItWasAndGoesOn(GameTestHelper test) {
+        var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
+        Map<String, Float> cut = Map.of("chest.cut", 0.5f, "chest.bleed", 0.4f);
+        cow.setData(Injuries.STATE, new HashMap<>(cut));
+        NativeEngine.panicNext(Engine.Part.VITALS.ordinal());
+        Vitals.live(List.of(cow), 10, 0, Vitals.NOTHING);
+        test.assertTrue(!Engine.Part.VITALS.ready() && Injuries.of(cow).equals(cut), "changed by a failure: " + Injuries.of(cow));
+        Vitals.live(List.of(cow), 10, 0, Vitals.NOTHING);
+        test.assertTrue(Injuries.of(cow).equals(cut), "changed while resting: " + Injuries.of(cow));
+        Engine.Part.VITALS.rest(0);
+        Vitals.live(List.of(cow), 10, 0, Vitals.NOTHING);
+        test.assertTrue(Vitals.get(cow, "vital.blood") > 0, "did not go on: " + Injuries.of(cow));
+
+        // One panic: the blow is asked again at once.
+        var zombie = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+        NativeEngine.panicNext(Engine.Part.HITS.ordinal());
+        Injuries.hit(zombie, new Injuries.Blow(Injuries.Kind.CUT, 4, "chest", null, null));
+        test.assertTrue(Injuries.of(zombie).containsKey("chest.cut"), "the blow was lost: " + Injuries.of(zombie));
+
+        // While it rests, blows wait; from the damage gate too.
+        var other = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 1);
+        Engine.Part.HITS.rest(5);
+        Injuries.hit(other, new Injuries.Blow(Injuries.Kind.CUT, 4, "chest", null, null));
+        var hurt = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 2, 1, 1);
+        float health = hurt.getHealth();
+        hurt.hurt(test.getLevel().damageSources().fall(), 12);
+        test.assertTrue(Injuries.of(other).isEmpty() && Injuries.of(hurt).isEmpty() && hurt.getHealth() == health, "not waiting: " + Injuries.of(other) + Injuries.of(hurt) + hurt.getHealth());
+        Engine.Part.HITS.rest(0);
+        Injuries.again();
+        test.assertTrue(Injuries.of(other).containsKey("chest.cut") && !Injuries.of(hurt).isEmpty(), "owed blows lost: " + Injuries.of(other) + Injuries.of(hurt));
+        Engine.report(message -> {});
         test.succeed();
     }
 
@@ -790,11 +823,6 @@ public final class ServerTests {
         copy.load(saved);
         test.assertTrue(Injuries.of(copy).equals(Injuries.of(zombie)), "wounds are lost when the world is saved");
 
-        // Without Rust there are still wounds, only simpler ones.
-        Engine.select(false);
-        Injuries.hit(copy, new Injuries.Blow(Injuries.Kind.CUT, 4, "chest", null, null));
-        Engine.select(true);
-        test.assertTrue(Injuries.of(copy).get("chest.cut") > 0.5f && Injuries.of(copy).containsKey("left_shin.bone"), "fallback: " + Injuries.of(copy));
         test.succeed();
     }
 
@@ -836,24 +864,20 @@ public final class ServerTests {
 
     @GameTest(template = "empty")
     public static void bleedingKillsSlowlyAndCanBeStopped(GameTestHelper test) {
-        for (boolean rust : new boolean[] {true, false}) {
-            Engine.select(rust);
-            var victim = person(test);
-            wound(victim, rust ? "artery_thigh_left" : "left_thigh.lost");
-            wound(victim, "left_thigh.bleed");
-            int faint = 0, dead = 0;
-            float last = Health.condition(victim);
-            while (victim.isAlive() && dead < 600) {
-                Vitals.live(List.of(victim), 1, 0, Vitals.NOTHING);
-                dead++;
-                if (faint == 0 && Vitals.out(victim)) faint = dead;
-                test.assertTrue(Health.condition(victim) <= last + 0.01f, "got better while bleeding after " + dead + " s: " + last + " to " + Health.condition(victim) + Injuries.of(victim));
-                last = Health.condition(victim);
-            }
-            RealHumanCraft.LOG.info("Rust {}: torn artery, faint after {} s, dead after {} s", rust, faint, dead);
-            test.assertTrue(faint > 30 && dead > faint + 5 && dead < 300, "faint " + faint + ", dead " + dead);
+        var victim = person(test);
+        wound(victim, "artery_thigh_left");
+        wound(victim, "left_thigh.bleed");
+        int faint = 0, dead = 0;
+        float last = Health.condition(victim);
+        while (victim.isAlive() && dead < 600) {
+            Vitals.live(List.of(victim), 1, 0, Vitals.NOTHING);
+            dead++;
+            if (faint == 0 && Vitals.out(victim)) faint = dead;
+            test.assertTrue(Health.condition(victim) <= last + 0.01f, "got better while bleeding after " + dead + " s: " + last + " to " + Health.condition(victim) + Injuries.of(victim));
+            last = Health.condition(victim);
         }
-        Engine.select(true);
+        RealHumanCraft.LOG.info("Torn artery: faint after {} s, dead after {} s", faint, dead);
+        test.assertTrue(faint > 30 && dead > faint + 5 && dead < 300, "faint " + faint + ", dead " + dead);
 
         var saved = person(test);
         wound(saved, "artery_thigh_left");

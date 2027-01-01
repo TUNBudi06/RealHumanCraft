@@ -64,6 +64,8 @@ public final class RealHumanCraft {
     private static final double OWN = 8000;
 
     public RealHumanCraft(IEventBus modBus, ModContainer mod) {
+        // First: without Rust there is no mod to set up.
+        Engine.init(FMLPaths.GAMEDIR.get());
         mod.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         mod.registerConfig(ModConfig.Type.COMMON, DeviceConfig.SPEC);
         modBus.addListener((ModConfigEvent.Loading e) -> applyWorkers(e.getConfig()));
@@ -182,7 +184,6 @@ public final class RealHumanCraft {
                 Journal.onDeath(e.getEntity(), e.getSource());
             }
         });
-        Engine.init(FMLPaths.GAMEDIR.get());
         PerfLog.start(FMLPaths.GAMEDIR.get());
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> BodySimCommand.register(e.getDispatcher(), e.getBuildContext()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
@@ -220,6 +221,7 @@ public final class RealHumanCraft {
             timed(Cost.WATCHES, () -> e.getServer().getPlayerList().getPlayers().forEach(Watches::tick));
             timed(Cost.NETWORK, () -> Net.tick(e.getServer()));
             Cost.Side.SERVER.tick(0, 0, load(e.getServer().getAverageTickTimeNanos() / 1e6, tickMicros, DeviceConfig.TICK_LIMIT.get()), DeviceConfig.TICK_LIMIT.get(), 0);
+            Injuries.again();
             Engine.report(line -> e.getServer().getPlayerList().broadcastSystemMessage(line, false));
             long took = System.nanoTime() - start;
             tickMicros += (took / 1000.0 - tickMicros) * 0.05;
@@ -273,7 +275,7 @@ public final class RealHumanCraft {
     private static void applyWorkers(ModConfig config) {
         if (config.getSpec() != DeviceConfig.SPEC) return;
         PerfLog.config("common", "workers " + DeviceConfig.WORKERS.get() + ", adaptive " + DeviceConfig.ADAPTIVE.get() + ", tick limit " + DeviceConfig.TICK_LIMIT.get() + " ms, log " + DeviceConfig.PERF_LOG.get());
-        if (Engine.isRust()) NativeEngine.workers(DeviceConfig.WORKERS.get());
+        NativeEngine.workers(DeviceConfig.WORKERS.get());
     }
 
     private static void listenForBodies() {

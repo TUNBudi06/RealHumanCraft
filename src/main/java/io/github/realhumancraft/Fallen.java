@@ -100,7 +100,7 @@ final class Fallen {
     /** Creatures whose death is something special, or which have no bones, go as Minecraft lets them. */
     static boolean suits(LivingEntity body) {
         var made = Bodies.of(body);
-        return Engine.Part.RAGDOLLS.ready() && made != Bodies.Kind.SLIME && made != Bodies.Kind.FLAME && !(body instanceof WitherBoss) && !body.isPassenger()
+        return made != Bodies.Kind.SLIME && made != Bodies.Kind.FLAME && !(body instanceof WitherBoss) && !body.isPassenger()
                 && (body instanceof Player || body instanceof Mob) && Anatomy.of(body) != null;
     }
 
@@ -249,8 +249,8 @@ final class Fallen {
             if (!f.body.isRemoved() && !f.body.isAlive()) Rot.bones(f.body);
             f.leave();
         }
-        if (!Engine.Part.RAGDOLLS.ready()) clear();
-        if (ALL.isEmpty()) return;
+        // Resting: everyone lies as they lay.
+        if (ALL.isEmpty() || !Engine.Part.RAGDOLLS.ready()) return;
         Carry.tick();
         long start = System.nanoTime();
         var input = INPUT;
@@ -309,8 +309,18 @@ final class Fallen {
         id = -1;
     }
 
+    /** Rust has dropped its bodies after an error: each is made again where it lay, when Rust is asked again. */
+    static void lost() {
+        for (var f : ALL.values()) {
+            var anatomy = Anatomy.of(f.body);
+            if (f.id < 0 || anatomy == null) continue;
+            f.like = f.poses(anatomy);
+            f.drop();
+            f.wait = 0;
+        }
+    }
+
     static void clear() {
-        // Also while the fallback is at work: Rust would still count them later.
         if (!BY_ID.isEmpty()) RagdollWorld.SERVER.remove(-1);
         ALL.clear();
         BY_ID.clear();

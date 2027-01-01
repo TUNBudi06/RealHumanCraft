@@ -13,6 +13,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.network.chat.Component;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.Commands;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.kosmx.playerAnim.minecraftApi.PlayerAnimationRegistry;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
@@ -65,6 +69,7 @@ import java.io.IOException;
 import net.minecraft.Util;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
@@ -72,7 +77,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
-/** Drives a real world for --screenshot and --self-test, then closes the game. Inactive in normal play. */
+/** Drives a real world for --screenshot and --self-test, then closes the game; or the demo. Inactive in normal play. */
 final class DevChecks {
     private static final String WORLD = "rhc-check";
     private static final Path SHOT = path("rhc.screenshot"), TEST = path("rhc.selftest"), POSES = path("rhc.poses");
@@ -101,6 +106,7 @@ final class DevChecks {
                 frames++;
             });
         }
+        if (DEMO) demo();
         if (SHOT == null && TEST == null && POSES == null) return;
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance()));
         Thread watchdog = new Thread(() -> {
@@ -148,11 +154,70 @@ final class DevChecks {
         }
     }
 
+    // --- Demo: ./gradlew runClientPlain -Prhc.demo=1 -------------------------
+
+    private static final boolean DEMO = System.getProperty("rhc.demo") != null;
+    /** The scene being set up, how far it is, and which one /demo next takes. */
+    private static Scene demo;
+    private static int demoAt, demoNext;
+
+    /** The throwaway check world with the player in charge: /demo sets up a scene of {@link GoreScenes} around them. */
+    private static void demo() {
+        NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(Commands.literal("demo")
+                .then(Commands.literal("next").executes(c -> demo(GoreScenes.ALL.get(demoNext))))
+                .then(Commands.argument("name", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(GoreScenes.ALL.stream().map(Scene::name), b))
+                        .executes(c -> {
+                            String name = StringArgumentType.getString(c, "name");
+                            var found = GoreScenes.ALL.stream().filter(s -> s.name.equals(name)).findFirst();
+                            if (found.isPresent()) return demo(found.get());
+                            c.getSource().sendFailure(Component.literal("No scene " + name));
+                            return 0;
+                        }))));
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> demoTick(Minecraft.getInstance()));
+    }
+
+    private static int demo(Scene scene) {
+        demo = scene;
+        demoAt = 0;
+        demoNext = (GoreScenes.ALL.indexOf(scene) + 1) % GoreScenes.ALL.size();
+        var player = Minecraft.getInstance().player;
+        // The scenes are laid out to the south.
+        player.setYRot(0);
+        player.setXRot(scene.name.startsWith("fight_") ? 8 : 10);
+        Wedged.roll = scene.name.startsWith("fight_wedge") ? 0 : -1;
+        Grapple.roll = scene.name.startsWith("fight_free") ? 0 : scene.name.startsWith("fight_") ? 0.99f : -1;
+        player.displayClientMessage(Component.literal(scene.name), false);
+        return 1;
+    }
+
+    private static void demoTick(Minecraft mc) {
+        if (mc.level == null || mc.player == null) {
+            if (!creating && mc.getOverlay() == null && mc.screen != null) createWorld(mc);
+            return;
+        }
+        if (++age == 1) for (String command : List.of("time set 2000", "gamerule doMobSpawning false", "gamerule doMobLoot false", "gamerule sendCommandFeedback false", "kill @e[type=!player]"))
+            mc.player.connection.sendCommand(command);
+        if (demo == null) return;
+        int n = demoAt++;
+        play(mc, demo, n);
+        if (demo.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, demo, n - PAUSE - 10);
+        if (n < PAUSE + settle(demo) + demo.ticks) return;
+        // The keys are the player's again.
+        demo = null;
+        var keys = mc.options;
+        for (var key : List.of(keys.keyUse, keys.keyUp, keys.keyLeft, keys.keyDown, keys.keyShift, keys.keyAttack, keys.keyJump)) key.setDown(false);
+        FightingView.raised = false;
+        Wedged.roll = Grapple.roll = -1;
+    }
+
     private static void createWorld(Minecraft mc) {
         creating = true;
-        mc.options.pauseOnLostFocus = false;
-        mc.options.enableVsync().set(false);
-        mc.options.framerateLimit().set(260);
+        if (!DEMO) {
+            mc.options.pauseOnLostFocus = false;
+            mc.options.enableVsync().set(false);
+            mc.options.framerateLimit().set(260);
+        }
         try {
             if (mc.getLevelSource().levelExists(WORLD)) {
                 try (var old = mc.getLevelSource().createAccess(WORLD)) {
@@ -513,9 +578,9 @@ final class DevChecks {
             new Scene("treat_arm", 125, "bodysim hit left_forearm cut 5", TREAT + "bandage"),
             new Scene("treat_other", 100, "summon villager ~ ~ ~1.1 {NoAI:1b,Silent:1b,Tags:[\"d\"],Rotation:[180f,0f]}", TREAT + "painkiller other"),
             new Scene("treat_leg", 125, "kill @e[tag=d]", "bodysim hit right_shin cut 5", TREAT + "bandage"),
-            // Without Rust there is no ragdoll, so the keyframes show it.
-            new Scene("collapse", 34, "bodysim engine java", "bodysim faint 4"),
-            new Scene("faint", 44, "bodysim engine rust", "bodysim faint 3"),
+            // The faint, seen as it happens.
+            new Scene("collapse", 34, "bodysim faint 4"),
+            new Scene("faint", 44, "bodysim faint 3"),
             new Scene("wake", 110));
     /** Only for pictures: wounds and what sticks in them. */
     private static final List<Scene> SKIN = List.of(
@@ -582,12 +647,11 @@ final class DevChecks {
                     "execute align xyz run summon zombie ~-2 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}", "execute align xyz run summon husk ~1 ~0.5 ~5.5 {Silent:1b,Tags:[\"m\"],attributes:[{id:\"minecraft:generic.movement_speed\",base:0d}],Rotation:[180f,0f]}"),
             new Scene("stairs", 25, "time set 2000", "kill @e[tag=m]", "fill ~-9 ~ ~-9 ~9 ~ ~9 minecraft:air", "execute align xyz run setblock ~-1 ~ ~ minecraft:smooth_stone_slab", "execute align xyz run tp @s ~ ~0.5 ~0.5"),
             new Scene("dies", 44, "damage @s 1000 minecraft:generic"),
-            // How fast it is with a hundred creatures, without Rust to compare, and when forty of them fall.
+            // How fast it is with a hundred creatures, and when forty of them fall.
             new Scene("crowd", 70, "kill @e[type=!player]", "crowd"),
             new Scene("crowd_blood", 150, "execute as @e[tag=c] run bodysim hit chest cut 5"),
-            new Scene("crowd_java", 70, "bodysim engine java"),
-            new Scene("crowd_dead", 30, "bodysim engine rust", "kill @e[type=!player]"),
-            // The chat must tell what failed, and the zombie dies the old way.
+            new Scene("crowd_dead", 30, "kill @e[type=!player]"),
+            // The chat must tell what failed; the parts are reset and go on.
             new Scene("rust_error", 20, "bodysim panic skin", "bodysim hit chest cut 5", "summon zombie ~1 ~ ~3 {NoAI:1b,Tags:[\"m\"]}", "bodysim panic ragdolls", "kill @e[tag=m]"));
     /** Bodies nothing holds up any more; only for pictures. */
     private static final List<Scene> LIMP = List.of(
@@ -646,7 +710,7 @@ final class DevChecks {
             new Scene("dents", 20, "time set 2000", "kill @e[type=!player]", "bodysim corpses clear", "boxes off", "armor"));
 
     /** Ticks for the previous scene to fade. */
-    private static final int PAUSE = POSES == null ? 3 : 10;
+    private static final int PAUSE = POSES == null && System.getProperty("rhc.demo") == null ? 3 : 10;
     private static final Set<String> SHOWN = new HashSet<>();
     private static double lowest = 9;
 
@@ -1447,11 +1511,12 @@ final class DevChecks {
                 step("blood", stains > 3 && Engine.Part.BLOOD.ready(), "up to %d stains on the ground, %.0f us per tick".formatted(stains, Blood.micros));
                 step("watch", watched, "looking at a smartwatch shows its face: " + watched);
                 SHOWN.addAll(List.of("leg_lost", "blind_eye"));
-                if (SHOWN.contains("faint")) SHOWN.add("collapse");
+                // A faint shows as Rust's ragdoll; the keyframes are only for a body without one, so just their file is looked for.
+                if (ragdolled) SHOWN.addAll(List.of("faint", "collapse"));
                 // Which one it is depends on how the body came to lie.
                 if (SHOWN.contains("wake_front")) SHOWN.add("wake");
                 var missing = new ArrayList<>(SCENES.stream().map(Scene::name).filter(s -> !SHOWN.contains(s)).toList());
-                var noFile = Stream.of(Reactions.WORK.stream(), PARTS.stream().map(p -> "stuck_" + p), Stream.of("eat_charcoal")).flatMap(all -> all)
+                var noFile = Stream.of(Reactions.WORK.stream(), PARTS.stream().map(p -> "stuck_" + p), Stream.of("eat_charcoal", "faint")).flatMap(all -> all)
                         .filter(a -> PlayerAnimationRegistry.getAnimation(Injuries.id(a)) == null).toList();
                 missing.addAll(noFile);
                 step("motion", breath[1] - breath[0] > 0.01 && knee > 0.5 && dip > 0.3 && held,
@@ -1529,13 +1594,9 @@ final class DevChecks {
             case 111 -> {
                 step("hud", RealHumanCraftClient.linesDrawn >= 4 && !mc.options.hideGui,
                         RealHumanCraftClient.linesDrawn + " panel lines drawn: engine, body count, cost, own body");
-                step("engine", Engine.isRust() && enginesAgree(), "Rust loaded and equal to the fallback");
-                player.connection.sendCommand("bodysim engine java");
+                step("engine", computes(), "Rust loaded and gives the expected numbers");
             }
             case 130 -> {
-                step("fallback", !Engine.isRust() && body != null && Math.abs(body.mass() - 70) < 0.1,
-                        "after /bodysim engine java the player still weighs " + (body == null ? "nothing" : body.mass() + " kg"));
-                player.connection.sendCommand("bodysim engine rust");
                 player.connection.sendCommand("bodysim bench");
                 player.connection.sendCommand("bodysim status");
             }
@@ -1551,7 +1612,7 @@ final class DevChecks {
                         .map(t -> BuiltInRegistries.ENTITY_TYPE.getKey(t).toString()).toList();
                 // Hostile leftovers would hit the player, and then nothing could be measured.
                 player.connection.sendCommand("difficulty peaceful");
-                step("command", Engine.isRust() && BodyBatch.SERVER.count() >= 1,
+                step("command", BodyBatch.SERVER.count() >= 1,
                         "server batch holds %d bodies, %.1f us per tick".formatted(BodyBatch.SERVER.count(), BodyBatch.SERVER.micros()));
             }
             default -> {
@@ -2579,7 +2640,7 @@ final class DevChecks {
     }
 
     /** Every check there is: one that was never reached has not passed. */
-    private static final List<String> ALL = List.of("move", "act", "hud", "engine", "hint files", "fallback", "presets", "key hints",
+    private static final List<String> ALL = List.of("move", "act", "hud", "engine", "hint files", "presets", "key hints",
             "shared keys", "command", "reactions", "burns", "heal", "layers", "feelings", "performance",
             "panel pages", "skin and arrows", "body screen", "tap", "steps by hand", "steps broken off", "ragdolls", "graphics cards",
             "body screen keys", "own back", "body screen closes", "blood", "watch", "motion", "conditions", "lost limb",
@@ -2598,20 +2659,14 @@ final class DevChecks {
         mc.stop();
     }
 
-    /** Runs the same bodies through both engines. */
-    static boolean enginesAgree() {
-        int n = 1000;
-        ByteBuffer in = Engine.buffer(n * Engine.INPUT);
-        ByteBuffer rust = Engine.buffer(n * Engine.OUTPUT), java = Engine.buffer(n * Engine.OUTPUT);
-        for (int i = 0; i < n * Engine.INPUT; i++) in.putFloat(i * 4, (i * 37 % 101) / 25f);
-        if (NativeEngine.step(in, rust, n) != n) return false;
-        JavaEngine.step(in, java, n);
-        for (int i = 0; i < n * Engine.OUTPUT; i++) {
-            float a = rust.getFloat(i * 4), b = java.getFloat(i * 4);
-            if (Math.abs(a - b) > Math.abs(b) * 1e-5f) return false;
-        }
+    /** One body with numbers worked out by hand: mass w*w*h*108, speed 20 ticks a second. */
+    static boolean computes() {
+        ByteBuffer in = Engine.buffer(Engine.INPUT), out = Engine.buffer(Engine.OUTPUT);
+        in.asFloatBuffer().put(new float[] {0.6f, 1.8f, 0.1f, 0, 0});
+        if (!Engine.step(in, out, 1)) return false;
+        boolean right = Math.abs(out.getFloat(0) - 69.984f) < 0.001f && Math.abs(out.getFloat(4) - 2) < 0.001f && Math.abs(out.getFloat(8) - 139.968f) < 0.002f;
         // A buffer that is too small must be refused, not written past.
-        return NativeEngine.step(in, Engine.buffer(1), n) < 0;
+        return right && NativeEngine.step(in, Engine.buffer(1), 1) < 0;
     }
 
     private static void step(String name, boolean passed, String detail) {

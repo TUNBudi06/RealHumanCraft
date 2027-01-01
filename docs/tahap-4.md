@@ -61,5 +61,5 @@ Arteri paha robek total menurut tes: pingsan setelah 108 detik dan mati setelah 
 - **Luka di kulit** masuk tahap 5. Ujung anggota tubuh yang putus masih polos, dan potongannya belum jatuh ke tanah (tahap 10).
 - **Siku dan lutut** belum menekuk di animasi, jadi berlutut dan duduk memakai kaki lurus.
 - Belum dites dengan dua pemain di server dedicated. Itu butuh persetujuanmu atas EULA Minecraft.
-- Fokusnya Linux dulu sesuai permintaanmu. Di Windows dan macOS, mod sementara memakai cadangan Java: darah dan mati pelan tetap ada, tapi organ tidak ikut dihitung.
+- Fokusnya Linux dulu sesuai permintaanmu. Di Windows dan macOS mod belum berjalan (cadangan Java dihapus di K3 irisan 12).
 - Semua angka tubuh adalah perkiraan untuk permainan, bukan data medis.

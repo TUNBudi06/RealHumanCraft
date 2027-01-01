@@ -45,7 +45,7 @@ enum Cost {
                 c.spent = 0;
                 c.micros = 0;
             }
-            if (Engine.isRust()) NativeEngine.budgetReset(ordinal());
+            NativeEngine.budgetReset(ordinal());
         }
 
         /**
@@ -74,8 +74,16 @@ enum Cost {
             }
             pictures = ticks = 0;
             int room = 1 + costs().size();
-            int written = DeviceConfig.ADAPTIVE.get() && Engine.Part.BUDGET.ready() ? NativeEngine.budgetTick(ordinal(), in, at, out, room) : 0;
-            if (written < 0) Engine.Part.BUDGET.failed(written);
+            int written = 0;
+            if (DeviceConfig.ADAPTIVE.get()) {
+                // Without an answer the detail stays as it is.
+                if (!Engine.Part.BUDGET.ready()) return;
+                written = NativeEngine.budgetTick(ordinal(), in, at, out, room);
+                if (written < 0) {
+                    Engine.Part.BUDGET.failed(written);
+                    return;
+                }
+            }
             level = written == room ? (int) out.getFloat(0) : floor;
             for (int i = 0; i < room - 1; i++) {
                 var c = costs().get(i);

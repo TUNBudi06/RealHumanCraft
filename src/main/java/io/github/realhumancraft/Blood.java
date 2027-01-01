@@ -123,7 +123,7 @@ public final class Blood {
         COLORS.clear();
         HITS.clear();
         falling = List.of();
-        if (Engine.Part.BLOOD.ready()) NativeEngine.bloodClear();
+        NativeEngine.bloodClear();
     }
 
     // --- Where wounds are -----------------------------------------------------------
@@ -210,8 +210,9 @@ public final class Blood {
     static void tick(Minecraft mc) {
         long start = System.nanoTime();
         float much = ClientConfig.BLOOD.get() / 100f;
-        if (much == 0 || !Engine.Part.BLOOD.ready()) {
-            for (var s : SPLASHES) if (much > 0) dust(mc.level, s);
+        // Resting: drops, stains and new splashes wait.
+        if (much > 0 && !Engine.Part.BLOOD.ready()) return;
+        if (much == 0) {
             STAINS.clear();
             SPLASHES.clear();
             HITS.clear();
@@ -242,8 +243,6 @@ public final class Blood {
         }
         input.addAll(HITS);
         input.set(5, weather(mc.level, input));
-        SPLASHES.clear();
-        HITS.clear();
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
         int written = NativeEngine.bloodTick(in, input.size(), OUT, ROOM);
@@ -251,6 +250,8 @@ public final class Blood {
             Engine.Part.BLOOD.failed(written);
             return;
         }
+        SPLASHES.clear();
+        HITS.clear();
         float[] result = new float[written];
         OUT.asFloatBuffer().get(result);
         int at = 1 + (drops = (int) result[0]) * DROP;
@@ -454,7 +455,7 @@ public final class Blood {
         return Mth.clamp((int) (x * 255), 0, 255);
     }
 
-    /** Without Rust: Minecraft's own particles. */
+    /** The mist of much blood at once, from Minecraft's own particles. */
     private static void dust(Level level, Splash s) {
         var stuff = new DustParticleOptions(new Vector3f((s.color() >> 16 & 255) / 255f, (s.color() >> 8 & 255) / 255f, (s.color() & 255) / 255f), 1);
         for (int i = 0; i < Math.min(12, 2 + s.volume()); i++) level.addParticle(stuff, s.at().x, s.at().y, s.at().z, s.way().x / 20, s.way().y / 20, s.way().z / 20);

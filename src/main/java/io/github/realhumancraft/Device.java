@@ -35,15 +35,21 @@ final class Device {
     /** The profile, or null while there is none. */
     static volatile JsonObject profile;
     private static boolean opened;
+    private static Facts last;
 
     static Facts facts() {
         ByteBuffer out = Engine.buffer(ROOM);
-        if (!Engine.Part.BUDGET.ready() || NativeEngine.device(out, ROOM) != 7) return new Facts(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().availableProcessors(), 0, Float.NaN, Float.NaN, Float.NaN, 0);
-        return new Facts((int) out.getFloat(0), (int) out.getFloat(4), (int) out.getFloat(8), out.getFloat(12), out.getFloat(16), out.getFloat(20), out.getFloat(24));
+        if (Engine.Part.BUDGET.ready()) {
+            int got = NativeEngine.device(out, ROOM);
+            if (got == 7) return last = new Facts((int) out.getFloat(0), (int) out.getFloat(4), (int) out.getFloat(8), out.getFloat(12), out.getFloat(16), out.getFloat(20), out.getFloat(24));
+            Engine.Part.BUDGET.failed(got);
+        }
+        // What it said last; before that, only what can't be missing.
+        return last != null ? last : new Facts(Runtime.getRuntime().availableProcessors(), Runtime.getRuntime().availableProcessors(), 0, Float.NaN, Float.NaN, Float.NaN, 0);
     }
 
     static String vectors() {
-        return Engine.isRust() ? NativeEngine.vectors() : "-";
+        return NativeEngine.vectors();
     }
 
     /** Looks at what changes all the time, at most once a second. */
@@ -85,7 +91,7 @@ final class Device {
 
     /** The first time on this computer, or after it changed: measures beside the game, then chooses the preset. */
     static void ready() {
-        if (opened || !Engine.isRust()) return;
+        if (opened) return;
         opened = true;
         try {
             if (Files.exists(file())) profile = JsonParser.parseString(Files.readString(file())).getAsJsonObject();
@@ -149,7 +155,7 @@ final class Device {
         lines.add(Component.translatable("realhumancraft.device.processor", f.cores, f.threads, f.workers, vectors(), before < 0 ? "?" : String.format(Locale.ROOT, "%.1f", inUse), Float.isNaN(f.heat) ? "?" : Math.round(f.heat)));
         var java = Runtime.getRuntime();
         lines.add(Component.translatable("realhumancraft.device.memory", (java.totalMemory() - java.freeMemory()) >> 20, java.maxMemory() >> 20,
-                Engine.isRust() ? NativeEngine.memory(0) >> 10 : 0, Math.round(requests), Float.isNaN(f.free) ? "?" : Math.round(f.free)));
+                NativeEngine.memory(0) >> 10, Math.round(requests), Float.isNaN(f.free) ? "?" : Math.round(f.free)));
         return lines;
     }
 

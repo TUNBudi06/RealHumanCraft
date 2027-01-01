@@ -43,9 +43,9 @@ public final class Health {
         return false;
     }
 
-    /** Whether the body decides about life and death. Without Rust Minecraft does, so mobs stay mortal. */
+    /** Whether the body decides about life and death. */
     static boolean decides(LivingEntity entity) {
-        return Engine.bodies() && hasBody(entity);
+        return hasBody(entity);
     }
 
     /** How much of a body still works, 1 whole. */

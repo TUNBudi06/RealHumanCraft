@@ -42,6 +42,8 @@ public final class RustAiWither {
 
     /** It stays Rust's: what is held for it starts over, and Rust is asked again on a later tick. */
     private static void failed(Mob mob, Wither mind, RuntimeException e) {
+        // Rust is only resting: everything waits as it is.
+        if (e instanceof Engine.Waits) return;
         mind.seen = mind.struck = mind.unseen = 0;
         mind.attack = -1;
         if (mind.logged) return;

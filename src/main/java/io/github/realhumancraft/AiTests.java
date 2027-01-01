@@ -334,6 +334,32 @@ public final class AiTests {
         });
     }
 
+    /** It stays Rust's through a failure of its thinking, and goes on afterwards. Alone: a resting part rests for every test. */
+    @GameTest(template = "empty", batch = "amindthatfails", timeoutTicks = 1600)
+    public static void aMobWhoseThinkingFailsStaysRustsAndGoesOn(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var husk = arena.husk(test);
+        var goal = arena.at(10, 0, 0);
+        boolean[] failed = {false}, passed = {false};
+        arena.run(test, tick -> {
+            if (tick < 3) return false;
+            if (tick == 5) {
+                NativeEngine.panicNext(Engine.Part.MIND.ordinal());
+                RustAi.fail(husk, "on purpose");
+            }
+            onlyRust(test, husk);
+            failed[0] |= !Engine.Part.MIND.ready();
+            // Test servers tick far faster than the clock the rest goes by, so it is cut short.
+            if (failed[0] && tick == 12) Engine.Part.MIND.rest(0);
+            RustAi.go(husk, goal);
+            passed[0] = husk.position().distanceTo(goal) < 1.4;
+            return passed[0] || tick >= ARRIVES + 100;
+        }, () -> {
+            test.assertTrue(failed[0] && passed[0], "failed " + failed[0] + " at " + husk.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(husk));
+            test.succeed();
+        });
+    }
+
     /** By command to the game's own and back at once, with the same target and wounds; then it goes on and strikes. */
     @GameTest(template = "empty", batch = "theswitchkeepstargetandwounds", timeoutTicks = 1600)
     public static void theSwitchKeepsTargetAndWounds(GameTestHelper test) {

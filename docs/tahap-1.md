@@ -4,7 +4,7 @@
 
 - Library Rust dibuat otomatis saat build, dibundel di jar, lalu dimuat saat game mulai.
 - Tiap tick, semua makhluk hidup dikirim ke Rust dalam satu panggilan. Hasilnya berat, kecepatan, dan momentum. Angka ini jadi bahan solver ragdoll di tahap 2.
-- Kalau library Rust hilang, rusak, atau error, mod pindah ke hitungan Java dan game tetap jalan.
+- Kalau library Rust hilang, rusak, atau error, dulu mod pindah ke hitungan Java. Sejak K3 irisan 12 cadangan itu dihapus; lihat `docs/arsitektur-rust.md`.
 - Belum ada kondisi tubuh atau gerakan baru, jadi tahap ini tidak membutuhkan animasi.
 
 ## Cara ngetes
@@ -18,9 +18,7 @@
 | Perintah | Yang harus terjadi |
 |---|---|
 | `/bodysim status` | Mesin yang dipakai, jumlah tubuh, waktu hitung, waktu tick |
-| `/bodysim bench` | Perbandingan kecepatan Rust dan Java |
-| `/bodysim engine java` | Panel berubah jadi "Java (cadangan)", angka tetap sama |
-| `/bodysim engine rust` | Kembali ke Rust |
+| `/bodysim bench` | Kecepatan Rust |
 
 ## Server multiplayer lokal (belum dites)
 
@@ -53,5 +51,5 @@ Untuk satu tubuh, biaya memanggil Rust lebih besar dari hitungannya. Karena itu 
 
 ## Batasan
 
-- Jar baru berisi library Linux x64. Di Windows dan macOS mod memakai cadangan Java sampai library-nya dibuat.
+- Jar baru berisi library Linux x64. Di Windows dan macOS mod belum berjalan sampai library-nya dibuat.
 - Pilihan iGPU/dGPU/CPU masuk tahap 2, bersama hitungan pertama yang layak dipindah ke GPU.

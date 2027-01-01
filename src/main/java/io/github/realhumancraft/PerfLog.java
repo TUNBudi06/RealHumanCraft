@@ -245,7 +245,7 @@ final class PerfLog {
         var model = cpu == null ? "unknown" : cpu.lines().filter(l -> l.startsWith("model name")).map(l -> l.substring(l.indexOf(':') + 2)).findFirst().orElse("unknown");
         var text = new StringBuilder("Real Human Craft performance log, " + LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS) + "\n");
         text.append("CPU: ").append(model).append(", ").append(f.cores()).append(" cores, ").append(f.threads()).append(" threads, ").append(f.workers()).append(" workers, ").append(Device.vectors())
-                .append("\nkernel: ").append(read("/proc/sys/kernel/osrelease")).append(", engine: ").append(Engine.isRust() ? "Rust" : "Java fallback")
+                .append("\nkernel: ").append(read("/proc/sys/kernel/osrelease")).append(", engine: Rust")
                 .append(", graphics backends: wgpu on Vulkan, CUDA where an NVIDIA driver has it\n");
         for (var card : graphics()) text.append("GPU ").append(card.getFileName()).append(": vendor ").append(read(card + "/device/vendor")).append(", driver ").append(driver(card)).append('\n');
         var nvidia = read("/proc/driver/nvidia/version");
@@ -362,7 +362,7 @@ final class PerfLog {
             }
         }
         long buffers = ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class).stream().filter(b -> b.getName().equals("direct")).mapToLong(BufferPoolMXBean::getMemoryUsed).sum();
-        lines.add("memory: Rust " + (Engine.isRust() ? num(NativeEngine.memory(0) / 1048576.0) + " MB" : "unknown") + ", direct buffers of the whole game " + num(buffers / 1048576.0)
+        lines.add("memory: Rust " + num(NativeEngine.memory(0) / 1048576.0) + " MB" + ", direct buffers of the whole game " + num(buffers / 1048576.0)
                 + " MB, wounds of " + woundBodies + " bodies " + num(woundBytes / 1024) + " KB, video memory " + num(video) + " MB");
 
         var jobs = new StringBuilder();
@@ -451,7 +451,7 @@ final class PerfLog {
         synchronized (CARDS) {
             CARDS.forEach((n, c) -> lines.add(text("record.gpu", c.name, num(Math.max(0, c.worked - from.cards.getOrDefault(n, 0.0)) * 1000), num(c.megabytes))));
         }
-        lines.add(text("record.memory", num(Engine.isRust() ? NativeEngine.memory(0) / 1048576.0 : 0), num(woundBytes / 1024), woundBodies));
+        lines.add(text("record.memory", num(NativeEngine.memory(0) / 1048576.0), num(woundBytes / 1024), woundBodies));
         return lines;
     }
 

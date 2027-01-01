@@ -43,7 +43,7 @@ import net.minecraft.world.item.ProjectileItem;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.loading.FMLEnvironment;
 
-/** /bodysim status | costs | bench | engine rust | engine java | ragdoll &lt;mob&gt; | corpses clear | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
+/** /bodysim status | costs | bench | ragdoll &lt;mob&gt; | corpses clear | hit &lt;part&gt; &lt;kind&gt; &lt;damage&gt; | body | heal | bleed &lt;part or organ&gt;
  * | amputate &lt;part&gt; | stabilize | revive &lt;player&gt; | faint | set &lt;vital&gt; &lt;percent&gt; | pass &lt;seconds&gt;
  * | ai debug | ai &lt;mob&gt; rust|vanilla | record | devices | export | net | memory | data [clean] | embed &lt;arrow&gt; &lt;part&gt; | poison &lt;kind&gt; | infect &lt;part&gt; | clean | panic [part]. The client adds /bodysim gpu and device. */
 final class BodySimCommand {
@@ -143,16 +143,13 @@ final class BodySimCommand {
                 .then(literal("memory").executes(c -> memory(c.getSource())))
                 .then(literal("panic").executes(c -> panic(c, "vitals")).then(argument("part", StringArgumentType.word())
                         .suggests((c, b) -> SharedSuggestionProvider.suggest(Arrays.stream(Engine.Part.values()).map(p -> p.name().toLowerCase(Locale.ROOT)), b))
-                        .executes(c -> panic(c, StringArgumentType.getString(c, "part")))))
-                .then(literal("engine")
-                        .then(literal("rust").executes(c -> engine(c.getSource(), true)))
-                        .then(literal("java").executes(c -> engine(c.getSource(), false)))));
+                        .executes(c -> panic(c, StringArgumentType.getString(c, "part"))))));
     }
 
     /** Makes Rust fail on purpose, to see that the game goes on. */
     private static int panic(CommandContext<CommandSourceStack> c, String name) {
         for (var part : Engine.Part.values()) {
-            if (!part.name().equalsIgnoreCase(name) || !Engine.isRust()) continue;
+            if (!part.name().equalsIgnoreCase(name)) continue;
             NativeEngine.panicNext(part.ordinal());
             say(c.getSource(), "panic", part.title());
             return 1;
@@ -163,7 +160,6 @@ final class BodySimCommand {
 
     private static int status(CommandSourceStack source) {
         say(source, "status.engine", engineName(), NativeEngine.PLATFORM);
-        if (!Engine.error().isEmpty()) say(source, "status.error", Engine.error());
         say(source, "status.batch", BodyBatch.SERVER.count(), num(BodyBatch.SERVER.micros()));
         say(source, "status.tick", num(source.getServer().getAverageTickTimeNanos() / 1e6));
         if (Injuries.micros > 0) say(source, "status.hit", num(Injuries.micros));
@@ -214,9 +210,9 @@ final class BodySimCommand {
         double mb = 1 << 20;
         var java = Runtime.getRuntime();
         say(source, "memory.java", num((java.totalMemory() - java.freeMemory()) / mb), num(java.maxMemory() / mb));
-        if (Engine.isRust()) say(source, "memory.rust", num(NativeEngine.memory(0) / mb), num(NativeEngine.memory(1) / mb));
+        say(source, "memory.rust", num(NativeEngine.memory(0) / mb), num(NativeEngine.memory(1) / mb));
         say(source, "memory.bodies", Vitals.wounded().size(), num(Vitals.memory() / 1024.0), ServerConfig.BODY_MEMORY.get());
-        say(source, "memory.cache", num(Engine.isRust() ? NativeEngine.memory(2) / 1024.0 : 0), Anatomy.FILES.inUse(), Anatomy.count());
+        say(source, "memory.cache", num(NativeEngine.memory(2) / 1024.0), Anatomy.FILES.inUse(), Anatomy.count());
         return 1;
     }
 
@@ -492,31 +488,17 @@ final class BodySimCommand {
         return 1;
     }
 
-    private static int engine(CommandSourceStack source, boolean rust) {
-        if (!Engine.select(rust)) {
-            source.sendFailure(Component.translatable("realhumancraft.status.error", Engine.error()));
-            return 0;
-        }
-        say(source, "status.engine", engineName(), NativeEngine.PLATFORM);
-        return 1;
-    }
-
     private static int bench(CommandSourceStack source) {
-        boolean wasRust = Engine.isRust();
         for (int bodies : new int[] {1, 100, 10_000}) {
             ByteBuffer in = Engine.buffer(bodies * Engine.INPUT), out = Engine.buffer(bodies * Engine.OUTPUT);
             for (int i = 0; i < bodies * Engine.INPUT; i++) in.putFloat(i * 4, 0.5f + i % 7);
-            String java = num(time(false, in, out, bodies));
-            String rust = wasRust ? num(time(true, in, out, bodies)) : "-";
-            say(source, "bench", bodies, rust, java);
+            say(source, "bench", bodies, num(time(in, out, bodies)));
         }
-        Engine.select(wasRust);
         return 1;
     }
 
     /** Average microseconds per batch, after a warm-up. */
-    private static double time(boolean rust, ByteBuffer in, ByteBuffer out, int bodies) {
-        Engine.select(rust);
+    private static double time(ByteBuffer in, ByteBuffer out, int bodies) {
         int runs = Math.max(20, 200_000 / bodies);
         for (int i = 0; i < runs; i++) Engine.step(in, out, bodies);
         long start = System.nanoTime();
@@ -525,7 +507,7 @@ final class BodySimCommand {
     }
 
     static Component engineName() {
-        return Component.translatable("realhumancraft.engine." + (Engine.isRust() ? "rust" : "java"));
+        return Component.translatable("realhumancraft.engine.rust");
     }
 
     static String num(double value) {

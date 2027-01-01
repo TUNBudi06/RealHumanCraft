@@ -85,7 +85,7 @@ public final class Skin {
         var grafts = Grafts.of(player);
         if (picture == null) {
             boolean clean = grafts.isEmpty() && marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
-            if (clean || !Engine.Part.SKIN.ready() && grafts.isEmpty()) return null;
+            if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
         int now = player.tickCount;
@@ -93,7 +93,8 @@ public final class Skin {
         picture.owner = player;
         // From far away nobody sees that a wound changed a second ago.
         int every = ClientConfig.skinTicks() * (player.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) > FAR * FAR ? 4 : 1);
-        if (Math.abs(now - picture.when) < every) return picture;
+        // Resting: the last picture stays.
+        if (Math.abs(now - picture.when) < every || !Engine.Part.SKIN.ready()) return picture;
         boolean turned = false;
         for (int i = 0; i < 6; i++) turned |= picture.pulls[i].dot(picture.painted[i]) < 0.95f;
         if (picture.state != state || picture.marks != marks || picture.grafts != grafts || turned && Vitals.bleeding(player)) {
@@ -102,11 +103,6 @@ public final class Skin {
             picture.marks = marks;
             picture.grafts = grafts;
             picture.base = grafts.isEmpty() ? null : donated(grafts, of(player).model() == PlayerSkin.Model.SLIM);
-            // Without Rust there are no wounds to paint, only the new limb.
-            if (!Engine.Part.SKIN.ready()) {
-                show(picture, null);
-                return picture;
-            }
             paint(player, picture, state, marks);
         }
         return picture;
@@ -197,7 +193,10 @@ public final class Skin {
         var game = Ragdolls.game();
         int result = NativeEngine.skinTick(ClientConfig.compute(Cost.SKIN).ordinal(), ClientConfig.SPLIT.get(), game.busy(), game.drawing());
         for (var picture : PICTURES.values()) {
-            if (result < 0) picture.state = null;
+            if (result < 0) {
+                picture.state = null;
+                picture.waiting = false;
+            }
             if (!picture.waiting || result < 0) continue;
             result = NativeEngine.skinTake(picture.number, OUT, SIZE * SIZE);
             if (result != SIZE * SIZE) continue;
