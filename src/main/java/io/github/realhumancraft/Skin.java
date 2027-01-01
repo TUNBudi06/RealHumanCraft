@@ -156,7 +156,7 @@ public final class Skin {
         float blood = Math.min(1, ClientConfig.BLOOD.get() / 100f);
         int tone = tone(player);
         var input = FloatArrayList.of(of(player).model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255,
-                Math.max(pale(state), state.getOrDefault(Rot.ROT, 0f)), Math.max(blue(state), 0.7f * state.getOrDefault(Rot.ROT, 0f)), face(player, state));
+                Math.max(pale(state), state.getOrDefault(Rot.ROT, 0f)), Math.max(blue(state), 0.7f * state.getOrDefault(Rot.ROT, 0f)), face(player, state), state.getOrDefault(Rot.ROT, 0f));
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));

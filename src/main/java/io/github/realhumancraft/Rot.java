@@ -19,6 +19,8 @@ import net.minecraft.world.item.Items;
 final class Rot {
     /** 0 fresh, 1 nothing but bones. */
     static final String ROT = "vital.rot";
+    /** Share of a corpse's time after which it is bare bones; it lies as a skeleton for the rest. */
+    static final float SKELETON = 0.6f;
     /** Ticks between two looks at one corpse. */
     static final int EVERY = 100;
     /** Temperatures of a biome below which nothing rots and above which it goes fast, and how much faster. */

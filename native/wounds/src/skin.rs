@@ -5,7 +5,7 @@ use rhc_core::math::{v, V3};
 /// Pixels along each side; skins have half as many, so a wound can be finer than the skin.
 pub const SIZE: usize = 128;
 const FINE: i32 = 2;
-const HEADER: usize = 8;
+const HEADER: usize = 9;
 const PART: usize = 4;
 const AREA: usize = 11;
 const MARK: usize = 11;
@@ -45,6 +45,8 @@ const PALE: Color = [222.0, 214.0, 208.0];
 const BLUE: Color = [86.0, 92.0, 168.0];
 const TEETH: Color = [232.0, 226.0, 212.0];
 const WATER: Color = [190.0, 222.0, 244.0];
+const BONE: Color = [216.0, 208.0, 184.0];
+const HOLLOW: Color = [26.0, 21.0, 19.0];
 
 /// Colours of a bruise from fresh to nearly gone, and what is left of it when each begins.
 const BRUISE: [(f32, Color); 5] = [
@@ -64,6 +66,8 @@ pub(crate) const AREA_KIND: u32 = 2;
 pub(crate) const HANDS: u32 = 3;
 pub(crate) const WRAP: u32 = 4;
 pub(crate) const STAIN: u32 = 5;
+/// The whole part down to the bone; `size` how far, `seed` the part.
+pub(crate) const BONES: u32 = 6;
 /// In the seed of a mark: the way out of a shot, which is torn.
 const TORN: u32 = 1 << 20;
 /// In the seed of a mark: the clothes over it are torn.
@@ -173,7 +177,7 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
     ((h ^ (h >> 15)) >> 8) as f32 / (1 << 24) as f32
 }
 
-/// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue); per part the pull of the earth in the part's own
+/// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue), pale, blue, face, how far a dead body has rotted; per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
 /// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes, tourniquet, splint (2 a plaster cast, 3 a cracked one);
 /// then per mark: part,
@@ -422,7 +426,56 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
         }
     }
     looks(&mut plan, head[5].clamp(0.0, 1.0), head[6].clamp(0.0, 1.0), head[7] as u32, [head[2], head[3], head[4]]);
+    decay(&mut plan, head[8].clamp(0.0, 1.0));
     Some(plan)
+}
+
+/// A dead body that rots: patches of rot spread over all of it from a third of the way, and from
+/// three fifths the flesh falls away until only the skeleton is left.
+fn decay(plan: &mut Plan, rot: f32) {
+    let rotten = ((rot - 0.3) / 0.4).clamp(0.0, 1.0);
+    let bare = ((rot - 0.6) / 0.35).clamp(0.0, 1.0);
+    for part in 0..PARTS.len() {
+        let height = measures(part, plan.slim)[1] as f32;
+        if rotten > 0.05 {
+            plan.parts[part].push(Stroke { kind: AREA_KIND, x: 0.0, y: height, size: rotten, ..Stroke::default() });
+        }
+        if bare > 0.0 {
+            plan.parts[part].push(Stroke { kind: BONES, seed: part as u32, size: bare, ..Stroke::default() });
+        }
+    }
+}
+
+/// How a bare part looks at a pixel of its strip: bone, a hollow between bones, or nothing there
+/// yet. `part` as in PARTS, `width` and `depth` of the part.
+pub(crate) fn skeleton(part: u32, x: i32, y: i32, width: i32, depth: i32, bare: f32) -> Option<(Color, f32)> {
+    let patch = 0.6 * noise(x / 3, y / 3, 61) + 0.25 * noise(x / 2, y / 2, 62) + 0.15 * noise(x, y, 63);
+    // The flesh goes in patches, the edges of what is left are dark.
+    if patch > bare * 1.15 {
+        return if patch < bare * 1.15 + 0.06 { Some((HOLLOW, 0.6)) } else { None };
+    }
+    let front = x - depth;
+    let on_front = (0..width).contains(&front);
+    let back = x - 2 * depth - width;
+    let gap = match part {
+        // Sockets for the eyes, the hole of the nose, teeth and the gap under the jaw.
+        0 => on_front && ((2..6).contains(&front) && (6..10).contains(&y) || (10..14).contains(&front) && (6..10).contains(&y) || (7..9).contains(&front) && (10..12).contains(&y) || y == 14 || y == 13 && front % 2 == 0),
+        // Ribs with the breastbone between them, the open belly, the spine behind.
+        1 => {
+            let ribs = (4..17).contains(&y) && y % 3 == 0 && !(on_front && (7..9).contains(&front));
+            let belly = (17..20).contains(&y) && (on_front || (0..width).contains(&back)) && !((0..width).contains(&back) && (7..9).contains(&back));
+            let spine = (0..width).contains(&back) && (4..20).contains(&y) && (back == 6 || back == 9);
+            ribs || belly || spine
+        }
+        // Two bones below the elbow and the knee, one above, and the joint between.
+        _ => {
+            let side = x.rem_euclid(width + depth);
+            let middle = width.max(depth) / 2;
+            y == 12 || y > 12 && (side == middle || side == middle - 1)
+        }
+    };
+    let grain = 0.9 + 0.1 * noise(x, y, 64) - 0.12 * noise(x / 4, y / 4, 65);
+    Some(if gap { (HOLLOW, 0.95) } else { (BONE.map(|c| c * grain), 1.0) })
 }
 
 /// What the whole body shows: pale from lost blood, blue from lack of air, and the face. `face`: 1 pain, 2 eyes
@@ -576,6 +629,16 @@ impl Canvas<'_> {
                     }
                 }
             }
+            BONES => {
+                let width = self.around / 2 - self.depth;
+                for y in 0..self.height {
+                    for x in 0..self.around {
+                        if let Some((color, alpha)) = skeleton(s.seed, x, y, width, self.depth, s.size) {
+                            self.blend(x, y, packed(color.map(f32::floor)), alpha);
+                        }
+                    }
+                }
+            }
             _ => {
                 for y in self.height * 7 / 12..self.height {
                     for x in 0..self.around {
@@ -633,7 +696,7 @@ mod tests {
     #[test]
     fn a_pale_or_blue_or_pained_face_shows() {
         let of = |pale, blue, face| {
-            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, pale, blue, face];
+            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, pale, blue, face, 0.0];
             (0..6).for_each(|_| input.extend([0.0, -1.0, 0.0, 1.0]));
             input.push(0.0);
             paint(&plan(&input).unwrap())
@@ -645,8 +708,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_dead_body_rots_down_to_a_skeleton() {
+        let of = |rot| {
+            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, rot];
+            (0..6).for_each(|_| input.extend([0.0, -1.0, 0.0, 1.0]));
+            input.push(0.0);
+            paint(&plan(&input).unwrap())
+        };
+        let bone = |p: &[u32]| p.iter().filter(|c| c.to_le_bytes()[0] > 180 && c.to_le_bytes()[2] > 150).count();
+        let (fresh, green, half, bare) = (of(0.0), of(0.5), of(0.78), of(1.0));
+        assert!(fresh.iter().all(|p| *p == 0));
+        assert!(green.iter().filter(|p| **p != 0).count() > 1000 && bone(&green) == 0, "no rot before the bones");
+        assert!(bone(&half) > 200 && bone(&half) < bone(&bare), "the flesh falls away little by little");
+        // The face of a skull: dark sockets where the eyes were, bone around them.
+        let at = |p: &[u32], x: i32, y: i32| p[((PARTS[0].0[1] * FINE + 16 + y) * SIZE as i32 + PARTS[0].0[0] * FINE + x) as usize].to_le_bytes();
+        let (socket, cheek) = (at(&bare, 16 + 3, 7), at(&bare, 16 + 1, 11));
+        assert!(socket[0] < 60 && cheek[0] > 170, "socket {socket:?} cheek {cheek:?}");
+    }
+
     fn picture(hands: f32, pull: [f32; 3], areas: &[[f32; AREA]], marks: &[[f32; MARK]]) -> Vec<u32> {
-        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0];
+        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, 0.0];
         for _ in 0..PARTS.len() {
             input.extend(pull);
             input.push(1.0);

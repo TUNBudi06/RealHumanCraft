@@ -21,7 +21,7 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | Sesudahnya | Rombak tali dan borgol | selesai (tahanan 2471-2480 belum) | `tali-dan-borgol.md` |
 | Sesudahnya | Pertarungan jarak dekat 2461-2469 | selesai, kecuali AI yang memutar ke belakang (2469) | `pertarungan-jarak-dekat.md` |
 | Sesudahnya | Gentayangan lengkap (2451-2460, peluang hidup, defibrilator) | selesai kecuali penolong NPC dan 2453 | `respawn-dan-gentayangan.md` |
-| Sesudahnya | Cek mayat membusuk sampai tulang | antre | |
+| Sesudahnya | Mayat membusuk sampai jadi kerangka | selesai | `mayat-membusuk.md` |
 | Sesudahnya | Ambil barang ala PUBG | antre | `prompt-lanjutan-10.md` |
 
 Semua yang "selesai" lolos `./gradlew build` (termasuk `cargo test` dan `animationTest`) dan `./gradlew runGameTestServer`, tapi belum dicek di game dengan mata kecuali yang disebut di file rinciannya.

@@ -517,7 +517,7 @@ final class Fallen {
 
     private void describe(FloatArrayList input, Vec3 common, List<LivingEntity> walking, boolean crowded) {
         if (!body.isAlive() && age % 20 == 0) stiffen();
-        if (!body.isAlive() && age % Rot.EVERY == 0 && !(body instanceof Player)) Rot.tick(body, (Pieces.is(body) ? ServerConfig.PIECE_MINUTES : ServerConfig.CORPSE_MINUTES).get() * 0.95f);
+        if (!body.isAlive() && age % Rot.EVERY == 0 && !(body instanceof Player)) Rot.tick(body, (Pieces.is(body) ? ServerConfig.PIECE_MINUTES : ServerConfig.CORPSE_MINUTES).get() * Rot.SKELETON);
         orders.look(body, how, acting++, this::bodyOf);
         var hold = Carry.of(body);
         if (hold != null) hold.grip(orders, origin, this::bodyOf);

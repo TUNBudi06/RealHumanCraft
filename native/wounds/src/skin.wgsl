@@ -24,6 +24,9 @@ const BLOB = 1u;
 const AREA = 2u;
 const WRAP = 4u;
 const STAIN = 5u;
+const BONES = 6u;
+const BONE = vec3f(216.0, 208.0, 184.0);
+const HOLLOW = vec3f(26.0, 21.0, 19.0);
 const CLOTH = vec3f(226.0, 219.0, 203.0);
 const FOLD = vec3f(178.0, 168.0, 148.0);
 const SOAKED = vec3f(116.0, 16.0, 14.0);
@@ -83,6 +86,34 @@ fn stroke(s: Stroke, x: i32, y: i32, around: i32, height: i32) {
         if (y < i32(s.x) || y >= i32(s.y)) { return; }
         let patch_ = 0.55 * noise(x / 5, y / 6, 41u) + 0.3 * noise(x / 2, y / 3, 42u) + 0.15 * noise(x, y, 43u);
         if (patch_ < s.size * 0.8) { blend(DRIED, 0.4 + 0.35 * noise(x, y, 44u)); }
+    } else if (s.kind == BONES) {
+        // As skeleton() in skin.rs.
+        let depth = select(8, 16, s.seed == 0u);
+        let width = around / 2 - depth;
+        let patch_ = 0.6 * noise(x / 3, y / 3, 61u) + 0.25 * noise(x / 2, y / 2, 62u) + 0.15 * noise(x, y, 63u);
+        if (patch_ > s.size * 1.15) {
+            if (patch_ < s.size * 1.15 + 0.06) { blend(HOLLOW, 0.6); }
+            return;
+        }
+        let front = x - depth;
+        let on_front = front >= 0 && front < width;
+        let back = x - 2 * depth - width;
+        let on_back = back >= 0 && back < width;
+        var gap = false;
+        if (s.seed == 0u) {
+            gap = on_front && ((front >= 2 && front < 6 && y >= 6 && y < 10) || (front >= 10 && front < 14 && y >= 6 && y < 10) || (front >= 7 && front < 9 && y >= 10 && y < 12) || y == 14 || (y == 13 && front % 2 == 0));
+        } else if (s.seed == 1u) {
+            let ribs = y >= 4 && y < 17 && y % 3 == 0 && !(on_front && front >= 7 && front < 9);
+            let belly = y >= 17 && y < 20 && (on_front || on_back) && !(on_back && back >= 7 && back < 9);
+            let spine = on_back && y >= 4 && y < 20 && (back == 6 || back == 9);
+            gap = ribs || belly || spine;
+        } else {
+            let side = ((x % (width + depth)) + (width + depth)) % (width + depth);
+            let middle = max(width, depth) / 2;
+            gap = y == 12 || (y > 12 && (side == middle || side == middle - 1));
+        }
+        let grain = 0.9 + 0.1 * noise(x, y, 64u) - 0.12 * noise(x / 4, y / 4, 65u);
+        if (gap) { blend(HOLLOW, 0.95); } else { blend(floor(BONE * grain), 1.0); }
     } else {
         let from_ = height * 7 / 12;
         if (y < from_) { return; }
