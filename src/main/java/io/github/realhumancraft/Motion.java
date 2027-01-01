@@ -94,10 +94,9 @@ public final class Motion {
         var input = NUMBERS;
         input.clear();
         for (var body : bodies) describe(body, input);
-        if (in.capacity() < input.size() * 4) {
-            in = Engine.buffer(input.size() * 2);
-            out = Engine.buffer(input.size() * 2 * OUTPUT / INPUT);
-        }
+        // Each by its own size: with one check for both, 17 people no longer fitted the answer.
+        if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
+        if (out.capacity() < bodies.size() * OUTPUT * 4) out = Engine.buffer(bodies.size() * OUTPUT * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
         int room = bodies.size() * OUTPUT, written = NativeEngine.motionTick(in, input.size(), out, room);
         if (written != room) {
