@@ -86,6 +86,7 @@ Angka di kolom Urutan: di keadaan yang sama, untuk tombol yang sama, yang kecil 
 | Klik kanan dengan barang yang bisa dilempar (tahan) | bidik lemparan | 5 |
 | Klik kanan dengan alat medis | rawat diri sendiri atau yang dibidik (tahan untuk diri sendiri) | 6 |
 | Shift + klik kanan tangan kosong | periksa tubuh | 6 |
+| Klik kanan dengan senter UV | nyalakan atau matikan; dengan baterai di tangan lain: pasang baterai | 7 |
 
 ### Memegang orang (grab)
 

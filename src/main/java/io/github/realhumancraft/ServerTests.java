@@ -74,7 +74,7 @@ public final class ServerTests {
     public static void everyItemIsInOneTab(GameTestHelper test) {
         var params = new net.minecraft.world.item.CreativeModeTab.ItemDisplayParameters(test.getLevel().enabledFeatures(), false, test.getLevel().registryAccess());
         var shown = new java.util.ArrayList<net.minecraft.world.item.Item>();
-        for (String id : new String[] {"items", "furniture", "gear"}) {
+        for (String id : new String[] {"items", "furniture", "gear", "tools"}) {
             var tab = net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.get(Injuries.id(id));
             tab.buildContents(params);
             test.assertTrue(!tab.getDisplayItems().isEmpty(), "empty tab " + id);

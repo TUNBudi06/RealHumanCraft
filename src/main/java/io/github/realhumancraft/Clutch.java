@@ -37,6 +37,8 @@ public final class Clutch {
     private static final class Up {
         String animation;
         float pace, yaw;
+        /** Laid over whatever the body does, as a player's reactions are, instead of taking its place. */
+        boolean overlay;
         long since;
         Vec3 from = Vec3.ZERO;
     }
@@ -72,6 +74,19 @@ public final class Clutch {
         UPS.put(body, up);
     }
 
+    /** A reaction on a mob, laid over its own pose: a stumble, a struggle, hands against a light. */
+    static void react(LivingEntity body, String animation, float pace) {
+        // Getting up is a pose of its own, and is not cut short.
+        if (UPS.get(body) instanceof Up old && !old.overlay) return;
+        var up = new Up();
+        up.animation = animation;
+        up.pace = pace;
+        up.yaw = body.yBodyRot;
+        up.overlay = true;
+        up.since = body.level().getGameTime();
+        UPS.put(body, up);
+    }
+
     private static KeyframeAnimationPlayer frame(LivingEntity body, float partial) {
         var up = UPS.get(body);
         if (up == null || !(PlayerAnimationRegistry.getAnimation(Injuries.id(up.animation)) instanceof KeyframeAnimation data)) return null;
@@ -89,6 +104,11 @@ public final class Clutch {
         return ease((frame.getData().stopTick - frame.getTick()) / SETTLES);
     }
 
+    /** Of a reaction laid over: in quickly, out over a few ticks. */
+    private static float overlaid(KeyframeAnimationPlayer frame) {
+        return Math.min(ease(frame.getTick() / 3f), ease((frame.getData().stopTick - frame.getTick()) / 6f));
+    }
+
     /** The whole body of someone getting up: {@code stand} turns it the way it faces, here blended from how it lay. */
     static void rising(LivingEntity body, PoseStack pose, float yaw, float partial, Consumer<Float> stand) {
         if (body.isSleeping() && body.getBedOrientation() != null) {
@@ -103,7 +123,18 @@ public final class Clutch {
             stand.accept(yaw);
             return;
         }
-        float w = weight(frame);
+        float w = up.overlay ? overlaid(frame) : weight(frame);
+        if (up.overlay) {
+            stand.accept(yaw);
+            var at = frame.get3DTransform("body", TransformType.POSITION, partial, Vec3f.ZERO);
+            var turn = frame.get3DTransform("body", TransformType.ROTATION, partial, Vec3f.ZERO);
+            pose.translate(at.getX() * w, at.getY() * w + 0.7, at.getZ() * w);
+            pose.mulPose(Axis.ZP.rotation(turn.getZ() * w));
+            pose.mulPose(Axis.YP.rotation(turn.getY() * w));
+            pose.mulPose(Axis.XP.rotation(turn.getX() * w));
+            pose.translate(0, -0.7, 0);
+            return;
+        }
         if (up.from != Vec3.ZERO) {
             var off = up.from.subtract(body.getPosition(partial)).scale(1 - ease((frame.getTick() + partial) / MOVES));
             pose.translate(off.x, off.y, off.z);
@@ -124,7 +155,11 @@ public final class Clutch {
         if (!(model instanceof HumanoidModel<?> m) || PartPoser.drawingRagdoll() || !body.isAlive() || Vitals.down(body)) return;
         float now = body.level().getGameTime() + partial;
         var frame = frame(body, partial);
-        if (frame != null && !body.isSleeping()) keyed(frame, m, partial);
+        var up = UPS.get(body);
+        if (frame != null && !body.isSleeping()) {
+            if (up != null && up.overlay) added(frame, m, partial);
+            else keyed(frame, m, partial);
+        }
         var own = GRIPS.get(body.getId());
         if (own != null && body.level().getEntity(own.victim) instanceof LivingEntity victim) holds(body, victim, own, m, now);
         for (var grip : GRIPS.values()) if (grip.victim == body.getId()) held(body, grip, m, now);
@@ -148,6 +183,21 @@ public final class Clutch {
             var turn = frame.get3DTransform(names[i], TransformType.ROTATION, partial, new Vec3f(part.xRot, part.yRot, part.zRot));
             turn(part, w, turn.getX(), turn.getY(), turn.getZ());
             if (i > 1) PartPoser.bend(part, Mth.lerp(w, PartPoser.bendOf(part), frame.get3DTransform(names[i], TransformType.BEND, partial, Vec3f.ZERO).getY()));
+        }
+    }
+
+    /** Each part turned further by as much as the reaction turns it, as a player's reactions are added on. */
+    private static void added(KeyframeAnimationPlayer frame, HumanoidModel<?> m, float partial) {
+        float w = overlaid(frame);
+        var names = new String[] {"head", "torso", "rightArm", "leftArm", "rightLeg", "leftLeg"};
+        var parts = new ModelPart[] {m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg};
+        for (int i = 0; i < parts.length; i++) {
+            var part = parts[i];
+            var turn = frame.get3DTransform(names[i], TransformType.ROTATION, partial, Vec3f.ZERO);
+            part.xRot += turn.getX() * w;
+            part.yRot += turn.getY() * w;
+            part.zRot += turn.getZ() * w;
+            if (i > 1) PartPoser.bend(part, PartPoser.bendOf(part) + w * frame.get3DTransform(names[i], TransformType.BEND, partial, Vec3f.ZERO).getY());
         }
     }
 

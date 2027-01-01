@@ -249,6 +249,7 @@ public final class RealHumanCraftClient {
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Keys.tick(mc);
         GrabWheel.tick(mc);
+        UvLightView.tick(mc);
         FightingView.tick(mc);
         HandsView.tick(mc);
         BodyScreen.hold(mc);

@@ -868,5 +868,13 @@
   "realhumancraft.wheel.throw": "Lempar",
   "realhumancraft.wheel.help": "Lepas %1$s atau tekan %2$s: lakukan · %3$s atau Esc: batal · tekan sebentar %1$s: lepaskan",
   "realhumancraft.configuration.zombiesBurnInSun": "Zombie terbakar matahari",
-  "realhumancraft.configuration.zombiesSunBlind": "Matahari membutakan zombie"
+  "realhumancraft.configuration.zombiesSunBlind": "Matahari membutakan zombie",
+  "item.realhumancraft.uv_flashlight": "Senter UV",
+  "item.realhumancraft.uv_flashlight.help": "%1$s untuk menyalakan dan mematikan. Zombie yang tersorot jadi buta, menutup muka, dan mundur. Dengan baterai di tangan lain, %1$s memasang baterainya. Bisa rusak kalau jatuh keras",
+  "item.realhumancraft.uv_battery": "Baterai Senter UV",
+  "item.realhumancraft.uv_battery.help": "Empat puluh menit cahaya untuk senter UV: pegang di tangan lain lalu pakai senternya",
+  "realhumancraft.uv.battery": "Baterai: %s%%",
+  "realhumancraft.uv.on": "Menyala",
+  "realhumancraft.hint.lamp": "Nyalakan atau matikan, pasang baterai dari tangan lain",
+  "itemGroup.realhumancraft.tools": "RealHumanCraft: alat"
 }

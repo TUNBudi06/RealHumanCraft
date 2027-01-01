@@ -868,5 +868,13 @@
   "realhumancraft.wheel.throw": "Throw",
   "realhumancraft.wheel.help": "Release %1$s or press %2$s: do it · %3$s or Esc: cancel · tap %1$s: let go",
   "realhumancraft.configuration.zombiesBurnInSun": "Zombies burn in the sun",
-  "realhumancraft.configuration.zombiesSunBlind": "Sun dazzles zombies blind"
+  "realhumancraft.configuration.zombiesSunBlind": "Sun dazzles zombies blind",
+  "item.realhumancraft.uv_flashlight": "UV Flashlight",
+  "item.realhumancraft.uv_flashlight.help": "%1$s to turn it on and off. Zombies in its beam are dazzled blind, cover their faces and back away. With a battery in the other hand, %1$s puts it in. A hard fall can break it",
+  "item.realhumancraft.uv_battery": "UV Flashlight Battery",
+  "item.realhumancraft.uv_battery.help": "Forty minutes of light for a UV flashlight: hold it in the other hand and use the flashlight",
+  "realhumancraft.uv.battery": "Battery: %s%%",
+  "realhumancraft.uv.on": "On",
+  "realhumancraft.hint.lamp": "Light on or off, battery in from the other hand",
+  "itemGroup.realhumancraft.tools": "RealHumanCraft: tools"
 }

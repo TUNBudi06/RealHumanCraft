@@ -34,6 +34,13 @@ pub const BLIND: f32 = 0.5;
 /// A blind zombie's pace, and its chance each think of stumbling while it walks.
 pub const BLIND_PACE: f32 = 0.5;
 pub const STUMBLES: f32 = 0.05;
+/// Light of a UV lamp or blue fire in the eyes from which a zombie is dazzled: far less than the sun, it is the
+/// colour that hurts. How fast one that is lit backs away, and how far away it heads.
+pub const UV_BLINDS: f32 = 0.3;
+pub const RECOILS: f32 = 0.7;
+pub const BACKS_OFF: f32 = 5.0;
+/// Height of a zombie's eyes over its feet.
+pub const EYES: f32 = 1.6;
 /// Of a smell: how much further it carries downwind at full wind, and how much shorter upwind.
 pub const DOWNWIND: f32 = 1.0;
 pub const UPWIND: f32 = 0.5;

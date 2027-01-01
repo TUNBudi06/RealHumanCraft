@@ -102,6 +102,9 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 | Anggota putus di tangan, terlempar ke belakang (`tear_rip`) | FPP + TPP | tarikan terakhir cabut paksa | 0.68 | ya | 7 | ditulis, dites batas gerak, belum dicek di game |
 | Korban meronta saat dicabut (`torn_strain`): punggung melengkung, kepala ke belakang, menggapai, menendang; anggota yang ditarik meregang keluar dan bergetar | TPP (dan FPP korban) | dicabut paksa sambil sadar | 0.88 | ya | 7 | ditulis, dites batas gerak, belum dicek di game |
 | Zombie buta di matahari tersandung (`stagger`, sedikit terdorong ke samping) | TPP | zombie buta di sinar matahari langsung sambil berjalan | 0.6 | tidak | 6 | dites di server |
+| Zombie menutup muka dan mundur dari cahaya (`zombie_cover_face`) | TPP | tersorot senter UV atau dekat api biru | 1.0 | tidak | 6 | ditulis, dites batas gerak dan di server, belum dicek di game |
+| Zombie meraba-raba saat buta (`zombie_grope`) | TPP | masih silau sesudah cahaya hilang, atau buta di matahari | 1.2 | tidak | 6 | ditulis, dites batas gerak dan di server, belum dicek di game |
+| Memegang senter UV yang menyala: lengan lurus mengikuti arah pandang, sorot ungu tipis dan titik di tempat kena | FPP + TPP | klik kanan senter | terus | tidak | 5 | ditulis, belum dicek di game |
 | Korban meronta saat ditarik | TPP | Tiap tarikan | 0.4 | ya | 7 | memakai reaksi hit_left_arm/hit_right_arm |
 | Zombie berlutut mengerumuni dan menggigit tubuh yang jatuh | TPP | Orang jatuh di antara zombie (feast.rs) | loop selama masih ada | ya | 7 | ditulis, belum dicek di game |
 | Tubuh meronta lalu meringkuk lalu lemas saat dimakan | 3D ragdoll | Sedang dimakan hidup-hidup | sampai lepas atau mati | ya | 7 | ditulis, belum dicek di game |

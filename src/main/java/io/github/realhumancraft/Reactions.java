@@ -36,6 +36,8 @@ import org.joml.Vector3f;
 
 /** Plays the files in assets/realhumancraft/player_animations: on the model others see, and on your own hands and view. */
 public final class Reactions {
+    /** Reactions that mobs show too (Clutch), not only players. */
+    private static final Set<String> ON_MOBS = Set.of("stagger", "torn_strain", "zombie_cover_face", "zombie_grope");
     /** These finish before anything else may start. */
     private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "wake_front", "get_up", "snap", "vomit");
     private static final String BURNING = "burning";
@@ -121,6 +123,8 @@ public final class Reactions {
         if (who instanceof AbstractClientPlayer player) play(player, reaction.animation(), reaction.pace(), reaction.from(), reaction.strength());
         // Others show their hits in other ways.
         else if (who instanceof LivingEntity body && reaction.animation().equals("get_up")) Clutch.getUp(body, reaction.animation(), reaction.pace(), reaction.from());
+        // These are laid over a mob's own pose as they are over a player's.
+        else if (who instanceof LivingEntity body && ON_MOBS.contains(reaction.animation())) Clutch.react(body, reaction.animation(), reaction.pace());
     }
 
     static void play(AbstractClientPlayer player, String name, float pace) {

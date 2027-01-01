@@ -37,7 +37,4 @@ Permintaan di `prompt-lanjutan-10.md` ("Aturan indra zombie") dan 2151 (berlindu
 2. Masuk rumah atau gua: zombie yang mengikuti ke dalam mulai melihatmu lagi beberapa detik kemudian.
 3. Lukai diri sampai berdarah lalu jalan menjauh: zombie di belakangmu mengikuti jejak, lebih cepat menemukanmu dari arah hilir angin.
 
-## Belum
-
-- Senter UV dan obor atau lentera api biru (bagian 6).
-- Animasi meraba-raba dan menutup muka khusus zombie buta (ikut bagian 6 dengan silau UV).
+Senter UV dan api biru (bagian 6) ada di `cahaya-zombie.md`.

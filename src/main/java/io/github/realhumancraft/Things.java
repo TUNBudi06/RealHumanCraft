@@ -293,6 +293,8 @@ final class Things {
         use.accept("watch", WATCH);
         use.accept("digital_watch", DIGITAL);
         use.accept("smartwatch", SMART);
+        use.accept("uv_flashlight", UvLight.LAMP);
+        use.accept("uv_battery", UvLight.BATTERY);
     }
 
     static void register(RegisterEvent e) {
@@ -307,9 +309,11 @@ final class Things {
         // Whatever is not named here is medical, so a new item is never missing.
         var furniture = Set.of("operating_table", "sterilizer", "autoclave", "medical_cooler", "wooden_wheelchair", "iron_wheelchair", "stretcher");
         var gear = Set.of("medical_bag", "leather_medical_bag", "paramedic_bag", "watch", "digital_watch", "smartwatch");
-        tab(e, "items", null, FORCEPS, name -> !furniture.contains(name) && !gear.contains(name));
+        var tools = Set.of("uv_flashlight", "uv_battery");
+        tab(e, "items", null, FORCEPS, name -> !furniture.contains(name) && !gear.contains(name) && !tools.contains(name));
         tab(e, "furniture", "items", OPERATING_TABLE, furniture::contains);
         tab(e, "gear", "furniture", Bags.PARAMEDIC, gear::contains);
+        tab(e, "tools", "gear", UvLight.LAMP, tools::contains);
     }
 
     private static void tab(RegisterEvent e, String id, String after, Item icon, Predicate<String> holds) {

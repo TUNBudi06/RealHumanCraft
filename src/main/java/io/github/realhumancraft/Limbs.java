@@ -165,6 +165,11 @@ public final class Limbs {
     /** All players share one model, so this also puts back what the last one was missing. */
     public static void shorten(PlayerModel<?> model, LivingEntity body) {
         shorten((HumanoidModel<?>) model, body);
+        // What was moved here after the game set the sleeves goes for the sleeves too.
+        model.leftSleeve.copyFrom(model.leftArm);
+        model.rightSleeve.copyFrom(model.rightArm);
+        model.leftPants.copyFrom(model.leftLeg);
+        model.rightPants.copyFrom(model.rightLeg);
         set(leftOf(model.body), true, model.jacket);
         set(leftOf(model.leftArm), true, model.leftSleeve);
         set(leftOf(model.rightArm), true, model.rightSleeve);
@@ -213,6 +218,15 @@ public final class Limbs {
             model.head.y -= 1.8f * neck;
             model.hat.y = model.head.y;
             model.head.zRot += shake * neck;
+        }
+        // A lamp that shines is held out along the look, as one aims it.
+        for (var hand : net.minecraft.world.InteractionHand.values()) {
+            if (!UvLight.on(body.getItemInHand(hand))) continue;
+            boolean right = (hand == net.minecraft.world.InteractionHand.MAIN_HAND) == (body.getMainArm() == HumanoidArm.RIGHT);
+            var aims = right ? model.rightArm : model.leftArm;
+            aims.xRot = model.head.xRot - (float) Math.PI / 2;
+            aims.yRot = model.head.yRot + (right ? -0.1f : 0.1f);
+            aims.zRot = 0;
         }
         // Shaking with much blood gone or in great pain.
         if (body.isAlive() && (state.getOrDefault("vital.blood", 0f) > 0.25f || state.getOrDefault("vital.pain", 0f) > 0.75f)) {

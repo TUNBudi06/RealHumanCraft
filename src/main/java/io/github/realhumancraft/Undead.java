@@ -52,8 +52,13 @@ import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 /** Zombies: Rust decides what each one does, this carries it out, and their bites infect. */
 public final class Undead {
     /** Ticks between two thinks, and how the acts are numbered; must match native/mind/src/zombie.rs. */
-    private static final int EVERY = 5, HEAD = 7, ZOMBIE = 15, TARGET = 7, SCENT = 7, OUT = 9;
-    private static final int WANDER = 0, CHASE = 1, GRAB = 2, BITE = 3, EAT = 5, SHELTER = 6;
+    private static final int EVERY = 5, HEAD = 7, ZOMBIE = 15 + UvLight.LIGHTS * UvLight.LIGHT, TARGET = 7, SCENT = 7, OUT = 10;
+    private static final int WANDER = 0, CHASE = 1, GRAB = 2, BITE = 3, EAT = 5, SHELTER = 6, RECOIL = 7;
+    /** What a zombie's hands last did against the light (zombie.rs: 1 over the face, 2 groping), and when it was shown. */
+    private record Hands(int what, long since) {}
+    private static final Map<Zombie, Hands> HANDS = new WeakHashMap<>();
+    /** Ticks between two showings of the same. */
+    private static final int HANDS_AGAIN = 24;
     /** Dazzled more than this, a zombie sees nothing (BLIND in tuning.rs). */
     static final float BLIND = 0.5f;
     /** How dazzled each zombie was at its last think, whether the sun may burn it, and the shade it last found. */
@@ -121,6 +126,8 @@ public final class Undead {
         STOOD.clear();
         GLARE.clear();
         BURNS.clear();
+        HANDS.clear();
+        UvLight.clear();
         SHADE.clear();
         Smells.clear();
         Paths.HEADING.clear();
@@ -570,6 +577,7 @@ public final class Undead {
         if (out.capacity() < zombies.size() * OUT * 4) out = Engine.buffer(zombies.size() * OUT * 2);
         var f = in.asFloatBuffer();
         var wind = Smells.wind(level);
+        var lights = UvLight.held(targets);
         f.put(zombies.size()).put(targets.size()).put(scents.size()).put(wind[0]).put(wind[1]).put(ServerConfig.SUN_BURNS.get() ? 1 : 0)
                 .put(ServerConfig.SUN_BLINDS.get() ? 1 : 0);
         for (var z : zombies) {
@@ -581,6 +589,7 @@ public final class Undead {
             f.put((float) z.getX()).put((float) z.getY()).put((float) z.getZ()).put(held < 0 ? 0 : hold.thinks).put(held).put(legs ? 1 : 0).put(z.isInWater() ? 1 : 0)
                     .put(level.getBrightness(LightLayer.BLOCK, z.blockPosition())).put(light).put(GLARE.getOrDefault(z, 0f)).put(z.getRandom().nextFloat())
                     .put(shade == null ? 0 : 1).put(shade == null ? 0 : (float) shade.x).put(shade == null ? 0 : (float) shade.y).put(shade == null ? 0 : (float) shade.z);
+            UvLight.near(level, z, lights, now, f);
         }
         for (var t : targets) {
             float bleeds = bleeding(t);
@@ -607,6 +616,7 @@ public final class Undead {
             // Blind, it loses whoever it had in its eyes; only a sound or a smell leads it now.
             if (glare > BLIND && act != GRAB && act != BITE && act != CHASE && z.getTarget() != null) z.setTarget(null);
             if (o.get(at + 7) > 0) stumble(z);
+            hands(z, (int) o.get(at + 9), now);
             carry(zombies.get(i), act, new Vec3(o.get(at + 1), o.get(at + 2), o.get(at + 3)), o.get(at + 4), who < 0 ? null : targets.get(who), dead, now);
         }
     }
@@ -644,6 +654,12 @@ public final class Undead {
             return;
         }
         if (hold != null) hold.victim = null;
+        // A lamp in its face: away from it, whoever it was after.
+        if (act == RECOIL) {
+            z.setTarget(null);
+            Paths.walk(z, goal);
+            return;
+        }
         // Seen, or given away by noise or blood; otherwise it only walks to where it last was.
         // One after somebody behind a door turns only to someone close; see pursue.rs.
         if (act == CHASE && (z.getSensing().hasLineOfSight(target) || target.isSprinting()) && RustAi.mayTurnTo(z, target)) z.setTarget(target);
@@ -695,6 +711,24 @@ public final class Undead {
         }
         SHADE.put(z, new Shade(best, now + SHADE_KEPT));
         return best;
+    }
+
+    /** Hands over the face against a lamp, or groping ahead blind; shown again now and then while it lasts. */
+    private static void hands(Zombie z, int what, long now) {
+        var last = HANDS.get(z);
+        if (what == 0) {
+            HANDS.remove(z);
+            return;
+        }
+        if (last != null && last.what == what && now - last.since < HANDS_AGAIN) return;
+        HANDS.put(z, new Hands(what, now));
+        Net.tellNear(z, new Injuries.Reaction(z.getId(), what == 1 ? "zombie_cover_face" : "zombie_grope", Vitals.pace(z), 0, 1));
+    }
+
+    /** What a zombie's hands do now, for the tests: 0, 1 over the face, 2 groping. */
+    static int hands(Zombie z) {
+        var h = HANDS.get(z);
+        return h == null ? 0 : h.what;
     }
 
     /** A blind step over its own feet. */
