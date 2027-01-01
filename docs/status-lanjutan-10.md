@@ -12,6 +12,7 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | 4 | Penawar bius, antibiotik, audit item medis (2146 sebagian) | selesai | `penawar-bius.md` |
 | 5 | Aturan indra zombie: tidak terbakar, buta di matahari, pulih pelan, bau darah terbawa angin, jejak darah, berlindung (2151, 2155) | selesai | `indra-zombie.md` |
 | 6 | Obor dan lentera api biru, senter UV | selesai | `cahaya-zombie.md` |
+| Animasi | Cabut paksa dengan IK penuh; daftar semua animasi yang terpasang | selesai | `cabut-paksa-anggota.md`, `animasi-terpasang.md` |
 | 7 | Patroli desa, peluang menang sekitar 76% lewat config | belum | |
 | Sesudah 7 | Senjata dua tangan dan rombak animasi senjata (2376) | antre | `prompt-lanjutan-10.md`, `daftar-senjata.md` |
 

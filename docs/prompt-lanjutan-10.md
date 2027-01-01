@@ -527,3 +527,41 @@ Unpicked: 2371-2375, 2377-2380 (kecuali 2376), 2381-2384, 2386, 2388, 2389.
 2408. **Bos bandit berpengawal:** lebih kuat, perlengkapan lebih baik, sulit didekati.
 2409. **Hadiah kepala:** membawa bukti ke kepala desa untuk mendapat imbalan (2139).
 2410. **Markas bisa direbut:** setelah dibersihkan, markas bisa dijadikan pos penjaga desa.
+
+### Peredam dan kewaspadaan NPC (pemilik mod 1 Januari 2027 23:27)
+Tujuan: pemain bisa menembak kawanan bandit diam-diam dengan peredam, dan bandit baru sadar saat melihat temannya mati. Dihitung di AI Rust memakai fisika suara dan sistem indra yang ada.
+1. **Suara tembakan teredam:** peredam memperpendek jarak dengar. Bandit yang agak jauh tidak mendengar; yang dekat mendengar bunyi pelan, tidak mengenalinya sebagai tembakan, hanya menoleh atau bingung.
+2. **Tingkat waspada per NPC:** tenang, curiga, siaga, bertarung. Naik dari yang didengar, dilihat, atau dicium, tanpa langsung tahu posisi pemain.
+3. **Sadar lewat mayat:** melihat teman jatuh, darah, atau mayat membuat curiga atau langsung siaga, tergantung jarak dan apakah kejadiannya terlihat. Teman yang jatuh di belakangnya tidak ketahuan sampai ia menoleh.
+4. **Suara lain tetap terdengar:** tubuh jatuh, teriakan, peluru mengenai logam atau kaca, dan selongsong jatuh bisa memicu curiga.
+5. **Setelah sadar:** bandit berteriak memberi tahu yang lain, mencari perlindungan, dan memperkirakan arah tembakan dari posisi dan luka mayat, bukan langsung tahu posisi pemain.
+6. **Kembali tenang:** kalau lama tidak terjadi apa-apa, yang curiga kembali tenang tapi lebih sering berpatroli.
+Berlaku untuk semua humanoid (villager, penjaga desa, bandit dari kelompok pillager, witch, dan NPC manusia lain), juga mob lain yang punya indra.
+
+### Main senyap: 2411-2413, 2415-2420 (dipilih pemilik mod 1 Januari 2027; 2414 tidak dipilih)
+2411. **Bayangan dan gelap:** berdiri di tempat gelap membuat sulit terlihat; obor di dekat pemain membuat mudah ketahuan (memakai cahaya dinamis yang ada).
+2412. **Rumput tinggi dan semak:** tiarap di rumput tinggi membuat nyaris tak terlihat.
+2413. **Langkah mengikuti permukaan:** memakai fisika suara yang sudah ada (raytrace suara, pantulan, gema, peredaman, lanjutan 1 dan 5) dan suara langkah per permukaan (lanjutan 8): kayu dan kerikil berisik, rumput dan tanah pelan, lari lebih keras dari jalan, jongkok paling pelan. Jarak dengar NPC dihitung dari hasil raytrace itu, jadi dinding dan pintu meredam langkah.
+2415. **Menyembunyikan mayat:** menyeret mayat ke semak atau rumah supaya tidak ditemukan (2196).
+2416. **Melempar batu untuk mengalihkan:** NPC menoleh dan memeriksa arah bunyi.
+2417. **Serangan senyap dari belakang:** mencekik atau memukul kepala sampai pingsan tanpa suara.
+2418. **Anjing penjaga:** lebih peka bau dan suara; gonggongannya membuat semua siaga.
+2419. **Mematikan lampu:** memadamkan obor atau lampu supaya area gelap.
+2420. **Tanda waspada halus:** tanpa tanda seru di atas kepala; hanya gerak kepala dan badan NPC yang menunjukkan ia curiga.
+
+### Kehidupan witch: 2421-2430 (semua dipilih pemilik mod 1 Januari 2027)
+2421. **Pondok witch:** tinggal di rawa atau hutan terpencil, dengan kuali, rak ramuan, dan kebun tanaman aneh.
+2422. **Membuat ramuan sungguhan:** mengumpulkan bahan, mengaduk di kuali; ramuan bisa gagal dan meledak kecil.
+2423. **Dukun desa:** sebagian witch menjual ramuan obat ke warga, menjadi saingan dokter.
+2424. **Dicurigai warga:** warga menyalahkan witch saat ada wabah atau panen gagal.
+2425. **Diusir atau pondoknya dibakar:** warga yang marah bisa menyerang pondok witch.
+2426. **Racun diam-diam:** witch jahat menaruh racun di sumur atau makanan.
+2427. **Penawar racun dari witch:** hanya witch yang tahu penawar racun tertentu.
+2428. **Murid witch:** anak yatim atau orang buangan bisa menjadi murid.
+2429. **Perdagangan gelap ramuan:** ramuan berbahaya dijual ke bandit (pasar gelap 2137).
+2430. **Witch dan zombie:** ramuan tertentu membuat zombie jinak sebentar atau justru lebih ganas.
+
+### Aturan animasi: procedural dan IK penuh (pemilik mod 1 Januari 2027 23:41)
+- Semua animasi memakai IK penuh dan animasi prosedural supaya terlihat realistis, bukan keyframe tetap saja: tangan dikunci ke titik pegang (senjata, gagang pintu, anak tangga, tubuh korban, alat kerja), kaki menapak mengikuti permukaan (foot IK di tangga, lereng, blok tidak rata), kepala dan mata mengikuti target (look-at), tulang belakang dan bahu menyesuaikan (full-body IK), dan gaya fisik (tarikan, dorongan, tabrakan, recoil) disambung ke ragdoll XPBD lewat active ragdoll / blend fisik. Keyframe tetap dipakai sebagai pose dasar dan variasi, lalu IK dan fisika menyesuaikannya dengan dunia.
+- Dimulai dari cabut paksa (full IK), lalu senjata dua tangan, memanjat tangga, membuka pintu, dan seterusnya. Solver IK dan prosedural dihitung di Rust dengan anggaran tick dan LOD (jauh = IK disederhanakan).
+- Daftar semua animasi yang sudah ada di kode dicatat di docs/animasi-terpasang.md sebagai bahan rombak.

@@ -224,6 +224,7 @@ final class Grapple {
         if (hold != null && act.what != TEAR && hold.keeps >= 0) {
             hold.keeps = -1;
             unstretch(hold.held);
+            endPull(hold);
         }
         switch (act.what) {
             case GRAB -> {
@@ -436,8 +437,8 @@ final class Grapple {
     private static final String TEAR_PAIN = "vital.pain";
     /** How far a part being torn is drawn out of its place, 0 to 1, for the model (Limbs): skin and muscle give first. */
     static final String STRETCH = ".stretch";
-    /** The pulls, in turn, so that no two look the same. */
-    private static final String[] PULLS_DONE = {"tear_pull", "tear_twist", "tear_brace"};
+    /** As hold.rs: pull after pull for as long as the act lasts, and letting go. */
+    static final int TORE = 9, TORE_END = 10;
     private static final java.nio.ByteBuffer TEARING = Engine.buffer(14);
 
     /**
@@ -457,6 +458,7 @@ final class Grapple {
         var state = Injuries.of(held);
         if (comes == 0 || comes == 4 || state.containsKey(name + ".lost")) {
             hold.keeps = -1;
+            endPull(hold);
             if (who instanceof ServerPlayer p) p.displayClientMessage(net.minecraft.network.chat.Component.translatable("realhumancraft.tear.cannot"), true);
             return;
         }
@@ -485,11 +487,12 @@ final class Grapple {
         hold.torn = o.get(0);
         boolean off = o.get(1) > 0, kills = o.get(5) > 0;
         boolean left = name.startsWith("left");
-        hold.pulls++;
-        Vitals.react(who, off ? "tear_rip" : PULLS_DONE[hold.pulls % PULLS_DONE.length]);
-        // Whoever is still awake fights it with the whole body; one who is not only jerks.
-        if (fights) Vitals.react(held, "torn_strain", Mth.randomBetween(held.getRandom(), 0.95f, 1.15f));
-        else Vitals.react(held, left ? "hit_left_arm" : "hit_right_arm", Mth.randomBetween(held.getRandom(), 1.1f, 1.4f));
+        // How both bodies go is hold.rs: the hands locked on the part, pull after pull, and the one held fighting it.
+        pulling(hold, name, off ? 0.99f : hold.torn);
+        if (off) {
+            Vitals.react(who, "tear_rip");
+            endPull(hold);
+        } else if (!fights) Vitals.react(held, left ? "hit_left_arm" : "hit_right_arm", Mth.randomBetween(held.getRandom(), 1.1f, 1.4f));
         var joint = joint(held, name);
         var out = joint.subtract(held.position().add(0, joint.y - held.getY(), 0)).normalize();
         sound(held, off ? SoundEvents.SLIME_BLOCK_BREAK : SoundEvents.ARMOR_EQUIP_LEATHER.value(), off ? 1 : 0.6f + 0.5f * hold.torn);
@@ -536,6 +539,31 @@ final class Grapple {
         double side = region.startsWith("left") ? 1 : region.startsWith("right") ? -1 : 0;
         var across = Vec3.directionFromRotation(0, held.yBodyRot - 90).scale(side * held.getBbWidth() * 0.55);
         return held.position().add(across).add(0, h * up, 0);
+    }
+
+    /** The part (1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head) and how far it is torn, as hold.rs reads them. */
+    private static float code(String region, float torn) {
+        int part = region.equals("head") || region.equals("neck") ? 5 : (region.contains("thigh") || region.contains("shin") || region.contains("leg") ? 3 : 1) + (region.startsWith("right") ? 1 : 0);
+        return part + Math.min(0.99f, Math.max(0, torn));
+    }
+
+    /** Both take up the pull, the first time; after that only how far it has torn changes, and the pulls run on. */
+    private static void pulling(Hold hold, String region, float torn) {
+        for (var body : new LivingEntity[] {hold.holder, hold.held}) {
+            var p = Posture.of(body);
+            if (p == null) continue;
+            float dist = code(region, torn);
+            Posture.set(body, p.act() == TORE ? new Posture(p.move(), p.partner(), p.since(), p.act(), p.acts(), p.charge(), dist, p.height())
+                    : new Posture(p.move(), p.partner(), p.since(), TORE, p.acts() + 1, p.charge(), dist, p.height()));
+        }
+    }
+
+    /** The hands let go of the part. */
+    private static void endPull(Hold hold) {
+        for (var body : new LivingEntity[] {hold.holder, hold.held}) {
+            var p = Posture.of(body);
+            if (p != null && p.act() == TORE) Posture.set(body, p.acting(TORE_END));
+        }
     }
 
     /** Whatever was drawn out of its place goes back, the pulling over. */

@@ -101,7 +101,7 @@ def animationTest = tasks.register('animationTest') {
     inputs.dir(dir)
     doLast {
         ['hit_head', 'hit_chest', 'hit_belly', 'hit_left_arm', 'hit_right_arm', 'hit_left_leg', 'hit_right_leg', 'stagger',
-                'hard_fall', 'limb_lost', 'faint', 'get_up', 'kneel', 'hold_wound', 'breathless', 'tear_pull', 'tear_twist', 'tear_brace', 'tear_rip', 'torn_strain', 'zombie_cover_face', 'zombie_grope'].each { name ->
+                'hard_fall', 'limb_lost', 'faint', 'get_up', 'kneel', 'hold_wound', 'breathless', 'tear_rip', 'zombie_cover_face', 'zombie_grope'].each { name ->
             def animation = new groovy.json.JsonSlurper().parse(new File(dir, name + '.json')).animations[name]
             animation.bones.each { bone, channels ->
                 channels.each { channel, track ->

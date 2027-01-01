@@ -37,7 +37,7 @@ import org.joml.Vector3f;
 /** Plays the files in assets/realhumancraft/player_animations: on the model others see, and on your own hands and view. */
 public final class Reactions {
     /** Reactions that mobs show too (Clutch), not only players. */
-    private static final Set<String> ON_MOBS = Set.of("stagger", "torn_strain", "zombie_cover_face", "zombie_grope");
+    private static final Set<String> ON_MOBS = Set.of("stagger", "zombie_cover_face", "zombie_grope");
     /** These finish before anything else may start. */
     private static final Set<String> LOCKED = Set.of("stagger", "hard_fall", "limb_lost", "wake", "wake_front", "get_up", "snap", "vomit");
     private static final String BURNING = "burning";
@@ -54,7 +54,7 @@ public final class Reactions {
     static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "saw_stand", "saw_kneel", "saw_self", "company", "swat", "scratch", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew", "tear_pull", "tear_twist", "tear_brace", "tear_rip", "torn_strain");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "saw_stand", "saw_kneel", "saw_self", "company", "swat", "scratch", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew", "tear_rip");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;

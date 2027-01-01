@@ -34,6 +34,14 @@ const BUTTED_BACK: i32 = 5;
 const PUNCHED: i32 = 6;
 const BUCKED: i32 = 7;
 const STRUCK: i32 = 8;
+/// A pull at a part of whoever is held, to tear it off: `dist` is the part (1 left arm, 2 right arm, 3 left leg, 4
+/// right leg, 5 head) plus how far it has torn, 0 to 1, as the fraction.
+/// Pulls follow one another every PULL ticks for as long as the act lasts; the end of them lets go over a few ticks.
+const TORE: i32 = 9;
+const TORE_END: i32 = 10;
+/// Ticks of one pull, as Grapple.PULLS, and of taking hold and letting go.
+const PULL: f32 = 14.0;
+const TAKES: f32 = 6.0;
 
 /// Up and down again between two times, 0 outside.
 fn pulse(t: f32, from: f32, to: f32) -> f32 {
@@ -388,8 +396,109 @@ pub fn key(class: usize, m: i32, weak: f32, charge: f32, t: f32, dist: f32, heig
         }
         _ => return None,
     };
+    if (act == TORE || act == TORE_END) && acting >= 0.0 && matches!(m, CLINCH | CLINCHED | LOCK | LOCKED) {
+        // The hands take hold, then pull after pull runs on by itself; at the end they let go.
+        let mut pulled = k.clone();
+        let (phase, w) = if act == TORE { (acting % PULL, ramp(acting, 0.0, TAKES)) } else { (PULL - 0.01, 1.0 - ramp(acting, 0.0, TAKES)) };
+        tear(&mut pulled, m, dist, phase, (acting / PULL).floor(), shake(11.0), shake(13.0));
+        if w > 0.0 {
+            k = Key::mix(&k, &pulled, w);
+        }
+    }
     k.drop = k.drop.max(0.0);
     Some(k)
+}
+
+/// Where the part being torn is, in the frame of whoever pulls: the one held by the collar faces them 14 ahead, the
+/// one locked from behind stands 4 ahead and 2.5 to the left, facing away. `out` is how far it is drawn out already.
+fn torn_part(part: i32, facing: bool, out: f32) -> V3 {
+    let (cx, cz) = if facing { (0.0, 14.0) } else { (-2.5, 4.0) };
+    // Their left is our right when they face us.
+    let left = part == 1 || part == 3;
+    let side = if left == facing { 1.0 } else { -1.0 };
+    let at = match part {
+        1 | 2 => v(cx + side * 6.0, 15.0, cz - 1.5),
+        3 | 4 => v(cx + side * 2.5, 7.5, cz - 1.5),
+        _ => v(cx, 27.0, cz - 2.5),
+    };
+    // Drawn out of its place towards the one who pulls, and a little out to the side.
+    at + v(side * 1.5 * out * if part == 5 { 0.0 } else { 1.0 }, 0.0, -3.5 * out)
+}
+
+/// One pull, as the hands, arms, trunk and legs of both must go for it: whoever pulls has both hands locked on the
+/// part wherever it is and hauls back with the whole body, in one of three ways; whoever is pulled at has that limb
+/// drawn out towards them and fights the rest of the body against it. The hands are targets the arm solver reaches.
+fn tear(k: &mut Key, m: i32, dist: f32, acting: f32, pull: f32, s1: f32, s2: f32) {
+    let part = (dist.floor() as i32).clamp(1, 5);
+    let torn = dist.fract().clamp(0.0, 1.0);
+    // Set, haul, and ease off, over one pull.
+    let set = ramp(acting, 0.0, 4.0) * (1.0 - ramp(acting, 4.0, 6.0));
+    let haul = ramp(acting, 4.0, 8.0) * (1.0 - ramp(acting, 10.0, PULL));
+    let out = (0.6 * torn + 0.4 * haul * (0.5 + torn)).min(1.0);
+    // Each pull one of three ways, in turn.
+    let way = (pull as i32).rem_euclid(3);
+    let low = part == 3 || part == 4;
+    match m {
+        CLINCH | LOCK => {
+            let grip = torn_part(part, m == CLINCH, out);
+            // Both hands on it a hand's width apart, along the limb, or either side of the head; they shake with the strain.
+            let apart = if part == 5 { v(2.2, 0.0, 0.0) } else { v(0.0, 1.3, 0.0) };
+            let strain = v(s1, s2, 0.0) * (0.35 * haul);
+            k.hand = grip + apart + strain;
+            k.other = grip - apart - strain;
+            k.pole = [v(1.0, -0.8, -0.2), v(-1.0, -0.8, -0.2)];
+            // Leaning in to take hold, then back with the whole weight; down low for a leg.
+            k.lean = k.lean + 0.12 * set - 0.38 * haul + if low { 0.45 } else { 0.0 };
+            k.lunge = 1.0 * set - 2.5 * haul;
+            k.drop = k.drop + 1.0 * set + 1.8 * haul + if low { 5.0 } else { 0.0 };
+            k.nod = k.nod + 0.15 * set - 0.2 * haul + if low { 0.35 } else { 0.0 };
+            k.feet = [-3.5 - 1.5 * haul, 4.0 + 1.0 * haul];
+            match way {
+                // A twist of the trunk to wrench it round.
+                1 => k.twist = k.twist + 0.35 * haul * if part == 1 || part == 3 { 1.0 } else { -1.0 },
+                // A foot up against their body for purchase.
+                2 if !low => (k.leg, k.knee) = (1.3 * haul, 1.6 * haul),
+                _ => {}
+            }
+        }
+        _ => {
+            // Their own frame: whoever pulls is ahead of them (by the collar) or behind (locked).
+            let ahead = if m == CLINCHED { 1.0 } else { -1.0 };
+            let fight = haul + 0.3 * set;
+            match part {
+                1 | 2 => {
+                    // The limb drawn out straight towards the pull; the other hand pushes and claws at them.
+                    let side = if part == 1 { -1.0 } else { 1.0 };
+                    let drawn = v(side * (6.0 + 1.5 * out), 16.0 + s1 * 0.6 * haul, ahead * (6.0 + 5.0 * out));
+                    if part == 2 {
+                        k.hand = drawn;
+                        k.other = k.other + v(s2, s1, ahead * 1.5) * (1.2 * fight);
+                    } else {
+                        k.other = drawn;
+                        k.hand = k.hand + v(s2, s1, ahead * 1.5) * (1.2 * fight);
+                    }
+                    k.twist = k.twist + 0.3 * side * ahead * fight;
+                }
+                3 | 4 => {
+                    // The leg hauled up and out; both hands go down to it, or back to the ground.
+                    (k.leg, k.knee) = (0.5 + 0.6 * out, 0.3 * (1.0 - out));
+                    k.hand = k.hand + v(0.0, -4.0, 0.0) * fight;
+                    k.other = k.other + v(0.0, -4.0, 0.0) * fight;
+                    k.drop = k.drop + 2.0 * fight;
+                }
+                _ => {
+                    // The head hauled over by the neck; both hands go up to the hands that hold it.
+                    k.hand = v(2.5, 25.0, ahead * 4.0) + v(s1, s2, 0.0) * 0.6 * fight;
+                    k.other = v(-2.5, 25.0, ahead * 4.0) - v(s1, s2, 0.0) * 0.6 * fight;
+                    k.nod = k.nod + ahead * 0.35 * out;
+                }
+            }
+            // The back arches and the body jerks against it.
+            k.lean = k.lean + ahead * 0.22 * out - 0.12 * fight * s2.abs();
+            k.twist = k.twist + 0.15 * s1 * fight;
+            k.feet = [k.feet[0] - 2.0 * fight * s1, k.feet[1] + 2.0 * fight * s2];
+        }
+    }
 }
 
 #[cfg(test)]
@@ -402,6 +511,51 @@ mod tests {
         let mut out = [0.0; STRIKE_OUT];
         assert_eq!(strike(&input, &mut out), Some(STRIKE_OUT));
         out
+    }
+
+    #[test]
+    fn a_pull_locks_both_hands_on_the_part_and_hauls_it_out() {
+        // Half torn, the right arm of one held by the collar: at the height of the haul.
+        let before = run(CLINCH, 100.0, 0.0, 0.0, 2.5, TORE as f32, 94.0);
+        let later = run(CLINCH, 100.0, 0.0, 0.0, 2.9, TORE as f32, 94.0);
+        let grip = torn_part(2, true, 0.6 * 0.5 + 0.4 * 0.5 * 1.0);
+        for out in [before, later] {
+            assert!(out.iter().all(|f| f.is_finite()));
+        }
+        // Further torn, the part and the hands on it are nearer; both hands are on it.
+        let k = |dist: f32| key(7, CLINCH, 0.0, 0.0, 100.0, dist, 0.0, TORE, 94.0, 0.3).unwrap();
+        let (half, most) = (k(2.5), k(2.9));
+        assert!(most.hand.z < half.hand.z, "{} {}", most.hand.z, half.hand.z);
+        assert!((half.hand - grip).len() < 3.0 && (half.other - grip).len() < 3.0, "{:?} {:?} {grip:?}", half.hand, half.other);
+        assert!(half.lean < k(2.5).lean + 0.01 && half.lean < 0.0, "hauls back: {}", half.lean);
+        assert!(grip.z < 14.0 && grip.x < 0.0, "their right is our left when they face us: {grip:?}");
+        // The one pulled at has that arm drawn out towards us.
+        let held = run(CLINCHED, 100.0, 0.0, 0.0, 2.9, TORE as f32, 94.0);
+        assert!(held.iter().all(|f| f.is_finite()));
+        // Let go, no change once the hands are back.
+        assert_eq!(run(CLINCH, 125.0, 0.0, 0.0, 2.5, TORE_END as f32, 110.0), run(CLINCH, 125.0, 0.0, 0.0, 2.5, 0.0, -1.0));
+    }
+
+    #[test]
+    fn every_pull_moves_without_a_jump() {
+        for m in [CLINCH, CLINCHED, LOCK, LOCKED] {
+            for part in 1..=5 {
+                for start in [0.0, 14.0, 28.0] {
+                    // Three pulls, then letting go as the last one ends.
+                    let end = start + 3.0 * PULL;
+                    let at = |t: f32| if t < end { run(m, t, 0.0, 0.0, part as f32 + 0.4, TORE as f32, start) } else { run(m, t, 0.0, 0.0, part as f32 + 0.4, TORE_END as f32, end) };
+                    let mut last = at(start);
+                    let mut t = start;
+                    while t < end + TAKES + 2.0 {
+                        t += 1.0;
+                        let now = at(t);
+                        let jump = now.iter().zip(last.iter()).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+                        assert!(jump < 6.0, "move {m} part {part} jumps {jump} at {t}");
+                        last = now;
+                    }
+                }
+            }
+        }
     }
 
     #[test]

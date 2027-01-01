@@ -9,12 +9,13 @@ Permintaan di `prompt-lanjutan-10.md` (Cabut paksa anggota tubuh). Keputusan seb
 
 ## Animasi dan gore
 
-- Tarikan bergantian tiga gaya supaya tidak kaku (FPP dan TPP, kedua tangan terlihat di FPP): `tear_pull` (tarik lurus, badan condong ke belakang), `tear_twist` (cengkeram lalu puntir badan ke kiri-kanan), `tear_brace` (kaki ditahankan ke badan korban, condong jauh ke belakang).
-- Saat putus: `tear_rip`, yang mencabut terlempar sedikit ke belakang dengan potongan terangkat di tangan.
-- Korban yang masih sadar meronta dengan seluruh badan (`torn_strain`: punggung melengkung, kepala terlempar ke belakang, tangan menggapai, kaki menendang). Yang pingsan hanya tersentak.
+- **IK penuh (diperbarui 1 Januari 2027):** tarikan tidak lagi keyframe. `native/motion/src/hold.rs` (act `TORE`) mengunci kedua tangan penarik ke bagian yang ditarik di badan korban, yang ikut bergeser keluar makin jauh sesuai robekan, lalu lengan disusun IK dua tulang. Badan penarik mengambil pegangan, menarik dengan condong ke belakang dan turun, lalu melepas tegangan, tiap 0,7 detik. Tiga cara bergantian: lurus, puntir badan, kaki ditahankan ke badan korban. Untuk kaki korban, penarik membungkuk rendah. Berlaku untuk cengkeram kerah dan kunci leher, FPP dan TPP.
+- Korban ikut disusun: lengan yang ditarik terulur ke penarik, tangan lain mendorong dan mencakar, kaki yang ditarik terangkat, kepala tertarik dengan kedua tangan naik ke tangan penarik, punggung melengkung dan badan menyentak.
+- Saat cabut berhenti (putus, pilih aksi lain, atau lepas) tangan melepas pelan (`TORE_END`). Tes `every_pull_moves_without_a_jump` memastikan tidak ada lompatan di semua pegangan dan bagian.
+- Saat putus: keyframe `tear_rip`, yang mencabut terlempar sedikit ke belakang dengan potongan terangkat di tangan.
 - Anggota yang ditarik ikut tertarik keluar dari tempatnya di model, makin jauh tiap tarikan (kulit dan otot meregang), dan bergetar. Nilainya `<bagian>.stretch` di keadaan luka, hilang lagi kalau tarikan berhenti atau bagian itu putus.
 - Darah mulai keluar di sendi begitu kulit mulai robek, makin banyak tiap tarikan. Saat putus ada semburan beberapa kali dari tunggul, lalu potongan bertulang langsung ada di tangan.
-- Semua animasi ditulis oleh `art-source/grapple.py` (memakai `reactions.py`) dan ikut dicek `animationTest` (tidak ada gerak lebih dari 40 derajat atau 4 piksel per tick).
+- Belum: anggota korban ditarik lewat ragdoll XPBD (sekarang lewat IK korban dan regangan model), kaki penarik yang mencari pijakan di blok, full-body IK tulang belakang.
 
 ## Yang dihitung di Rust
 
