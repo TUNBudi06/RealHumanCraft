@@ -107,6 +107,7 @@ final class DevChecks {
             });
         }
         if (DEMO) demo();
+        if (System.getProperty("rhc.world") != null) NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> playWorld(Minecraft.getInstance()));
         if (SHOT == null && TEST == null && POSES == null) return;
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick(Minecraft.getInstance()));
         Thread watchdog = new Thread(() -> {
@@ -189,6 +190,41 @@ final class DevChecks {
                             return 0;
                         }))));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> demoTick(Minecraft.getInstance()));
+    }
+
+    // --- An ordinary world to play the whole mod in, kept between starts: ./gradlew runClientPlain -Prhc.world=1 ---
+
+    private static final String PLAY = "Coba RealHumanCraft";
+    private static boolean fresh;
+
+    private static void playWorld(Minecraft mc) {
+        if (!creating && mc.level == null && mc.getOverlay() == null && mc.screen instanceof TitleScreen) {
+            creating = true;
+            if (mc.getLevelSource().levelExists(PLAY)) {
+                mc.createWorldOpenFlows().openWorld(PLAY, () -> mc.setScreen(new TitleScreen()));
+                return;
+            }
+            fresh = true;
+            mc.createWorldOpenFlows().createFreshLevel(PLAY,
+                    new LevelSettings(PLAY, GameType.SURVIVAL, false, Difficulty.NORMAL, true, new GameRules(), WorldDataConfiguration.DEFAULT),
+                    WorldOptions.defaultWithRandomSeed(), WorldPresets::createNormalWorldDimensions, new TitleScreen());
+        } else if (fresh && mc.player != null && mc.getSingleplayerServer() != null) {
+            fresh = false;
+            var server = mc.getSingleplayerServer();
+            var id = mc.player.getUUID();
+            // A village has most of what there is to try: people, animals, beds.
+            server.execute(() -> {
+                var level = server.overworld();
+                var player = server.getPlayerList().getPlayer(id);
+                var village = level.findNearestMapStructure(net.minecraft.tags.StructureTags.VILLAGE, level.getSharedSpawnPos(), 100, false);
+                if (player == null || village == null) return;
+                level.getChunk(village);
+                var at = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, village);
+                level.setDefaultSpawnPos(at, 0);
+                player.teleportTo(level, at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0, 0);
+                RealHumanCraft.LOG.info("Play world: village at {}", at);
+            });
+        }
     }
 
     private static int picked(Scene scene) {

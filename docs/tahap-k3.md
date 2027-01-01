@@ -266,6 +266,7 @@ Server tes berjalan tanpa jeda, sedangkan server sungguhan memberi para pekerja 
 - Tanpa library, game berhenti saat mulai.
 - Tes: tiap bagian dibuat panic; tubuh yang gagal dihitung tidak berubah; pukulan saat gagal tetap sampai; mob yang pikirannya gagal tetap Rust dan jalan lagi. Pengecekan diri di game memakai angka tetap sebagai ganti perbandingan dengan Java.
 - **Mode demo:** `./gradlew runClientPlain -Prhc.demo=1` membuka dunia uji (dibuat ulang tiap kali, di `run/plain`), kendali tetap di pemain. `/demo <nama>` menyiapkan adegan dari `GoreScenes` di sekitar pemain, `/demo next` adegan berikutnya. Perintah ini hanya ada di mode itu.
+- **Dunia biasa:** `./gradlew runClientPlain -Prhc.world=1` membuka dunia survival normal "Coba RealHumanCraft" (di `run/plain/saves`) dengan perintah aktif, mulai di desa terdekat. Dunia ini disimpan dan dilanjutkan setiap kali dibuka.
 - **Belum dites:** library rusak di client asli (pesannya dicek di server tes), ragdoll dan gambar kulit yang pulih sesudah gagal, dan semua adegan demo selain satu.
 
 ## Irisan 13: serigala, kucing, ocelot, beo diputuskan di Rust
