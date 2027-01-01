@@ -234,6 +234,9 @@ final class GoreScenes {
             mobs("fox", 200, 0, 0, "summon fox ~-2 ~ ~8", "summon chicken ~2 ~ ~8", "tp @e[type=armor_stand,limit=1] ~-7 ~1 ~8 -90 8"),
             mobs("horse", 200, 0, 0, held("golden_carrot"), "summon horse ~ ~ ~9", "tp @e[type=armor_stand,limit=1] ~-6 ~1.2 ~4 -90 8"),
             mobs("bee", 240, 0, 0, "setblock ~3 ~1 ~7 minecraft:oak_fence", "setblock ~3 ~2 ~7 minecraft:beehive", "fill ~-3 ~ ~5 ~-1 ~ ~7 minecraft:poppy", "summon bee ~ ~1 ~6", "tp @e[type=armor_stand,limit=1] ~-6 ~1.4 ~6 -90 8"),
+            mobs("fish", 240, 0, 0, "fill ~-4 ~ ~4 ~4 ~4 ~10 minecraft:glass", "fill ~-3 ~ ~5 ~3 ~3 ~9 minecraft:water", "summon cod ~-2 ~1 ~7", "summon cod ~ ~1 ~7", "summon cod ~2 ~1 ~7", "summon salmon ~ ~2 ~6", "summon tropical_fish ~1 ~2 ~8", "summon pufferfish ~-1 ~1 ~6", "effect give @s minecraft:night_vision infinite", "tp @e[type=armor_stand,limit=1] ~-3.1 ~1.8 ~7.5 -90 8"),
+            mobs("dolphin", 240, 0, 0, "fill ~-4 ~ ~4 ~4 ~4 ~10 minecraft:glass", "fill ~-3 ~ ~5 ~3 ~3 ~9 minecraft:water", "summon dolphin ~ ~1 ~7", "summon item ~1 ~3 ~7 {Item:{id:\"minecraft:cod\",count:1}}", "effect give @s minecraft:night_vision infinite", "tp @e[type=armor_stand,limit=1] ~-3.1 ~1.8 ~7.5 -90 8"),
+            mobs("guardian", 240, 0, 0, "fill ~-4 ~ ~4 ~4 ~4 ~10 minecraft:glass", "fill ~-3 ~ ~5 ~3 ~3 ~9 minecraft:water", "summon guardian ~-2 ~1 ~6", "summon squid ~2 ~1 ~8", "effect give @s minecraft:night_vision infinite", "tp @e[type=armor_stand,limit=1] ~-3.1 ~1.8 ~7.5 -90 8"),
             // Farm animals, the camera close to them.
             mobs("tempt", 160, 0, 0, "bodysim ai minecraft:cow rust", held("wheat"), "summon cow ~ ~ ~7", "tp @e[type=armor_stand,limit=1] ~-4 ~0.6 ~3 -90 10"),
             mobs("pigs", 200, 0, 0, "bodysim ai minecraft:pig rust", "summon pig ~ ~ ~4 {InLove:600}", "summon pig ~ ~ ~7 {InLove:600}", "tp @e[type=armor_stand,limit=1] ~-3.5 ~0.4 ~5.5 -90 14"),

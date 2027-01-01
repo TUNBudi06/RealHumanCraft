@@ -24,6 +24,8 @@ pub const DRY: u32 = 32;
 const FLIES: u32 = 64;
 const DIVES: u32 = 128;
 const LAVA_WALKS: u32 = 256;
+/// Through water only.
+const WATER_ONLY: u32 = 512;
 
 /// Stand still; walk to the point; break the door at the point; there; something failed; as near as it can get.
 pub const IDLE: f64 = 0.0;
@@ -150,7 +152,7 @@ fn read(row: &[f64]) -> Option<Ask> {
 }
 
 fn walker(ask: &Ask) -> Walker {
-    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0, flies: ask.flags & FLIES != 0, dives: ask.flags & DIVES != 0, lava: ask.flags & LAVA_WALKS != 0 }
+    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0, flies: ask.flags & FLIES != 0, dives: ask.flags & DIVES != 0, lava: ask.flags & LAVA_WALKS != 0, water: ask.flags & WATER_ONLY != 0 }
 }
 
 impl Drive {

@@ -6,6 +6,7 @@ mod melee;
 pub mod nav;
 mod path;
 mod tactics;
+mod water;
 pub mod tuning;
 mod zombie;
 
@@ -14,4 +15,5 @@ pub use group::{horde, mood, Mood};
 pub use melee::{melee, FIGHTER, FIGHTER_OUT};
 pub use path::step;
 pub use tactics::{TAC_IN, TAC_OUT};
+pub use water::{SEA_IN, SEA_OUT};
 pub use zombie::{think, Act, HEAD, SCENT, TARGET, ZOMBIE, ZOMBIE_OUT};

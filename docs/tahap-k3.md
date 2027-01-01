@@ -74,7 +74,8 @@ Keputusan 1 Januari 2027: setiap jenis yang sudah dipindah **menyala sebagai baw
 | Keadaan | Jenis |
 |---|---|
 | Bawaan Rust | zombie, husk, zombie villager, drowned, skeleton, stray, bogged, wither skeleton, creeper, spider, cave spider, pillager, vindicator, evoker, ravager, vex, witch, iron golem, snow golem, enderman, endermite, silverfish, slime, magma cube, phantom, blaze, ghast, shulker, breeze, warden, zoglin, hoglin, piglin, piglin brute, zombified piglin, polar bear, sapi, mooshroom, babi, domba, ayam, kambing, unta, armadillo, sniffer, allay; sejak irisan 9 (hanya jalannya) kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey; dan kelelawar |
-| Masih vanilla, irisan lain | axolotl, ikan (cod, salmon, pufferfish, tropical), cumi dan glow squid, lumba-lumba, guardian, elder guardian, kecebong (mob air); ender dragon, wither; villager dan pedagang keliling (tahap 8) |
+| Bawaan Rust sejak irisan 10 | cod, salmon, pufferfish, tropical fish, kecebong, cumi, glow squid, lumba-lumba, guardian, elder guardian, axolotl (hanya jalannya) |
+| Masih vanilla, irisan lain | ender dragon, wither; villager dan pedagang keliling (tahap 8) |
 | Tidak dikerjakan | giant dan illusioner (tidak muncul di permainan biasa) |
 
 Katak sempat dibatalkan di irisan 8 (move control-nya hanya bergerak selagi navigasi game berjalan); irisan 9 menyelesaikannya dengan mengganti isi navigasi itu.
@@ -97,6 +98,12 @@ Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (
 | sapi, mooshroom, babi, domba, ayam | Java (`RustAiFarm`); mengambang, makan rumput, menoleh memakai goal game |
 | kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
 | kelelawar | Java (`RustAiBat`): bergantung dan terbang seperti aturan vanilla |
+| cod, salmon, tropical fish, pufferfish | **Rust** (`water.rs`): panik, menjauhi pemain, mengikuti ketua, berenang iseng. Pembentukan kawanan di Java (data milik ikan); pufferfish mengembang memakai goal game |
+| kecebong | **Rust**: panik, tergoda slime ball, berenang. Behavior brain dibekukan |
+| cumi, glow squid | **Rust**: semburan berenang dan kabur |
+| lumba-lumba | **Rust**: berenang iseng, menggigit balik, menjauhi guardian. Memilih lawan, bernapas, mencari air, harta karun, Dolphin's Grace, lompat, mainan, dan ikut perahu memakai goal game |
+| guardian, elder guardian | **Rust**: berkeliling dan pulang. Memilih mangsa di Java; sinar memakai goal game; Mining Fatigue tetap dari entitinya |
+| axolotl | **behavior brain game semuanya** (termasuk pura-pura mati, berburu, mengikuti); hanya jalannya Rust |
 
 ### Perilaku
 
@@ -182,6 +189,32 @@ Per jenis ("led" = hanya jalur dan langkahnya yang Rust):
 - **Belum dites:** kucing tidur di kasur dan hadiah paginya, rubah tidur dan gerakan menerkamnya sendiri (tes berburu memasang targetnya), beo berjoget, menunggang kuda atau strider oleh pemain, karavan dan ludah llama, sifat panda, lidah dan telur katak, anak penyu, kelelawar bergantung, pindah AI di tengah aksi selain jalan, luka, ragdoll, digendong, dan grapple pada jenis baru.
 
 **Belum diukur:** waktu tick jenis-jenis ini. Adegan film `fight_ai_wolf`, `fight_ai_cat`, `fight_ai_fox`, `fight_ai_horse`, `fight_ai_bee` sudah ditulis, belum dijalankan.
+
+## Irisan 10: mob air
+
+Ikan (cod, salmon, pufferfish, tropical fish), kecebong, cumi, glow squid, lumba-lumba, guardian, elder guardian, dan axolotl **menyala sebagai bawaan**. **Wither dan ender dragon belum dikerjakan** dan tetap vanilla.
+
+- **Keputusan di Rust** (`native/mind/src/water.rs`, satu panggilan `aiSea` per tick): lihat tabel "Siapa yang memutuskan". Java hanya mengumpulkan keadaan (`RustAiSea.java`) dan menjalankan. Rust tidak menyimpan apa-apa; peluang dihitung per tick yang terlewat.
+- **Jalur:** tiga dimensi, hanya lewat air (flag `WATER_ONLY`), diberikan ke move control lewat navigasi mob sendiri seperti irisan 9. Di luar air tidak ada jalur, jadi ikan menggelepar seperti di game.
+- **Goal:** hanya goal yang diambil alih yang dicabut dan dikembalikan saat pindah ke vanilla; goal lain, termasuk dari mod lain, tetap jalan dan didahulukan kalau menggerakkan mob.
+- **Beda dari vanilla:** titik renang diundi 40 kali, bukan 10, supaya kolam kecil tetap terpakai; squid yang kabur tidak mengeluarkan gelembung; kecebong tidak menoleh iseng ke pemain.
+- **Tes, Rust dan vanilla:** tiap jenis berpindah sendiri dan tetap di air; cod menjauhi pemain dan menggelepar di darat; cumi menyembur menjauh; pufferfish mengembang; lumba-lumba menggigit balik; guardian dan elder membakar cumi; kecebong tergoda; dua cod berkawanan. Rust saja: guardian pindah AI bolak-balik.
+- **Belum dites:** harta karun, Dolphin's Grace, lompatan lumba-lumba, pura-pura mati axolotl, ember berisi ikan atau axolotl, tali pada cumi dan lumba-lumba, Mining Fatigue, luka dan ragdoll pada jenis ini.
+- Adegan film `fight_ai_fish`, `fight_ai_dolphin`, `fight_ai_guardian` sudah ditulis, belum dijalankan. `fight_ai_wither` tidak ada karena wither belum dikerjakan.
+
+### Waktu tick (irisan 10)
+
+Rata-rata ms per tick, satu server tes, dua kali jalan sesudah jalan pertama yang dingin.
+
+| Jenis | 100: vanilla / Rust | 300: vanilla / Rust | 500: vanilla / Rust |
+|---|---|---|---|
+| serigala | 1,4-1,5 / 1,2-1,6 | 5,3-5,6 / 4,1 | 6,1-6,3 / 6,4-6,6 |
+| kuda | 1,7 / 3,3-3,4 | 4,7-4,9 / 6,4-6,7 | 7,8 / 10,0-10,1 |
+| cod di kolam | 1,0 / 1,1 | 2,2 / 2,9-3,2 | 3,5-3,6 / 4,4-4,8 |
+| beruang kutub | 2,3-2,7 / 4,0-4,5 | 4,4-4,8 / 7,2-7,3 | 7,3-7,4 / 8,0-9,7 |
+
+- **Lebih lambat di Rust:** kuda di semua jumlah, cod pada 300 dan 500, beruang kutub. Serigala kira-kira sama.
+- **Kuda dan beruang:** `RustAi.tick` 1,2 sampai 2,6 ms, jauh di atas serigala (0,2 sampai 0,4). Keduanya berbadan lebar (dua blok), jadi dugaannya pencarian jalan 2x2 yang mahal dan server tes menunggu pekerja. Sebabnya belum dibuktikan dan **tidak diperbaiki**.
 
 ## Pembagian kerja
 
@@ -284,4 +317,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Mob air, ender dragon dan wither, lalu keputusan yang masih di game atau Java. Villager dan pedagang keliling di tahap 8.
+Ender dragon dan wither, lalu keputusan yang masih di game atau Java. Villager dan pedagang keliling di tahap 8.

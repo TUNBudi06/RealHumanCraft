@@ -92,6 +92,26 @@ public final class PortTests {
             tests.add(new TestFunction("abeegathersnectar" + by, "abeegathersnectar" + by, RealHumanCraft.ID + ":empty", 3200, 0, true, test -> gathers(test, rust)));
             tests.add(one("awolfistamedandbegs" + by, test -> begs(test, rust)));
         }
+        for (boolean rust : new boolean[] {true, false}) {
+            String by = rust ? "byrust" : "byvanilla";
+            for (var type : List.of(EntityType.COD, EntityType.SALMON, EntityType.PUFFERFISH, EntityType.TROPICAL_FISH, EntityType.TADPOLE, EntityType.SQUID,
+                    EntityType.GLOW_SQUID, EntityType.DOLPHIN, EntityType.AXOLOTL, EntityType.GUARDIAN, EntityType.ELDER_GUARDIAN)) {
+                String name = type.toShortString().replace("_", "");
+                // An elder sets out once in 400 ticks, and half its draws miss so small a tank.
+                int limit = type == EntityType.ELDER_GUARDIAN ? 6000 : 3000;
+                tests.add(new TestFunction("swims" + name + by, "swims" + name + by, RealHumanCraft.ID + ":empty", limit + 200, 0, true, test -> roams(test, rust, type, limit)));
+            }
+            tests.add(one("acodfleesaplayer" + by, test -> keepsAway(test, rust)));
+            tests.add(one("acodflopsondryland" + by, test -> flops(test, rust)));
+            tests.add(one("asquidjetsfromwhohurtit" + by, test -> jets(test, rust)));
+            tests.add(one("apufferfishpuffs" + by, test -> puffs(test, rust)));
+            tests.add(new TestFunction("adolphinbitesback" + by, "adolphinbitesback" + by, RealHumanCraft.ID + ":empty", 3200, 0, true, test -> bitesBack(test, rust)));
+            tests.add(one("aguardianburnsasquid" + by, test -> beams(test, rust, EntityType.GUARDIAN)));
+            tests.add(one("anelderguardianburnsasquid" + by, test -> beams(test, rust, EntityType.ELDER_GUARDIAN)));
+            tests.add(one("atadpoleistempted" + by, test -> follows(test, rust)));
+            tests.add(one("codschool" + by, test -> schools(test, rust)));
+        }
+        tests.add(one("aguardianswitchedandback", test -> guardianSwitches(test)));
         tests.add(one("awolfswitchedonitsway", test -> switches(test)));
         tests.add(one("abarterswitchedhalfway", test -> barters(test, true, true)));
         return tests;
@@ -367,8 +387,8 @@ public final class PortTests {
         arena.until(test, 1500, tick -> {
             // A player on the ground takes it up; the mock one is not ticked.
             player.setOnGround(true);
-            // The goal only sits where the two already touch: the owner steps up to it, as players do.
-            if (tick > 200 && tick % 20 == 0) player.setPos(parrot.position());
+            // The goal only sits where the two already touch: it is set down by the owner, who has to stand to take it.
+            if (tick > 200 && tick % 20 == 0) parrot.setPos(player.position());
             boolean done = !player.getShoulderEntityLeft().isEmpty() || !player.getShoulderEntityRight().isEmpty();
             if (done) {
                 restore(EntityType.PARROT);
@@ -639,6 +659,164 @@ public final class PortTests {
             if (done) pass(test, bee, rust);
             return done;
         }, () -> "apart " + bee.distanceTo(foe) + " target " + bee.getTarget() + ServerTests.where(bee));
+    }
+
+    /** The trough full of water, with glass over it. */
+    private static AiTests.Arena tank(GameTestHelper test) {
+        return AiTests.Arena.build(test, (level, from) -> {
+            lid(level, from);
+            ServerTests.place(level, from, -1, 0, -3, 11, 2, 3, Blocks.WATER.defaultBlockState());
+        });
+    }
+
+    /** Left to itself it gets about, and stays in the water. */
+    private static <T extends Mob> void roams(GameTestHelper test, boolean rust, EntityType<T> type, int limit) {
+        var arena = tank(test);
+        var z = mob(test, arena, type, 5, 0, rust);
+        var start = arena.at(5, 0, 0);
+        arena.until(test, limit, tick -> {
+            if (tick == 5) test.assertTrue(RustAi.runs(z) == rust, "on Rust " + RustAi.runs(z));
+            boolean done = tick > 5 && z.position().distanceTo(start) > 2.5;
+            if (done) {
+                test.assertTrue(z.isAlive() && z.isInWater(), "in water " + z.isInWater());
+                pass(test, z, rust);
+            }
+            return done;
+        }, () -> "moved " + z.position().subtract(start) + ServerTests.where(z));
+    }
+
+    private static void keepsAway(GameTestHelper test, boolean rust) {
+        var arena = tank(test);
+        var fish = mob(test, arena, EntityType.COD, 3, 0, rust);
+        var player = AiTests.player(test, arena, 0, 0);
+        arena.until(test, 900, tick -> {
+            boolean done = fish.distanceTo(player) > 6;
+            if (done) {
+                pass(test, fish, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + fish.distanceTo(player) + ServerTests.where(fish);
+        });
+    }
+
+    private static void flops(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var fish = mob(test, arena, EntityType.COD, 3, 0, rust);
+        var start = arena.at(3, 0, 0);
+        arena.until(test, 200, tick -> {
+            boolean done = tick > 20 && fish.getY() > start.y + 0.2;
+            if (done) pass(test, fish, rust);
+            return done;
+        }, () -> "at " + fish.position().subtract(start) + ServerTests.where(fish));
+    }
+
+    private static void jets(GameTestHelper test, boolean rust) {
+        var arena = tank(test);
+        var squid = mob(test, arena, EntityType.SQUID, 2, 0, rust);
+        var foe = arena.foe(test, 0, 0);
+        arena.until(test, 400, tick -> {
+            // Hurt anew while near, as it forgets.
+            if (tick % 40 == 5 && squid.distanceTo(foe) < 5) squid.setLastHurtByMob(foe);
+            boolean done = squid.distanceTo(foe) > 5;
+            if (done) pass(test, squid, rust);
+            return done;
+        }, () -> "apart " + squid.distanceTo(foe) + ServerTests.where(squid));
+    }
+
+    private static void puffs(GameTestHelper test, boolean rust) {
+        var arena = tank(test);
+        var fish = mob(test, arena, EntityType.PUFFERFISH, 5, 0, rust);
+        var foe = arena.foe(test, 5, 0);
+        arena.until(test, 300, tick -> {
+            var at = fish.position();
+            foe.setPos(at.x + 1, at.y, at.z);
+            boolean done = fish.getPuffState() > 0;
+            if (done) pass(test, fish, rust);
+            return done;
+        }, () -> "puff " + fish.getPuffState() + ServerTests.where(fish));
+    }
+
+    private static void bitesBack(GameTestHelper test, boolean rust) {
+        var arena = tank(test);
+        var dolphin = mob(test, arena, EntityType.DOLPHIN, 0, 0, rust);
+        // A squid: a husk left under water turns into a zombie, another mob altogether.
+        var foe = test.spawnWithNoFreeWill(EntityType.SQUID, 1, 1, 1);
+        // Close by: swimming about outranks biting, so a long chase may take the game's own for ever.
+        foe.setPos(arena.at(2, 0, 0));
+        arena.until(test, 3000, tick -> {
+            // The game's own loses track of it now and then: struck again.
+            if (tick % 300 == 5 && dolphin.getTarget() == null) dolphin.hurt(arena.level().damageSources().mobAttack(foe), 1);
+            boolean done = foe.getLastHurtByMob() == dolphin;
+            if (done) pass(test, dolphin, rust);
+            return done;
+        }, () -> "apart " + dolphin.distanceTo(foe) + " target " + dolphin.getTarget() + ServerTests.where(dolphin));
+    }
+
+    private static <T extends Mob> void beams(GameTestHelper test, boolean rust, EntityType<T> type) {
+        var arena = tank(test);
+        var guardian = mob(test, arena, type, 0, 0, rust);
+        var prey = test.spawnWithNoFreeWill(EntityType.SQUID, 1, 1, 1);
+        prey.setPos(arena.at(8, 0, 0));
+        arena.until(test, 900, tick -> {
+            boolean done = prey.getLastHurtByMob() == guardian;
+            if (done) pass(test, guardian, rust);
+            return done;
+        }, () -> "apart " + guardian.distanceTo(prey) + " target " + guardian.getTarget() + ServerTests.where(guardian));
+    }
+
+    private static void follows(GameTestHelper test, boolean rust) {
+        var arena = tank(test);
+        var tadpole = mob(test, arena, EntityType.TADPOLE, 0, 0, rust);
+        var player = AiTests.player(test, arena, 7, 0);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.SLIME_BALL));
+        arena.until(test, 1500, tick -> {
+            // A tadpole weaves about rather than swimming straight, the game's own too.
+            boolean done = tadpole.distanceTo(player) < 3.5;
+            if (done) {
+                pass(test, tadpole, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + tadpole.distanceTo(player) + ServerTests.where(tadpole);
+        });
+    }
+
+    private static void schools(GameTestHelper test, boolean rust) {
+        var arena = tank(test);
+        var one = mob(test, arena, EntityType.COD, 2, 0, rust);
+        var two = mob(test, arena, EntityType.COD, 7, 0, rust);
+        arena.until(test, 1200, tick -> {
+            boolean done = (one.isFollower() || two.isFollower()) && one.distanceTo(two) < 2.5;
+            if (done) pass(test, one, rust);
+            return done;
+        }, () -> "apart " + one.distanceTo(two) + " following " + one.isFollower() + " " + two.isFollower() + ServerTests.where(one));
+    }
+
+    /** To the game's own and back: every goal is there again, and it still gets about. */
+    private static void guardianSwitches(GameTestHelper test) {
+        var arena = tank(test);
+        var z = mob(test, arena, EntityType.GUARDIAN, 5, 0, true);
+        int[] goals = {0};
+        arena.until(test, 400, tick -> {
+            if (tick == 2) goals[0] = z.goalSelector.getAvailableGoals().size();
+            if (tick == 10) {
+                int led = z.goalSelector.getAvailableGoals().size();
+                ServerConfig.RUST_AI_VANILLA.set(List.of(RustAi.id(EntityType.GUARDIAN)));
+                RustAi.sync();
+                test.assertTrue(!RustAi.runs(z) && z.goalSelector.getAvailableGoals().size() == led + 2, "vanilla goals " + z.goalSelector.getAvailableGoals().size() + " after " + led);
+                int all = z.goalSelector.getAvailableGoals().size();
+                restore(EntityType.GUARDIAN);
+                RustAi.sync();
+                test.assertTrue(RustAi.leads(z) && z.goalSelector.getAvailableGoals().size() == led, "led again " + z.goalSelector.getAvailableGoals().size() + " of " + all);
+                return true;
+            }
+            return false;
+        }, () -> "goals " + goals[0]);
     }
 
     private static void lid(net.minecraft.server.level.ServerLevel level, BlockPos from) {

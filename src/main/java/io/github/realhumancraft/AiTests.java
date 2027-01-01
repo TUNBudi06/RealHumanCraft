@@ -1871,13 +1871,14 @@ public final class AiTests {
         }, () -> "did not run");
     }
 
-    /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set; the numbers go to the log. The first to run is slow, Java being cold. */
+    /** Not a test: tick times of many chasing husks, both ways. Only with RHC_AI_BENCH set, to 1 or to a list of herds such as "wolf,fish"; the numbers go to the log. The first to run is slow, Java being cold. */
     @GameTestGenerator
     public static Collection<TestFunction> aiBench() {
         List<TestFunction> tests = new ArrayList<>();
         if (System.getenv("RHC_AI_BENCH") == null) return tests;
+        var wanted = System.getenv("RHC_AI_BENCH");
         for (int count : new int[] {100, 300, 500}) {
-            for (String herd : new String[] {"", "mixed", "farm", "piglin", "zpiglin", "golem", "bear"}) {
+            for (String herd : wanted.equals("1") ? new String[] {"", "mixed", "farm", "piglin", "zpiglin", "golem", "bear", "wolf", "horse", "fish"} : wanted.split(",")) {
                 for (boolean rust : new boolean[] {false, true}) {
                     String name = "aibench" + herd + count + (rust ? "rust" : "vanilla");
                     tests.add(new TestFunction("z" + name, name, RealHumanCraft.ID + ":empty", 6000, 0, true, test -> bench(test, name, count, herd, rust)));
@@ -1889,6 +1890,7 @@ public final class AiTests {
 
     private static void bench(GameTestHelper test, String name, int count, String herd, boolean rust) {
         boolean mixed = herd.equals("mixed"), farm = herd.equals("farm");
+        var animal = herd.equals("wolf") ? EntityType.WOLF : herd.equals("horse") ? EntityType.HORSE : herd.equals("fish") ? EntityType.COD : null;
         var level = test.getLevel();
         var from = test.absolutePos(new BlockPos(1, 120, 1));
         var chunks = forced(level, from, from.offset(63, 0, 63));
@@ -1900,6 +1902,7 @@ public final class AiTests {
         for (int x = 8; x < 60; x += 8) {
             for (int z = 2; z < 60; z += 12) place(level, from, x, 0, z + x % 5, x, 1, z + x % 5 + 7, STONE);
         }
+        if (herd.equals("fish")) place(level, from, 1, 0, 1, 62, 2, 62, Blocks.WATER.defaultBlockState());
         var kinds = new ArrayList<String>(ServerConfig.RUST_AI_KINDS.get());
         var spawned = new ArrayList<net.minecraft.world.entity.Entity>();
         double[] sum = {0, 0}, worst = {0, 0};
@@ -1912,7 +1915,7 @@ public final class AiTests {
                 ServerConfig.RUST_AI.set(rust);
                 RustAi.fullDetail = true;
                 var random = new java.util.Random(7);
-                for (int i = 0; i < (farm || herd.equals("bear") ? 0 : 8); i++) {
+                for (int i = 0; i < (farm || animal != null || herd.equals("bear") ? 0 : 8); i++) {
                     @SuppressWarnings("unchecked")
                     var villager = test.spawnWithNoFreeWill((EntityType<Mob>) (EntityType<?>) (herd.equals("piglin") ? EntityType.WITHER_SKELETON : herd.equals("golem") ? EntityType.HUSK : EntityType.VILLAGER), 1, 1, 1);
                     villager.setPos(Vec3.atBottomCenterOf(from.offset(4 + i % 4 * 18, 0, 6 + i / 4 * 50)));
@@ -1921,13 +1924,13 @@ public final class AiTests {
                 }
                 for (int i = 0; i < count; i++) {
                     // Mixed: half husks, the rest archers, creepers and spiders.
-                    var type = farm ? (EntityType<?>) (i % 4 == 0 ? EntityType.COW : i % 4 == 1 ? EntityType.PIG : i % 4 == 2 ? EntityType.SHEEP : EntityType.CHICKEN)
+                    var type = animal != null ? animal : farm ? (EntityType<?>) (i % 4 == 0 ? EntityType.COW : i % 4 == 1 ? EntityType.PIG : i % 4 == 2 ? EntityType.SHEEP : EntityType.CHICKEN)
                             : herd.equals("piglin") ? EntityType.PIGLIN : herd.equals("zpiglin") ? EntityType.ZOMBIFIED_PIGLIN : herd.equals("golem") ? EntityType.SNOW_GOLEM
                             : herd.equals("bear") ? EntityType.POLAR_BEAR : !mixed || i % 2 == 0 ? EntityType.HUSK : i % 6 == 1 ? EntityType.SKELETON : i % 6 == 3 ? EntityType.CREEPER : EntityType.SPIDER;
                     @SuppressWarnings("unchecked")
                     var husk = test.spawn((EntityType<Mob>) (EntityType<?>) type, 1, 1, 1);
                     // As near a player, or the game's own would not stroll at all.
-                    if (farm) husk.setPersistenceRequired();
+                    if (farm || animal != null) husk.setPersistenceRequired();
                     else if (type != EntityType.HUSK) husk.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
                     if (type == EntityType.SKELETON) husk.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
                     husk.setPos(Vec3.atBottomCenterOf(from.offset(1 + random.nextInt(62), 0, 1 + random.nextInt(62))));

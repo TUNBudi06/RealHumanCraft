@@ -152,7 +152,7 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
     let (foe, yaw, flags) = ([row[8], row[9], row[10]], row[11].to_radians(), row[12] as u32);
     let (threat, draw, interval, memory) = ([row[13], row[14], row[15]], row[16], row[17], &row[18..23]);
     out.copy_from_slice(&[PASSIVE, at[0], at[1], at[2], 1.0, 0.0, memory[0], memory[1], memory[2], memory[3], memory[4]]);
-    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: false, breaks: false, wide: wide(width), climbs: false, lava: false, dry: false, flies: false, dives: false };
+    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: false, breaks: false, wide: wide(width), climbs: false, lava: false, dry: false, flies: false, dives: false, water: false };
     let who = Who { ground: Ground::new(&drive.world, walker), at, wide: walker.wide };
     let set = |out: &mut [f64], mode: f64, p: P, speed: f64| out[..5].copy_from_slice(&[mode, p[0], p[1], p[2], speed]);
     let dist = (at[0] - foe[0]).hypot(at[2] - foe[2]).hypot(at[1] - foe[1]);

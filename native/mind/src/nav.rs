@@ -130,6 +130,8 @@ pub struct Walker {
     pub dives: bool,
     /// Walks on lava as on a floor.
     pub lava: bool,
+    /// Goes through water only.
+    pub water: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -239,6 +241,9 @@ impl<'a> Ground<'a> {
         if self.who.dives && self.open(at, |k| k == WATER) {
             return Some(f64::from(at[1]));
         }
+        if self.who.water {
+            return None;
+        }
         self.footing(at).or_else(|| {
             let hangs = self.who.climbs && self.wall(at) && self.columns(at).all(|c| self.grounded(c));
             let y = f64::from(at[1]);
@@ -338,6 +343,11 @@ impl<'a> Ground<'a> {
         let [x, y, z] = from.cell;
         if self.who.flies {
             self.through(from, |c| self.floor(c).is_some(), out);
+            self.keep_off(out);
+            return;
+        }
+        if self.who.water {
+            self.through(from, |c| self.open(c, |k| k == WATER), out);
             self.keep_off(out);
             return;
         }
@@ -477,7 +487,7 @@ pub(crate) mod tests {
     }
 
     fn walker() -> Walker {
-        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, lava: false }
+        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, lava: false, water: false }
     }
 
     fn line(world: &mut World, x: i32, y: i32, z: std::ops::RangeInclusive<i32>, class: u8) {
