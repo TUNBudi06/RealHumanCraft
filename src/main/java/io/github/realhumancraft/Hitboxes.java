@@ -5,6 +5,8 @@ import java.nio.ByteBuffer;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
@@ -19,7 +21,7 @@ public final class Hitboxes {
     /** Must match hit.rs. */
     static final int HEADER = 22, RESULT = 16;
     /** Postures in native/wounds/src/stance.rs. */
-    private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5, BED = 6;
+    private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5, BED = 6, KNEELING = 7, SAT = 8;
 
     /** Floats for each region's box in bodyPoses: corners, turn and place from the feet. */
     static final int BOX = 13;
@@ -102,9 +104,12 @@ public final class Hitboxes {
 
     private static int posture(LivingEntity body) {
         if (bed(body) != null) return BED;
-        if (body.getPose() == Pose.SLEEPING || Vitals.get(body, Vitals.REST) > 0) return SUPINE;
+        int held = Posture.move(body);
+        if (body.getPose() == Pose.SLEEPING || Vitals.get(body, Vitals.REST) > 0 || held == Posture.PINNED) return SUPINE;
         if (body.isVisuallySwimming() || body.getPose() == Pose.FALL_FLYING || Vitals.crawls(body)) return PRONE;
         if (body.isPassenger()) return SEATED;
+        if (body instanceof Player p && Perch.sitting(p)) return SAT;
+        if (held == Posture.KNEEL || held == Posture.ASTRIDE || held == Posture.TIED && Posture.of(body).charge() >= 1 || Prone.kneeling(body)) return KNEELING;
         return body.isCrouching() ? CROUCHED : UPRIGHT;
     }
 
@@ -112,6 +117,90 @@ public final class Hitboxes {
         if (posture == BED) return bed(body).toYRot();
         // On the floor someone lies down backwards.
         return posture == SUPINE ? body.yBodyRot + 180 : body.yBodyRot;
+    }
+
+    // --- What aims, picks and hits: the body where it is drawn. The physical box stays, so nothing gets stuck in a wall. ---
+
+    private record Picked(long time, AABB box) {}
+
+    private static final java.util.Map<Entity, Picked> PICKED = new java.util.WeakHashMap<>();
+
+    /**
+     * The box to aim at. Of a body that is not on its feet it is one that only a line through some part of the body
+     * enters; worked out when asked, once a tick.
+     */
+    public static AABB picked(Entity entity) {
+        if (!(entity instanceof LivingEntity body)) return entity.getBoundingBox();
+        boolean client = body.level().isClientSide;
+        // The client draws a ragdoll of its own, and aims at that one; the server then says which part was met.
+        if (client && Ragdolls.of(body) instanceof Ragdoll limp && limp.extent() instanceof AABB drawn) return drawn;
+        if ((client || Fallen.of(body) == null) && (posture(body) == UPRIGHT || posture(body) == CROUCHED)) return body.getBoundingBox();
+        synchronized (PICKED) {
+            var known = PICKED.get(body);
+            if (known != null && known.time == body.level().getGameTime()) return known.box;
+            var anatomy = Anatomy.of(body);
+            float[] all = anatomy == null ? null : boxes(body, anatomy);
+            AABB box = all == null ? body.getBoundingBox() : BodyBox.of(body, anatomy, all);
+            PICKED.put(body, new Picked(body.level().getGameTime(), box));
+            return box;
+        }
+    }
+
+    /** Around all the regions, but entered only through one of them. */
+    private static final class BodyBox extends AABB {
+        private final float[] all;
+        private final boolean[] gone;
+        private final Vec3 feet;
+        private final float thick;
+
+        private BodyBox(AABB around, float[] all, boolean[] gone, Vec3 feet, float thick) {
+            super(around.minX, around.minY, around.minZ, around.maxX, around.maxY, around.maxZ);
+            this.all = all;
+            this.gone = gone;
+            this.feet = feet;
+            this.thick = thick;
+        }
+
+        static BodyBox of(LivingEntity body, Anatomy anatomy, float[] all) {
+            var gone = new boolean[anatomy.regions().size()];
+            Vector3f lo = new Vector3f(Float.MAX_VALUE), hi = new Vector3f(-Float.MAX_VALUE), corner = new Vector3f();
+            for (int r = 0; r < gone.length; r++) {
+                if (gone[r] = Vitals.get(body, anatomy.regions().get(r) + ".lost") > 0) continue;
+                int at = r * BOX;
+                var turn = new Quaternionf(all[at + 6], all[at + 7], all[at + 8], all[at + 9]);
+                for (int c = 0; c < 8; c++) {
+                    turn.transform(corner.set(all[at + ((c & 1) == 0 ? 0 : 3)], all[at + ((c & 2) == 0 ? 1 : 4)], all[at + ((c & 4) == 0 ? 2 : 5)]))
+                            .add(all[at + 10], all[at + 11], all[at + 12]);
+                    lo.min(corner);
+                    hi.max(corner);
+                }
+            }
+            var feet = body.position();
+            return new BodyBox(new AABB(feet.add(lo.x, lo.y, lo.z), feet.add(hi.x, hi.y, hi.z)), all, gone, feet, 0);
+        }
+
+        @Override
+        public java.util.Optional<Vec3> clip(Vec3 from, Vec3 to) {
+            Vec3 start = from.subtract(feet), way = to.subtract(from);
+            double near = 2;
+            for (int r = 0; r < gone.length; r++) {
+                if (gone[r]) continue;
+                double along = entry(all, r, start, way, 1, thick);
+                if (along >= 0) near = Math.min(near, along);
+            }
+            return near > 1 ? java.util.Optional.empty() : java.util.Optional.of(from.add(way.scale(near)));
+        }
+
+        @Override
+        public boolean contains(double x, double y, double z) {
+            return clip(new Vec3(x, y, z), new Vec3(x + 1e-6, y + 1e-6, z + 1e-6)).isPresent();
+        }
+
+        /** Arrows grow the box they test by 0.3; around every part of a body that would take in the air over it. */
+        @Override
+        public AABB inflate(double x, double y, double z) {
+            return new BodyBox(new AABB(minX - x, minY - y, minZ - z, maxX + x, maxY + y, maxZ + z), all, gone, feet, thick + (float) Math.min(x, 0.1));
+        }
     }
 
     // --- Lying in bed: one place for where that body is. Other lying poses and creatures belong here too. ---

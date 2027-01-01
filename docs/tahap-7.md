@@ -111,7 +111,7 @@ Tombol ada di KEYBINDS.md, daftar gerak di animations.md.
 - **Tiarap** (`Prone`): server yang memutuskan; setinggi perenang sehingga muat di celah satu blok, dan tidak pernah berdiri ke langit-langit (juga setelah relog atau siuman). Berakhir saat mati, pingsan, rebah, menunggang, masuk air, elytra, dipegang atau diikat. Jauh lebih lambat, tidak bisa lompat, zombie baru melihatnya dari 5 blok, bidikan busur lebih lurus. Merayap dengan luka di lengan bawah, tulang kering, dada, atau perut: sakit, lebih lambat, berdarah lagi, dan di tanah atau kerikil bisa infeksi (perban mencegah dua yang terakhir).
 - **Lompat:** tinggi dan jauhnya tetap vanilla; kaki terluka menurunkan tinggi (sudah ada) dan sekarang juga sakit.
 
-Belum: memanjat tepian, bergelantungan, duduk, villager dan mob yang tiarap, pengalihan perhatian, baju kotor, ditarik kaki atau diinjak secara khusus saat tiarap. Kotak kena mob lain (`Hitboxes`) belum dirapikan untuk tiarap. Belum dicoba dengan dua pemain sungguhan.
+Belum: memanjat tepian, bergelantungan, duduk, villager dan mob yang tiarap, pengalihan perhatian, baju kotor, ditarik kaki atau diinjak secara khusus saat tiarap. Belum dicoba dengan dua pemain sungguhan.
 
 # Tahap 7d (bagian kedua): memanjat tepi, bergelantungan, duduk
 

@@ -10,6 +10,8 @@ pub const HEARS: f32 = 32.0;
 pub const SMELLS: f32 = 24.0;
 /// Arm's length, and thinks of the same hold before it bites.
 pub const REACH: f32 = 1.3;
+/// Of a sleeper, from the neck: the body in bed runs on 1.4 blocks, and whoever stands on its legs is already there.
+pub const REACH_SLEEPER: f32 = 1.9;
 pub const BITES_AFTER: u32 = 8;
 /// Thinks spent leaning over someone asleep before the bite: long enough to be seen.
 pub const BITES_SLEEPER: u32 = 3;

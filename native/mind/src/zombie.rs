@@ -92,11 +92,12 @@ pub fn think(input: &[f32], out: &mut [f32]) -> Option<usize> {
 fn decide(z: &[f32], targets: &[f32], scents: &[f32]) -> (Act, [f32; 3], f32) {
     let best =
         targets.chunks_exact(TARGET).enumerate().filter_map(|(i, t)| notices(z, t).map(|s| (s, i, t))).min_by(|a, b| a.0.total_cmp(&b.0));
+    let reach = |t: &[f32]| if t[6] as u8 == 3 { REACH_SLEEPER } else { REACH };
     // A hand that holds someone does not let go for a better smell.
-    let held = (z[4] >= 0.0).then(|| targets.chunks_exact(TARGET).nth(z[4] as usize)).flatten().filter(|t| far(z, t) <= REACH * 1.5);
+    let held = (z[4] >= 0.0).then(|| targets.chunks_exact(TARGET).nth(z[4] as usize)).flatten().filter(|t| far(z, t) <= reach(t) * 1.5);
     let found = held.map(|t| (z[4] as usize, t)).or(best.map(|(_, i, t)| (i, t)));
     if let Some((i, t)) = found {
-        let act = if far(z, t) > REACH && held.is_none() {
+        let act = if far(z, t) > reach(t) && held.is_none() {
             Act::Chase
         } else if z[3] as u32 >= if t[6] as u8 == 3 { BITES_SLEEPER } else { BITES_AFTER } {
             Act::Bite
@@ -136,6 +137,12 @@ mod tests {
         z[3] = BITES_SLEEPER as f32;
         assert_eq!(one(&[z], &[someone(1.0, 0.0, 0.0, 3.0)], &[])[0], Act::Bite as u8 as f32);
         assert_eq!(one(&[z], &[someone(1.0, 0.0, 0.0, 0.0)], &[])[0], Act::Grab as u8 as f32);
+    }
+
+    #[test]
+    fn standing_on_the_legs_of_a_sleeper_is_near_enough() {
+        assert_eq!(one(&[AT], &[someone(1.5, 0.0, 0.0, 3.0)], &[])[0], Act::Grab as u8 as f32);
+        assert_eq!(one(&[AT], &[someone(1.5, 0.0, 0.0, 0.0)], &[])[0], Act::Chase as u8 as f32);
     }
 
     #[test]

@@ -15,6 +15,10 @@ const SEATED: i32 = 4;
 pub(crate) const LIMP: i32 = 5;
 /// Asleep in a bed: on the back, drawn from the pillow towards the foot of the bed.
 pub(crate) const BED: i32 = 6;
+/// On both knees: tied, given up, astride someone, or on the way down.
+const KNEELING: i32 = 7;
+/// Sitting on the ground or a ledge; SEATED rides, and the vehicle already holds that one low.
+const SAT: i32 = 8;
 
 /// What a region is part of; must match Anatomy.java. Everything above OTHER_LIMB swings while walking.
 const HEAD: i32 = -1;
@@ -39,6 +43,8 @@ const CROUCHED_ARMS: f32 = 0.4;
 const SEAT: f32 = 1.41;
 const SEAT_ARMS: f32 = 0.63;
 const KNEES: f32 = 0.314;
+/// How high the hips stay above what someone sits on, as a share of the height.
+const SAT_HIGH: f32 = 0.07;
 /// Height of the shoulder joint below the top of the arm, as a share of the height.
 const JOINT: f32 = 0.06;
 
@@ -109,10 +115,14 @@ fn joint(roles: &[i32], bounds: &[Bounds], role: i32, height: f32) -> V3 {
 pub(crate) fn poses(roles: &[i32], bounds: &[Bounds], stance: &Stance, height: f32) -> Vec<Pose> {
     let biped = roles.contains(&LEFT_ARM) || roles.contains(&RIGHT_ARM);
     let crouched = biped && stance.posture == CROUCHED;
-    let seated = biped && stance.posture == SEATED;
+    let kneels = biped && stance.posture == KNEELING;
+    let sat = biped && stance.posture == SAT;
+    let seated = biped && stance.posture == SEATED || sat;
+    let hip = joint(roles, bounds, LEFT_LEG, height).y;
+    let down = if kneels { hip / 2.0 } else if sat { hip - SAT_HIGH * height } else { 0.0 };
     let step = (stance.walked * STRIDE).cos() * stance.pace.clamp(0.0, 1.0);
     let sink = v(0.0, -SINK * height, 0.0);
-    let one = |role: i32| {
+    let one = |role: i32, own: &Bounds| {
         let pivot = joint(roles, bounds, role, height);
         // Left arm and right leg go forward together, and so do a front leg and the hind leg across from it.
         let side = if matches!(role, LEFT_ARM | LEFT_LEG | RIGHT_FRONT) { 1.0 } else { -1.0 };
@@ -126,6 +136,14 @@ pub(crate) fn poses(roles: &[i32], bounds: &[Bounds], stance: &Stance, height: f
                 let held = stance.reach * std::f32::consts::FRAC_PI_2 + if seated { SEAT_ARMS } else { 0.0 };
                 let crouch = if crouched { CROUCHED_ARMS } else { 0.0 };
                 Pose::around(raise(swing + held - crouch), pivot).moved(if crouched { sink } else { V3::default() })
+            }
+            // The thighs stay upright and the shins fold back along the floor.
+            LEFT_LEG | RIGHT_LEG if kneels => {
+                if own.hi.y > hip * 0.75 {
+                    return Pose::default();
+                }
+                let knee = v(pivot.x, hip / 2.0, pivot.z);
+                Pose::around(raise(-std::f32::consts::FRAC_PI_2), knee).moved(v(0.0, own.hi.z, 0.0))
             }
             LEFT_LEG | RIGHT_LEG if seated => {
                 let out = about(v(0.0, 1.0, 0.0), if role == LEFT_LEG { KNEES } else { -KNEES });
@@ -146,7 +164,7 @@ pub(crate) fn poses(roles: &[i32], bounds: &[Bounds], stance: &Stance, height: f
     if matches!(stance.posture, PRONE | SUPINE | BED) {
         return vec![Pose::default(); roles.len()];
     }
-    roles.iter().map(|&role| one(role)).collect()
+    roles.iter().zip(bounds).map(|(&role, own)| one(role, own).moved(v(0.0, -down, 0.0))).collect()
 }
 
 #[cfg(test)]
@@ -175,6 +193,21 @@ mod tests {
     fn still(posture: i32) -> Stance {
         Stance { posture, walked: 0.0, pace: 0.0, yaw: 0.0, pitch: 0.0, reach: 0.0 }
     }
+
+    #[test]
+    fn kneeling_and_sitting_are_low() {
+        let head = |posture| ends(still(posture))[1].y;
+        assert!(head(KNEELING) < head(UPRIGHT_TEST) - 0.3 && head(SAT) < head(KNEELING) - 0.15);
+        let (mut roles, mut bounds) = boxes();
+        // A shin of its own folds back under the thigh.
+        bounds[4].lo.y = 0.35;
+        roles.push(LEFT_LEG);
+        bounds.push(Bounds { lo: v(0.0, 0.0, -0.12), hi: v(0.23, 0.35, 0.12) });
+        let toe = poses(&roles, &bounds, &still(KNEELING), 1.8)[6].out(v(0.1, 0.0, 0.0));
+        assert!(toe.z < -0.25 && toe.y < 0.2, "a shin along the floor: {toe:?}");
+    }
+
+    const UPRIGHT_TEST: i32 = 0;
 
     #[test]
     fn limbs_are_where_the_model_shows_them() {

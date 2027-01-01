@@ -42,6 +42,8 @@ Yang ditulis di file menang atas template. `null` menghapus.
 | `load` | Bagian dari benturan jatuh yang ditanggung, untuk kaki dan tulang belakang |
 | `organs` | Organ. `in` = bagian tempatnya, `strength` = kekuatannya, `shallow: true` = letaknya di depan tulang, seperti arteri dan mata. Awal namanya menentukan fungsinya: `brain`, `eye`, `ear`, `spine_neck`, `spine`, `heart`, `lung`, `liver`, `kidney`, `stomach`, `intestines`, `artery`. Nama lain cuma bisa terluka |
 
+Kotak bagian mengikuti pose: berdiri, jongkok, tiarap, telentang, tidur di ranjang, duduk, berlutut (terikat, menyerah, menindih) dan ragdoll (pingsan, mati, diseret, digotong). Untuk badan yang tidak berdiri, panah, lemparan, dan bidikan hanya mengenai bagian tubuh yang tergambar (`Hitboxes.picked`); kotak fisiknya tidak diubah supaya tidak nyangkut di tembok. Di client, ragdoll dibidik lewat kotak di sekeliling ragdoll-nya, lalu server yang menentukan bagiannya.
+
 Kalau menghapus satu bagian, hapus juga organ di dalamnya. File yang salah dilaporkan di log, dan mob itu memakai anatomi otomatis.
 
 ## Gizi makanan

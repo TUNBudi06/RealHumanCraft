@@ -537,7 +537,7 @@ public final class Fighting {
         LivingEntity nearest = null;
         far[0] = reach;
         for (var e : who.level().getEntitiesOfClass(LivingEntity.class, who.getBoundingBox().inflate(reach + 1), e -> e != who && !e.isSpectator() && e.isPickable())) {
-            var box = e.getBoundingBox().inflate(0.1);
+            var box = Hitboxes.picked(e).inflate(0.1);
             var hit = box.contains(eyes) ? eyes : box.clip(eyes, to).orElse(null);
             if (hit != null && eyes.distanceTo(hit) < far[0]) {
                 far[0] = eyes.distanceTo(hit);

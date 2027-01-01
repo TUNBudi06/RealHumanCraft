@@ -94,6 +94,17 @@ final class Ragdoll {
     /** Where blocks matter next tick, relative to {@link #origin}. */
     AABB reach;
 
+    /** Around where its parts are, in the world; null before the first step. */
+    AABB extent() {
+        if (now == null || now.length < 7) return null;
+        AABB box = null;
+        for (int b = 0; b < now.length / 7; b++) {
+            var part = AABB.ofSize(origin.add(now[b * 7], now[b * 7 + 1], now[b * 7 + 2]), 0.4, 0.4, 0.4);
+            box = box == null ? part : box.minmax(part);
+        }
+        return box;
+    }
+
     private final Map<ModelPart, Slot> slots = new IdentityHashMap<>();
     private final Map<String, Slot> names = new HashMap<>();
     /** Position and rotation of each body: x y z, qx qy qz qw. */

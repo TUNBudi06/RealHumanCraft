@@ -2040,6 +2040,31 @@ public final class AiTests {
         });
     }
 
+    @GameTest(template = "empty", batch = "bedbite", timeoutTicks = 200)
+    public static void aZombieStandingOnASleeperBitesIt(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var level = test.getLevel();
+            ServerTests.floor(test, 0);
+            var foot = test.absolutePos(new net.minecraft.core.BlockPos(2, 1, 3));
+            var bed = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.WEST);
+            level.setBlockAndUpdate(foot, bed);
+            level.setBlockAndUpdate(foot.west(), bed.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+            var villager = test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER, 2, 2, 3);
+            villager.startSleeping(foot.west());
+            var husk = test.spawn(net.minecraft.world.entity.EntityType.HUSK, 1, 1, 4);
+            // On the feet of the sleeper, farther from the neck than an arm reaches, and with no step it takes by itself:
+            // its own walking stops as soon as it meets the long box of the sleeper.
+            husk.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            husk.setPos(villager.position().add(1.75, -0.1, 0));
+            test.succeedWhen(() -> {
+                boolean wounded = villager.getHealth() < villager.getMaxHealth() || Injuries.of(villager).keySet().stream().anyMatch(k -> !k.startsWith("vital."));
+                test.assertTrue(wounded, "never bitten, husk at " + husk.position().subtract(villager.position()));
+                husk.discard();
+                villager.discard();
+            });
+        });
+    }
+
     @GameTest(template = "empty", batch = "turning", timeoutTicks = 1600)
     public static void whoIsBledToDeathByThemRises(GameTestHelper test) {
         ServerTests.alive(test, () -> {
