@@ -9,3 +9,5 @@ mod sever;
 pub mod skin;
 mod stance;
 pub mod studio;
+mod tear;
+pub use tear::{tear, TEAR_IN, TEAR_OUT};

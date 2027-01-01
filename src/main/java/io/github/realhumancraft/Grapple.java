@@ -74,6 +74,10 @@ final class Grapple {
         boolean squeeze, dragging;
         long next, tries, hits;
         int act;
+        /** The part being torn off, how far it has gone, and when it was pulled last. */
+        String tearing;
+        float torn;
+        long pulled;
         /** Where and when the one held was taken hold of: they are drawn in from there. */
         final Vec3 from;
         final float turned;
@@ -189,7 +193,7 @@ final class Grapple {
 
     // --- The wire ------------------------------------------------------------
 
-    static final int GRAB = 0, STRIKE = 1, SQUEEZE = 2, THROW = 3, DOWN = 4, STRUGGLE = 5;
+    static final int GRAB = 0, STRIKE = 1, SQUEEZE = 2, THROW = 3, DOWN = 4, STRUGGLE = 5, TEAR = 6;
 
     record Act(int what, int arg) implements CustomPacketPayload {
         static final Type<Act> TYPE = new Type<>(Injuries.id("grapple"));
@@ -231,6 +235,9 @@ final class Grapple {
             }
             case STRUGGLE -> {
                 if (in != null && !Vitals.down(player) && !Vitals.out(player)) struggle(in, act.arg);
+            }
+            case TEAR -> {
+                if (hold != null && !hold.dragging) tear(hold, player, act.arg);
             }
             default -> { }
         }
@@ -406,6 +413,99 @@ final class Grapple {
             Fighting.landing = null;
             to.setDeltaMovement(moving);
         }
+    }
+
+    // --- Tearing a part off -------------------------------------------------
+
+    /** Ticks between two pulls, and how far a pull reaches for the part aimed at. */
+    private static final int PULLS = 14;
+    private static final double TEAR_REACH = 3;
+    private static final String TEAR_PAIN = "vital.pain";
+    private static final java.nio.ByteBuffer TEARING = Engine.buffer(14);
+
+    /**
+     * One pull at the part of the one held that the holder looks at, or at {@code region} (an index of their anatomy,
+     * from the tests): the joint gives, then muscle and skin, and at last it comes off in the hands with its bones. How
+     * far each pull gets is Rust's (tear.rs); a head that comes off kills.
+     */
+    static void tear(Hold hold, LivingEntity who, int region) {
+        var held = hold.held;
+        var anatomy = Anatomy.of(held);
+        long now = who.level().getGameTime();
+        if (anatomy == null || now - hold.pulled < PULLS || !Engine.Part.HITS.ready()) return;
+        String name = region >= 0 && region < anatomy.regions().size() ? anatomy.regions().get(region) : aimedPart(who, held);
+        if (name == null) return;
+        int r = anatomy.regions().indexOf(name);
+        int comes = anatomy.comes(r);
+        var state = Injuries.of(held);
+        if (comes == 0 || comes == 4 || state.containsKey(name + ".lost")) {
+            if (who instanceof ServerPlayer p) p.displayClientMessage(net.minecraft.network.chat.Component.translatable("realhumancraft.tear.cannot"), true);
+            return;
+        }
+        hold.pulled = now;
+        if (!name.equals(hold.tearing)) {
+            hold.tearing = name;
+            hold.torn = 0;
+        }
+        // A head is held on by the neck: that is what has to give.
+        String holds = comes == 5 && anatomy.regions().contains("neck") ? "neck" : name;
+        var gait = Gait.of(who);
+        float strength = (gait == null ? 1 : gait.strength()) * (1 - 0.6f * Vitals.get(who, "vital.weak"));
+        var might = who.getEffect(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST);
+        if (might != null) strength += 0.3f * (might.getAmplifier() + 1);
+        boolean fights = !Vitals.out(held) && !Vitals.down(held) && held.isAlive();
+        var f = TEARING.asFloatBuffer();
+        f.put(comes).put(anatomy.layer(r, 0)).put(anatomy.layer(r, 1)).put(anatomy.layer(r, 2))
+                .put(state.getOrDefault(holds + ".cut", 0f)).put(state.getOrDefault(holds + ".bone", 0f)).put(state.getOrDefault(holds + ".dislocated", 0f)).put(hold.torn)
+                .put(strength).put(hands(who) ? 2 : 1).put(fights ? 1 - Vitals.get(held, "vital.weak") : 0).put(1).put(state.getOrDefault(holds + ".rot", 0f)).put(chance(who));
+        int written = NativeEngine.bodyTear(TEARING);
+        if (written != 6) {
+            Engine.Part.HITS.failed(written);
+            return;
+        }
+        var o = TEARING.asFloatBuffer();
+        hold.torn = o.get(0);
+        boolean off = o.get(1) > 0, kills = o.get(5) > 0;
+        boolean left = name.startsWith("left");
+        Vitals.react(who, "tear_pull");
+        Vitals.react(held, left ? "hit_left_arm" : "hit_right_arm", Mth.randomBetween(held.getRandom(), 1.1f, 1.4f));
+        sound(held, off ? SoundEvents.SLIME_BLOCK_BREAK : SoundEvents.ARMOR_EQUIP_LEATHER.value(), off ? 1 : 0.6f + 0.5f * hold.torn);
+        if (!off) {
+            var after = Injuries.copy(state);
+            after.put(holds + ".dislocated", Math.min(1, o.get(2)));
+            if (o.get(3) > 0) after.merge(holds + ".bleed", o.get(3), (a, b) -> Math.min(1, a + b));
+            after.merge(TEAR_PAIN, o.get(4), (a, b) -> Math.min(1, a + b));
+            held.setData(Injuries.STATE, after);
+            Vitals.watch(held);
+            Net.now(held);
+            return;
+        }
+        // The neck goes with the head; a limb comes off at its top, where the joint gave.
+        String at = holds;
+        var came = new java.util.ArrayList<LivingEntity>();
+        Pieces.held = came;
+        try {
+            Injuries.hit(held, new Injuries.Blow(Injuries.Kind.SEVER, (comes >= 3 ? 0.5f : 0.02f) * held.getMaxHealth() / 20, at, null, null, null, false, 1f), false);
+        } finally {
+            Pieces.held = null;
+        }
+        hold.tearing = null;
+        hold.torn = 0;
+        for (var piece : came) if (!(who instanceof ServerPlayer p && Pieces.take(p, piece))) Pieces.drop(piece);
+        if (kills && held.isAlive()) Health.end(held, who instanceof Player p ? who.damageSources().playerAttack(p) : who.damageSources().mobAttack(who));
+        if (!held.isAlive() || Vitals.down(held)) release(hold);
+    }
+
+    /** The part of the one held that is in front of the eyes, if any. */
+    private static String aimedPart(LivingEntity who, LivingEntity held) {
+        var eye = who.getEyePosition();
+        var met = Throws.meet(who.level(), eye, eye.add(who.getLookAngle().scale(TEAR_REACH)), held, who, false);
+        return met != null && met.who() == held ? met.region() : null;
+    }
+
+    static float torn(LivingEntity holder) {
+        var hold = HOLDS.get(holder);
+        return hold == null ? 0 : hold.torn;
     }
 
     /** Over the hip and away: the one time a body leaves the ground by someone's hands. */

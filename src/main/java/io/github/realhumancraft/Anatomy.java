@@ -160,6 +160,16 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         return roles.length / 2;
     }
 
+    /** Skin, muscle or bone (0, 1, 2) of a region, as strong as the file says. */
+    float layer(int region, int which) {
+        return shape[region * REGION + 6 + which];
+    }
+
+    /** How a region comes off, as in sever.rs: 0 never, 1 a limb, 2 a hand or foot, 3 the neck, 4 the waist, 5 the head. */
+    int comes(int region) {
+        return (int) shape[region * REGION + 12];
+    }
+
     /** The number of the heart (or a slime's core) among the organs, -1 without one. */
     int heart() {
         int heart = ROLE_NUMBERS[ROLES.indexOf("heart")];

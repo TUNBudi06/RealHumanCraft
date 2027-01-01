@@ -377,6 +377,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPerch(en
     })
 }
 
+/// How far one pull tears a part off someone held, in place: rhc_wounds::tear. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyTear(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Hits, || {
+        let input: [f32; rhc_wounds::TEAR_IN] = floats(&env, &buffer, rhc_wounds::TEAR_IN)?.try_into().ok()?;
+        rhc_wounds::tear(&input, floats_mut(&env, &buffer, rhc_wounds::TEAR_IN)?)?.try_into().ok()
+    })
+}
+
 /// Whether someone loses their hold on a ladder or their footing on stairs, in place: rhc_motion::slip. Returns the
 /// floats written.
 #[no_mangle]

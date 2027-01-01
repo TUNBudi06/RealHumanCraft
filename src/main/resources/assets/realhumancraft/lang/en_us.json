@@ -444,6 +444,8 @@
   "item.realhumancraft.suture_kit": "Suture kit",
   "item.realhumancraft.suture_kit.help": "Closes a deep cut. Take out what sticks in it first",
   "realhumancraft.hint.throw": "Throw it off",
+  "realhumancraft.hint.tear": "Tear it off",
+  "realhumancraft.tear.cannot": "That does not come off by hand",
   "realhumancraft.hint.let_go": "Let go",
   "realhumancraft.hint.break_free": "Press again and again: break free",
   "realhumancraft.hint.hit_it": "Hit it to break free",

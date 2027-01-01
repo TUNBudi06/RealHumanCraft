@@ -130,6 +130,66 @@ public final class GrappleTests {
         });
     }
 
+    /** Pulled at with both hands, a forearm comes off in a few pulls and stays in the hands, with its bones. */
+    @GameTest(template = "empty", batch = "tearlimb", timeoutTicks = 400)
+    public static void aForearmIsTornOffInAFewPulls(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0.99f;
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var player = player(test, ItemStack.EMPTY);
+            Grapple.grab(player, villager);
+            int region = Anatomy.of(villager).regions().indexOf("right_forearm");
+            int[] pulls = {0};
+            float[] before = {0};
+            test.onEachTick(() -> {
+                if (Injuries.of(villager).containsKey("right_forearm.lost")) return;
+                Grapple.act(player, new Grapple.Act(Grapple.TEAR, region));
+                float now = Grapple.torn(player);
+                if (now != before[0]) pulls[0]++;
+                before[0] = now;
+            });
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Injuries.of(villager).containsKey("right_forearm.lost"), "still on after " + pulls[0] + " pulls: " + Injuries.of(villager)))
+                    .thenExecute(() -> {
+                        Grapple.roll = -1;
+                        test.assertTrue(pulls[0] <= 4, pulls[0] + " pulls");
+                        test.assertTrue(player.getMainHandItem().is(Things.SEVERED), "nothing in the hands: " + player.getMainHandItem());
+                        test.assertTrue(villager.isAlive(), "dead of an arm");
+                        Grapple.clear();
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    /** A sound neck holds the head on against any pull; a ruined one gives, and that kills. */
+    @GameTest(template = "empty", batch = "tearhead", timeoutTicks = 600)
+    public static void aHeadComesOffOnlyARuinedNeck(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0.99f;
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var player = player(test, ItemStack.EMPTY);
+            Grapple.grab(player, villager);
+            int head = Anatomy.of(villager).regions().indexOf("head");
+            long[] started = {test.getTick()};
+            test.onEachTick(() -> {
+                if (villager.isAlive()) Grapple.act(player, new Grapple.Act(Grapple.TEAR, head));
+            });
+            test.startSequence().thenIdle(120).thenExecute(() -> {
+                test.assertTrue(villager.isAlive() && !Injuries.of(villager).containsKey("head.lost") && Grapple.torn(player) == 0, "a sound neck gave: " + Injuries.of(villager));
+                var state = Injuries.copy(Injuries.of(villager));
+                state.put("neck.cut", 1f);
+                state.put("neck.bone", 1f);
+                state.put("neck.rot", 1f);
+                villager.setData(Injuries.STATE, state);
+                started[0] = test.getTick();
+            }).thenWaitUntil(() -> test.assertTrue(!villager.isAlive(), "lives on, torn " + Grapple.torn(player) + ": " + Injuries.of(villager)))
+                    .thenExecute(() -> {
+                        Grapple.roll = -1;
+                        test.assertTrue(player.getMainHandItem().is(Things.SEVERED), "the head is not in the hands");
+                        Grapple.clear();
+                    }).thenSucceed();
+        });
+    }
+
     @GameTest(template = "empty", batch = "free", timeoutTicks = 400)
     public static void whoIsHeldCanStruggleFree(GameTestHelper test) {
         ServerTests.alive(test, () -> {

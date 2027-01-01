@@ -134,6 +134,9 @@ final class NativeEngine {
     /** Whether someone loses their hold on a ladder or their footing on stairs, in place: see native/motion/src/slip.rs. */
     static native int bodySlip(ByteBuffer buffer);
 
+    /** How far one pull tears a part off someone held, in place: see native/wounds/src/tear.rs. */
+    static native int bodyTear(ByteBuffer buffer);
+
     /** Drops and stains of blood, one tick ahead; the numbers are described in native/blood/src/lib.rs. Returns the floats written. */
     static native int bloodTick(ByteBuffer input, int used, ByteBuffer output, int room);
 
