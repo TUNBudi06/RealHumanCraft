@@ -101,6 +101,18 @@ public final class Ghost {
         ((DeathLootInvoker) p).rhc$dropAllDeathLoot((ServerLevel) p.level(), p.getLastDamageSource() == null ? p.damageSources().generic() : p.getLastDamageSource());
     }
 
+    /**
+     * A new body after a respawn: healthy and whole, unless the server keeps disabilities on respawn. Only a ghost that
+     * is brought back to life keeps its own body with what it had ({@link #revive}).
+     */
+    static void reborn(Player old, Player fresh) {
+        if (ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(old, fresh);
+        else {
+            fresh.removeData(Injuries.STATE);
+            Prosthetics.leftBehind(old);
+        }
+    }
+
     static void tick() {
         if (WAITING.isEmpty()) return;
         for (var p : List.copyOf(WAITING.keySet())) {

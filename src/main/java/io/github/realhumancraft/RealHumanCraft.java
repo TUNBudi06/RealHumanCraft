@@ -313,7 +313,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> Net.onSeen((ServerPlayer) e.getEntity(), e.getEntity()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.Clone e) -> {
             if (e.isWasDeath()) Ghost.onRespawn(e.getOriginal());
-            if (e.isWasDeath() && ServerConfig.KEEP_DISABILITIES.get()) Vitals.keepDisabilities(e.getOriginal(), e.getEntity());
+            if (e.isWasDeath()) Ghost.reborn(e.getOriginal(), e.getEntity());
             // A player who respawns is new: nothing of the old format is left to bring along.
             Save.stamp(e.getEntity());
             Watches.onClone(e.getOriginal(), e.getEntity());

@@ -111,7 +111,6 @@
   "realhumancraft.layer.lasting": "rusak permanen %s",
   "realhumancraft.body.ear_left": "Telinga kiri",
   "realhumancraft.body.ear_right": "Telinga kanan",
-  "realhumancraft.configuration.keepDisabilities": "Cacat tetap ada setelah respawn",
   "realhumancraft.configuration.healingSpeed": "Kecepatan sembuh",
   "realhumancraft.configuration.section.realhumancraft.server.toml": "Aturan dunia",
   "realhumancraft.configuration.section.realhumancraft.server.toml.title": "Aturan dunia RealHumanCraft",
@@ -876,5 +875,6 @@
   "realhumancraft.uv.battery": "Baterai: %s%%",
   "realhumancraft.uv.on": "Menyala",
   "realhumancraft.hint.lamp": "Nyalakan atau matikan, pasang baterai dari tangan lain",
-  "itemGroup.realhumancraft.tools": "RealHumanCraft: alat"
+  "itemGroup.realhumancraft.tools": "RealHumanCraft: alat",
+  "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Cacat tetap ada setelah respawn (arwah yang dihidupkan lagi tetap memakai tubuhnya)"
 }

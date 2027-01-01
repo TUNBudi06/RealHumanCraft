@@ -111,7 +111,6 @@
   "realhumancraft.layer.lasting": "damaged for good %s",
   "realhumancraft.body.ear_left": "Left ear",
   "realhumancraft.body.ear_right": "Right ear",
-  "realhumancraft.configuration.keepDisabilities": "Disabilities stay after respawning",
   "realhumancraft.configuration.healingSpeed": "Healing speed",
   "realhumancraft.configuration.section.realhumancraft.server.toml": "World rules",
   "realhumancraft.configuration.section.realhumancraft.server.toml.title": "RealHumanCraft world rules",
@@ -876,5 +875,6 @@
   "realhumancraft.uv.battery": "Battery: %s%%",
   "realhumancraft.uv.on": "On",
   "realhumancraft.hint.lamp": "Light on or off, battery in from the other hand",
-  "itemGroup.realhumancraft.tools": "RealHumanCraft: tools"
+  "itemGroup.realhumancraft.tools": "RealHumanCraft: tools",
+  "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Disabilities stay after respawning (a ghost brought back keeps its body anyway)"
 }

@@ -1473,11 +1473,16 @@ public final class ServerTests {
         back.load(saved);
         test.assertTrue(Injuries.of(back).equals(state), "a relog changed the body: " + Injuries.of(back));
 
-        // Respawning: kept unless the world says otherwise.
+        // Respawning: a new, healthy body, unless the world keeps disabilities on respawn.
+        test.assertTrue(!ServerConfig.KEEP_DISABILITIES.get(), "must be off by default");
         var reborn = person(test);
-        Vitals.keepDisabilities(player, reborn);
-        test.assertTrue(Injuries.of(reborn).keySet().containsAll(List.of("left_thigh.lost", "eye_right")) && !Injuries.of(reborn).containsKey("vital.pulse"), "kept: " + Injuries.of(reborn));
-        test.assertTrue(ServerConfig.KEEP_DISABILITIES.get(), "must be on by default");
+        Ghost.reborn(player, reborn);
+        test.assertTrue(Injuries.of(reborn).isEmpty(), "a respawn kept the old body: " + Injuries.of(reborn));
+        ServerConfig.KEEP_DISABILITIES.set(true);
+        var kept = person(test);
+        Ghost.reborn(player, kept);
+        ServerConfig.KEEP_DISABILITIES.set(false);
+        test.assertTrue(Injuries.of(kept).keySet().containsAll(List.of("left_thigh.lost", "eye_right")) && !Injuries.of(kept).containsKey("vital.pulse"), "kept: " + Injuries.of(kept));
         test.succeed();
     }
 

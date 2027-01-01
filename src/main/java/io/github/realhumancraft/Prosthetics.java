@@ -107,10 +107,22 @@ final class Prosthetics {
         }
     }
 
-    /** Whoever does not come back with them leaves them behind. */
+    /**
+     * Whoever does not come back with them leaves them behind. A player's stay on until they are brought back to life in
+     * the same body or respawn in a new one: see {@link #leftBehind}.
+     */
     static void died(LivingEntity body) {
+        if (!(body instanceof Player)) leave(body);
+    }
+
+    /** A player who respawns in a new, healthy body leaves them with the old one. */
+    static void leftBehind(Player old) {
+        leave(old);
+    }
+
+    private static void leave(LivingEntity body) {
         var state = Injuries.of(body);
-        if (!any(state) || body instanceof Player && ServerConfig.KEEP_DISABILITIES.get()) return;
+        if (!any(state)) return;
         var after = Injuries.copy(state);
         for (String region : worn(state)) {
             body.spawnAtLocation(new ItemStack(item(leg(region), Math.round(state.get(region + KEY)))));
