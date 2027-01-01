@@ -24,6 +24,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.ClipContext;
@@ -116,7 +117,10 @@ public final class Reactions {
     }
 
     static void receive(Level level, Injuries.Reaction reaction) {
-        if (level.getEntity(reaction.entity()) instanceof AbstractClientPlayer player) play(player, reaction.animation(), reaction.pace(), reaction.from(), reaction.strength());
+        var who = level.getEntity(reaction.entity());
+        if (who instanceof AbstractClientPlayer player) play(player, reaction.animation(), reaction.pace(), reaction.from(), reaction.strength());
+        // Others show their hits in other ways.
+        else if (who instanceof LivingEntity body && reaction.animation().equals("get_up")) Clutch.getUp(body, reaction.animation(), reaction.pace(), reaction.from());
     }
 
     static void play(AbstractClientPlayer player, String name, float pace) {

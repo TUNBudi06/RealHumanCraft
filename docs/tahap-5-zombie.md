@@ -19,8 +19,16 @@ Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
 - AI bawaan mob lain belum dipindah ke Rust, dan belum ada setelan AI per mob atau file JSON perilaku luka per mob.
 - Model zombie belum dibuat ulang (rahang 3D, daging copot lebih banyak, kepala pecah, warna darah zombie, urat di korban terinfeksi).
 - Zombie bekas pemain belum bisa disembuhkan; serum belum butuh sampel dari zombie.
-- Animasi cengkeram, gigit, dan tarikan kamera.
+- Tarikan kamera saat dicengkeram dan digigit.
 - Isolasi, karantina, dan dokter menunggu klinik (tahap 9).
+
+## Serangan yang terlihat dan villager yang bangkit
+
+- Cengkeram dan gigitan terlihat: tangan zombie meraih korban, badan condong, kepala menyambar; korban mendorong dan tersentak (`Clutch.java`).
+- Villager yang tidur tetap berbaring sampai digigit (tidak melihat zombie datang). Zombie membungkuk ke ranjang lalu menggigit (Rust: `BITES_SLEEPER`). Korban masih berbaring sebentar, meronta, lalu bangun dan lari.
+- Villager yang mati karena zombie (langsung, kehabisan darah, atau infeksi) bisa bangkit jadi zombie villager 5 sampai 15 detik kemudian: sulit normal 50%, hard 100%, easy tidak. Pekerjaan, dagangan, nama, anak-anak, wajah, bekas luka, dan anggota yang hilang ikut terbawa. Mayat yang dibakar, dibawa, dibersihkan, atau tanpa kepala tidak bangkit.
+- Untuk yang tidur di ranjang, zombie mengincar leher pada tubuh yang tergambar (bukan titik di bantal, dan bukan tempat ia berdiri): berhenti di sisi ranjang, membungkuk, dan menggigit leher. Kotak tubuh dan kotak bagian tubuh kini rebah memanjang di ranjang (`Hitboxes`), jadi pukulan, luka, dan darah mengikuti. Villager yang digigit di ranjang tidak lagi terdorong miring ke dalam kasur.
+- Batas: antrean bangkit tidak disimpan, jadi mayat tetap mayat kalau dunia ditutup sebelum waktunya. Kalau mayat dimatikan di setelan (`corpseMinutes` 0), dipakai perubahan bawaan game.
 
 ## Cara mencoba
 
@@ -33,6 +41,8 @@ Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
 | Lari atau ledakkan TNT jauh dari zombie | Zombie mendatangi |
 | Lihat zombie dari dekat | Mata keruh dan urat; makin lama makin busuk |
 | Bakar mayat | Berasap, tinggal tulang |
+| `/demo fight_bed_bite` | Husk menggigit villager yang tidur, ia bangun dan lari |
+| `/demo fight_turn` | Villager mati kehabisan darah lalu bangkit |
 
 ## Ukuran
 

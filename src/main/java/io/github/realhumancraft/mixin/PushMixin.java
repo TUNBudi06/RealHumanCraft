@@ -12,6 +12,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class PushMixin {
     @Inject(method = "push(Lnet/minecraft/world/entity/Entity;)V", at = @At("HEAD"), cancellable = true)
     private void rhc$holding(Entity other, CallbackInfo ci) {
-        if (Holds.together((Entity) (Object) this, other)) ci.cancel();
+        // Someone in bed is not shoved along by whoever bends over them.
+        if (Holds.together((Entity) (Object) this, other) || other instanceof net.minecraft.world.entity.LivingEntity a && a.isSleeping()
+                || (Object) this instanceof net.minecraft.world.entity.LivingEntity b && b.isSleeping()) ci.cancel();
     }
 }

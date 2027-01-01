@@ -776,7 +776,7 @@ public final class RustAi {
     }
 
     static boolean restrained(Mob z) {
-        return Vitals.down(z) || Vitals.out(z) || z.hasData(Grapple.GIVEN) || z.hasData(Grapple.BOUND) || Grapple.occupied(z);
+        return Vitals.down(z) || Vitals.out(z) || z.hasData(Grapple.GIVEN) || z.hasData(Grapple.BOUND) || Grapple.occupied(z) || Undead.bent(z);
     }
 
     /** Where it wants to go, after looking around: someone to chase, where it was sent, or a whim. */

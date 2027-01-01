@@ -9,16 +9,17 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /** A box for every region of a body, where it is right now. This tells Rust how the body stands; Rust does the rest. */
-final class Hitboxes {
+public final class Hitboxes {
     /** Must match hit.rs. */
     static final int HEADER = 22, RESULT = 16;
     /** Postures in native/wounds/src/stance.rs. */
-    private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5;
+    private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5, BED = 6;
 
     /** Floats for each region's box in bodyPoses: corners, turn and place from the feet. */
     static final int BOX = 13;
@@ -100,6 +101,7 @@ final class Hitboxes {
     }
 
     private static int posture(LivingEntity body) {
+        if (bed(body) != null) return BED;
         if (body.getPose() == Pose.SLEEPING || Vitals.get(body, Vitals.REST) > 0) return SUPINE;
         if (body.isVisuallySwimming() || body.getPose() == Pose.FALL_FLYING || Vitals.crawls(body)) return PRONE;
         if (body.isPassenger()) return SEATED;
@@ -107,9 +109,55 @@ final class Hitboxes {
     }
 
     private static float yaw(LivingEntity body, int posture) {
-        if (posture != SUPINE) return body.yBodyRot;
+        if (posture == BED) return bed(body).toYRot();
         // On the floor someone lies down backwards.
-        return body.getPose() == Pose.SLEEPING && body.getBedOrientation() instanceof Direction bed ? bed.toYRot() : body.yBodyRot + 180;
+        return posture == SUPINE ? body.yBodyRot + 180 : body.yBodyRot;
+    }
+
+    // --- Lying in bed: one place for where that body is. Other lying poses and creatures belong here too. ---
+
+    /** Towards the pillow, for whoever sleeps in a bed, else null. */
+    private static Direction bed(LivingEntity body) {
+        return body.getPose() == Pose.SLEEPING ? body.getBedOrientation() : null;
+    }
+
+    /** A point on the drawn body of a sleeper, {@code up} blocks from its feet; must match the BED frame in hit.rs. */
+    private static Vec3 along(LivingEntity body, Direction bed, double up) {
+        double back = Math.min(1.52, body.getDimensions(Pose.STANDING).height() * 0.8);
+        return body.position().add(bed.getStepX() * (up - back), 0, bed.getStepZ() * (up - back));
+    }
+
+    /** Where teeth and hands go: the neck of the body as it is drawn. */
+    static Vec3 neck(LivingEntity body) {
+        var bed = bed(body);
+        if (bed == null) return body.position().add(0, body.getBbHeight() * 0.72, 0);
+        return along(body, bed, Math.min(1.52, body.getDimensions(Pose.STANDING).height() * 0.8) - 0.12);
+    }
+
+    /** The box of a sleeper: low and along the bed, where the game's own is a small cube at the pillow. Null otherwise. */
+    public static AABB lying(LivingEntity body) {
+        var bed = bed(body);
+        if (bed == null) return null;
+        var size = body.getDimensions(Pose.STANDING);
+        Vec3 feet = along(body, bed, 0), head = along(body, bed, size.height() * 0.92);
+        double wide = size.width() / 2;
+        return new AABB(feet, head).inflate(bed.getStepX() == 0 ? wide : 0, 0, bed.getStepZ() == 0 ? wide : 0).expandTowards(0, 0.25, 0).expandTowards(0, -0.15, 0);
+    }
+
+    /** How far from the hips up someone has to bend so that the mouth comes down on {@code at}, in radians. */
+    static float lean(LivingEntity who, Vec3 at) {
+        double far = Math.hypot(at.x - who.getX(), at.z - who.getZ()), hips = 0.7 * who.getScale();
+        // Down to just above it, but never past it.
+        double down = Math.acos(Math.clamp((at.y - who.getY() + 0.3 - hips) / hips, 0, 1)), over = Math.asin(Math.clamp((far - 0.15) / hips, 0, 1));
+        return (float) Math.min(down, over);
+    }
+
+    /** Where the mouth of one bent that far over {@code at} is. */
+    static Vec3 mouth(LivingEntity who, Vec3 at) {
+        float lean = lean(who, at);
+        double hips = 0.7 * who.getScale(), far = hips * Math.sin(lean) + 0.15;
+        var way = at.subtract(who.position()).multiply(1, 0, 1).normalize();
+        return who.position().add(way.x * far, hips + hips * Math.cos(lean) - 0.15, way.z * far);
     }
 
     private Hitboxes() {}

@@ -7,6 +7,8 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.npc.Villager;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,6 +29,8 @@ abstract class BrainMixin {
     @Inject(method = "startEachNonRunningBehavior", at = @At("HEAD"), cancellable = true)
     @SuppressWarnings("unchecked")
     private void rhc$hands(ServerLevel level, LivingEntity entity, CallbackInfo ci) {
+        // Asleep one sees nobody coming, or no villager would ever be found in bed.
+        if (entity instanceof Villager && entity.isSleeping()) ((Brain<?>) (Object) this).eraseMemory(MemoryModuleType.NEAREST_HOSTILE);
         if (!RustAi.runsBrain(entity)) return;
         ci.cancel();
         if (entity instanceof Mob mob && RustAiHands.is(mob)) RustAiHands.think(level, mob, availableBehaviorsByPriority);

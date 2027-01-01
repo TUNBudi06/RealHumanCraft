@@ -162,7 +162,8 @@ public final class Motion {
      * else gets the same push from Rust.
      */
     private static void knock(LivingEntity body, AbstractClientPlayer player, FloatArrayList to) {
-        var source = player == null && body.hurtTime > 0 && body.hurtTime == body.hurtDuration - 1 ? body.getLastDamageSource() : null;
+        // One who lies in bed cannot be pushed back: the trunk would tip into the mattress and leave the legs behind.
+        var source = player == null && !body.isSleeping() && body.hurtTime > 0 && body.hurtTime == body.hurtDuration - 1 ? body.getLastDamageSource() : null;
         var at = source == null ? null : source.getSourcePosition();
         if (at == null) {
             to.add(0);

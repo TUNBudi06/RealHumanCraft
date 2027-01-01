@@ -617,6 +617,17 @@ Tidak ada pose baru: kaki, badan, dan kepala tetap digerakkan `MoveControl`, `Lo
 | Warden meraung, mendatangi, memukul (AI Rust) | TPP | Kena serang dari jauh | difoto (`fight_ai_warden`): raungan penuh, jalan, ayunan, layar pemain menggelap; lompatan ala laba-laba yang terlihat di film pertama sudah diperbaiki |
 | Breeze meluncur, menembak, melompat (AI Rust) | TPP | Ada pemain | difoto (`fight_ai_breeze`), di dalam kotak barrier supaya tidak keluar gambar |
 
+## Serangan zombie yang terlihat dan bangkit
+
+Prosedural di `Clutch.java`; bangun memakai `get_up` yang sudah ada, juga pada villager dan zombie villager.
+
+| Gerak | Dilihat | Isi | Adegan |
+|---|---|---|---|
+| Zombie mencengkeram dan menggigit | TPP | kedua tangan meraih, badan condong menurut tinggi korban, kepala menyambar dan miring | `fight_bed_bite` |
+| Korban meronta | TPP | tangan mendorong, kepala menghindar, tersentak saat digigit; yang tidur meronta hanya setelah digigit, kaki ikut | `fight_bed_bite` |
+| Bangun dari ranjang | TPP | `get_up` 1,6 kali lebih cepat, bergeser halus dari ranjang ke lantai | `fight_bed_bite` |
+| Mayat bangkit | TPP | `get_up` dari telentang, arah sama dengan mayatnya | `fight_turn` |
+
 ## Villager sebagai manusia (tahap 28a-1)
 
 Villager, pedagang keliling, dan zombie villager digambar dengan badan pemain, jadi semua baris di atas yang berlaku untuk orang (napas, langkah, siku, lutut, luka, ragdoll, diikat) berlaku juga untuk mereka. Semuanya TPP. Difilmkan dengan adegan `fight_folk_*`.

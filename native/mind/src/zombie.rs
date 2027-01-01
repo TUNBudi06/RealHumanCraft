@@ -6,7 +6,7 @@ use crate::tuning::*;
 pub const HEAD: usize = 3;
 /// Where (x y z), thinks it has held someone, which target it holds (-1 none), has lost its legs, is in water, block light.
 pub const ZOMBIE: usize = 8;
-/// Where, how hard it bleeds, lies on the floor, how loud (0 to 1), sneaks (2 flat on the belly).
+/// Where, how hard it bleeds, lies on the floor, how loud (0 to 1), sneaks (2 flat on the belly, 3 asleep in bed).
 pub const TARGET: usize = 7;
 /// Where, how far it reaches, 1 if it can be eaten.
 pub const SCENT: usize = 5;
@@ -31,7 +31,7 @@ fn far(a: &[f32], b: &[f32]) -> f32 {
 fn notices(z: &[f32], t: &[f32]) -> Option<f32> {
     let d = far(z, t);
     let sight = match t[6] as u8 {
-        0 => SEES,
+        0 | 3 => SEES,
         1 => SEES_SNEAKING,
         _ => SEES_PRONE,
     };
@@ -98,7 +98,7 @@ fn decide(z: &[f32], targets: &[f32], scents: &[f32]) -> (Act, [f32; 3], f32) {
     if let Some((i, t)) = found {
         let act = if far(z, t) > REACH && held.is_none() {
             Act::Chase
-        } else if z[3] as u32 >= BITES_AFTER {
+        } else if z[3] as u32 >= if t[6] as u8 == 3 { BITES_SLEEPER } else { BITES_AFTER } {
             Act::Bite
         } else {
             Act::Grab
@@ -128,6 +128,14 @@ mod tests {
 
     fn someone(x: f32, bleeds: f32, noise: f32, sneaks: f32) -> [f32; TARGET] {
         [x, 0.0, 0.0, bleeds, 0.0, noise, sneaks]
+    }
+
+    #[test]
+    fn a_sleeper_is_bitten_without_a_wrestle() {
+        let mut z = AT;
+        z[3] = BITES_SLEEPER as f32;
+        assert_eq!(one(&[z], &[someone(1.0, 0.0, 0.0, 3.0)], &[])[0], Act::Bite as u8 as f32);
+        assert_eq!(one(&[z], &[someone(1.0, 0.0, 0.0, 0.0)], &[])[0], Act::Grab as u8 as f32);
     }
 
     #[test]

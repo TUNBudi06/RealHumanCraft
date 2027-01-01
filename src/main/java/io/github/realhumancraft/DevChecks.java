@@ -162,7 +162,8 @@ final class DevChecks {
     private static Scene demo;
     private static int demoAt, demoNext;
     /** Played one after another from the start, until /demo picks something else; the words stand on the screen. */
-    private static final String[][] TOUR = {{"fight_folk_live", "Villager manusia: bekerja sendiri, lalu lari dari zombie"}, {"fight_ai_barter", "Piglin mengamati emas, lalu melempar barang"},
+    private static final String[][] TOUR = {{"fight_bed_bite", "Husk menggigit villager yang tidur, lalu ia bangun dan lari"}, {"fight_turn", "Villager mati kehabisan darah, lalu bangkit jadi zombie"},
+            {"fight_folk_live", "Villager manusia: bekerja sendiri, lalu lari dari zombie"}, {"fight_ai_barter", "Piglin mengamati emas, lalu melempar barang"},
             {"fight_ai_bear", "Induk beruang melindungi anaknya dan menyerang kamu"}, {"fight_ai_snowman", "Golem salju melempari husk"}, {"fight_ai_cat", "Kucing liar mendekati ikan di tanganmu"},
             {"fight_ai_fox", "Rubah berburu ayam"}, {"fight_ai_horse", "Kuda mendatangi wortel emas"}, {"fight_ai_bee", "Lebah ke bunga, lalu ke sarang"}, {"fight_ai_guardian", "Guardian membakar cumi di akuarium"},
             {"fight_ai_archer", "Skeleton menjaga jarak dan memanah"}, {"fight_ai_warden", "Warden memburu kamu"}};

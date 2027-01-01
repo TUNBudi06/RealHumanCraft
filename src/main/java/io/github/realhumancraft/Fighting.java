@@ -1061,6 +1061,8 @@ public final class Fighting {
     public static boolean swings(Mob mob, Entity target) {
         // Held, tied or given up: nothing lands.
         if (landing == null && Undead.biting == null && Grapple.harmless(mob)) return true;
+        // Over someone in bed there is no swing from where they stand: they bend down and bite.
+        if (Undead.biting == null && mob instanceof Zombie && target instanceof LivingEntity asleep && asleep.isSleeping() && Undead.thinks()) return true;
         if (landing != null || Undead.biting != null || !enabled() || mob.level().isClientSide || mob.isBaby() || !(target instanceof LivingEntity) || !strikes(mob)) return false;
         // Not its turn: nothing lands.
         if (Clever.waits(mob)) return true;

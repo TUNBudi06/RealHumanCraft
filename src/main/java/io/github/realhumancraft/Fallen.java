@@ -200,6 +200,13 @@ final class Fallen {
         pinnedFor = 0;
     }
 
+    /** Which way someone would face who lay on their back as this body lies. */
+    float lyingYaw() {
+        int head = bodyOf("head"), chest = bodyOf("chest");
+        if (id < 0 || head < 0 || chest < 0) return body.yBodyRot;
+        return (float) Math.toDegrees(Math.atan2(places[head * 7] - places[chest * 7], places[chest * 7 + 2] - places[head * 7 + 2]));
+    }
+
     /** Laid down on its back at a place: the ragdoll is made again there, the way the body is turned. */
     void lieAt(Vec3 at) {
         drop();

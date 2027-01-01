@@ -1990,5 +1990,98 @@ public final class AiTests {
         });
     }
 
+    @GameTest(template = "empty", batch = "bedbite", timeoutTicks = 600)
+    public static void aSleeperIsBittenInItsBed(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var level = test.getLevel();
+            ServerTests.floor(test, 0);
+            var foot = test.absolutePos(new net.minecraft.core.BlockPos(2, 1, 3));
+            var bed = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.WEST);
+            level.setBlockAndUpdate(foot, bed);
+            level.setBlockAndUpdate(foot.west(), bed.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+            var villager = test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER, 2, 2, 3);
+            villager.startSleeping(foot.west());
+            // Asleep it sees no one coming.
+            villager.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_HOSTILE, villager);
+            villager.getBrain().tick(level, villager);
+            test.assertTrue(villager.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.NEAREST_HOSTILE).isEmpty(), "a sleeper saw");
+            var husk = test.spawn(net.minecraft.world.entity.EntityType.HUSK, 1, 1, 4);
+            long[] hit = {0};
+            // Where the teeth were just before the blow: afterwards the zombie draws back.
+            net.minecraft.world.phys.Vec3[] teeth = {null};
+            test.onEachTick(() -> {
+                boolean wounded = villager.getHealth() < villager.getMaxHealth() || Injuries.of(villager).keySet().stream().anyMatch(k -> !k.startsWith("vital."));
+                if (hit[0] == 0 && wounded) {
+                    hit[0] = level.getGameTime();
+                    test.assertTrue(villager.isSleeping(), "not in bed when hit: " + villager.getPose());
+                    // The body as it is drawn: from the pillow towards the foot of the bed.
+                    var anatomy = Anatomy.of(villager);
+                    float[] boxes = Hitboxes.boxes(villager, anatomy);
+                    int r = anatomy.regions().indexOf("neck") * Hitboxes.BOX;
+                    var turned = new org.joml.Vector3f((boxes[r] + boxes[r + 3]) / 2, (boxes[r + 1] + boxes[r + 4]) / 2, (boxes[r + 2] + boxes[r + 5]) / 2)
+                            .rotate(new org.joml.Quaternionf(boxes[r + 6], boxes[r + 7], boxes[r + 8], boxes[r + 9]));
+                    var drawn = villager.position().add(turned.x + boxes[r + 10], turned.y + boxes[r + 11], turned.z + boxes[r + 12]);
+                    var mouth = teeth[0] != null ? teeth[0] : Hitboxes.mouth(husk, Hitboxes.neck(villager));
+                    test.assertTrue(mouth.distanceTo(drawn) < 0.55, "mouth " + mouth.subtract(drawn) + " from the neck, husk " + husk.position().subtract(villager.position()));
+                    var box = villager.getBoundingBox();
+                    test.assertTrue(box.getYsize() < 0.5 && box.getXsize() > 1.4 && box.contains(drawn), "box " + box.move(villager.position().scale(-1)));
+                }
+                if (hit[0] == 0) {
+                    test.assertTrue(villager.isSleeping(), "out of bed before anything touched it");
+                    teeth[0] = Hitboxes.mouth(husk, Hitboxes.neck(villager));
+                }
+            });
+            test.succeedWhen(() -> {
+                test.assertTrue(hit[0] > 0, "never bitten, husk at " + husk.position().subtract(villager.position()) + " id " + husk.getId() + " thinks " + Undead.thinks() + " noai " + husk.isNoAi() + " alive " + husk.isAlive() + " vsleep " + villager.isSleeping() + " diff " + level.getDifficulty() + " target " + husk.getTarget());
+                test.assertTrue(!villager.isSleeping(), "still asleep");
+                husk.discard();
+                villager.discard();
+            });
+        });
+    }
+
+    @GameTest(template = "empty", batch = "turning", timeoutTicks = 1600)
+    public static void whoIsBledToDeathByThemRises(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var level = test.getLevel();
+            var server = level.getServer();
+            var was = level.getDifficulty();
+            ServerTests.floor(test, 0);
+            server.setDifficulty(net.minecraft.world.Difficulty.HARD, true);
+            var husk = ServerTests.facing(test, net.minecraft.world.entity.EntityType.HUSK);
+            var box = husk.getBoundingBox().inflate(6);
+            java.util.function.Supplier<net.minecraft.world.entity.npc.Villager> bledOut = () -> {
+                var v = test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER, 2, 1, 3);
+                v.setVillagerData(v.getVillagerData().setProfession(net.minecraft.world.entity.npc.VillagerProfession.LIBRARIAN));
+                v.hurt(v.damageSources().mobAttack(husk), 3);
+                return v;
+            };
+            java.util.function.Consumer<net.minecraft.world.entity.npc.Villager> die = v -> Health.end(v, v.damageSources().source(
+                    net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, Injuries.id("bled_out"))));
+            java.util.function.Supplier<java.util.List<net.minecraft.world.entity.monster.ZombieVillager>> risen = () -> level.getEntitiesOfClass(net.minecraft.world.entity.monster.ZombieVillager.class, box);
+            var first = bledOut.get();
+            die.accept(first);
+            long from = level.getGameTime();
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(!risen.get().isEmpty(), "nobody rose"))
+                    .thenExecute(() -> {
+                        test.assertTrue(level.getGameTime() - from >= Undead.RISES_AFTER, "at once");
+                        test.assertValueEqual(risen.get().size(), 1, "risen");
+                        test.assertTrue(risen.get().getFirst().getVillagerData().getProfession() == net.minecraft.world.entity.npc.VillagerProfession.LIBRARIAN, "lost its trade");
+                        test.assertTrue(first.isRemoved(), "the body stayed as well");
+                        risen.get().forEach(net.minecraft.world.entity.Entity::discard);
+                        var headless = bledOut.get();
+                        die.accept(headless);
+                        Fallen.mark(headless, "head.lost", 1);
+                        server.setDifficulty(net.minecraft.world.Difficulty.EASY, true);
+                        die.accept(bledOut.get());
+                    })
+                    .thenExecuteAfter(Undead.RISES_AFTER + Undead.RISES_SPREAD + 20, () -> {
+                        server.setDifficulty(was, true);
+                        test.assertTrue(risen.get().isEmpty(), "rose without a head or on easy: " + risen.get().size());
+                        husk.discard();
+                    }).thenSucceed();
+        });
+    }
+
     private AiTests() {}
 }

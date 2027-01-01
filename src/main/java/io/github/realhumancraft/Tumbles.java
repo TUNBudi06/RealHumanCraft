@@ -204,6 +204,7 @@ final class Tumbles {
 
     /** Fever and dreams throw sleepers about, and next to an edge nobody should turn over. */
     private static void sleep(LivingEntity body) {
+        if (Undead.abed(body)) return;
         float restless = DREAM * (1 + 6 * Vitals.get(body, "vital.fever") + 3 * Vitals.get(body, "vital.pain"));
         Direction out = null;
         boolean deep = false;

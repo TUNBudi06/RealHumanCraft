@@ -183,6 +183,15 @@ final class GoreScenes {
             folk("hurt", 110, "~ ~0.4 ~0.2|0f,8f", "/bodysim+hit+left_shin+blunt+8+@e[tag=d,limit=1] w w goto w w w w w w w w w w", villager(3.2, 3, 90, "shepherd", "taiga", ",NoAI:0b")),
             folk("cut", 80, "~ ~0.5 ~0.6|0f,8f", "w /bodysim+amputate+left_forearm+@e[tag=d,limit=1] w w w w w w w w w", villager(0, 2.6, 180, "butcher", "snow", STAYS)),
             folk("die", 80, "~ ~0.6 ~0.3|0f,14f", "w /damage+@e[tag=d,limit=1]+1000+minecraft:generic w w w w w w w w", villager(0, 2.8, 150, "cartographer", "savanna", ",NoAI:0b,NoGravity:0b")),
+            // A villager asleep at night, and a husk that comes to the bedside.
+            new Scene("fight_bed_bite", 200, "close", "gore ALL", "time set 13000", "wipe", CLEAR, "bodysim heal", "gamemode creative", "item replace entity @s weapon.mainhand with minecraft:air",
+                    "summon armor_stand ~0.4 ~1.2 ~0.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[8f,32f]}", villager(0, 3, 180, "farmer", "plains", ",NoAI:0b"),
+                    DevChecks.STRIKE + "sleep w w w /summon+husk+~0+~+~4.2+{Silent:1b,CanPickUpLoot:0b}" + " w".repeat(20)),
+            // Struck by a husk, then bled to death: after a while it rises.
+            new Scene("fight_turn", 520, "close", "gore ALL", DAY, "wipe", CLEAR, "bodysim heal", "gamemode creative", "item replace entity @s weapon.mainhand with minecraft:air",
+                    "summon armor_stand ~ ~0.9 ~0.2 {Invisible:1b,NoGravity:1b,Marker:1b,Rotation:[0f,22f]}", villager(0, 3, 180, "librarian", "plains", ",NoAI:0b,NoGravity:0b" + STAYS.substring(8)),
+                    "summon husk ~0.9 ~ ~3 {NoAI:1b,Silent:1b,Tags:[\"h\"]}",
+                    DevChecks.STRIKE + "/difficulty+hard w /damage+@e[tag=d,limit=1]+3+minecraft:mob_attack+by+@e[tag=h,limit=1] w w /tp+@e[tag=h]+~+-500+~ /damage+@e[tag=d,limit=1]+1000+realhumancraft:bled_out" + " w".repeat(70) + " /difficulty+normal"),
             folk("sleep", 60, "~-0.5 ~1.6 ~0.7|0f,40f", "sleep w w w w w w", villager(0.5, 2.6, 180, "cleric", "swamp", "")),
             // Nothing forced: they look for work at the blocks there, do it, and run when a zombie comes.
             folk("live", 560, "~ ~2 ~0.6|0f,20f", "w ".repeat(38) + "/summon+zombie+~3+~+~6+{IsBaby:0b} w", "time set 2500", "fill ~-5 ~ ~1 ~5 ~2 ~9 minecraft:barrier outline", "fill ~-4 ~ ~2 ~4 ~2 ~8 minecraft:air",

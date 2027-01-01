@@ -26,6 +26,7 @@ abstract class LivingEntityRendererMixin {
         Limbs.apply((EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), body);
         Motion.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         io.github.realhumancraft.Folk.gestures(body, ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), partial);
+        io.github.realhumancraft.Clutch.pose(body, ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), partial);
         FightingView.tip(body, pose, partial);
         OwnBody.after(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);
         FightingView.apply(body, (EntityModel<?>) ((LivingEntityRenderer<?, ?>) (Object) this).getModel(), pose, partial);

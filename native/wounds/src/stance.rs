@@ -13,6 +13,8 @@ const CROUCHED: i32 = 3;
 const SEATED: i32 = 4;
 /// Every region comes with a pose of its own, from the ragdoll.
 pub(crate) const LIMP: i32 = 5;
+/// Asleep in a bed: on the back, drawn from the pillow towards the foot of the bed.
+pub(crate) const BED: i32 = 6;
 
 /// What a region is part of; must match Anatomy.java. Everything above OTHER_LIMB swings while walking.
 const HEAD: i32 = -1;
@@ -141,7 +143,7 @@ pub(crate) fn poses(roles: &[i32], bounds: &[Bounds], stance: &Stance, height: f
             _ => Pose::default(),
         }
     };
-    if matches!(stance.posture, PRONE | SUPINE) {
+    if matches!(stance.posture, PRONE | SUPINE | BED) {
         return vec![Pose::default(); roles.len()];
     }
     roles.iter().map(|&role| one(role)).collect()

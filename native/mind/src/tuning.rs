@@ -11,6 +11,8 @@ pub const SMELLS: f32 = 24.0;
 /// Arm's length, and thinks of the same hold before it bites.
 pub const REACH: f32 = 1.3;
 pub const BITES_AFTER: u32 = 8;
+/// Thinks spent leaning over someone asleep before the bite: long enough to be seen.
+pub const BITES_SLEEPER: u32 = 3;
 /// How near another must be to be followed.
 pub const FOLLOWS: f32 = 10.0;
 /// How near a scent must be to start eating.

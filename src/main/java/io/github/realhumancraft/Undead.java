@@ -50,7 +50,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 
 /** Zombies: Rust decides what each one does, this carries it out, and their bites infect. */
-final class Undead {
+public final class Undead {
     /** Ticks between two thinks, and how the acts are numbered; must match native/mind/src/zombie.rs. */
     private static final int EVERY = 5, HEAD = 3, ZOMBIE = 8, TARGET = 7, SCENT = 5, OUT = 6;
     private static final int WANDER = 0, CHASE = 1, GRAB = 2, BITE = 3, EAT = 5;
@@ -68,6 +68,13 @@ final class Undead {
     /** Ticks the serum guards. */
     private static final int GUARDS = 6000;
     private static final Map<LivingEntity, Long> GUARDED = new WeakHashMap<>();
+    /** Ticks a sleeper stays lying after the blow, then takes to get up. */
+    private static final int STARTLED = 16, GETS_UP = 36;
+    /** Ticks a fresh corpse lies before it rises, and the ticks the new one takes to its feet. */
+    static final int RISES_AFTER = 100, RISES_SPREAD = 200, RISING = 56;
+    /** Blocks from the neck of a sleeper to where the zombie stands. */
+    private static final double BEDSIDE = 0.9;
+    private static final String MAULED = "vital.mauled";
     private static final String[] BITTEN = {"neck", "left_upper_arm", "right_upper_arm", "left_forearm", "right_forearm"};
 
     private static final class Hold {
@@ -81,6 +88,9 @@ final class Undead {
 
     private record Fresh(long time, int bites) {}
 
+    private static final Map<LivingEntity, Long> ABED = new WeakHashMap<>(), STILL = new java.util.HashMap<>();
+    /** shortcut: forgotten when the world is closed, the corpse then stays a corpse; save it on the body if that matters. */
+    private static final Map<Villager, Long> DEAD = new java.util.LinkedHashMap<>();
     private static final Map<Zombie, Hold> HOLDS = new WeakHashMap<>();
     private static final Set<ServerPlayer> GRIPPED = new HashSet<>();
     private static final Map<LivingEntity, Fresh> UNWASHED = new WeakHashMap<>();
@@ -95,6 +105,9 @@ final class Undead {
         GRIPPED.clear();
         UNWASHED.clear();
         GUARDED.clear();
+        ABED.clear();
+        STILL.clear();
+        DEAD.clear();
         NOISES.clear();
         STOOD.clear();
         Paths.HEADING.clear();
@@ -147,8 +160,36 @@ final class Undead {
         return Math.min(1, loud);
     }
 
+    /** Whether the zombies' own mind is at work, and so their bite. */
+    static boolean thinks() {
+        return ServerConfig.ZOMBIE_AI.get() && Engine.Part.MIND.ready();
+    }
+
+    /** Whether this one is bent over someone in bed; its own walking rests. */
+    static boolean bent(net.minecraft.world.entity.Mob z) {
+        return z instanceof Zombie && HOLDS.get(z) instanceof Hold hold && hold.victim != null && hold.victim.isSleeping();
+    }
+
+    /** Each tick, whoever bends over a sleeper walks to the side of the bed level with the neck, out of the bed if need be. */
+    private static void bedside() {
+        HOLDS.forEach((z, hold) -> {
+            var victim = hold.victim;
+            if (victim == null || !victim.isSleeping() || !z.isAlive() || !(victim.getBedOrientation() instanceof net.minecraft.core.Direction bed)) return;
+            var neck = Hitboxes.neck(victim);
+            // Their own walking and jumping would take them into the bed.
+            z.getNavigation().stop();
+            z.setJumping(false);
+            z.getMoveControl().setWantedPosition(z.getX(), z.getY(), z.getZ(), 0);
+            var side = new Vec3(-bed.getStepZ(), 0, bed.getStepX());
+            if (z.position().subtract(neck).dot(side) < 0) side = side.reverse();
+            var way = neck.add(side.scale(BEDSIDE)).subtract(z.position()).multiply(1, 0, 1);
+            if (way.lengthSqr() > 0.01) z.move(net.minecraft.world.entity.MoverType.SELF, way.normalize().scale(Math.min(0.12, way.length())));
+        });
+    }
+
     static String bitePlace(LivingEntity victim) {
-        return BITTEN[victim.getRandom().nextInt(BITTEN.length)];
+        // In bed the teeth go where the zombie bends to.
+        return victim.isSleeping() ? "neck" : BITTEN[victim.getRandom().nextInt(BITTEN.length)];
     }
 
     /** A bite went through: count it, and at the set number the infection starts where it went in. */
@@ -191,6 +232,9 @@ final class Undead {
     static void tick(MinecraftServer server) {
         long now = server.overworld().getGameTime();
         struggle(now);
+        bedside();
+        wakes(now);
+        rising(now);
         tellGripped();
         Paths.tick();
         RustAi.tick(server);
@@ -269,7 +313,15 @@ final class Undead {
     }
 
     /** Someone who dies of the infection gets up again: with their face, what they wore and held, and what they lacked. */
-    static void rise(LivingEntity dead) {
+    static void rise(LivingEntity dead, DamageSource source) {
+        if (dead instanceof Villager v && killedByThem(v, source)) {
+            float chance = switch (v.level().getDifficulty()) {
+                case HARD -> 1;
+                case NORMAL -> 0.5f;
+                default -> 0;
+            };
+            if (v.getRandom().nextFloat() < chance) DEAD.put(v, v.level().getGameTime() + RISES_AFTER + v.getRandom().nextInt(RISES_SPREAD));
+        }
         if (!(dead instanceof ServerPlayer p) || !ServerConfig.ZOMBIES_RISE.get() || Vitals.get(p, "vital.zombie") < 1) return;
         var z = EntityType.ZOMBIE.spawn(p.serverLevel(), p.blockPosition(), MobSpawnType.CONVERSION);
         if (z == null) return;
@@ -288,6 +340,114 @@ final class Undead {
             }
         }
         Vitals.keepDisabilities(p, z);
+    }
+
+    /** At their hands at once, or later of what they did. */
+    private static boolean killedByThem(Villager v, DamageSource source) {
+        if (v.level().isClientSide) return false;
+        if (source.getEntity() instanceof Zombie) return true;
+        return Vitals.get(v, MAULED) > 0 && List.of("bled_out", "blood_poisoning", "zombie_infection", "organ_failure").stream()
+                .anyMatch(name -> source.typeHolder().unwrapKey().map(k -> k.location().equals(Injuries.id(name))).orElse(false));
+    }
+
+    /** A blow of theirs went through: dying of it later still counts. */
+    static void mauled(LivingEntity victim, DamageSource source) {
+        if (victim instanceof Villager && victim.isAlive() && source.getEntity() instanceof Zombie) Fallen.mark(victim, MAULED, 1);
+    }
+
+    /** The game turns a villager on the spot; here the body lies there first. Without kept corpses the game's own is left. */
+    static void turning(net.neoforged.neoforge.event.entity.living.LivingConversionEvent.Pre e) {
+        if (e.getEntity() instanceof Villager v && !v.isAlive() && e.getOutcome() == EntityType.ZOMBIE_VILLAGER && ServerConfig.CORPSE_MINUTES.get() > 0) e.setCanceled(true);
+    }
+
+    private static void rising(long now) {
+        for (var it = DEAD.entrySet().iterator(); it.hasNext();) {
+            var e = it.next();
+            var v = e.getKey();
+            // Cleared away, carried off, burnt or without its head: it stays dead.
+            if (v.isRemoved() || Fallen.of(v) == null || Carry.of(v) != null || v.isOnFire() || Vitals.get(v, Rot.ROT) > 0.6f
+                    || Vitals.get(v, "head.lost") > 0 || Vitals.get(v, "neck.lost") > 0) {
+                it.remove();
+                continue;
+            }
+            if (now < e.getValue()) continue;
+            it.remove();
+            turn(v, now);
+        }
+    }
+
+    private static void turn(Villager v, long now) {
+        float yaw = Fallen.of(v).lyingYaw();
+        var data = v.getVillagerData();
+        var offers = v.getOffers().copy();
+        var gossips = v.getGossips().store(net.minecraft.nbt.NbtOps.INSTANCE);
+        int xp = v.getVillagerXp();
+        var z = v.convertTo(EntityType.ZOMBIE_VILLAGER, false);
+        if (z == null) return;
+        z.setVillagerData(data);
+        z.setTradeOffers(offers);
+        z.setGossips(gossips);
+        z.setVillagerXp(xp);
+        z.setPersistenceRequired();
+        z.setYRot(yaw);
+        z.yBodyRot = z.yHeadRot = yaw;
+        Vitals.keepDisabilities(v, z);
+        Marks.keepScars(v, z);
+        net.neoforged.neoforge.event.EventHooks.onLivingConvert(v, z);
+        getUp(z, "get_up", 1, yaw, RISING, now);
+    }
+
+    private static void getUp(LivingEntity body, String animation, float pace, float yaw, int ticks, long now) {
+        STILL.put(body, now + ticks);
+        Net.tell(body, new Injuries.Reaction(body.getId(), animation, pace, yaw, 1));
+    }
+
+    /** Asleep and struck: it lies there a moment longer, so that the blow lands on someone lying. */
+    static void startle(LivingEntity victim, DamageSource source) {
+        if (victim instanceof Villager && !victim.level().isClientSide && victim.isSleeping() && source.getEntity() instanceof Zombie) {
+            ABED.putIfAbsent(victim, victim.level().getGameTime() + STARTLED);
+        }
+    }
+
+    /** Asked by the mixin: nothing gets this one out of bed yet, except death or the bed going. */
+    public static boolean abed(LivingEntity body) {
+        var until = ABED.get(body);
+        return until != null && body.isAlive() && body.level().getGameTime() < until && body.getSleepingPos().filter(at -> body.level().getBlockState(at).isBed(body.level(), at, body)).isPresent();
+    }
+
+    private static void wakes(long now) {
+        for (var it = ABED.entrySet().iterator(); it.hasNext();) {
+            var e = it.next();
+            var body = e.getKey();
+            if (body instanceof PathfinderMob mob) mob.getNavigation().stop();
+            if (abed(body)) continue;
+            it.remove();
+            if (!body.isAlive()) continue;
+            body.stopSleeping();
+            getUp(body, "get_up", 1.6f, body.yBodyRot, GETS_UP, now);
+        }
+        var rooted = Injuries.id("getting_up");
+        for (var it = STILL.entrySet().iterator(); it.hasNext();) {
+            var e = it.next();
+            var body = e.getKey();
+            var walk = body.getAttribute(Attributes.MOVEMENT_SPEED);
+            boolean done = now >= e.getValue() || !body.isAlive() || body.isRemoved();
+            if (done) it.remove();
+            if (walk != null && done) walk.removeModifier(rooted);
+            else if (walk != null) walk.addOrUpdateTransientModifier(new AttributeModifier(rooted, -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            if (!done && body instanceof PathfinderMob mob) mob.getNavigation().stop();
+        }
+    }
+
+    /** What the players see of a hold: whose hands are on whom, and when the teeth go in. */
+    record Seizes(int zombie, int victim, boolean bite) implements CustomPacketPayload {
+        static final Type<Seizes> TYPE = new Type<>(Injuries.id("seizes"));
+        static final StreamCodec<ByteBuf, Seizes> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Seizes::zombie, ByteBufCodecs.VAR_INT, Seizes::victim, ByteBufCodecs.BOOL, Seizes::bite, Seizes::new);
+
+        @Override
+        public Type<Seizes> type() {
+            return TYPE;
+        }
     }
 
     /** Early it nearly always works, later it only buys time, at the end it does nothing. */
@@ -368,7 +528,7 @@ final class Undead {
     private static void think(ServerLevel level, long now) {
         var zombies = level.getEntities(net.minecraft.world.level.entity.EntityTypeTest.forClass(Zombie.class), z -> z.isAlive() && !z.isNoAi()
                 // A zombified piglin keeps its own mind: it is left alone unless provoked.
-                && !(z instanceof net.minecraft.world.entity.monster.ZombifiedPiglin) && (!z.goalSelector.getAvailableGoals().isEmpty() || RustAi.runs(z)));
+                && !(z instanceof net.minecraft.world.entity.monster.ZombifiedPiglin) && !STILL.containsKey(z) && (!z.goalSelector.getAvailableGoals().isEmpty() || RustAi.runs(z)));
         if (zombies.isEmpty()) return;
         List<LivingEntity> targets = new ArrayList<>();
         for (var p : level.players()) if (p.isAlive() && !p.isCreative() && !p.isSpectator()) targets.add(p);
@@ -397,8 +557,10 @@ final class Undead {
         for (var t : targets) {
             float bleeds = 0;
             for (var e : Injuries.of(t).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
-            f.put((float) t.getX()).put((float) t.getY()).put((float) t.getZ()).put(Math.min(1, bleeds)).put(Vitals.out(t) ? 1 : 0)
-                    .put(t.isSprinting() || t.swinging ? 1 : heard(t, now)).put(Prone.flat(t) ? 2 : t.isShiftKeyDown() ? 1 : 0);
+            // Of someone in bed they go for the neck where it is drawn, not for the pillow.
+            var at = t.isSleeping() ? Hitboxes.neck(t) : t.position();
+            f.put((float) at.x).put((float) (t.isSleeping() ? at.y : t.getY())).put((float) at.z).put(Math.min(1, bleeds)).put(Vitals.out(t) ? 1 : 0)
+                    .put(t.isSprinting() || t.swinging ? 1 : heard(t, now)).put(t.isSleeping() ? 3 : Prone.flat(t) ? 2 : t.isShiftKeyDown() ? 1 : 0);
         }
         for (var s : scents) f.put(s);
         int written = NativeEngine.mindThink(in, used, out, zombies.size() * OUT);
@@ -423,7 +585,13 @@ final class Undead {
             if (hold.victim != target) grab(z, target, hold);
             hold.thinks++;
             z.getNavigation().stop();
+            // At a bedside they stand still until the next think, or they climb in.
+            if (target.isSleeping()) pace(z, 0);
             z.getLookControl().setLookAt(target);
+            var aim = target.isSleeping() ? Hitboxes.neck(target) : target.position();
+            z.setYRot((float) Math.toDegrees(Math.atan2(z.getX() - aim.x, aim.z - z.getZ())));
+            z.yBodyRot = z.getYRot();
+            Net.tell(z, new Seizes(z.getId(), target.getId(), act == BITE));
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, EVERY * 2, 3, false, false));
             if (act == BITE) {
                 bite(z, target);
@@ -456,6 +624,8 @@ final class Undead {
     private static void grab(Zombie z, LivingEntity target, Hold hold) {
         hold.victim = target;
         hold.thinks = hold.presses = 0;
+        // Someone asleep is only leaned over: the first touch is the bite.
+        if (target.isSleeping()) return;
         String arm = target.getRandom().nextBoolean() ? "left_forearm" : "right_forearm";
         Injuries.hit(target, new Injuries.Blow(Injuries.Kind.BLUNT, 0.5f * target.getMaxHealth() / 20, arm, z.getEyePosition(), null, null, true));
         z.swing(net.minecraft.world.InteractionHand.MAIN_HAND);

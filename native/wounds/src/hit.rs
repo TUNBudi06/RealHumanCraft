@@ -236,6 +236,8 @@ impl Frame {
         match posture {
             stance::PRONE => Frame { turn: Quat::from_axes(left, front, -up), shift: front * (-height / 2.0) + up * (width / 2.0) },
             stance::SUPINE => Frame { turn: Quat::from_axes(-left, front, up), shift: front * (-height / 2.0) + up * (width / 2.0) },
+            // The body is where the head end of the bed is, its feet a sleeper's length back; must match Hitboxes.java.
+            stance::BED => Frame { turn: Quat::from_axes(-left, front, up), shift: front * -(height * 0.8).min(1.52) },
             _ => Frame { turn: Quat::from_axes(left, up, front), shift: V3::default() },
         }
     }

@@ -171,6 +171,7 @@ public final class Folk {
         LAYERS.values().forEach(NativeImage::close);
         LAYERS.clear();
         STATES.clear();
+        Clutch.clear();
         FolkSync.SEEDS.clear();
         FolkSync.ACTS.clear();
     }
@@ -387,6 +388,11 @@ public final class Folk {
         public void render(T body, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
             super.render(body, yaw, partial, pose, buffers, light);
             if (MEASURE && !PartPoser.busy() && !BodyScreen.drawing && body.isAlive()) measure(body, getModel(), body.tickCount);
+        }
+
+        @Override
+        protected void setupRotations(T body, PoseStack pose, float age, float yaw, float partial, float scale) {
+            Clutch.rising(body, pose, yaw, partial, turned -> super.setupRotations(body, pose, age, turned, partial, scale));
         }
 
         @Override

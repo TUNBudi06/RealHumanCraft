@@ -82,6 +82,9 @@ public final class RealHumanCraft {
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
         NeoForge.EVENT_BUS.addListener(FolkSync::converted);
+        NeoForge.EVENT_BUS.addListener(Undead::turning);
+        // Before the game wakes whoever is struck.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> Undead.startle(e.getEntity(), e.getSource()));
         NeoForge.EVENT_BUS.addListener(FolkSync::seen);
         NeoForge.EVENT_BUS.addListener(FolkSync::tick);
         modBus.addListener((RegisterPayloadHandlersEvent e) -> e.registrar("1")
@@ -121,6 +124,7 @@ public final class RealHumanCraft {
                 .playToClient(Undead.Gripped.TYPE, Undead.Gripped.CODEC, (p, c) -> {
                     if (p.entity() == c.player().getId()) Hints.gripped = p.held();
                 })
+                .playToClient(Undead.Seizes.TYPE, Undead.Seizes.CODEC, (p, c) -> Clutch.seizes(c.player().level(), p))
                 .playToClient(Fallen.Struck.TYPE, Fallen.Struck.CODEC, (p, c) -> Ragdolls.strike(p.entity(), p.at(), p.speed()))
                 .playToServer(Ghost.Drift.TYPE, Ghost.Drift.CODEC, (p, c) -> Ghost.drift((ServerPlayer) c.player(), p))
                 .playToClient(Ghost.Seen.TYPE, Ghost.Seen.CODEC, (p, c) -> GhostView.receive(c.player().level(), p))
@@ -176,7 +180,7 @@ public final class RealHumanCraft {
                 }));
         // Last, so a mod that prevents the death has had its say.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
-            if (!e.isCanceled()) Undead.rise(e.getEntity());
+            if (!e.isCanceled()) Undead.rise(e.getEntity(), e.getSource());
             if (!e.getEntity().level().isClientSide) {
                 Prosthetics.died(e.getEntity());
                 Pieces.died(e.getEntity(), e.getEntity().level());
@@ -423,6 +427,7 @@ public final class RealHumanCraft {
             if (Fighting.landing == null && Undead.biting == null && by != null && Grapple.harmless(by)) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post e) -> Grapple.beaten(e.getEntity(), e.getSource().getEntity()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post e) -> Undead.mauled(e.getEntity(), e.getSource()));
         NeoForge.EVENT_BUS.addListener((AttackEntityEvent e) -> {
             if (Grapple.occupied(e.getEntity())) {
                 e.setCanceled(true);
