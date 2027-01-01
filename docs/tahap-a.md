@@ -18,7 +18,7 @@ Daftar langkahnya ada di `docs/rencana-lanjutan.md`. Tiap langkah punya cara men
 
 ## A3: jam tangan
 
-- **Tiga jam**: jam biasa (waktu saja, bocor kalau berenang lama), jam digital (waktu, detak jantung, langkah), dan smartwatch (juga oksigen dan suhu badan, bergetar kalau oksigen di bawah 90%, detak di atas 130, atau di bawah 45). Resepnya ada di buku resep dan tab kreatif RealHumanCraft.
+- **Tiga jam**: jam biasa (waktu saja, bocor kalau berenang lama), jam digital (waktu, detak jantung, langkah), dan smartwatch (juga oksigen dan suhu badan, bergetar kalau oksigen di bawah 90%, detak di atas 130, atau di bawah 45). Resepnya ada di buku resep dan tab kreatif "RealHumanCraft: Alat".
 - **Dua pergelangan** di inventaris, di samping gambar tubuh. Klik kanan memasang jam di tangan yang bukan tangan utama, Shift + klik kanan di tangan satunya. Kalau mod Curios terpasang, dipakai slot "Pergelangan" milik Curios (dicoba dengan Curios 9.6.1). Jam di slot sendiri tidak pindah otomatis kalau Curios dipasang belakangan; lepas dulu.
 - **Tombol B** melirik jam: lengan yang benar terangkat dan angkanya muncul di layar. Angkanya hanya tampil saat melirik atau saat jam memberi peringatan.
 - Jam rusak kalau pergelangannya kena hantaman. Jam rusak tidak hilang, cuma mati, dan bisa diperbaiki dengan besi di landasan. Jam jatuh kalau lengannya putus atau pemakainya mati (kecuali `keepInventory`).

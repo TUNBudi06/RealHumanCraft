@@ -1,8 +1,10 @@
 package io.github.realhumancraft;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -300,8 +302,21 @@ final class Things {
         e.register(Registries.ENTITY_TYPE, Injuries.id("thrown"), () -> Thrown.TYPE);
         e.register(Registries.ENTITY_TYPE, Injuries.id("wheelchair"), () -> Wheelchair.TYPE);
         e.register(Registries.ENTITY_TYPE, Injuries.id("stretcher"), () -> Stretcher.TYPE);
-        e.register(Registries.CREATIVE_MODE_TAB, Injuries.id("items"), () -> CreativeModeTab.builder().title(Component.literal("RealHumanCraft"))
-                .icon(() -> new ItemStack(FORCEPS)).displayItems((p, out) -> each((name, item) -> out.accept(item))).build());
+        // Whatever is not named here is medical, so a new item is never missing.
+        var furniture = Set.of("operating_table", "sterilizer", "autoclave", "medical_cooler", "wooden_wheelchair", "iron_wheelchair", "stretcher");
+        var gear = Set.of("medical_bag", "leather_medical_bag", "paramedic_bag", "watch", "digital_watch", "smartwatch");
+        tab(e, "items", null, FORCEPS, name -> !furniture.contains(name) && !gear.contains(name));
+        tab(e, "furniture", "items", OPERATING_TABLE, furniture::contains);
+        tab(e, "gear", "furniture", Bags.PARAMEDIC, gear::contains);
+    }
+
+    private static void tab(RegisterEvent e, String id, String after, Item icon, Predicate<String> holds) {
+        e.register(Registries.CREATIVE_MODE_TAB, Injuries.id(id), () -> {
+            var tab = CreativeModeTab.builder().title(Component.translatable("itemGroup.realhumancraft." + id)).icon(() -> new ItemStack(icon))
+                    .displayItems((p, out) -> each((name, item) -> { if (holds.test(name)) out.accept(item); }));
+            if (after != null) tab.withTabsBefore(Injuries.id(after));
+            return tab.build();
+        });
     }
 
     private Things() {}

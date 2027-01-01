@@ -71,6 +71,20 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class ServerTests {
     @GameTest(template = "empty")
+    public static void everyItemIsInOneTab(GameTestHelper test) {
+        var params = new net.minecraft.world.item.CreativeModeTab.ItemDisplayParameters(test.getLevel().enabledFeatures(), false, test.getLevel().registryAccess());
+        var shown = new java.util.ArrayList<net.minecraft.world.item.Item>();
+        for (String id : new String[] {"items", "furniture", "gear"}) {
+            var tab = net.minecraft.core.registries.BuiltInRegistries.CREATIVE_MODE_TAB.get(Injuries.id(id));
+            tab.buildContents(params);
+            test.assertTrue(!tab.getDisplayItems().isEmpty(), "empty tab " + id);
+            tab.getDisplayItems().forEach(stack -> shown.add(stack.getItem()));
+        }
+        Things.each((name, item) -> test.assertTrue(java.util.Collections.frequency(shown, item) == 1, name + " is not in exactly one tab"));
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void serverComputesBodiesInRust(GameTestHelper test) {
         var cow = test.spawnWithNoFreeWill(EntityType.COW, 1, 1, 1);
         test.runAfterDelay(5, () -> {
