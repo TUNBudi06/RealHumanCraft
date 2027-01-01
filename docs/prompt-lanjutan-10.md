@@ -601,3 +601,18 @@ Unpicked: 2433-2440, 2444-2449.
 
 ### Rombak semua animasi dasar pemain dengan IK (pemilik mod 2 Januari 2027 00:20)
 - Semua animasi dasar pemain bawaan Minecraft dirombak memakai IK penuh dan prosedural (aturan IK di atas), FPP dan TPP: berjalan, berlari, berhenti, melompat, jatuh, jongkok, berenang, terbang (elytra dan mode kreatif), memanjat, memukul tangan kosong, mengayun kapak, pedang, dan pisau, menambang, menaruh blok, makan dan minum, memakai busur, memegang tameng, tidur, dan duduk. Berat badan, inersia, dan keseimbangan terasa; kaki menapak nyata; ayunan senjata mengikuti berat senjata dan tenaga.
+
+### Pertarungan jarak dekat: 2461-2469 (dipilih pemilik mod 2 Januari 2027; 2470 tidak dipilih)
+2461. **Ayunan mengikuti berat senjata:** kapak besar lambat tapi keras, pisau cepat tapi dangkal.
+2462. **Senjata tersangkut:** kapak bisa menancap di tulang atau kayu dan harus ditarik.
+2463. **Tangkis dan balas:** menangkis tepat waktu membuat lawan terbuka.
+2464. **Menyerang sambil lari:** lebih kuat tapi susah berhenti dan mudah meleset.
+2465. **Lelah mengayun:** makin lama bertarung, ayunan makin lambat.
+2466. **Senjata patah:** senjata kayu dan batu bisa patah saat kena tulang atau logam.
+2467. **Serangan ke kaki:** lawan jatuh berlutut dan mudah dihabisi.
+2468. **Dorong dengan bahu:** membuat lawan mundur atau jatuh dari tepi.
+2469. **Dua lawan sekaligus:** harus memutar badan; lawan di belakang menyerang saat lengah.
+
+### Bug HUD tombol dan rombak tali/borgol (pemilik mod 2 Januari 2027 00:31)
+- **Bug:** beberapa petunjuk tombol di HUD tidak muncul. Audit semua konteks dan pastikan setiap aksi yang bisa dilakukan saat itu tampil di HUD dengan tombol hasil remap.
+- **Rombak tali dan borgol:** tali dan borgol untuk mengikat orang, termasuk secara paksa: mencengkeram (grab), menjatuhkan atau menekan korban, lalu mengikat tangan di depan atau belakang, kaki, atau keduanya, dengan animasi IK penuh (tangan pengikat mengikuti pergelangan korban) dan korban yang meronta. Peluang berhasil tergantung tenaga, luka, dan apakah korban pingsan atau diam. Korban terikat bisa berusaha melepaskan diri (tali bisa longgar atau putus, borgol tidak), dituntun, digendong, atau diikat ke tiang atau kursi. Borgol butuh kunci; tali bisa dipotong pisau. Menyambung ke sistem tahanan 2007, 2009, 2011 dan 2402.

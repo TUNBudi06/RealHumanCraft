@@ -186,6 +186,13 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - Tes: `both_hands_stay_on_the_haft_through_every_move_and_carry` (telapak kurang dari 1 px dari garis gagang) dan `a_carry_changes_now_and_then_and_never_jumps` (kurang dari 1,5 px per tick, minimal 10 cara).
 - Belum: senjata api (belum ada di mod), pistol dua tangan saat membidik, jari putus yang melemahkan pegangan, dan pegangan goyang karena cedera.
 
+## Animasi dasar pemain, kelompok 1: jalan, lari, berhenti (2441, 2442, 2443, 2450)
+
+- **Berhenti dari lari (2441):** saat kecepatan lari turun mendadak, kaki berhenti dulu. Badan terlempar condong ke depan, lengan terayun ke depan, dan lutut menekuk, lalu badan tegak lagi lewat pegas. Saat melambat, badan tidak lagi ditarik ke belakang. Tes `stopping_from_a_run_throws_the_trunk_forward_and_back_upright`.
+- **Selip saat mengerem (2443):** di es (dari gesekan blok), salju dan lumpur, kaki depan terlempar lurus ke depan di atas tanah yang licin. Lutut kaki lain menekuk menahan berat, badan condong ke belakang, dan kedua lengan keluar untuk menjaga keseimbangan, sekitar setengah detik. Tes `on_ice_the_feet_skid_and_the_trunk_leans_back`.
+- **Lereng (2442):** foot IK saat berdiri sudah ada sejak tahap sebelumnya. Tiap kaki mencari tanah di bawahnya, dan lutut di sisi yang lebih rendah menekuk lebih dalam. Saat berjalan, kaki belum menapak ke ketinggian blok.
+- **Umur (2450):** villager tua (berambut abu-abu) berjalan bungkuk, langkahnya lebih pendek, dan ayunan lengannya lebih kecil. Tes `the_old_stoop`. Anak dan badan gemuk belum, karena mod belum menyimpan data bentuk badan.
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
 1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.

@@ -69,6 +69,14 @@ impl Now<'_> {
     fn hobbles(&self) -> Legs {
         Legs::read(&self.0[25..])
     }
+    /// How slippery the ground is: ice 1, snow and mud about half.
+    fn slick(&self) -> f32 {
+        self.0[40].clamp(0.0, 1.0)
+    }
+    /// How old and bent the body is, 0 to 1.
+    fn old(&self) -> f32 {
+        self.0[41].clamp(0.0, 1.0)
+    }
 }
 
 #[derive(Default)]
@@ -110,6 +118,9 @@ pub struct Mover {
     crouch: Crouch,
     climb: Climb,
     in_air: bool,
+    /// Ticks left of a skid, and how hard it was.
+    skid: f32,
+    skidding: Spring,
 }
 
 impl Mover {
@@ -140,6 +151,7 @@ impl Mover {
         self.collapse(&now);
         self.stagger(&now);
         self.shift_weight(&now);
+        self.brake(&now, change);
         self.lean(&now, change);
         self.swing_head(&now, change, breath);
         self.swing_arms(&now, change, breath);
@@ -264,12 +276,37 @@ impl Mover {
         self.shift.step(self.tilt * stands, SHIFT, 0.0);
     }
 
-    /// Into the run and into the curve; the other way when it stops.
+    /// Stopping from a run: the feet stop, the trunk goes on forward and comes back upright, the arms swing ahead and
+    /// the knees give. On slippery ground the feet skid: the leading leg is thrown ahead and the trunk leans back.
+    fn brake(&mut self, now: &Now, change: [f32; 3]) {
+        let was = self.last[0];
+        let lost = -change[0];
+        if now.on_ground() && was > RUNNING.0 && lost > BRAKES * RUNNING.0 {
+            let much = (lost / RUNNING.1).min(1.0);
+            self.lean[0].speed += much * STOP_PITCH;
+            self.head[0].speed -= much * STOP_PITCH * 0.5;
+            for arm in &mut self.arms {
+                arm.pitch.speed -= much * STOP_ARMS;
+            }
+            self.dip.speed += much * STOP_DIP;
+            if now.slick() > 0.2 {
+                self.skid = SKID_TICKS * (0.5 + 0.5 * now.slick());
+            }
+        }
+        self.skid = (self.skid - 1.0).max(0.0);
+        let on = if self.skid > 0.0 && now.on_ground() { (self.skid / SKID_TICKS).min(1.0) } else { 0.0 };
+        self.skidding.step(on, REFLEX, 0.0);
+        self.skidding.at = self.skidding.at.clamp(0.0, 1.0);
+    }
+
+    /// Into the run and into the curve. Slowing down, the trunk is not pulled back: see [Self::brake]. The old stoop.
     fn lean(&mut self, now: &Now, change: [f32; 3]) {
         let v = now.velocity();
-        let forward = v[0] * LEAN_SPEED + change[0] * LEAN_CHANGE;
+        let slows = if now.on_ground() { change[0].max(0.0) } else { change[0] };
+        let forward = v[0] * LEAN_SPEED + slows * LEAN_CHANGE + STOOP * now.old() - SKID_LEAN * self.skidding.at;
         let side = change[1] * LEAN_CHANGE - v[0] * now.0[5].clamp(-0.4, 0.4) * LEAN_TURN;
-        self.lean[0].step(forward.clamp(-LEAN_MOST, LEAN_MOST), TORSO, 0.0);
+        let most = LEAN_MOST + STOOP * now.old();
+        self.lean[0].step(forward.clamp(-most - SKID_LEAN, most), TORSO, 0.0);
         self.lean[1].step(side.clamp(-LEAN_MOST, LEAN_MOST), TORSO, 0.0);
         for lean in &mut self.lean {
             lean.within(KNOCK_MOST);
@@ -294,6 +331,7 @@ impl Mover {
         let (phase, amount) = now.gait();
         let spin = now.0[5].clamp(-0.5, 0.5).abs();
         let run = ((now.0[2] - RUNNING.0) / (RUNNING.1 - RUNNING.0)).clamp(0.0, 1.0);
+        let skid = self.skidding.at;
         for (side, arm) in self.arms.iter_mut().enumerate() {
             let out = if side == 0 { 1.0 } else { -1.0 };
             let (limp, busy) = (now.0[10 + side].clamp(0.0, 1.0), now.0[12 + side].clamp(0.0, 1.0));
@@ -305,12 +343,16 @@ impl Mover {
             // In the air they swing forward and up, and out for balance on the way down.
             let air = if now.on_ground() { 0.0 } else { free * (1.0 - limp) };
             let (up, wide) = if now.0[4] > 0.0 { (-0.8, 0.15) } else { (-0.35, 0.6) };
-            arm.pitch.step(up * air, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
-            arm.roll.step(out * (breath * 0.8 + wide * air), spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
+            // Skidding, the arms go out for balance.
+            let balance = skid * free;
+            arm.pitch.step(up * air - 0.3 * balance, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
+            arm.roll.step(out * (breath * 0.8 + wide * air + 0.5 * balance), spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
             arm.pitch.within(1.2);
             arm.roll.within(0.8);
             let forward = out * phase.cos();
+            let amount = amount * (1.0 - (1.0 - OLD_SWING) * now.old());
             let bent = ELBOW_REST + amount * (ELBOW_RUN * (0.4 + run) + 0.25 * forward);
+
             arm.elbow.step(bent * free * (1.0 - 0.7 * limp), ARM, 0.0);
         }
     }
@@ -369,6 +411,7 @@ impl Mover {
     /// Hip and knee of both legs, and how far the whole body sinks.
     fn legs(&mut self, now: &Now, out: &mut [f32]) {
         let (phase, amount) = now.gait();
+        let amount = amount * (1.0 - 0.35 * now.old());
         let stands = if now.on_ground() && !now.crouches() { now.still() } else { 0.0 };
         for side in 0..2 {
             self.feet[side].step(now.0[14 + side].clamp(-STEP, 0.0) * stands, FOOT, 0.0);
@@ -396,6 +439,15 @@ impl Mover {
             out[16 + side * 2] = knee + extra + (shin - knee - extra) * kneels;
         }
         out[19] = sink - low * PIXELS + step;
+        // A skid: the leading leg straight out ahead on the slide, the other knee bent under the weight.
+        let skid = self.skidding.at;
+        if skid > 0.0 {
+            out[15] -= SKID_LEG * skid;
+            out[16] *= 1.0 - 0.8 * skid;
+            out[17] += 0.15 * skid;
+            out[18] += SKID_KNEE * skid;
+            out[19] += 1.5 * skid;
+        }
     }
 
     /// A hand goes to where it is needed, and lets go softly.

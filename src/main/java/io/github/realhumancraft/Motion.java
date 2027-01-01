@@ -42,7 +42,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 40, OUTPUT = 86;
+    static final int INPUT = 42, OUTPUT = 86;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -170,6 +170,21 @@ public final class Motion {
         to.add(body instanceof Zombie ? 1 : 0);
         // Hanging by one hand after a slip, see Slips.
         to.add(Math.signum(Vitals.get(body, Slips.HANG)));
+        to.add(slick(body));
+        to.add(Folk.is(body) && Folk.look(body).old() ? 1 : 0);
+    }
+
+    /** How slippery the ground under the feet is: ice 1, snow and mud about half. */
+    static float slick(LivingEntity body) {
+        if (!body.onGround()) return 0;
+        var level = body.level();
+        var at = BlockPos.containing(body.getX(), body.getY() - 0.2, body.getZ());
+        var under = level.getBlockState(at);
+        float ice = Mth.clamp((under.getFriction(level, at, body) - 0.6f) / 0.38f, 0, 1);
+        var feet = level.getBlockState(body.blockPosition());
+        boolean soft = under.is(net.minecraft.world.level.block.Blocks.MUD) || under.is(net.minecraft.world.level.block.Blocks.SNOW_BLOCK)
+                || under.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW) || feet.is(net.minecraft.world.level.block.Blocks.SNOW);
+        return Math.max(ice, soft ? 0.5f : 0);
     }
 
     /**

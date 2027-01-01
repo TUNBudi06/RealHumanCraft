@@ -30,7 +30,7 @@ use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 40;
+pub const INPUT: usize = 42;
 pub const OUTPUT: usize = CLIMB + CLIMB_OUT;
 /// Where the numbers on climbing begin; see native/motion/src/climb.rs.
 pub const CLIMB: usize = hobble::CRAWL + hobble::CRAWL_OUT + crouch::CROUCH_OUT;
@@ -117,6 +117,50 @@ mod tests {
         assert!(reach < -2.0, "a hand goes over the head: {reach}");
         let off = run(&mut crowd, &body(4.0), 40);
         assert!(off.last().unwrap()[CLIMB] < 0.02);
+    }
+
+    fn stop_after_a_run(slick: f32) -> (Vec<[f32; OUTPUT]>, Vec<[f32; OUTPUT]>) {
+        let mut crowd = Crowd::default();
+        let mut runs = body(7.0);
+        (runs[2], runs[6], runs[7], runs[40]) = (0.28, 0.0, 1.0, slick);
+        let mut before = Vec::new();
+        for t in 0..60 {
+            runs[6] = t as f32 * 0.9;
+            before.extend(run(&mut crowd, &runs, 1));
+        }
+        let mut stands = body(7.0);
+        stands[40] = slick;
+        (before, run(&mut crowd, &stands, 60))
+    }
+
+    #[test]
+    fn stopping_from_a_run_throws_the_trunk_forward_and_back_upright() {
+        let (before, after) = stop_after_a_run(0.0);
+        let running = before.last().unwrap()[2];
+        let most = after[..15].iter().map(|o| o[2]).fold(f32::MIN, f32::max);
+        assert!(most > running + 0.03, "no lean forward on stopping: {running} then {most}");
+        assert!(after.last().unwrap()[2].abs() < 0.03, "stays leaning: {}", after.last().unwrap()[2]);
+        assert!(after[..15].iter().all(|o| o[15] > -0.3), "no skid on dry ground");
+    }
+
+    #[test]
+    fn on_ice_the_feet_skid_and_the_trunk_leans_back() {
+        let (_, dry) = stop_after_a_run(0.0);
+        let (_, ice) = stop_after_a_run(1.0);
+        let hip = |all: &[[f32; OUTPUT]]| all[..15].iter().map(|o| o[15]).fold(f32::MAX, f32::min);
+        assert!(hip(&ice) < hip(&dry) - 0.2, "the leading leg stays put: {} {}", hip(&ice), hip(&dry));
+        let back = |all: &[[f32; OUTPUT]]| all[3..20].iter().map(|o| o[2]).fold(f32::MAX, f32::min);
+        assert!(back(&ice) < back(&dry), "no lean back on the slide");
+        assert!(ice.last().unwrap()[15].abs() < 0.1, "the skid never ends");
+    }
+
+    #[test]
+    fn the_old_stoop() {
+        let mut old = body(3.0);
+        old[41] = 1.0;
+        let bent = run(&mut Crowd::default(), &old, 200);
+        let young = run(&mut Crowd::default(), &body(3.0), 200);
+        assert!(bent.last().unwrap()[2] > young.last().unwrap()[2] + 0.12, "{} {}", bent.last().unwrap()[2], young.last().unwrap()[2]);
     }
 
     #[test]

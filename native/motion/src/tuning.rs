@@ -31,6 +31,21 @@ pub const LEAN_SPEED: f32 = 0.28;
 pub const LEAN_CHANGE: f32 = 1.3;
 pub const LEAN_TURN: f32 = 2.2;
 pub const LEAN_MOST: f32 = 0.17;
+/// Of stopping from a run: how hard the trunk is thrown forward for each block a tick of speed lost, how hard the
+/// arms, and how far the knees give.
+pub const STOP_PITCH: f32 = 9.0;
+pub const STOP_ARMS: f32 = 14.0;
+pub const STOP_DIP: f32 = 6.0;
+/// Speed lost in a tick, as a share of a run, from which someone brakes rather than slows.
+pub const BRAKES: f32 = 0.3;
+/// Ticks of a skid on slippery ground, and its lean back, the leading leg thrown ahead and the other knee bent.
+pub const SKID_TICKS: f32 = 12.0;
+pub const SKID_LEAN: f32 = 0.2;
+pub const SKID_LEG: f32 = 0.55;
+pub const SKID_KNEE: f32 = 0.8;
+/// Of the old: how far forward they stoop, and how much smaller their steps and the swing of their arms.
+pub const STOOP: f32 = 0.2;
+pub const OLD_SWING: f32 = 0.55;
 /// Pushes of a sudden change of speed against head and arms.
 pub const HEAD_LAG: f32 = 26.0;
 pub const ARM_LAG: f32 = 34.0;
