@@ -15,6 +15,9 @@ public interface WitherAccessor {
     @Accessor("idleHeadUpdates")
     int[] rhc$idle();
 
+    @Accessor("bossEvent")
+    net.minecraft.server.level.ServerBossEvent rhc$bar();
+
     @Invoker("performRangedAttack")
     void rhc$skull(int head, double x, double y, double z, boolean dangerous);
 

@@ -97,12 +97,30 @@ final class Fallen {
         this.body = body;
     }
 
-    /** Creatures whose death is something special, or which have no bones, go as Minecraft lets them. */
+    /**
+     * Everyone with an anatomy: slimes and magma cubes bounce and sag, the rods of a blaze come apart, a wither falls
+     * heavily, and whoever rides or is ridden is thrown off first.
+     */
     static boolean suits(LivingEntity body) {
-        var made = Bodies.of(body);
-        return made != Bodies.Kind.SLIME && made != Bodies.Kind.FLAME && !(body instanceof WitherBoss) && !body.isPassenger()
-                && (body instanceof Player || body instanceof Mob) && Anatomy.of(body) != null;
+        return (body instanceof Player || body instanceof Mob) && Anatomy.of(body) != null;
     }
+
+    /** Whose cut-off parts lie there as parts of a body: not jelly, flame or a wither. */
+    static boolean breaksUp(LivingEntity body) {
+        return suits(body) && stands(body);
+    }
+
+    /** Jelly and flame do not fall over while they live: they only lie there dead. */
+    private static boolean stands(LivingEntity body) {
+        var made = Bodies.of(body);
+        return made != Bodies.Kind.SLIME && made != Bodies.Kind.FLAME && !(body instanceof WitherBoss);
+    }
+
+    /**
+     * A slime that splits lies for this many ticks, bouncing and sagging, before the small ones come out of it;
+     * Minecraft splits it only when the body goes.
+     */
+    private static final int SPLITS = 50;
 
     /** Someone goes down now; everyone who sees it hears how. */
     static void start(LivingEntity body, DeathPayload how) {
@@ -122,6 +140,11 @@ final class Fallen {
         Net.now(body);
         Net.tell(body, how);
         if (!body.isAddedToLevel() || !suits(body) || !body.isAlive() && !Pieces.is(body) && ServerConfig.CORPSE_MINUTES.get() == 0) return;
+        // Nobody lies on a saddle, and nothing that lies carries a rider.
+        if (body.isPassenger()) body.stopRiding();
+        body.ejectPassengers();
+        // A wither that lies dead has no bar over the world.
+        if (body instanceof WitherBoss wither && !wither.isAlive()) ((io.github.realhumancraft.mixin.WitherAccessor) wither).rhc$bar().setVisible(false);
         var f = ALL.computeIfAbsent(body, Fallen::new);
         boolean first = f.how == null;
         f.how = how;
@@ -134,7 +157,7 @@ final class Fallen {
 
     /** Knocks someone over who is awake. */
     static boolean tumble(LivingEntity body, DeathPayload how) {
-        if (Vitals.limp(body) || !body.isAlive() || !suits(body) || body instanceof Player p && (p.getAbilities().invulnerable || p.isSpectator()) || body.isSleeping()) return false;
+        if (Vitals.limp(body) || !body.isAlive() || !suits(body) || !stands(body) || body instanceof Player p && (p.getAbilities().invulnerable || p.isSpectator()) || body.isSleeping()) return false;
         mark(body, Vitals.TUMBLE, 1);
         if (body instanceof ServerPlayer p) p.stopUsingItem();
         start(body, how);
@@ -251,7 +274,7 @@ final class Fallen {
     static void tick(MinecraftServer server) {
         for (var p : server.getPlayerList().getPlayers()) if (p.isAlive() && Vitals.limp(p) && !ALL.containsKey(p) && !p.isSpectator()) start(p, Dying.faint(p));
         // Other creatures only lose consciousness from an anaesthetic.
-        for (var mob : List.copyOf(Vitals.wounded())) if (mob.isAlive() && Vitals.limp(mob) && Vitals.get(mob, "vital.anaesthesia") > 0 && !ALL.containsKey(mob) && suits(mob)) start(mob, Dying.faint(mob));
+        for (var mob : List.copyOf(Vitals.wounded())) if (mob.isAlive() && Vitals.limp(mob) && Vitals.get(mob, "vital.anaesthesia") > 0 && !ALL.containsKey(mob) && suits(mob) && stands(mob)) start(mob, Dying.faint(mob));
         for (var f : List.copyOf(ALL.values())) if (f.over()) {
             if (!f.body.isRemoved() && !f.body.isAlive()) Rot.bones(f.body);
             f.leave();
@@ -299,6 +322,7 @@ final class Fallen {
     private boolean over() {
         if (body.isRemoved()) return true;
         if (body.isAlive()) return !Vitals.limp(body);
+        if (body instanceof net.minecraft.world.entity.monster.Slime slime && slime.getSize() > 1 && age > SPLITS) return true;
         return !(body instanceof Player) && age > (Pieces.is(body) ? ServerConfig.PIECE_MINUTES : ServerConfig.CORPSE_MINUTES).get() * 1200;
     }
 

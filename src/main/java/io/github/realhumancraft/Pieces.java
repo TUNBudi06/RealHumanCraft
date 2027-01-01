@@ -58,7 +58,7 @@ final class Pieces {
 
     /** After a blow: everything that has just come off falls to the ground on its own. */
     static void drop(LivingEntity body, Anatomy anatomy, Map<String, Float> before, Map<String, Float> after, Injuries.Blow blow) {
-        if (!(body.level() instanceof ServerLevel) || !body.isAddedToLevel() || ServerConfig.PIECES.get() == 0 || !Fallen.suits(body)) return;
+        if (!(body.level() instanceof ServerLevel) || !body.isAddedToLevel() || ServerConfig.PIECES.get() == 0 || !Fallen.breaksUp(body)) return;
         List<String> regions = anatomy.regions(), gone = regions.stream().filter(r -> after.containsKey(r + ".lost") && !before.containsKey(r + ".lost")).toList();
         for (String root : gone) {
             int inner = (int) anatomy.inner()[regions.indexOf(root)];
@@ -267,7 +267,7 @@ final class Pieces {
     /** A dropped or thrown one lies there as a part of a body again, and not as an item. */
     static Entity put(Level level, Entity item, ItemStack stack) {
         var piece = of(stack, level);
-        if (piece == null || !Fallen.suits(piece)) return null;
+        if (piece == null || !Fallen.breaksUp(piece)) return null;
         piece.moveTo(item.getX(), item.getY() - height(piece), item.getZ(), item.getYRot(), 0);
         piece.yBodyRot = piece.yBodyRotO = piece.yHeadRot = piece.yHeadRotO = item.getYRot();
         LANDING.add(new Landing(piece, item.getDeltaMovement()));
