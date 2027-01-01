@@ -199,6 +199,7 @@ public final class RealHumanCraft {
             timed(Cost.FALLEN, () -> {
                 Pieces.tick();
                 Tumbles.tick(e.getServer());
+                Slips.tick(e.getServer());
                 Fallen.tick(e.getServer());
             });
             timed(Cost.FIGHTING, () -> {

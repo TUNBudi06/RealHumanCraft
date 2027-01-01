@@ -63,6 +63,7 @@ impl Now<'_> {
             clumsy: i[38] > 0.0,
             holds: self.crouches(),
             upright: i[1] > 0.0,
+            hang: i[39],
         }
     }
     fn hobbles(&self) -> Legs {

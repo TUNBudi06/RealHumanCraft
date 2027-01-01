@@ -44,4 +44,4 @@ Permintaan pemilik mod 1 Januari 2027 20:37: naik dan turun tangga blok serta la
 ## Yang belum
 
 - Makhluk yang bukan berbentuk manusia (laba-laba, hewan berkaki empat) belum punya animasi tangga sendiri; ini hanya untuk model berbentuk manusia (pemain, villager manusia, zombie, skeleton, piglin, dan sejenisnya).
-- Jatuh dari ladder (tangan lepas satu, menggantung, lalu jatuh) dan naik dari air ke ladder belum dibuat.
+- Jatuh dari ladder dan terjungkal di tangga sudah dibuat, lihat `docs/jatuh-dari-tangga.md`. Naik dari air ke ladder belum.

@@ -96,6 +96,8 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 | Naik tangga/blok sesuai kondisi | FPP + TPP | Beda tinggi pijakan | loop | ya | 7 | dites |
 | Naik turun tangga blok, kaki di anak tangga, 8 cara | FPP + TPP | Di setengah bawah tangga sambil jalan | loop | ya | 7 | ditulis, belum dicek di game |
 | Naik turun ladder, sulur, scaffolding, 8 cara, 10 variasi diam | FPP + TPP | Di blok yang bisa dipanjat | loop | ya | 7 | ditulis, belum dicek di game |
+| Tergelincir di ladder, menggantung satu tangan | FPP + TPP | Satu tangan lepas (slip.rs) | sampai pegangan lagi atau jatuh, paling lama 2,5 | ya | 7 | ditulis, belum dicek di game |
+| Jatuh dari ladder atau terjungkal di tangga | 3D ragdoll | Lepas pegangan, tersandung anak tangga | sampai diam | ya | 7 | ditulis, belum dicek di game |
 | Serang dan mining satu lengan | FPP + TPP | Klik kiri, satu lengan hilang | 0.5 | ya | 7 | dites |
 | Tendang | FPP + TPP | Klik kiri, kedua lengan hilang | 0.6 | tidak | 7 | dites |
 | Dorong pakai badan | FPP + TPP | Klik kanan, kedua lengan hilang | 0.6 | tidak | 7 | dites |

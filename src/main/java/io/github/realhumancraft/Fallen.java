@@ -357,6 +357,7 @@ final class Fallen {
         BY_ID.clear();
         Carry.clear(false);
         Tumbles.clear();
+        Slips.clear();
     }
 
     /** Someone who comes back into the world as a corpse already lies there. */

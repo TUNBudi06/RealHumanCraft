@@ -377,6 +377,16 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPerch(en
     })
 }
 
+/// Whether someone loses their hold on a ladder or their footing on stairs, in place: rhc_motion::slip. Returns the
+/// floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodySlip(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Bodies, || {
+        let input: [f32; rhc_motion::SLIP_IN] = floats(&env, &buffer, rhc_motion::SLIP_IN)?.try_into().ok()?;
+        rhc_motion::slip(&input, floats_mut(&env, &buffer, rhc_motion::SLIP_IN)?)?.try_into().ok()
+    })
+}
+
 /// How a body gets about with what it has left, in place: rhc_motion::gait. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_bodyGait(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {

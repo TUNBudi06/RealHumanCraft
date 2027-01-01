@@ -40,6 +40,8 @@ pub struct Body {
     /// Sneaking on a ladder: it holds on where it is.
     pub holds: bool,
     pub upright: bool,
+    /// Hanging by one hand after a slip (see slip.rs): 1 the right one holds, -1 the left, 0 both are on the rungs.
+    pub hang: f32,
 }
 
 /// Right hand, left hand, right foot, left foot.
@@ -158,6 +160,10 @@ const SLIDES: f32 = 0.2;
 /// How quickly climbing begins and ends, and how quickly a stair walk does.
 const TAKE: (f32, f32) = (11.0, 1.0);
 const STAIR_TAKE: (f32, f32) = (9.0, 1.0);
+/// How quickly a slip takes over the pose: a hand is gone at once.
+const HANG_TAKE: (f32, f32) = (16.0, 1.0);
+/// Seconds of one tick.
+const TICK: f32 = 1.0 / TICKS;
 /// How much the legs on stairs stay bent, in pixels.
 const SAG: f32 = 0.8;
 
@@ -230,6 +236,9 @@ pub struct Climb {
     /// The last ways taken, also after getting off.
     was: Option<Rungs>,
     walked: Option<Steps>,
+    /// How far into hanging by one hand, and for how long it has hung, in seconds.
+    hanging: Spring,
+    hung: f32,
 }
 
 fn smooth(t: f32) -> f32 {
@@ -286,6 +295,55 @@ impl Climb {
         let weight = w.max(s);
         out[0] = weight;
         out[21] *= weight;
+    }
+
+    /// A hand has slipped off: the other holds the whole body from a straight arm, the free one flails for the rung,
+    /// the feet kick for a hold, and the body swings under the hand that holds and turns towards it.
+    fn hang(&mut self, b: &Body, out: &mut [f32]) {
+        let hangs = b.hang != 0.0 && b.arms.iter().any(|a| *a);
+        let h = self.hanging.step(f32::from(hangs), HANG_TAKE, 0.0).clamp(0.0, 1.0);
+        self.hung = if hangs { self.hung + TICK } else { 0.0 };
+        if h <= 0.0 {
+            return;
+        }
+        // The hand that holds; a missing arm can't be the one.
+        let mut hand = if b.hang >= 0.0 { 0 } else { 1 };
+        if !b.arms[hand] {
+            hand = 1 - hand;
+        }
+        let side = if hand == 0 { 1.0 } else { -1.0 };
+        let t = self.hung;
+        // Panic early, then the kicking tires.
+        let fight = 1.0 - 0.5 * (t / 2.5).min(1.0) * (0.5 + 0.5 * b.tired.clamp(0.0, 1.0));
+        let mix = |value: &mut f32, to: f32| *value += (to - *value) * h;
+        let (hp, he) = arm_to(HAND_LOW + 7.5, HAND_AHEAD);
+        let free = 1 - hand;
+        let fs = -side;
+        let reach = (t * 8.3 + self.size * 3.0).sin();
+        mix(&mut out[4 + hand * 3], hp);
+        mix(&mut out[5 + hand * 3], -0.08 * side);
+        mix(&mut out[6 + hand * 3], he * 0.4);
+        if b.arms[free] {
+            // Reaching up and out for the rung it lost, again and again.
+            mix(&mut out[4 + free * 3], -2.2 + 0.7 * reach * fight);
+            mix(&mut out[5 + free * 3], 0.35 * fs + 0.25 * (t * 6.1).cos() * fight * fs);
+            mix(&mut out[6 + free * 3], 0.5 + 0.4 * reach.max(0.0));
+        }
+        for leg in 0..2 {
+            let phase = t * 6.7 + leg as f32 * PI;
+            let kick = phase.sin() * fight;
+            mix(&mut out[10 + leg * 2], 0.05 - 0.45 * kick.max(0.0) + 0.15 * kick.min(0.0));
+            mix(&mut out[11 + leg * 2], 0.2 + 0.8 * kick.max(0.0));
+        }
+        // Swinging under the hand, turned a little towards it.
+        let swing = 0.12 * (t * 3.4).sin() * fight;
+        mix(&mut out[16], 0.22 * side + swing);
+        mix(&mut out[14], -0.7);
+        mix(&mut out[15], 0.35 * side);
+        mix(&mut out[1], 0.0);
+        mix(&mut out[3], 2.8);
+        mix(&mut out[18], 1.6 + 0.6 * (t * 3.4).sin());
+        mix(&mut out[20], 0.0);
     }
 
     fn choose_rungs(&mut self, b: &Body) -> Rungs {
@@ -468,6 +526,7 @@ impl Climb {
         out[18] = if moving { 0.5 * (self.cycle * TAU * 2.0).sin() } else { 0.0 } + self.slip.at * 0.3;
         out[19] = way as u32 as f32;
         out[20] = slide;
+        self.hang(b, out);
         out[21] = 1.0;
     }
 
@@ -670,6 +729,49 @@ impl Climb {
 mod tests {
     use super::*;
 
+    #[test]
+    fn hanging_by_one_hand_reaches_up_straight_and_kicks() {
+        let mut climb = Climb::new(3);
+        let mut body = Body {
+            kind: LADDER,
+            wall: 0.0,
+            along: 0.0,
+            height: 0.0,
+            way: 0.0,
+            rise: 0.0,
+            speed: 0.0,
+            bad: [0.0; 2],
+            arms: [true; 2],
+            tired: 0.0,
+            clumsy: false,
+            holds: false,
+            upright: true,
+            hang: 0.0,
+        };
+        let mut out = [0.0; CLIMB_OUT];
+        for _ in 0..20 {
+            climb.tick(&body, &mut out);
+        }
+        let holding = out;
+        body.hang = -1.0;
+        let mut legs = Vec::new();
+        for _ in 0..30 {
+            climb.tick(&body, &mut out);
+            legs.push(out[10]);
+        }
+        // The left hand holds from a straighter arm, the right one is off the rung, and the legs kick.
+        assert!(out[7] < holding[7] - 0.3 && out[9] < holding[9], "{:?} {:?}", &out[4..10], &holding[4..10]);
+        assert!((out[4] - holding[4]).abs() > 0.3);
+        let (low, high) = legs.iter().fold((f32::MAX, f32::MIN), |(l, h), &x| (l.min(x), h.max(x)));
+        assert!(high - low > 0.2 && out[16] < 0.0, "legs {low}..{high}, roll {}", out[16]);
+        // Back on the rungs, the pose comes back.
+        body.hang = 0.0;
+        for _ in 0..40 {
+            climb.tick(&body, &mut out);
+        }
+        assert!(climb.hanging.at < 0.05, "still hangs: {}", climb.hanging.at);
+    }
+
     fn ladder(rise: f32) -> Body {
         Body {
             kind: LADDER,
@@ -685,6 +787,7 @@ mod tests {
             clumsy: false,
             holds: false,
             upright: true,
+            hang: 0.0,
         }
     }
 
@@ -846,6 +949,7 @@ mod tests {
             clumsy: false,
             holds: false,
             upright: true,
+            hang: 0.0,
         }
     }
 

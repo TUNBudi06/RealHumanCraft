@@ -131,6 +131,9 @@ final class NativeEngine {
     /** Moves everyone in view one tick ahead; see Motion.describe and native/motion for the numbers. */
     static native int motionTick(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Whether someone loses their hold on a ladder or their footing on stairs, in place: see native/motion/src/slip.rs. */
+    static native int bodySlip(ByteBuffer buffer);
+
     /** Drops and stains of blood, one tick ahead; the numbers are described in native/blood/src/lib.rs. Returns the floats written. */
     static native int bloodTick(ByteBuffer input, int used, ByteBuffer output, int room);
 

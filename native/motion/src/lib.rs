@@ -13,6 +13,8 @@ mod mover;
 mod perch;
 pub use perch::{perch, Body as Perching, PERCH_OUT};
 mod pose;
+mod slip;
+pub use slip::{slip, SLIP_IN, SLIP_OUT};
 mod spring;
 mod strike;
 mod tuning;
@@ -28,7 +30,7 @@ use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 39;
+pub const INPUT: usize = 40;
 pub const OUTPUT: usize = CLIMB + CLIMB_OUT;
 /// Where the numbers on climbing begin; see native/motion/src/climb.rs.
 pub const CLIMB: usize = hobble::CRAWL + hobble::CRAWL_OUT + crouch::CROUCH_OUT;

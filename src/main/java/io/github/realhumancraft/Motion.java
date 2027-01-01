@@ -42,7 +42,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 39, OUTPUT = 86;
+    static final int INPUT = 40, OUTPUT = 86;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -168,6 +168,8 @@ public final class Motion {
         to.add(Prone.kneeling(body) ? 3 : player == null || !body.isCrouching() ? 0 : FightingView.weight(body) > 0.5f ? 2 : 1);
         climbs(body, dx, dz, to);
         to.add(body instanceof Zombie ? 1 : 0);
+        // Hanging by one hand after a slip, see Slips.
+        to.add(Math.signum(Vitals.get(body, Slips.HANG)));
     }
 
     /**
