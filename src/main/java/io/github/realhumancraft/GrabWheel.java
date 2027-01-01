@@ -31,10 +31,12 @@ final class GrabWheel {
     static final int TAP = 5;
     /** Screen pixels the mouse must move before it points, and the farthest it counts. */
     private static final double DEAD = 18, FAR = 70;
-    /** The view turns this much slower while the wheel is open. */
-    private static final double SLOWER = 0.3;
+    /** The view turns this much slower while the wheel is open: as slow as the game lets it, a twentieth or so. */
+    private static final double SLOWER = 0;
 
     private static boolean open;
+    /** Chosen with the scroll wheel: the mouse takes over again only once it moves. */
+    private static boolean scrolled;
     private static int ticks;
     private static double x0, y0;
     /** The slot pointed at, -1 for none. For the self-test too. */
@@ -47,8 +49,11 @@ final class GrabWheel {
     }
 
     static void show() {
+        // Held down, the key repeats: a repeat is not a new press, and must not start the wheel over.
+        if (open) return;
         var mouse = Minecraft.getInstance().mouseHandler;
         open = true;
+        scrolled = false;
         ticks = 0;
         chosen = -1;
         x0 = mouse.xpos();
@@ -124,9 +129,10 @@ final class GrabWheel {
             far = FAR;
         }
         if (far < DEAD) {
-            chosen = -1;
+            if (!scrolled) chosen = -1;
             return;
         }
+        scrolled = false;
         // Clockwise from the top.
         double angle = Math.atan2(dx, -dy);
         int slot = Math.floorMod((int) Math.round(angle / (2 * Math.PI / SLOTS.length)), SLOTS.length);
@@ -194,6 +200,24 @@ final class GrabWheel {
         if (open) e.setMouseSensitivity(e.getMouseSensitivity() * SLOWER);
     }
 
+    /** The scroll wheel steps round the choices, past those that cannot be chosen. */
+    static void scroll(InputEvent.MouseScrollingEvent e) {
+        if (!open) return;
+        e.setCanceled(true);
+        var mc = Minecraft.getInstance();
+        int step = e.getScrollDeltaY() > 0 ? -1 : 1, at = chosen < 0 ? (step > 0 ? -1 : 0) : chosen;
+        var held = held(mc);
+        for (int i = 0; i < SLOTS.length; i++) {
+            at = Math.floorMod(at + step, SLOTS.length);
+            if (can(held, SLOTS[at])) break;
+        }
+        chosen = at;
+        scrolled = true;
+        // From here the mouse starts afresh, so a small move does not undo the scroll.
+        x0 = mc.mouseHandler.xpos();
+        y0 = mc.mouseHandler.ypos();
+    }
+
     /** Esc closes the wheel and stays in the game; any other screen closes it as well. */
     static void screen(ScreenEvent.Opening e) {
         if (!open) return;
@@ -209,15 +233,27 @@ final class GrabWheel {
     static void draw(GuiGraphics g) {
         var mc = Minecraft.getInstance();
         if (!open || mc.player == null || mc.options.hideGui) return;
+        // Every frame, so that the slice follows the hand at once and not only twenty times a second.
+        point(mc);
         var font = mc.font;
         int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
         var held = held(mc);
         boolean locked = Posture.move(mc.player) == Posture.LOCK;
-        // A round shade behind it all.
+        // A round shade behind it all, the slice pointed at lit up.
         int shade = RADIUS + BOX;
         for (int y = -shade; y <= shade; y += 2) {
             int w = (int) Math.sqrt(Math.max(0, shade * shade - y * y));
             g.fill(cx - w, cy + y, cx + w, cy + y + 2, 0x55000000);
+        }
+        if (chosen >= 0) {
+            double half = Math.PI / SLOTS.length, mid = chosen * 2 * half;
+            for (int y = -shade; y <= shade; y += 4) {
+                for (int x = -shade; x <= shade; x += 4) {
+                    int r2 = x * x + y * y;
+                    if (r2 > shade * shade || r2 < 16 * 16) continue;
+                    if (Math.abs(Math.IEEEremainder(Math.atan2(x, -y) - mid, 2 * Math.PI)) < half) g.fill(cx + x, cy + y, cx + x + 4, cy + y + 4, 0x60D03030);
+                }
+            }
         }
         for (int i = 0; i < SLOTS.length; i++) {
             var slot = SLOTS[i];

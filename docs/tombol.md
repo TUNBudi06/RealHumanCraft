@@ -102,11 +102,14 @@ Panah dan senjata yang menancap tidak bisa dicabut selama memegang atau dipegang
 
 ### Roda pilihan grab (G ditahan saat memegang)
 
-Seperti roda ganti senjata di GTA. Game tidak berhenti (karena multiplayer), tapi kamera jadi lebih lambat supaya mouse bisa dipakai menunjuk.
+Seperti roda ganti senjata di GTA. Game tidak berhenti (karena multiplayer), tapi kamera hampir diam (sekitar seperdua puluh kecepatan biasa) supaya mouse bisa dipakai menunjuk.
+
+Perbaikan 1 Januari 2027: di versi pertama roda mulai ulang terus selama G ditahan (tombol yang ditahan mengirim tekanan berulang), jadi pilihan tidak pernah tertahan dan melepas G malah melepas pegangan. Sekarang tekanan berulang diabaikan selama roda terbuka, arah mouse dibaca tiap frame, dan scroll bisa dipakai.
 
 | Tekan | Aksi |
 |---|---|
-| Arah mouse | tunjuk pilihan (searah jarum jam dari atas: lepaskan, pukul atau cekik, cabut kepala, cabut lengan kanan, cabut kaki kanan, jatuhkan ke tanah, cabut kaki kiri, cabut lengan kiri, lempar) |
+| Arah mouse | tunjuk pilihan (searah jarum jam dari atas: lepaskan, pukul atau cekik, cabut kepala, cabut lengan kanan, cabut kaki kanan, jatuhkan ke tanah, cabut kaki kiri, cabut lengan kiri, lempar); irisan yang ditunjuk menyala merah, di tengah ada daerah mati kecil |
+| Scroll mouse | pindah ke pilihan berikutnya atau sebelumnya, melewati yang redup; mouse baru mengambil alih lagi kalau digeser |
 | Lepas G atau klik kiri | lakukan pilihan yang ditunjuk |
 | Klik kanan atau Esc | batal, tidak terjadi apa-apa |
 | Tekan G sebentar tanpa menunjuk | lepas pegangan |

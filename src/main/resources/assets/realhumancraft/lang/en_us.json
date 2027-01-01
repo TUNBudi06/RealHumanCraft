@@ -866,5 +866,7 @@
   "realhumancraft.wheel.tear_left_leg": "Tear off left leg",
   "realhumancraft.wheel.take_down": "Take down",
   "realhumancraft.wheel.throw": "Throw",
-  "realhumancraft.wheel.help": "Release %1$s or press %2$s: do it · %3$s or Esc: cancel · tap %1$s: let go"
+  "realhumancraft.wheel.help": "Release %1$s or press %2$s: do it · %3$s or Esc: cancel · tap %1$s: let go",
+  "realhumancraft.configuration.zombiesBurnInSun": "Zombies burn in the sun",
+  "realhumancraft.configuration.zombiesSunBlind": "Sun dazzles zombies blind"
 }

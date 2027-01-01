@@ -80,6 +80,8 @@ final class Grapple {
         long pulled;
         /** The region chosen on the wheel, pulled at again and again until it comes off or something else is done; -1 none. */
         int keeps = -1;
+        /** Pulls so far, for the way each one looks. */
+        int pulls;
         /** Where and when the one held was taken hold of: they are drawn in from there. */
         final Vec3 from;
         final float turned;
@@ -219,7 +221,10 @@ final class Grapple {
         var hold = HOLDS.get(player);
         var in = holding(player);
         // Anything else done with the hands stops pulling.
-        if (hold != null && act.what != TEAR) hold.keeps = -1;
+        if (hold != null && act.what != TEAR && hold.keeps >= 0) {
+            hold.keeps = -1;
+            unstretch(hold.held);
+        }
         switch (act.what) {
             case GRAB -> {
                 if (hold != null) release(hold);
@@ -277,6 +282,7 @@ final class Grapple {
 
     private static void release(Hold hold) {
         HOLDS.remove(hold.holder);
+        unstretch(hold.held);
         Posture.clear(hold.holder, Posture.CLINCH, Posture.LOCK);
         Posture.clear(hold.held, Posture.CLINCHED, Posture.LOCKED);
         quick(hold.holder);
@@ -428,6 +434,10 @@ final class Grapple {
     private static final int PULLS = 14;
     private static final double TEAR_REACH = 3;
     private static final String TEAR_PAIN = "vital.pain";
+    /** How far a part being torn is drawn out of its place, 0 to 1, for the model (Limbs): skin and muscle give first. */
+    static final String STRETCH = ".stretch";
+    /** The pulls, in turn, so that no two look the same. */
+    private static final String[] PULLS_DONE = {"tear_pull", "tear_twist", "tear_brace"};
     private static final java.nio.ByteBuffer TEARING = Engine.buffer(14);
 
     /**
@@ -475,11 +485,19 @@ final class Grapple {
         hold.torn = o.get(0);
         boolean off = o.get(1) > 0, kills = o.get(5) > 0;
         boolean left = name.startsWith("left");
-        Vitals.react(who, "tear_pull");
-        Vitals.react(held, left ? "hit_left_arm" : "hit_right_arm", Mth.randomBetween(held.getRandom(), 1.1f, 1.4f));
+        hold.pulls++;
+        Vitals.react(who, off ? "tear_rip" : PULLS_DONE[hold.pulls % PULLS_DONE.length]);
+        // Whoever is still awake fights it with the whole body; one who is not only jerks.
+        if (fights) Vitals.react(held, "torn_strain", Mth.randomBetween(held.getRandom(), 0.95f, 1.15f));
+        else Vitals.react(held, left ? "hit_left_arm" : "hit_right_arm", Mth.randomBetween(held.getRandom(), 1.1f, 1.4f));
+        var joint = joint(held, name);
+        var out = joint.subtract(held.position().add(0, joint.y - held.getY(), 0)).normalize();
         sound(held, off ? SoundEvents.SLIME_BLOCK_BREAK : SoundEvents.ARMOR_EQUIP_LEATHER.value(), off ? 1 : 0.6f + 0.5f * hold.torn);
         if (!off) {
+            // Blood starts at the joint as the skin splits, more with each pull.
+            if (hold.torn > 0.3f) Splash.send(held, joint, out.scale(0.4).add(0, 0.1, 0), 0.6f + 2.5f * hold.torn, Splash.RED);
             var after = Injuries.copy(state);
+            after.put(name + STRETCH, Math.min(1, hold.torn));
             after.put(holds + ".dislocated", Math.min(1, o.get(2)));
             if (o.get(3) > 0) after.merge(holds + ".bleed", o.get(3), (a, b) -> Math.min(1, a + b));
             after.merge(TEAR_PAIN, o.get(4), (a, b) -> Math.min(1, a + b));
@@ -488,6 +506,12 @@ final class Grapple {
             Net.now(held);
             return;
         }
+        // It gives all at once: a spurt from what is left, all over the one who pulled.
+        for (int i = 0; i < 5; i++) {
+            var way = out.scale(0.5 + 0.2 * i).add(who.getRandom().nextGaussian() * 0.25, 0.25 + 0.1 * i, who.getRandom().nextGaussian() * 0.25);
+            Splash.send(held, joint, way, 2 + 1.5f * i, Splash.RED);
+        }
+        unstretch(held);
         // The neck goes with the head; a limb comes off at its top, where the joint gave.
         String at = holds;
         var came = new java.util.ArrayList<LivingEntity>();
@@ -503,6 +527,25 @@ final class Grapple {
         for (var piece : came) if (!(who instanceof ServerPlayer p && Pieces.take(p, piece))) Pieces.drop(piece);
         if (kills && held.isAlive()) Health.end(held, who instanceof Player p ? who.damageSources().playerAttack(p) : who.damageSources().mobAttack(who));
         if (!held.isAlive() || Vitals.down(held)) release(hold);
+    }
+
+    /** Where a part meets the body: the shoulder, the hip or the neck, near enough for blood. */
+    private static Vec3 joint(LivingEntity held, String region) {
+        float h = held.getBbHeight();
+        double up = region.contains("arm") || region.contains("front") ? 0.72 : region.equals("head") || region.equals("neck") ? 0.82 : 0.45;
+        double side = region.startsWith("left") ? 1 : region.startsWith("right") ? -1 : 0;
+        var across = Vec3.directionFromRotation(0, held.yBodyRot - 90).scale(side * held.getBbWidth() * 0.55);
+        return held.position().add(across).add(0, h * up, 0);
+    }
+
+    /** Whatever was drawn out of its place goes back, the pulling over. */
+    private static void unstretch(LivingEntity held) {
+        var state = Injuries.of(held);
+        if (state.keySet().stream().noneMatch(k -> k.endsWith(STRETCH))) return;
+        var after = Injuries.copy(state);
+        after.keySet().removeIf(k -> k.endsWith(STRETCH));
+        held.setData(Injuries.STATE, after);
+        Net.now(held);
     }
 
     /** The part of the one held that is in front of the eyes, if any. */

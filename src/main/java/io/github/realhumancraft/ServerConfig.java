@@ -7,7 +7,7 @@ final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
-    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
+    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, SUN_BURNS, SUN_BLINDS, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
     static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA, RUST_AI_FARM;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
@@ -51,6 +51,10 @@ final class ServerConfig {
         ZOMBIE_AI = b.comment("Zombies see, hear, smell, gather, grab and bite with this mod's own mind").define("zombieAi", true);
         b.translation("realhumancraft.configuration.hordes");
         HORDES = b.comment("Few zombies spawn on their own; hordes come for blood, noise and the dead").define("hordes", true);
+        b.translation("realhumancraft.configuration.zombiesBurnInSun");
+        SUN_BURNS = b.comment("Zombies catch fire in the sun as in the game itself; off, the sun only dazzles them blind").define("zombiesBurnInSun", false);
+        b.translation("realhumancraft.configuration.zombiesSunBlind");
+        SUN_BLINDS = b.comment("Direct sunlight dazzles zombies blind: they only hear and smell until they are out of it").define("zombiesSunBlind", true);
         b.translation("realhumancraft.configuration.zombiesNear");
         ZOMBIES_NEAR = b.comment("Zombies in one area from which no more spawn on their own").defineInRange("zombiesNear", 2, 0, 64);
         b.translation("realhumancraft.configuration.zombiesRise");

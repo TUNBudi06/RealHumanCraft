@@ -98,7 +98,10 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 | Naik turun ladder, sulur, scaffolding, 8 cara, 10 variasi diam | FPP + TPP | Di blok yang bisa dipanjat | loop | ya | 7 | ditulis, belum dicek di game |
 | Tergelincir di ladder, menggantung satu tangan | FPP + TPP | Satu tangan lepas (slip.rs) | sampai pegangan lagi atau jatuh, paling lama 2,5 | ya | 7 | ditulis, belum dicek di game |
 | Jatuh dari ladder atau terjungkal di tangga | 3D ragdoll | Lepas pegangan, tersandung anak tangga | sampai diam | ya | 7 | ditulis, belum dicek di game |
-| Cabut paksa anggota tubuh (tarik dua tangan, badan condong ke belakang) | FPP + TPP | roda G saat memegang orang, pilih "Cabut ..." | 0.75 per tarikan | ya | 7 | ditulis, belum dicek di game |
+| Cabut paksa anggota tubuh: tarik lurus (`tear_pull`), puntir (`tear_twist`), kaki menahan badan korban (`tear_brace`), bergantian | FPP + TPP | roda G saat memegang orang, pilih "Cabut ..." | 0.75 / 0.8 / 0.9 per tarikan | ya | 7 | ditulis, dites batas gerak, belum dicek di game |
+| Anggota putus di tangan, terlempar ke belakang (`tear_rip`) | FPP + TPP | tarikan terakhir cabut paksa | 0.68 | ya | 7 | ditulis, dites batas gerak, belum dicek di game |
+| Korban meronta saat dicabut (`torn_strain`): punggung melengkung, kepala ke belakang, menggapai, menendang; anggota yang ditarik meregang keluar dan bergetar | TPP (dan FPP korban) | dicabut paksa sambil sadar | 0.88 | ya | 7 | ditulis, dites batas gerak, belum dicek di game |
+| Zombie buta di matahari tersandung (`stagger`, sedikit terdorong ke samping) | TPP | zombie buta di sinar matahari langsung sambil berjalan | 0.6 | tidak | 6 | dites di server |
 | Korban meronta saat ditarik | TPP | Tiap tarikan | 0.4 | ya | 7 | memakai reaksi hit_left_arm/hit_right_arm |
 | Zombie berlutut mengerumuni dan menggigit tubuh yang jatuh | TPP | Orang jatuh di antara zombie (feast.rs) | loop selama masih ada | ya | 7 | ditulis, belum dicek di game |
 | Tubuh meronta lalu meringkuk lalu lemas saat dimakan | 3D ragdoll | Sedang dimakan hidup-hidup | sampai lepas atau mati | ya | 7 | ditulis, belum dicek di game |

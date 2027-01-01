@@ -30,6 +30,8 @@ final class Drips {
             var ahead = Vec3.directionFromRotation(0, player.yBodyRot);
             var side = new Vec3(-ahead.z, 0, ahead.x).scale(player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 0.4 : -0.4);
             Splash.send(player, player.position().add(side).add(ahead.scale(0.35)).add(0, player.getBbHeight() * 0.4, 0), new Vec3(0, -0.5, 0), DROP, Splash.RED);
+            // What drips is smelt where it fell.
+            if (level instanceof net.minecraft.server.level.ServerLevel server) Smells.drop(server, player.position().add(side));
         }
     }
 

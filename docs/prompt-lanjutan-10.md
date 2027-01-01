@@ -1,6 +1,6 @@
 # Prompt lanjutan 10 (RealHumanCraft)
 
-Lanjutan dari prompt lanjutan 9. Kerjakan setelah semua isi lanjutan 7, 8, dan 9 masuk ke rencana, kecuali ada catatan urutan lain di bawah. Semua aturan di file sebelumnya tetap berlaku (commit atas nama pemilik mod, tick target 8 ms dan maksimal 20 ms, VRAM maksimal 3 GB dan RAM maksimal 12 GB (lihat bagian Prioritas), tanpa shader, tanpa HP).
+Lanjutan dari prompt lanjutan 9. Kerjakan setelah semua isi lanjutan 7, 8, dan 9 masuk ke rencana, kecuali ada catatan urutan lain di bawah. Semua aturan di file sebelumnya tetap berlaku (Sonnet untuk koding berat, commit atas nama pemilik mod, tick target 8 ms dan maksimal 20 ms, VRAM maksimal 3 GB dan RAM maksimal 12 GB (lihat bagian Prioritas), tanpa shader, tanpa HP).
 
 ## Prioritas: hasil maksimal, sambil dioptimasi (keputusan pemilik mod 1 Januari 2027)
 - Fitur dibuat dengan hasil maksimal: jangan menurunkan detail atau memotong fitur demi kinerja.
@@ -93,7 +93,7 @@ Semua mengikuti aturan variasi animasi (idle minimal 10, gerakan lain 4 sampai 6
 1962. **Patroli bersenjata:** penjaga berkeliling desa dan jalan antar desa, makin rawan wilayahnya (catatan kejahatan, bandit dekat, jejak tembakan 1940) makin sering patroli.
 1963. **Berburu pakai senapan:** villager pemburu menembak hewan buruan, daging, kulit, dan tulangnya masuk ekonomi desa, memakai balistik dan anatomi hewan yang ada.
 1965. **Selongsong didaur ulang:** selongsong kosong bisa dipungut dan dijual ke pedagang senjata (1932) untuk diisi ulang menjadi peluru.
-1968. **Anak dan senjata, tidak ada larangan tetap:** sikap keluarga ditentukan sistem kepribadian, nilai, dan latar keluarga, bukan aturan keras. Keluarga pemburu bisa mengajari anak yang lebih besar berburu sambil diawasi, keluarga bandit atau kelompok kriminal bisa melatih lebih awal, keluarga biasa marah atau takut kalau pemain memberi senjata ke anak, dan reputasi pemain di keluarga itu berubah. Umur, kekuatan, dan latihan anak memengaruhi bidikan dan recoil. Tambahan: anak kecil yang memegang senjata tanpa diawasi punya risiko kecelakaan realistis (salah tembak, recoil membuat jatuh), dan warga sekitar bereaksi.
+1968. **Anak dan senjata, tidak ada larangan tetap:** sikap keluarga ditentukan sistem kepribadian, nilai, dan latar keluarga, bukan aturan keras. Keluarga pemburu bisa mengajari anak yang lebih besar berburu sambil diawasi, keluarga bandit atau kelompok kriminal bisa melatih lebih awal, keluarga biasa marah atau takut kalau pemain memberi senjata ke anak, dan reputasi pemain di keluarga itu berubah. Umur, kekuatan, dan latihan anak memengaruhi bidikan dan recoil. Tambahan dari Claude: anak kecil yang memegang senjata tanpa diawasi punya risiko kecelakaan realistis (salah tembak, recoil membuat jatuh), dan warga sekitar bereaksi.
 Unpicked: 1961, 1964, 1966, 1967, 1969, 1970.
 
 ### Peluru nyambung ke sistem lain: 1971-1980 (semua dipilih pemilik mod 1 Januari 2027)
@@ -424,3 +424,106 @@ Unpicked: 2227, 2229, 2230, 2232, 2233.
 2288. **Bosan:** menendang batu, memainkan jari, memandang langit.
 2289. **Duka di makam:** berlutut, menaruh bunga, diam lama.
 2290. **Anak bermain:** kejar-kejaran, petak umpet, lompat tali, jatuh lalu menangis.
+
+### Kerja dan profesi yang terlihat nyata: 2291-2299 (dipilih pemilik mod 1 Januari 2027; 2300 tidak dipilih)
+2291. **Petani bertahap:** mencangkul, menabur benih, menyiram, mencabut gulma, memanen, dan mengangkut ke lumbung.
+2292. **Pandai besi:** memanaskan besi, menempa, mencelup ke air, dengan asap dan percikan api.
+2293. **Tukang roti:** menguleni adonan, memasukkan ke oven, mengambil roti panas sambil meniup tangan.
+2294. **Nelayan:** melempar jala, menarik, memilih ikan, menjemur jala.
+2295. **Penebang:** mengayun kapak miring, berteriak awas saat pohon tumbang, memotong batang.
+2296. **Penjahit:** mengukur badan, memotong kain, menjahit, mencobakan baju ke pelanggan.
+2297. **Pedagang pasar:** menata dagangan, berteriak menawarkan, tawar-menawar, menghitung uang.
+2298. **Peternak:** memerah sapi, memberi makan, membersihkan kandang, menggiring hewan.
+2299. **Penjaga pos:** berdiri tegak, melirik sekitar, menguap saat malam, tegap lagi saat mendengar suara.
+
+### Animasi tembakan, recoil, dan reaksi ragdoll ala Bodycam (pemilik mod 1 Januari 2027 21:20)
+- Animasi menembak harus sesuai dengan acuan rasa game Bodycam (Steam): recoil fisik yang menggerakkan lengan, bahu, dan badan penembak (bukan hanya kamera), kamera FPP ikut tersentak dari kepala model TPP, dan tiap senjata punya pola recoil sendiri.
+- Tubuh yang tertembak bereaksi lewat ragdoll sesuai arah, kaliber, dan bagian yang kena (tersentak, terhuyung, jatuh, berlutut, atau tetap lari), menyambung ke 2199. Acuan rasa saja, tanpa aset Bodycam.
+
+- **Daftar lengkap fitur senjata ala Bodycam dan PUBG:** lihat daftar-senjata.md (19 kategori, 315 item: 79 ADA, 236 BARU untuk dipilih pemilik mod).
+
+### Senjata tambahan dan bahan peledak (pemilik mod 1 Januari 2027 22:10)
+- **Semua item di `daftar-senjata.md` dipilih**, termasuk seluruh 236 item [BARU].
+- **Tambah shotgun dan LMG** ke daftar 15 senjata (acuan bentuk saja, nama dan model dibuat sendiri): shotgun pump action dengan isi peluru satu per satu dan sebaran peluru (pellet) dihitung di balistik Rust; LMG dengan sabuk peluru atau magasin besar, berat, recoil tinggi, lebih stabil saat tiarap atau ditumpu bipod.
+- **Bahan peledak dan lemparan:** C4 (ditempel ke blok, pintu, atau badan, diledakkan dengan pemicu jarak jauh; ledakan memakai ragdoll terlempar 2220, gore, dan kerusakan blok mengikuti aturan mobGriefing), granat (cabut pin, tahan atau langsung lempar, timer, pecahan melukai sesuai jarak dan perlindungan), molotov (botol pecah, api menyebar di tanah dan tubuh memakai sistem luka bakar dan 2231), flashbang (silau dan berdenging memakai sistem mata dan telinga, efek ke NPC dan mob). Smoke grenade tidak dibuat. Semua dengan animasi FPP dan TPP, lintasan lempar memakai preview busur yang sudah ada, dan model 3D.
+- **Rombak api dan asap yang alami tapi ringan:** api digambar ulang agar lebih alami (lidah api bergerak, menyebar mengikuti bahan yang mudah terbakar dan angin, padam bertahap meninggalkan bara dan bekas gosong), dan asap dari api, ledakan, dan cerobong juga alami (naik, terbawa angin, menipis). Wajib ringan: partikel sedikit dan dipakai ulang (instancing/pool), LOD menurut jarak, batas jumlah per chunk, simulasi sebaran di Rust dengan anggaran tick, tanpa shader pack.
+
+### Api seperti dunia nyata: 2311, 2313, 2314, 2317-2319 (dipilih pemilik mod 1 Januari 2027)
+Prinsip pemilik mod: api harus berperilaku seperti di dunia nyata, tetap ringan.
+2311. **Kebakaran rumah dan pemadam kebakaran:** api merambat dari dapur, lampu, atau tungku; warga berteriak dan membentuk barisan ember. Profesi baru **pemadam kebakaran**: pos pemadam di desa besar dan kota, seragam dan alat (ember, kapak, tangga, selang), jadwal jaga, berlari ke sumber asap, memadamkan, dan menyelamatkan orang. Desa dan kota bisa membangun **hidran** atau tandon air yang tersambung ke jaringan air TZS Tech, dipakai pemadam dengan selang.
+2313. **Luka bakar bertingkat:** merah, melepuh, sampai gosong; tiap tingkat punya cara rawat sendiri (air dingin, salep, perban, operasi kulit).
+2314. **Tuli sementara karena ledakan:** suara jadi samar dan berdenging, pulih pelan.
+2317. **Hewan kabur dari api:** sapi, kuda, dan ayam lari panik dan bisa menabrak orang.
+2318. **Zombie terbakar:** zombie yang kena molotov berjalan sambil terbakar, api bisa berpindah ke benda dan tubuh lain.
+2319. **Memadamkan dengan tanah dan pasir:** api di tanah bisa ditimbun tanah atau pasir, bukan hanya disiram air.
+- **Perilaku api nyata:** api butuh bahan bakar dan udara; merambat lebih cepat ke kayu kering, daun, dan kain, ke atas lebih cepat daripada ke samping, dan mengikuti angin; hujan memperlambat dan memadamkan; ruangan tertutup penuh asap lalu api meredup karena kurang udara. Unpicked: 2312, 2315, 2316, 2320.
+
+### Infeksi zombie dan perubahan tubuh: 2331-2334, 2336-2338 (dipilih pemilik mod 1 Januari 2027)
+2331. **Tahap infeksi terlihat:** demam, pucat, urat menghitam menjalar dari bekas gigitan, mata merah, lalu kejang sebelum berubah.
+2332. **Amputasi untuk menyelamatkan:** gigitan di tangan atau kaki bisa dipotong cepat sebelum infeksi menyebar.
+2333. **Korban menyembunyikan gigitan:** warga yang tergigit diam-diam menutupi luka karena takut diasingkan.
+2334. **Berubah saat tidur:** korban yang tidak ketahuan berubah tengah malam di rumahnya sendiri.
+2336. **Zombie ingat kebiasaan:** zombie bekas warga kadang kembali ke rumah atau tempat kerjanya dulu.
+2337. **Tubuh zombie membusuk (penyeimbang, pemilik mod: supaya mudah dibunuh):** makin lama zombie makin rusak, lambat, tulangnya rapuh, dan anggota tubuhnya mudah putus, sehingga zombie tua lebih mudah dibunuh daripada zombie yang baru berubah.
+2338. **Kebal sebagian:** sedikit warga tahan infeksi; darahnya bisa dipakai membuat serum.
+Unpicked: 2335, 2339, 2340.
+
+### Cara melawan zombie: 2341, 2342, 2344-2349 (dipilih pemilik mod 1 Januari 2027)
+2341. **Tusuk kepala jarak dekat:** pisau atau obeng ke pelipis atau mata langsung mematikan, tapi harus dekat.
+2342. **Tombak dan galah:** menjaga jarak, menusuk dari balik pagar.
+2344. **Memancing dengan suara:** melempar botol atau membunyikan lonceng untuk mengalihkan gerombolan.
+2345. **Patahkan kaki dulu:** zombie yang kakinya patah jadi merangkak dan lebih mudah dihindari.
+2346. **Membakar sarang:** menyiram bensin atau minyak ke sarang di gua lalu membakarnya; asapnya bisa berbahaya di ruang tertutup.
+2347. **Tameng dan dorong:** mendorong zombie dengan tameng sampai jatuh, lalu menusuk.
+2348. **Kerja tim:** satu menahan, satu membunuh, lebih aman daripada sendirian.
+2349. **Senyap:** bergerak pelan dan jongkok supaya tidak terdengar.
+Unpicked: 2343, 2350.
+
+### Bensin (pemilik mod 1 Januari 2027 22:57)
+- **Item bensin:** bensin dalam jeriken atau botol (model 3D, isi berkurang sesuai pemakaian), didapat dari pedagang atau kilang/penyulingan di jaringan TZS Tech.
+- **Dituang dan dibakar:** bensin bisa dituang membentuk jejak atau genangan di tanah, blok, dan tubuh (animasi menuang FPP dan TPP), lalu dinyalakan dengan korek, obor, atau percikan; api menjalar mengikuti jejak bensin memakai sistem api nyata. Uap bensin bisa meledak kecil di ruang tertutup. Tubuh yang tersiram bensin terbakar lebih cepat (2231, luka bakar 2313).
+- **Pemakaian sehari-hari:** bensin membantu menyalakan kayu untuk api unggun dan kemah, tungku (furnace), dan mesin atau generator TZS Tech; tanpa bensin kayu basah susah menyala.
+- **Bahan molotov:** molotov dibuat dari botol, bensin, dan kain.
+
+### Kemah dan bertahan di luar desa: 2351, 2352, 2355, 2356, 2358, 2360 (dipilih pemilik mod 1 Januari 2027)
+2351. **Membuat kemah:** tenda, api unggun, dan alas tidur dipasang bertahap dengan animasi.
+2352. **Jaga malam di kemah:** satu orang berjaga, yang lain tidur, bergantian.
+2355. **Mencari kayu bakar:** kayu basah susah menyala (bisa dibantu bensin), kayu kering dikumpulkan di bawah terpal.
+2356. **Tali dan terpal:** tempat teduh darurat dari tali, terpal, dan dahan.
+2358. **Peta dan kompas:** bisa tersesat tanpa peta; tanda di pohon untuk jalan pulang.
+2360. **Pulang membawa cerita:** warga yang pulang dari jauh bercerita ke tetangga dan kabar menyebar.
+Unpicked: 2353, 2354, 2357, 2359.
+
+### Jari putus dan pegangan dua tangan: 2376 (dipilih pemilik mod 1 Januari 2027 23:22)
+2376. **Jari putus:** tebasan ke tangan bisa memotong jari satu per satu; pegangan senjata dan alat melemah sesuai jari yang hilang.
+- **Pegangan dua tangan yang nyata (wajib):** senjata dan alat yang di dunia nyata dipegang dua tangan (senapan, SMG, shotgun, LMG, kapak besar, tombak, palu besar, dan lainnya) harus dipegang dengan kedua tangan di posisi yang benar (tangan kedua di handguard atau gagang depan), termasuk pistol yang dipegang dua tangan saat membidik. Rombak semua animasi memegang, berjalan, membidik, menembak, reload, dan menyerang dengan senjata supaya terlihat nyata, FPP dan TPP. Tangan atau jari yang cedera atau hilang mengubah pegangan (satu tangan, goyang, reload lambat).
+
+### Tangan dan pegangan: 2385, 2387, 2390 (dipilih pemilik mod 1 Januari 2027)
+2385. **Memegang dua benda:** senter di tangan kiri dan pistol di tangan kanan dengan pose nyata (misalnya senter disilangkan di bawah pistol).
+2387. **Membawa orang luka:** satu tangan menopang teman, tangan lain menembak, gerak lambat dan bidikan goyang.
+2390. **Isyarat tangan:** memberi kode diam, maju, mundur, atau berkumpul ke teman dan NPC; penjaga dan NPC sekutu memahaminya.
+Unpicked: 2371-2375, 2377-2380 (kecuali 2376), 2381-2384, 2386, 2388, 2389.
+
+### NPC sekutu dan teman: 2391-2400 (semua dipilih pemilik mod 1 Januari 2027)
+2391. **Merekrut pengawal:** membayar warga atau penjaga untuk ikut berjalan bersama pemain (sesuai peran pemain sebagai pengembara).
+2392. **Perintah sederhana:** ikut, tunggu di sini, jaga tempat ini, serang, mundur (memakai roda pilihan dan isyarat tangan 2390).
+2393. **Teman mengobati pemain:** kalau pemain jatuh, teman NPC menarik ke tempat aman dan memasang perban.
+2394. **Teman bisa takut:** yang penakut kabur kalau gerombolan terlalu besar.
+2395. **Teman mengingat kebaikan:** makin sering ditolong, makin setia dan berani.
+2396. **Teman bisa terluka dan mati:** lukanya permanen; keluarganya berduka kalau ia mati.
+2397. **Berbagi barang:** memberi amunisi, makanan, atau obat ke teman.
+2398. **Formasi:** yang di depan memakai tameng, yang di belakang menembak; bisa bertukar posisi.
+2399. **Teman mengomel:** kalau pemain gegabah, teman mengeluh atau menolak ikut.
+2400. **Teman punya tujuan sendiri:** bisa pamit pulang kalau keluarganya membutuhkan.
+
+### Bandit dan penjarahan: 2401-2410 (semua dipilih pemilik mod 1 Januari 2027)
+2401. **Bandit menyamar:** berpura-pura jadi pedagang atau pengungsi, lalu menyerang saat lengah.
+2402. **Bandit menyerah:** yang kalah bisa melempar senjata dan mengangkat tangan, lalu ditawan (memakai sistem tali dan tahanan 2007, 2009).
+2403. **Interogasi tawanan:** ditanya lokasi markas; tawanan bisa berbohong.
+2404. **Bandit luka kabur:** menyeret kaki ke markas, meninggalkan jejak darah.
+2405. **Mengambil mayat teman:** bandit kembali menyeret teman yang jatuh kalau aman.
+2406. **Razia jalan palsu:** bandit membuat pos palsu dan meminta uang lewat.
+2407. **Bandit memakai zombie:** menggiring gerombolan zombie ke desa musuh.
+2408. **Bos bandit berpengawal:** lebih kuat, perlengkapan lebih baik, sulit didekati.
+2409. **Hadiah kepala:** membawa bukti ke kepala desa untuk mendapat imbalan (2139).
+2410. **Markas bisa direbut:** setelah dibersihkan, markas bisa dijadikan pos penjaga desa.

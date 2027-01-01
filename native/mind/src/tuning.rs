@@ -23,6 +23,24 @@ pub const EATS: f32 = 1.6;
 pub const BRIGHT: f32 = 10.0;
 pub const HESITATES: f32 = 0.65;
 pub const HUNGRY: f32 = 6.0;
+/// Seconds between two thinks of the zombies (Undead.EVERY ticks).
+pub const THINK_SECONDS: f32 = 0.25;
+/// Light in the eyes (direct sun 1) from which a zombie is dazzled blind, and seconds its eyes take to come back from
+/// fully dazzled once out of it: slowly, a few seconds.
+pub const SUN_BLINDS: f32 = 0.55;
+pub const GLARE_FADES: f32 = 5.0;
+/// Dazzled more than this, it does not see at all; less, it sees that much less far.
+pub const BLIND: f32 = 0.5;
+/// A blind zombie's pace, and its chance each think of stumbling while it walks.
+pub const BLIND_PACE: f32 = 0.5;
+pub const STUMBLES: f32 = 0.05;
+/// Of a smell: how much further it carries downwind at full wind, and how much shorter upwind.
+pub const DOWNWIND: f32 = 1.0;
+pub const UPWIND: f32 = 0.5;
+/// Blocks a second of age costs a smell against a nearer one, so that a trail is followed towards its fresh end, and
+/// how near a drop must be to count as reached.
+pub const AGE_COST: f32 = 0.5;
+pub const REACHED: f32 = 1.5;
 /// Speeds as shares of a walking zombie's: with a scent, without legs, and in water.
 pub const SNIFFING: f32 = 0.8;
 pub const CRAWLS: f32 = 0.5;

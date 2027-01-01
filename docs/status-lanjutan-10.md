@@ -1,0 +1,18 @@
+# Status PRIORITAS SEKARANG lanjutan 10 (diperbarui 1 Januari 2027)
+
+Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. Butir lain di PRIORITAS SEKARANG yang tidak ada di tabel ini belum disentuh di rangkaian ini.
+
+| Bagian | Isi | Status | Rincian |
+|---|---|---|---|
+| Perbaikan awal | 6 GameTest yang gagal di cabang | selesai | commit 46e20e4 |
+| 1 | Jatuh dari ladder dan tangga untuk yang bukan manusia | selesai | `jatuh-dari-tangga.md`, `animasi-tangga.md` |
+| 2 | Cabut paksa anggota tubuh saat grab | selesai, roda G dan animasi gore ditambah | `cabut-paksa-anggota.md` |
+| 3 | Dimakan hidup-hidup (6, 2141-2143, 2149) | selesai | `dimakan-hidup-hidup.md` |
+| Tombol | Audit bentrok, roda grab, semua tombol bisa diatur ulang per adegan | selesai | `tombol.md` |
+| 4 | Penawar bius, antibiotik, audit item medis (2146 sebagian) | selesai | `penawar-bius.md` |
+| 5 | Aturan indra zombie: tidak terbakar, buta di matahari, pulih pelan, bau darah terbawa angin, jejak darah, berlindung (2151, 2155) | selesai | `indra-zombie.md` |
+| 6 | Obor dan lentera api biru, senter UV | belum | |
+| 7 | Patroli desa, peluang menang sekitar 76% lewat config | belum | |
+| Sesudah 7 | Senjata dua tangan dan rombak animasi senjata (2376) | antre | `prompt-lanjutan-10.md`, `daftar-senjata.md` |
+
+Semua yang "selesai" lolos `./gradlew build` (termasuk `cargo test` dan `animationTest`) dan `./gradlew runGameTestServer`, tapi belum dicek di game dengan mata kecuali yang disebut di file rinciannya.

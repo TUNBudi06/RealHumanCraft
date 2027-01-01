@@ -866,5 +866,7 @@
   "realhumancraft.wheel.tear_left_leg": "Cabut kaki kiri",
   "realhumancraft.wheel.take_down": "Jatuhkan ke tanah",
   "realhumancraft.wheel.throw": "Lempar",
-  "realhumancraft.wheel.help": "Lepas %1$s atau tekan %2$s: lakukan · %3$s atau Esc: batal · tekan sebentar %1$s: lepaskan"
+  "realhumancraft.wheel.help": "Lepas %1$s atau tekan %2$s: lakukan · %3$s atau Esc: batal · tekan sebentar %1$s: lepaskan",
+  "realhumancraft.configuration.zombiesBurnInSun": "Zombie terbakar matahari",
+  "realhumancraft.configuration.zombiesSunBlind": "Matahari membutakan zombie"
 }

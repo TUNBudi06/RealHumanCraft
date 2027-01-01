@@ -164,6 +164,17 @@ final class Net {
         if (body instanceof ServerPlayer p && listens(p, what.type())) PacketDistributor.sendToPlayer(p, what);
     }
 
+    /**
+     * The same, but only to players with a game behind them that takes it, among those who have the body's chunk: for
+     * what happens to mobs often, around the made-up players of the tests too.
+     */
+    static void tellNear(LivingEntity body, CustomPacketPayload what) {
+        if (!(body.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        for (var p : level.getChunkSource().chunkMap.getPlayers(new net.minecraft.world.level.ChunkPos(body.blockPosition()), false)) {
+            if (listens(p, what.type())) PacketDistributor.sendToPlayer(p, what);
+        }
+    }
+
     /** Whether there is a game behind this player that takes it: those that other mods or the tests make up have none. */
     static boolean listens(ServerPlayer p, CustomPacketPayload.Type<?> type) {
         return p.connection != null && p.connection.getConnection().channel() != null && p.connection.hasChannel(type);

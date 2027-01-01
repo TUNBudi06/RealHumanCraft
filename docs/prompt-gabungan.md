@@ -57,6 +57,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 28g | Pertarungan, hewan, ekonomi yang terlihat: kelompok H, I, J | L9 b.109-140 | belum |
 | 28h | Transisi halus untuk semua kelompok (M), uji beban, laporan | L9 b.162-168, b.495-499 | belum |
 | 29 | Tambang yang lebih hidup, paling akhir | L8 b.118-126 | belum |
+| L10 | PRIORITAS SEKARANG lanjutan 10: ragdoll, medis, zombie, tombol | `prompt-lanjutan-10.md` | sedang dikerjakan, lihat `status-lanjutan-10.md` |
 | Terpisah | Add-on renderer cahaya, bukan bagian mod utama. Dikerjakan setelah mod stabil | L7 b.58-62 | nanti |
 
 **Yang kuubah dari urutan aslimu, dan alasannya**

@@ -448,7 +448,7 @@ final class Injuries {
         state.keySet().stream().sorted(order).forEach(key -> {
             float value = state.get(key);
             int percent = Math.round(value * 100);
-            if (percent == 0 || key.endsWith(".at") || key.endsWith(".foreign")) return;
+            if (percent == 0 || key.endsWith(".at") || key.endsWith(".foreign") || key.endsWith(Grapple.STRETCH)) return;
             if (key.startsWith("vital.")) return;
             int dot = key.indexOf('.');
             if (key.endsWith(Anatomy.LASTING)) {

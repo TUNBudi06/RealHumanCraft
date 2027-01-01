@@ -52,8 +52,17 @@ import net.neoforged.neoforge.event.entity.living.FinalizeSpawnEvent;
 /** Zombies: Rust decides what each one does, this carries it out, and their bites infect. */
 public final class Undead {
     /** Ticks between two thinks, and how the acts are numbered; must match native/mind/src/zombie.rs. */
-    private static final int EVERY = 5, HEAD = 3, ZOMBIE = 8, TARGET = 7, SCENT = 5, OUT = 6;
-    private static final int WANDER = 0, CHASE = 1, GRAB = 2, BITE = 3, EAT = 5;
+    private static final int EVERY = 5, HEAD = 7, ZOMBIE = 15, TARGET = 7, SCENT = 7, OUT = 9;
+    private static final int WANDER = 0, CHASE = 1, GRAB = 2, BITE = 3, EAT = 5, SHELTER = 6;
+    /** Dazzled more than this, a zombie sees nothing (BLIND in tuning.rs). */
+    static final float BLIND = 0.5f;
+    /** How dazzled each zombie was at its last think, whether the sun may burn it, and the shade it last found. */
+    private static final Map<Zombie, Float> GLARE = new WeakHashMap<>();
+    private static final Set<Zombie> BURNS = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private record Shade(Vec3 at, long until) {}
+    private static final Map<Zombie, Shade> SHADE = new WeakHashMap<>();
+    /** Ticks a found shade is kept, and how far it is looked for. */
+    private static final int SHADE_KEPT = 60, SHADE_FAR = 12;
     /** Presses of sneak that break a hold, and ticks before the same zombie can hold again. */
     private static final int STRUGGLES = 3, LET_GO = 40;
     /** Ticks in which washing a bite still helps, and the chance when it is washed at once. */
@@ -110,6 +119,10 @@ public final class Undead {
         DEAD.clear();
         NOISES.clear();
         STOOD.clear();
+        GLARE.clear();
+        BURNS.clear();
+        SHADE.clear();
+        Smells.clear();
         Paths.HEADING.clear();
         RustAi.calm();
     }
@@ -245,6 +258,7 @@ public final class Undead {
         if (server.getTickCount() % EVERY != 0) return;
         wash(now);
         NOISES.removeIf(n -> n.until < now);
+        Smells.forget(now);
         if (server.getTickCount() % MOOD == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) moods(level);
         if (server.getTickCount() % GATHER == 0 && Engine.Part.MIND.ready()) for (var level : server.getAllLevels()) gather(level);
         if (!ServerConfig.ZOMBIE_AI.get()) {
@@ -541,26 +555,35 @@ public final class Undead {
         List<LivingEntity> dead = new ArrayList<>();
         for (var body : Fallen.ALL.keySet()) {
             if (body.level() != level || body.isAlive() || body instanceof Zombie || Bodies.of(body) != Bodies.Kind.FLESH || Vitals.get(body, Rot.ROT) > 0.6f) continue;
-            scents.add(new float[] {(float) body.getX(), (float) body.getY(), (float) body.getZ(), CARRION, 1});
+            scents.add(new float[] {(float) body.getX(), (float) body.getY(), (float) body.getZ(), CARRION, 1, 0, 1});
             dead.add(body);
         }
-        for (var n : NOISES) if (n.level == level) scents.add(new float[] {(float) n.at.x, (float) n.at.y, (float) n.at.z, LOUD, 0});
+        for (var n : NOISES) if (n.level == level) scents.add(new float[] {(float) n.at.x, (float) n.at.y, (float) n.at.z, LOUD, 0, 0, 0});
+        // Whoever bleeds leaves drops behind; the trail is smelt until it dries.
+        for (var t : targets) Smells.bleed(t, bleeding(t));
+        for (var d : Smells.DROPS) {
+            if (d.level() == level) scents.add(new float[] {(float) d.at().x, (float) d.at().y, (float) d.at().z, Smells.REACH, 0, (now - d.time()) / 20f, 1});
+        }
 
         int used = HEAD + zombies.size() * ZOMBIE + targets.size() * TARGET + scents.size() * SCENT;
         if (in.capacity() < used * 4) in = Engine.buffer(used * 2);
         if (out.capacity() < zombies.size() * OUT * 4) out = Engine.buffer(zombies.size() * OUT * 2);
         var f = in.asFloatBuffer();
-        f.put(zombies.size()).put(targets.size()).put(scents.size());
+        var wind = Smells.wind(level);
+        f.put(zombies.size()).put(targets.size()).put(scents.size()).put(wind[0]).put(wind[1]).put(ServerConfig.SUN_BURNS.get() ? 1 : 0)
+                .put(ServerConfig.SUN_BLINDS.get() ? 1 : 0);
         for (var z : zombies) {
             var hold = HOLDS.get(z);
             int held = hold == null || hold.victim == null ? -1 : targets.indexOf(hold.victim);
             boolean legs = Injuries.of(z).keySet().stream().anyMatch(k -> (k.endsWith("_thigh.lost") || k.endsWith("_shin.lost")));
+            float light = sunInEyes(level, z);
+            var shade = light >= 0.5f ? shade(level, z, now) : null;
             f.put((float) z.getX()).put((float) z.getY()).put((float) z.getZ()).put(held < 0 ? 0 : hold.thinks).put(held).put(legs ? 1 : 0).put(z.isInWater() ? 1 : 0)
-                    .put(level.getBrightness(LightLayer.BLOCK, z.blockPosition()));
+                    .put(level.getBrightness(LightLayer.BLOCK, z.blockPosition())).put(light).put(GLARE.getOrDefault(z, 0f)).put(z.getRandom().nextFloat())
+                    .put(shade == null ? 0 : 1).put(shade == null ? 0 : (float) shade.x).put(shade == null ? 0 : (float) shade.y).put(shade == null ? 0 : (float) shade.z);
         }
         for (var t : targets) {
-            float bleeds = 0;
-            for (var e : Injuries.of(t).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
+            float bleeds = bleeding(t);
             // Of someone in bed they go for the neck where it is drawn, not for the pillow.
             var at = t.isSleeping() ? Hitboxes.neck(t) : t.position();
             f.put((float) at.x).put((float) (t.isSleeping() ? at.y : t.getY())).put((float) at.z).put(Math.min(1, bleeds)).put(Vitals.out(t) ? 1 : 0)
@@ -575,6 +598,15 @@ public final class Undead {
         var o = out.asFloatBuffer();
         for (int i = 0; i < zombies.size(); i++) {
             int at = i * OUT, act = (int) o.get(at), who = (int) o.get(at + 5);
+            var z = zombies.get(i);
+            float glare = o.get(at + 6);
+            if (glare > 0) GLARE.put(z, glare);
+            else GLARE.remove(z);
+            if (o.get(at + 8) > 0) BURNS.add(z);
+            else BURNS.remove(z);
+            // Blind, it loses whoever it had in its eyes; only a sound or a smell leads it now.
+            if (glare > BLIND && act != GRAB && act != BITE && act != CHASE && z.getTarget() != null) z.setTarget(null);
+            if (o.get(at + 7) > 0) stumble(z);
             carry(zombies.get(i), act, new Vec3(o.get(at + 1), o.get(at + 2), o.get(at + 3)), o.get(at + 4), who < 0 ? null : targets.get(who), dead, now);
         }
     }
@@ -617,6 +649,71 @@ public final class Undead {
         if (act == CHASE && (z.getSensing().hasLineOfSight(target) || target.isSprinting()) && RustAi.mayTurnTo(z, target)) z.setTarget(target);
         else if (act != WANDER && z.getTarget() == null) Paths.walk(z, goal);
         if (act == EAT) eat(z, goal, dead);
+    }
+
+    private static float bleeding(LivingEntity body) {
+        float bleeds = 0;
+        for (var e : Injuries.of(body).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
+        return Math.min(1, bleeds);
+    }
+
+    /**
+     * How much sunlight falls in a zombie's eyes now: 1 in the open at midday, less at dawn and dusk and in the rain,
+     * a little under a roof open to a bright sky, nothing in the shade, indoors, in a cave or at night.
+     */
+    static float sunInEyes(ServerLevel level, LivingEntity z) {
+        if (!level.dimensionType().hasSkyLight()) return 0;
+        var eye = BlockPos.containing(z.getEyePosition());
+        float day = 1 - level.getSkyDarken() / 11f;
+        if (day <= 0) return 0;
+        if (level.canSeeSky(eye)) return day;
+        // Under leaves or a roof, in the light the sky still gives there.
+        return level.getBrightness(LightLayer.SKY, eye) >= 14 ? 0.3f * day : 0;
+    }
+
+    /** The nearest place close by out of the sun, looked for now and then; null if there is none. */
+    private static Vec3 shade(ServerLevel level, Zombie z, long now) {
+        var known = SHADE.get(z);
+        if (known != null && now < known.until) return known.at;
+        Vec3 best = null;
+        double nearest = Double.MAX_VALUE;
+        for (int far = 4; far <= SHADE_FAR && best == null; far += 4) {
+            for (int a = 0; a < 12; a++) {
+                double angle = a * Math.PI / 6;
+                var pos = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE,
+                        BlockPos.containing(z.getX() + Math.cos(angle) * far, z.getY(), z.getZ() + Math.sin(angle) * far));
+                // Under a roof or a tree: somewhere below the highest block of that column, with room to stand.
+                var under = BlockPos.containing(pos.getX(), z.getY(), pos.getZ());
+                if (pos.getY() <= under.getY() + 1 || !level.getBlockState(under).isAir() || !level.getBlockState(under.above()).isAir() || level.getBlockState(under.below()).isAir()) continue;
+                var at = Vec3.atBottomCenterOf(under);
+                double d = at.distanceToSqr(z.position());
+                if (d < nearest) {
+                    nearest = d;
+                    best = at;
+                }
+            }
+        }
+        SHADE.put(z, new Shade(best, now + SHADE_KEPT));
+        return best;
+    }
+
+    /** A blind step over its own feet. */
+    private static void stumble(Zombie z) {
+        if (!z.onGround() || Feast.feeding(z)) return;
+        Net.tellNear(z, new Injuries.Reaction(z.getId(), "stagger", Vitals.pace(z), 0, 1));
+        float yaw = z.getYRot() + (z.getRandom().nextBoolean() ? 90 : -90);
+        var side = Vec3.directionFromRotation(0, yaw).scale(0.15);
+        z.push(side.x, 0, side.z);
+    }
+
+    /** Whether a zombie is dazzled blind: it sees nobody, whatever the game's own eyes say. */
+    public static boolean blind(net.minecraft.world.entity.Mob mob) {
+        return mob instanceof Zombie z && GLARE.getOrDefault(z, 0f) > BLIND;
+    }
+
+    /** Whether the sun may set this zombie alight: only if the server asks for it (zombie.rs decides). */
+    public static boolean burns(Zombie z) {
+        return BURNS.contains(z);
     }
 
     private static void pace(LivingEntity z, float speed) {

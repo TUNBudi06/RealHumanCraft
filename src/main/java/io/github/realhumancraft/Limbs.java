@@ -187,6 +187,33 @@ public final class Limbs {
         model.rightArm.zRot += crooked(state, "right_forearm") + crooked(state, "right_upper_arm");
         model.leftLeg.zRot -= crooked(state, "left_shin") + crooked(state, "left_thigh");
         model.rightLeg.zRot += crooked(state, "right_shin") + crooked(state, "right_thigh");
+        // Drawn out of its place by someone tearing at it: the skin and muscle stretch and shake before they give.
+        float arm = stretch(state, "left_upper_arm", "left_forearm"), other = stretch(state, "right_upper_arm", "right_forearm");
+        float leg = stretch(state, "left_thigh", "left_shin"), otherLeg = stretch(state, "right_thigh", "right_shin"), neck = stretch(state, "head", "neck");
+        float shake = Mth.sin(body.tickCount * 3.1f) * 0.06f;
+        if (arm > 0) {
+            model.leftArm.zRot -= 0.4f * arm + shake * arm;
+            model.leftArm.x += 1.3f * arm;
+            model.leftArm.y += 0.8f * arm;
+        }
+        if (other > 0) {
+            model.rightArm.zRot += 0.4f * other + shake * other;
+            model.rightArm.x -= 1.3f * other;
+            model.rightArm.y += 0.8f * other;
+        }
+        if (leg > 0) {
+            model.leftLeg.y += 1.6f * leg;
+            model.leftLeg.zRot -= 0.18f * leg + shake * leg;
+        }
+        if (otherLeg > 0) {
+            model.rightLeg.y += 1.6f * otherLeg;
+            model.rightLeg.zRot += 0.18f * otherLeg + shake * otherLeg;
+        }
+        if (neck > 0) {
+            model.head.y -= 1.8f * neck;
+            model.hat.y = model.head.y;
+            model.head.zRot += shake * neck;
+        }
         // Shaking with much blood gone or in great pain.
         if (body.isAlive() && (state.getOrDefault("vital.blood", 0f) > 0.25f || state.getOrDefault("vital.pain", 0f) > 0.75f)) {
             float shiver = 0.035f * Mth.sin(body.tickCount * 2.3f);
@@ -194,6 +221,10 @@ public final class Limbs {
             model.rightArm.zRot += shiver;
             model.head.zRot += shiver / 2;
         }
+    }
+
+    private static float stretch(Map<String, Float> state, String a, String b) {
+        return Math.min(1, Math.max(state.getOrDefault(a + Grapple.STRETCH, 0f), state.getOrDefault(b + Grapple.STRETCH, 0f)));
     }
 
     /** How far a badly set bone turns its limb away from the body. */

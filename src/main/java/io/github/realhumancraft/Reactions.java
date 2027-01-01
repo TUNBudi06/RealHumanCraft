@@ -52,7 +52,7 @@ public final class Reactions {
     static final Set<String> WORK = Set.of("snap", "vomit");
     /** Both arms are part of these, so first person shows them as others see them. */
     private static final Set<String> BOTH_ARMS = Set.of(BURNING, "hold_wound", "hold_stuck", "sick_belly", "fever", "kneel", "faint", "wake", "wake_front", "get_up", "lie_floor",
-            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "saw_stand", "saw_kneel", "saw_self", "company", "swat", "scratch", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew", "tear_pull");
+            "snap", "treat_arm", "treat_body", "treat_leg", "treat_other", "saw_stand", "saw_kneel", "saw_self", "company", "swat", "scratch", "carry_drag", "carry_shoulder", "carry_catch", "carry_swim", "carry_toss", "crawl", "cpr", "wash", "sew", "tear_pull", "tear_twist", "tear_brace", "tear_rip", "torn_strain");
     /** What goes on for a while and may grow and shrink, by this share. */
     private static final Set<String> DRIFTING = Set.of(BURNING, "breathless", "shiver_shock", "sick_belly", "poisoned", "dizzy", "shiver_tired");
     private static final float DRIFT = 0.25f;

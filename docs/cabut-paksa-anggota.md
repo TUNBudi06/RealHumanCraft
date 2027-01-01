@@ -5,8 +5,16 @@ Permintaan di `prompt-lanjutan-10.md` (Cabut paksa anggota tubuh). Keputusan seb
 ## Cara main
 
 - Pegang orang atau mob (G, seperti biasa), lalu **tahan G** untuk membuka roda pilihan, arahkan mouse ke "Cabut lengan kanan/kiri", "Cabut kaki kanan/kiri" atau "Cabut kepala", lalu lepas G (atau klik kiri). Bagian itu terus ditarik sendiri sampai putus, atau sampai tangan dipakai untuk hal lain. Tekan G sebentar tetap melepas pegangan, dan Shift tetap menjatuhkan orang yang dipegang ke tanah. Detail roda ada di `docs/tombol.md`.
-- Tiap tarikan memutar animasi tarik dua tangan dengan badan condong ke belakang dan kaki menahan (FPP dan TPP), dan korban tersentak meronta.
 - Jeda antar tarikan sekitar 0,7 detik.
+
+## Animasi dan gore
+
+- Tarikan bergantian tiga gaya supaya tidak kaku (FPP dan TPP, kedua tangan terlihat di FPP): `tear_pull` (tarik lurus, badan condong ke belakang), `tear_twist` (cengkeram lalu puntir badan ke kiri-kanan), `tear_brace` (kaki ditahankan ke badan korban, condong jauh ke belakang).
+- Saat putus: `tear_rip`, yang mencabut terlempar sedikit ke belakang dengan potongan terangkat di tangan.
+- Korban yang masih sadar meronta dengan seluruh badan (`torn_strain`: punggung melengkung, kepala terlempar ke belakang, tangan menggapai, kaki menendang). Yang pingsan hanya tersentak.
+- Anggota yang ditarik ikut tertarik keluar dari tempatnya di model, makin jauh tiap tarikan (kulit dan otot meregang), dan bergetar. Nilainya `<bagian>.stretch` di keadaan luka, hilang lagi kalau tarikan berhenti atau bagian itu putus.
+- Darah mulai keluar di sendi begitu kulit mulai robek, makin banyak tiap tarikan. Saat putus ada semburan beberapa kali dari tunggul, lalu potongan bertulang langsung ada di tangan.
+- Semua animasi ditulis oleh `art-source/grapple.py` (memakai `reactions.py`) dan ikut dicek `animationTest` (tidak ada gerak lebih dari 40 derajat atau 4 piksel per tick).
 
 ## Yang dihitung di Rust
 
@@ -25,10 +33,10 @@ Permintaan di `prompt-lanjutan-10.md` (Cabut paksa anggota tubuh). Keputusan seb
 ## Cara mengecek di laptop
 
 1. `cd native && cargo test -p rhc_wounds tear` (5 tes).
-2. `./gradlew runGameTestServer`: `aforearmistornoffinafewpulls` dan `aheadcomesoffonlyaruinedneck` di `GrappleTests.java`.
-3. Di game: pegang villager, tahan G, pilih "Cabut lengan kanan". Cek animasi tarik di F5 dan FPP, darah di tunggul, potongan di tangan. Coba kepala villager (tidak lepas), lalu kepala zombie yang sudah lama busuk.
+2. `./gradlew runGameTestServer`: `aforearmistornoffinafewpulls`, `aheadcomesoffonlyaruinedneck` dan `apartchosenonthewheelispulleduntilitcomesoff` di `GrappleTests.java`.
+3. Di game: pegang villager, tahan G, pilih "Cabut lengan kanan". Cek ketiga gaya tarik dan sentakan saat putus di F5 dan FPP, lengan korban yang tertarik keluar, darah di sendi dan semburan saat putus, potongan di tangan. Coba kepala villager (tidak lepas), lalu kepala zombie yang sudah lama busuk.
 
 ## Yang belum
 
-- Memilih bagian lewat layar tubuh interaktif (sekarang lewat bidikan).
+- Memilih bagian lewat layar tubuh interaktif (sekarang lewat roda G).
 - Animasi tarik khusus mob (mob yang memegang belum bisa mencabut; ini untuk pemain).
