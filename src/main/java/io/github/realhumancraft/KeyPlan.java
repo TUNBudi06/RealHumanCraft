@@ -28,6 +28,7 @@ final class KeyPlan {
         DEFAULTS.put("guard", 82); // R
         DEFAULTS.put("stance", -1);
         DEFAULTS.put("panel", 296); // F7
+        DEFAULTS.put("pick_item", 88); // X
         // Keys of the body screen: they only work while it is open, when no key of the world does.
         SCREEN.put("screen_next", 258); // Tab
         SCREEN.put("screen_choose", 257); // Enter
@@ -41,7 +42,7 @@ final class KeyPlan {
         SCREEN.put("screen_right", 262);
         SCREEN.put("screen_up", 265);
         SCREEN.put("screen_down", 264);
-        for (var name : new String[] {"body", "grab", "face"}) GROUPS.put(name, "hands");
+        for (var name : new String[] {"body", "grab", "face", "pick_item"}) GROUPS.put(name, "hands");
         for (var name : new String[] {"lie", "prone", "watch"}) GROUPS.put(name, "body");
         for (var name : new String[] {"guard", "stance"}) GROUPS.put(name, "fight");
         GROUPS.put("panel", "engine");
@@ -91,6 +92,8 @@ final class KeyPlan {
         use(free, "prone", "prone", With.NONE, 0);
         use(free, "watch", "watch", With.NONE, 0);
         use(free, "panel", "panel", With.NONE, 0);
+        use(free, "take_item", "pick_item", With.NONE, 0);
+        use(free, "auto_pickup", "pick_item", With.SNEAK, 0);
         use(free, "guard", "guard", With.NONE, 0);
         use(free, "stance", "stance", With.NONE, 0);
         use(free, "aim_throw", "vanilla:use", With.NONE, 5);

@@ -225,6 +225,13 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - **Makan, minum, tidur, duduk:** sudah ada sebagai keyframe dan pose (lihat bagian keyframe di atas dan `PerchView`). Belum dirombak ke IK.
 - Belum: isi ulang crossbow dengan kaki di sanggurdi, dan tangan yang membawa makanan ke mulut lewat IK.
 
+## Mengambil barang dari tanah (`pick.rs`, `PickView`)
+
+- Badan penuh dengan IK: pinggul turun dan mundur, lutut menekuk dengan kedua telapak kaki tetap di tanah, dan kaki di sisi tangan yang mengambil maju setengah langkah.
+- Punggung membungkuk secukupnya saja. Dalamnya jongkok dan bungkuk dipilih supaya bahu cukup dekat dengan barangnya.
+- Tangan dibawa ke barang lewat dua tulang lengan, ditahan sebentar, lalu dibawa ke pinggul dan kembali. Tangan lain bertumpu di lutut, dan kepala melihat ke barang.
+- Lamanya 14 tick. Tes di `pick.rs` memeriksa kaki tetap di tanah, tangan sampai ke barang, dan tidak ada lompatan. Lihat `ambil-barang.md`.
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
 1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.

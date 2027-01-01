@@ -58,6 +58,7 @@ final class Keys {
             new Action("watch", WatchView.LOOK, p -> !Vitals.down(p) && !busy(p) && WatchView.wears(p) ? "watch" : null,
                     p -> PacketDistributor.sendToServer(new Watches.Look())),
             new Action("panel", RealHumanCraftClient.PANEL, p -> "", p -> RealHumanCraftClient.turnPage()),
+            new Action("pick_item", PickView.KEY, PickView::hint, PickView::press),
             // Last on its key: an empty hand by someone who is hurt, oneself included.
             new Action("bag", Senses.CARRY, Keys::bag, p -> PacketDistributor.sendToServer(new Bags.Open())));
 

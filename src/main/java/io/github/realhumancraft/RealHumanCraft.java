@@ -82,6 +82,7 @@ public final class RealHumanCraft {
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
         NeoForge.EVENT_BUS.addListener(FolkSync::converted);
+        NeoForge.EVENT_BUS.addListener(Pickup::walkedOver);
         NeoForge.EVENT_BUS.addListener(Undead::turning);
         // Before the game wakes whoever is struck.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> Undead.startle(e.getEntity(), e.getSource()));
@@ -95,6 +96,9 @@ public final class RealHumanCraft {
                 .playToClient(Injuries.Reaction.TYPE, Injuries.Reaction.CODEC, (p, c) -> Reactions.receive(c.player().level(), p))
                 .playToServer(Prone.Ask.TYPE, Prone.Ask.CODEC, (p, c) -> Prone.ask((ServerPlayer) c.player(), p.side()))
                 .playToServer(Perch.Ask.TYPE, Perch.Ask.CODEC, (p, c) -> Perch.ask((ServerPlayer) c.player(), p.what()))
+                .playToServer(Pickup.Take.TYPE, Pickup.Take.CODEC, (p, c) -> Pickup.take((ServerPlayer) c.player(), p))
+                .playToServer(Pickup.Auto.TYPE, Pickup.Auto.CODEC, (p, c) -> Pickup.auto((ServerPlayer) c.player(), !Pickup.auto(c.player())))
+                .playToClient(Pickup.Seen.TYPE, Pickup.Seen.CODEC, (p, c) -> PickView.receive(p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))
                 .playToServer(Actions.Grab.TYPE, Actions.Grab.CODEC, (p, c) -> Actions.grab((ServerPlayer) c.player(), p.snap()))
                 .playToServer(Actions.Ask.TYPE, Actions.Ask.CODEC, (p, c) -> Actions.ask((ServerPlayer) c.player(), p))
@@ -150,6 +154,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("back"), () -> Bags.BACK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("flags"), () -> Care.FLAGS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("laden"), () -> Ghost.LADEN);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("auto_pickup"), () -> Pickup.AUTO);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
             e.addListener(Skeletons.FILES);
@@ -221,6 +226,7 @@ public final class RealHumanCraft {
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
                 Ghost.tick();
+                Pickup.tick(e.getServer());
                 Dressing.tick();
                 Company.tick();
                 for (var player : e.getServer().getPlayerList().getPlayers()) {
@@ -253,6 +259,7 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.begin();
             Actions.clear();
             Ghost.clear();
+            Pickup.clear();
             Patrol.clear();
             Dressing.clear();
             Company.clear();

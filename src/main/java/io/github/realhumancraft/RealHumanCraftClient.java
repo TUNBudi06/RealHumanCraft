@@ -63,6 +63,7 @@ public final class RealHumanCraftClient {
         Ragdolls.findCards();
         modBus.addListener((RegisterKeyMappingsEvent e) -> {
             e.register(PANEL);
+            e.register(PickView.KEY);
             e.register(Senses.LIE);
             e.register(Senses.PRONE);
             e.register(Senses.GRAB);
@@ -94,6 +95,10 @@ public final class RealHumanCraftClient {
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, GrabWheel::click);
         NeoForge.EVENT_BUS.addListener(GrabWheel::turn);
         NeoForge.EVENT_BUS.addListener(GhostView::fog);
+        NeoForge.EVENT_BUS.addListener(PickView::drawPanel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, PickView::pressPanel);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, PickView::releasePanel);
+        NeoForge.EVENT_BUS.addListener(PickView::scrollPanel);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, GrabWheel::scroll);
         NeoForge.EVENT_BUS.addListener(GrabWheel::screen);
         NeoForge.EVENT_BUS.addListener(HandsView::use);

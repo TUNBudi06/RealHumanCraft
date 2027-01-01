@@ -905,5 +905,15 @@
   "realhumancraft.revive.bleeding": "%s is still bleeding: stop it first",
   "realhumancraft.revive.bloodless": "%s has lost too much blood: give blood first",
   "realhumancraft.revive.alive": "%s is not dead",
-  "realhumancraft.hopeless.eaten": "There is too little left of them to bring back"
+  "realhumancraft.hopeless.eaten": "There is too little left of them to bring back",
+  "key.realhumancraft.pick_item": "Pick up what lies on the ground (with sneak: pick up by walking over, on or off)",
+  "realhumancraft.hint.take_item": "Pick it up",
+  "realhumancraft.hint.auto_pickup": "Pick up by walking over: on or off",
+  "realhumancraft.pickup.auto_on": "Walking over things picks them up",
+  "realhumancraft.pickup.auto_off": "Things are picked up with the key or from the list beside the inventory",
+  "realhumancraft.pickup.full": "No room for it",
+  "realhumancraft.pickup.nearby": "On the ground",
+  "realhumancraft.pickup.none": "Nothing close",
+  "realhumancraft.pickup.drop_here": "Let go here to drop it",
+  "realhumancraft.configuration.autoPickup": "Pick up by walking over"
 }

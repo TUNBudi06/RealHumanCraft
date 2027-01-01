@@ -15,6 +15,7 @@ Di menu Controls tombol mod dibagi ke lima kelompok, supaya yang dicari gampang 
 | Seret / panggul / turunkan tubuh, cengkeram orang, roda pilihan saat memegang (`key.realhumancraft.body`) | G | bawa dan letakkan tubuh, cengkeram orang, buka roda pilihan saat memegang (tekan sebentar: lepas), buka tas medis |
 | Cabut panah (`key.realhumancraft.grab`) | G | cabut panah atau senjata yang menancap, sambil jongkok patahkan batang panah |
 | Lap darah di muka (`key.realhumancraft.face`) | G | lap darah di muka dan lensa |
+| Ambil barang (`key.realhumancraft.pick_item`) | X | ambil barang di tanah yang dilihat, sambil jongkok nyalakan atau matikan ambil otomatis |
 
 ### RealHumanCraft: tubuh dan posisi
 
@@ -78,6 +79,7 @@ Angka di kolom Urutan: di keadaan yang sama, untuk tombol yang sama, yang kecil 
 | G | seret tubuh yang lemas atau ambil potongan | 5 |
 | G | lap darah di muka | 8 |
 | G | buka tas medis kalau ada yang luka | 12 |
+| X / Shift + X | ambil barang di tanah / ambil otomatis nyala atau mati | |
 | Z / Shift + Z | berbaring atau bangun / duduk atau berdiri | |
 | V | tiarap | |
 | B | lihat jam | |

@@ -5,7 +5,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /** Rules of the world; the server decides them for everyone. */
 final class ServerConfig {
     static final ModConfigSpec SPEC;
-    static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
+    static final ModConfigSpec.BooleanValue KEEP_DISABILITIES, AUTO_PICKUP;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS, PATROL_WINS, GUARD_SHARE;
     static final ModConfigSpec.BooleanValue VILLAGE_GUARDS, SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, SUN_BURNS, SUN_BLINDS, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
     static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA, RUST_AI_FARM;
@@ -86,6 +86,9 @@ final class ServerConfig {
                 .defineListAllowEmpty("rustAiFarmKinds", java.util.List.of(), () -> "minecraft:cow", o -> o instanceof String);
         b.translation("realhumancraft.configuration.combat");
         COMBAT = b.comment("Blows wind up and the blade hits what it meets; off for Minecraft's own attack").define("combat", true);
+        b.translation("realhumancraft.configuration.autoPickup");
+        AUTO_PICKUP = b.comment("Walking over things on the ground picks them up, as in Minecraft. Off, they are taken with the pick-up key or from the list beside the inventory;"
+                + " each player can still turn it on for themselves with sneak and the pick-up key").define("autoPickup", false);
         b.translation("realhumancraft.configuration.tiePlayers");
         TIE_PLAYERS = b.comment("Whether players who are knocked out or held can have their hands tied").define("tiePlayers", true);
         b.translation("realhumancraft.configuration.cleverMobs");

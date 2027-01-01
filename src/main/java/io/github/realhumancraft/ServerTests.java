@@ -2711,6 +2711,32 @@ public final class ServerTests {
         }
     }
 
+    /** Nothing is taken by walking over it unless one wants that; the key and the list take it into the slot asked for. */
+    @GameTest(template = "empty")
+    public static void thingsOnTheGroundAreTakenOnPurpose(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(test.absoluteVec(new Vec3(1.5, 1, 1.5)));
+        try {
+            var apple = new net.minecraft.world.entity.item.ItemEntity(test.getLevel(), player.getX(), player.getY(), player.getZ(), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE, 5));
+            apple.setNoPickUpDelay();
+            test.getLevel().addFreshEntity(apple);
+            apple.playerTouch(player);
+            test.assertTrue(apple.isAlive() && !player.getInventory().contains(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.APPLE)), "taken by walking over it");
+            test.assertValueEqual(Pickup.into(player, apple, 7), 5, "apples taken");
+            test.assertTrue(player.getInventory().getItem(7).is(net.minecraft.world.item.Items.APPLE) && !apple.isAlive(), "not in the slot asked for");
+
+            var bread = new net.minecraft.world.entity.item.ItemEntity(test.getLevel(), player.getX(), player.getY(), player.getZ(), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 2));
+            bread.setNoPickUpDelay();
+            test.getLevel().addFreshEntity(bread);
+            Pickup.auto(player, true);
+            bread.playerTouch(player);
+            test.assertTrue(!bread.isAlive() && player.getInventory().contains(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD)), "turned on, still not taken by walking over");
+            test.succeed();
+        } finally {
+            player.server.getPlayerList().remove(player);
+        }
+    }
+
     /** Bringing someone back takes the bleeding stopped first, and a try can fail; a respawn leaves the old body. */
     @GameTest(template = "empty")
     public static void aRevivalTakesTriesAndTheOldBodyStaysAfterARespawn(GameTestHelper test) {

@@ -354,6 +354,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionTool(env
     })
 }
 
+/// Something picked up off the ground with the whole body, in place: rhc_motion::pick. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionPick(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let input = floats(&env, &buffer, rhc_motion::PICK_IN)?.to_vec();
+        rhc_motion::pick(&input, floats_mut(&env, &buffer, rhc_motion::PICK_OUT)?)?.try_into().ok()
+    })
+}
+
 /// A bow drawn or a shield raised, in place: rhc_motion::aim. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionAim(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {

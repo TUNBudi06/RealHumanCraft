@@ -905,5 +905,15 @@
   "realhumancraft.revive.bleeding": "%s masih berdarah: hentikan dulu",
   "realhumancraft.revive.bloodless": "%s kehilangan terlalu banyak darah: beri darah dulu",
   "realhumancraft.revive.alive": "%s tidak mati",
-  "realhumancraft.hopeless.eaten": "Tubuhnya tinggal terlalu sedikit untuk dihidupkan"
+  "realhumancraft.hopeless.eaten": "Tubuhnya tinggal terlalu sedikit untuk dihidupkan",
+  "key.realhumancraft.pick_item": "Ambil barang di tanah (sambil jongkok: ambil otomatis nyala atau mati)",
+  "realhumancraft.hint.take_item": "Ambil",
+  "realhumancraft.hint.auto_pickup": "Ambil otomatis: nyala atau mati",
+  "realhumancraft.pickup.auto_on": "Barang yang diinjak langsung terambil",
+  "realhumancraft.pickup.auto_off": "Barang diambil dengan tombol atau dari daftar di samping inventori",
+  "realhumancraft.pickup.full": "Tidak ada tempat",
+  "realhumancraft.pickup.nearby": "Di tanah",
+  "realhumancraft.pickup.none": "Tidak ada apa-apa",
+  "realhumancraft.pickup.drop_here": "Lepas di sini untuk menjatuhkan",
+  "realhumancraft.configuration.autoPickup": "Ambil otomatis saat diinjak"
 }
