@@ -97,7 +97,8 @@ Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (
 | piglin, kambing, unta, armadillo, sniffer, allay | **behavior game** semuanya (barter, mengagumi emas, marah, berburu, kabur, joget, menunggang, menyeruduk, menggali, mengambil barang). Hanya jalan (`MoveToTargetSink`) yang diganti Rust |
 | zombified piglin, golem salju, beruang kutub | Java; marah universal dan mengambang beruang memakai goal game |
 | sapi, mooshroom, babi, domba, ayam | Java (`RustAiFarm`); mengambang, makan rumput, menoleh memakai goal game |
-| kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
+| kelinci, rubah, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
+| serigala, kucing, ocelot, beo | sejak irisan 13 **Rust** (`land.rs`): lihat "Irisan 13" untuk yang tetap di game dan sebabnya |
 | kelelawar | Java (`RustAiBat`): bergantung dan terbang seperti aturan vanilla |
 | cod, salmon, tropical fish, pufferfish | **Rust** (`water.rs`): panik, menjauhi pemain, mengikuti ketua, berenang iseng. Pembentukan kawanan di Java (data milik ikan); pufferfish mengembang memakai goal game |
 | kecebong | **Rust**: panik, tergoda slime ball, berenang. Behavior brain dibekukan |
@@ -265,6 +266,25 @@ Server tes berjalan tanpa jeda, sedangkan server sungguhan memberi para pekerja 
 - Tes: tiap bagian dibuat panic; tubuh yang gagal dihitung tidak berubah; pukulan saat gagal tetap sampai; mob yang pikirannya gagal tetap Rust dan jalan lagi. Pengecekan diri di game memakai angka tetap sebagai ganti perbandingan dengan Java.
 - **Mode demo:** `./gradlew runClientPlain -Prhc.demo=1` membuka dunia uji (dibuat ulang tiap kali, di `run/plain`), kendali tetap di pemain. `/demo <nama>` menyiapkan adegan dari `GoreScenes` di sekitar pemain, `/demo next` adegan berikutnya. Perintah ini hanya ada di mode itu.
 - **Belum dites:** library rusak di client asli (pesannya dicek di server tes), ragdoll dan gambar kulit yang pulih sesudah gagal, dan semua adegan demo selain satu.
+
+## Irisan 13: serigala, kucing, ocelot, beo diputuskan di Rust
+
+Rubah, juga bagian dari kelompok ini, **belum**: masih goal game, hanya jalannya Rust. Kelompok hewan kawanan (kelinci, kuda, llama, ternak, beruang kutub, golem salju, zombified piglin) belum dimulai.
+
+**Siapa yang memutuskan** (`native/mind/src/land.rs`, satu panggilan `aiLand`; `RustAiLand.java` mengumpulkan keadaan dan menjalankan):
+
+- **Rust:** panik (termasuk mencari air kalau terbakar), duduk, menjauhi (llama, pemain), menerjang, menggigit dan mengintai, mengikuti dan teleport ke pemilik, berkembang biak, berjalan iseng, tergoda makanan, meminta (serigala), meringkuk di dekat pemilik yang tidur dan hadiah pagi, naik ke kasur dan duduk di peti atau tungku (kucing), ikut mob lain dan naik ke bahu (beo), dan memilih target (pembela pemilik, balas dendam, marah, berburu). Aturan ditulis sekali; tiap jenis hanya punya tabel peringkat dan angka, mengikuti prioritas goal game. Tiap ekor ditanya tiap 2 tick.
+- **Goal yang tetap tangan game, dan sebabnya:** mengambang dan menoleh (tidak menggerakkan kaki); `TemptGoal` kucing dan ocelot hanya dinyalakan dan dimatikan Java karena game bertanya kepadanya apakah hewan itu boleh diberi makan (jalannya tetap Rust); `ResetUniversalAngerTargetGoal` dinyalakan Java (data marah milik serigala). Joget beo, mengibas air, suara, pose jongkok kucing, menjinakkan, dan perintah duduk adalah kode entitinya.
+- **Java:** mencari kasur, peti, pasangan, dan calon target; duduk, berbaring, melompat, menggigit, berkembang biak, menjatuhkan hadiah.
+- Hanya goal game yang diambil alih yang dicabut; pindah ke vanilla mengembalikannya, goal mod lain tetap jalan dan didahulukan kalau menggerakkan mob. Mob tanpa goal sama sekali tetap diam. Kalau Rust gagal, mob berdiri dan ditanya lagi.
+
+**Temuan:** pencarian kasur kucing di game mulai dua blok di bawah lalu melompati lantainya sendiri, jadi kucing vanilla tidak pernah menemukan kasur di lantai yang sama (tes vanilla gagal). Rust meniru itu.
+
+**Beda dari vanilla** (`shortcut:`): target berburu ditentukan jenisnya, bukan goal berburu yang masih ada; pemain yang sudah menggoda tetap bisa mengagetkan kucing; beo mengikuti mob pertama yang ditemukan.
+
+**Tes:** perilaku lama untuk jenis ini lulus di Rust dan vanilla. Baru, Rust dan vanilla: kucing duduk di peti; kucing meringkuk di dekat pemilik yang tidur. Tes unit Rust untuk peringkat, berburu, dan kucing dengan hadiahnya.
+
+**Belum dites di game:** hadiah pagi (butuh mengubah jam dunia), kucing di kasur, joget beo, kawanan serigala dipanggil, serigala lari dari llama, menerjang, kucing atau ocelot tergoda, pindah AI di tengah aksi untuk kucing, ocelot, dan beo, luka dan ragdoll khusus. Waktu tick belum diukur.
 
 ## Pembagian kerja
 

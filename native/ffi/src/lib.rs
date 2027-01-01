@@ -443,6 +443,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiSea(
     })
 }
 
+/// What the pets and hunters of one tick decide: rhc_mind::Drive::land. Returns the numbers written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiLand(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    drive(|d| {
+        let input = doubles(&env, &input, used.try_into().ok()?)?;
+        d.land(input, doubles_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// One question about a wither or the dragon: rhc_mind::boss. Returns the numbers written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiBoss(

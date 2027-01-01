@@ -72,6 +72,8 @@ public final class PortTests {
             tests.add(one("awolfleftfarbehindteleports" + by, test -> teleports(test, rust)));
             tests.add(one("awolfdefendsitsowner" + by, test -> defends(test, rust)));
             tests.add(one("aparrotlandsonashoulder" + by, test -> perches(test, rust)));
+            tests.add(one("atamecatsitsonachest" + by, test -> settles(test, rust)));
+            tests.add(one("acatcurlsupbyitssleepingowner" + by, test -> curlsUp(test, rust)));
             tests.add(one("anocelothuntsachicken" + by, test -> hunts(test, rust, EntityType.OCELOT)));
             tests.add(one("afoxhuntsachicken" + by, test -> hunts(test, rust, EntityType.FOX)));
             tests.add(one("afoxcarrieswhatitfinds" + by, test -> carries(test, rust)));
@@ -357,6 +359,51 @@ public final class PortTests {
         }, () -> {
             AiTests.gone(arena, player);
             return "apart " + pet.distanceTo(player) + " sitting " + pet.isInSittingPose() + ServerTests.where(pet);
+        });
+    }
+
+    private static void bed(AiTests.Arena arena, int x) {
+        var foot = net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.EAST);
+        // No updates between the halves, or the first one falls apart.
+        arena.level().setBlock(arena.from().offset(x, 0, 0), foot, 18);
+        arena.level().setBlock(arena.from().offset(x + 1, 0, 0), foot.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD), 18);
+    }
+
+    private static void settles(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        arena.level().setBlock(arena.from().offset(5, 0, 0), net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState(), 3);
+        var player = AiTests.player(test, arena, 0, 2);
+        var cat = tame(test, arena, EntityType.CAT, 1, 0, rust, player);
+        arena.until(test, 1500, tick -> {
+            boolean done = cat.isInSittingPose() && cat.getY() > arena.from().getY() + 0.3;
+            if (done) {
+                pass(test, cat, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "sitting " + cat.isInSittingPose() + ServerTests.where(cat);
+        });
+    }
+
+    private static void curlsUp(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        bed(arena, 5);
+        var player = AiTests.player(test, arena, 6, 0);
+        player.startSleeping(arena.from().offset(6, 0, 0));
+        var cat = tame(test, arena, EntityType.CAT, 1, 0, rust, player);
+        arena.until(test, 900, tick -> {
+            boolean done = cat.isRelaxStateOne() || cat.isLying() && cat.distanceTo(player) < 2;
+            if (done) {
+                pass(test, cat, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "lying " + cat.isLying() + " apart " + cat.distanceTo(player) + ServerTests.where(cat);
         });
     }
 
