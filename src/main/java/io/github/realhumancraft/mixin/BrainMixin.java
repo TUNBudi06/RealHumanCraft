@@ -31,6 +31,10 @@ abstract class BrainMixin {
     private void rhc$hands(ServerLevel level, LivingEntity entity, CallbackInfo ci) {
         // Asleep one sees nobody coming, or no villager would ever be found in bed.
         if (entity instanceof Villager && entity.isSleeping()) ((Brain<?>) (Object) this).eraseMemory(MemoryModuleType.NEAREST_HOSTILE);
+        if (io.github.realhumancraft.Patrol.drives(entity)) {
+            ci.cancel();
+            return;
+        }
         if (!RustAi.runsBrain(entity)) return;
         ci.cancel();
         if (entity instanceof Mob mob && RustAiHands.is(mob)) RustAiHands.think(level, mob, availableBehaviorsByPriority);
@@ -38,6 +42,6 @@ abstract class BrainMixin {
 
     @Inject(method = "tickEachRunningBehavior", at = @At("HEAD"), cancellable = true)
     private void rhc$still(ServerLevel level, LivingEntity entity, CallbackInfo ci) {
-        if (RustAi.runsBrain(entity)) ci.cancel();
+        if (RustAi.runsBrain(entity) || io.github.realhumancraft.Patrol.drives(entity)) ci.cancel();
     }
 }

@@ -6,8 +6,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 final class ServerConfig {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.BooleanValue KEEP_DISABILITIES;
-    static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS;
-    static final ModConfigSpec.BooleanValue SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, SUN_BURNS, SUN_BLINDS, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
+    static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS, PATROL_WINS, GUARD_SHARE;
+    static final ModConfigSpec.BooleanValue VILLAGE_GUARDS, SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, SUN_BURNS, SUN_BLINDS, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
     static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA, RUST_AI_FARM;
     static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
@@ -56,6 +56,13 @@ final class ServerConfig {
         SUN_BURNS = b.comment("Zombies catch fire in the sun as in the game itself; off, the sun only dazzles them blind").define("zombiesBurnInSun", false);
         b.translation("realhumancraft.configuration.zombiesSunBlind");
         SUN_BLINDS = b.comment("Direct sunlight dazzles zombies blind: they only hear and smell until they are out of it").define("zombiesSunBlind", true);
+        b.translation("realhumancraft.configuration.villageGuards");
+        VILLAGE_GUARDS = b.comment("Villages with a bell keep villagers as guards, who walk rounds day and night, ring the bell and fight zombies").define("villageGuards", true);
+        b.translation("realhumancraft.configuration.patrolWinChance");
+        PATROL_WINS = b.comment("How often a village's guards beat an ordinary zombie raid: the village keeps and trains just enough guards for it."
+                + " A bigger horde than it is used to can still beat it; a village with an iron golem wins more often").defineInRange("patrolWinChance", 0.76, 0.05, 0.99);
+        b.translation("realhumancraft.configuration.guardShare");
+        GUARD_SHARE = b.comment("Most of a village's grown villagers that may be guards at once").defineInRange("guardShare", 0.5, 0, 1);
         b.translation("realhumancraft.configuration.zombiesNear");
         ZOMBIES_NEAR = b.comment("Zombies in one area from which no more spawn on their own").defineInRange("zombiesNear", 2, 0, 64);
         b.translation("realhumancraft.configuration.zombiesRise");

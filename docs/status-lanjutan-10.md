@@ -14,7 +14,7 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | 6 | Obor dan lentera api biru, senter UV | selesai | `cahaya-zombie.md` |
 | Animasi | Cabut paksa dengan IK penuh; daftar semua animasi yang terpasang | selesai | `cabut-paksa-anggota.md`, `animasi-terpasang.md` |
 | Bug respawn | Respawn biasa memberi tubuh baru yang sehat; cacat ikut respawn hanya lewat config `keepDisabilitiesOnRespawn` (mati secara default) | selesai | `respawn-dan-gentayangan.md` |
-| 7 | Patroli desa, peluang menang sekitar 76% lewat config | sedang | |
+| 7 | Patroli desa, peluang menang sekitar 76% lewat config | selesai, dasar (2161-2170 sebagian belum) | `patroli-desa.md` |
 | Sesudah 7 | Senjata dua tangan dan rombak animasi senjata (2376) | antre | `prompt-lanjutan-10.md`, `daftar-senjata.md` |
 | Sesudahnya | Gentayangan lengkap sesuai lanjutan 1 bagian 15 dan 24 (peluang hidup dari kondisi mayat, defibrilator, penolong NPC) | antre | `respawn-dan-gentayangan.md` |
 | Terakhir | Cek mayat membusuk sampai tulang | antre | |

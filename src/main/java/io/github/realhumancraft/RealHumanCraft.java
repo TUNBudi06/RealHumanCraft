@@ -138,6 +138,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("grafts"), () -> Grafts.GRAFTS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("injuries"), () -> Injuries.STATE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("marks"), () -> Marks.MARKS);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("watch"), () -> Patrol.WATCH);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("stuck"), () -> Stuck.STUCK);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("posture"), () -> Posture.TYPE);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("prone"), () -> Prone.TYPE);
@@ -215,6 +216,7 @@ public final class RealHumanCraft {
             timed(Cost.MIND, () -> {
                 Undead.tick(e.getServer());
                 Feast.tick(e.getServer());
+                Patrol.tick(e.getServer());
             });
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
@@ -251,6 +253,7 @@ public final class RealHumanCraft {
             BodyBatch.SERVER.begin();
             Actions.clear();
             Ghost.clear();
+            Patrol.clear();
             Dressing.clear();
             Company.clear();
             Bags.clear();

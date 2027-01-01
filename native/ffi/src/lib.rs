@@ -651,6 +651,42 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindStep(
     })
 }
 
+/// How many guards a village keeps and how hard they train: rhc_mind::plan. Writes guards, vigour and odds.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindPatrolPlan(
+    env: JNIEnv,
+    _: JClass,
+    adults: jint,
+    golems: jint,
+    raid: jfloat,
+    target: jfloat,
+    most: jfloat,
+    output: JByteBuffer,
+) -> jint {
+    guarded(Part::Mind, || {
+        let out = floats_mut(&env, &output, 3)?;
+        let p = rhc_mind::plan(adults.max(0) as u32, golems.max(0) as u32, raid, target, most);
+        out.copy_from_slice(&[p.guards as f32, p.vigour, p.odds]);
+        Some(3)
+    })
+}
+
+/// What one village guard does: rhc_mind::watch. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindWatch(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::watch(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// How many zombies gather now: rhc_mind::horde.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindHorde(

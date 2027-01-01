@@ -876,5 +876,8 @@
   "realhumancraft.uv.on": "Menyala",
   "realhumancraft.hint.lamp": "Nyalakan atau matikan, pasang baterai dari tangan lain",
   "itemGroup.realhumancraft.tools": "RealHumanCraft: alat",
-  "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Cacat tetap ada setelah respawn (arwah yang dihidupkan lagi tetap memakai tubuhnya)"
+  "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Cacat tetap ada setelah respawn (arwah yang dihidupkan lagi tetap memakai tubuhnya)",
+  "realhumancraft.configuration.villageGuards": "Penjaga desa",
+  "realhumancraft.configuration.patrolWinChance": "Seberapa sering penjaga menang melawan serangan biasa",
+  "realhumancraft.configuration.guardShare": "Bagian terbesar villager yang boleh jadi penjaga"
 }

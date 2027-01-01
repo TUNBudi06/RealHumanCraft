@@ -174,6 +174,12 @@ final class NativeEngine {
     /** One iron golem: see native/mind/src/guard.rs. Returns the floats written. */
     static native int mindGuard(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Guards of a village: see native/mind/src/patrol.rs. Writes guards, vigour and odds into output (3 floats). */
+    static native int mindPatrolPlan(int adults, int golems, float raid, float target, float most, ByteBuffer output);
+
+    /** One village guard on its round: see native/mind/src/patrol.rs. Returns the floats written. */
+    static native int mindWatch(ByteBuffer input, int used, ByteBuffer output, int room);
+
     /** Zombies over someone who is down: see native/mind/src/feast.rs. Returns the floats written. */
     static native int mindFeast(ByteBuffer input, int used, ByteBuffer output, int room);
 

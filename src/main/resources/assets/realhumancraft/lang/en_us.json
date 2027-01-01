@@ -876,5 +876,8 @@
   "realhumancraft.uv.on": "On",
   "realhumancraft.hint.lamp": "Light on or off, battery in from the other hand",
   "itemGroup.realhumancraft.tools": "RealHumanCraft: tools",
-  "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Disabilities stay after respawning (a ghost brought back keeps its body anyway)"
+  "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Disabilities stay after respawning (a ghost brought back keeps its body anyway)",
+  "realhumancraft.configuration.villageGuards": "Village guards",
+  "realhumancraft.configuration.patrolWinChance": "How often guards beat an ordinary raid",
+  "realhumancraft.configuration.guardShare": "Most villagers who may be guards"
 }
