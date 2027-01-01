@@ -92,6 +92,65 @@ pub fn tool(input: &[f32], out: &mut [f32]) -> Option<usize> {
     Some(TOOL_OUT)
 }
 
+/// Kind (below), ticks it has been held, pitch of the look (down is positive), 1 if the bow or shield is in the right
+/// hand or -1.
+pub const AIM_IN: usize = 4;
+/// The arm that holds the bow or shield and the other one: x, y, z and the bend of the elbow each.
+pub const AIM_OUT: usize = 8;
+
+pub const BOW: i32 = 1;
+pub const SHIELD: i32 = 2;
+
+/// The string hand's place at full draw, against the cheek; the ticks to draw fully, and from when a full arm
+/// trembles.
+const CHEEK: V3 = v(-1.5, 25.5, 2.5);
+const DRAWN: f32 = 20.0;
+const TREMBLES: f32 = 40.0;
+
+fn arm(hand: V3, shoulder: V3, side: f32) -> [f32; 4] {
+    let to = hand - shoulder;
+    work_reach(v(-to.x, -to.y, -to.z), side)
+}
+
+/// A bow drawn or a shield raised where one looks. Writes AIM_OUT.
+pub fn aim(input: &[f32], out: &mut [f32]) -> Option<usize> {
+    let [kind, t, pitch, side]: [f32; AIM_IN] = input.get(..AIM_IN)?.try_into().ok()?;
+    let out = out.get_mut(..AIM_OUT)?;
+    if !input.iter().all(|f| f.is_finite()) {
+        return None;
+    }
+    let s = if side < 0.0 { -1.0 } else { 1.0 };
+    let pitch = pitch.clamp(-1.3, 1.3);
+    let look = v(0.0, -pitch.sin(), pitch.cos());
+    // The shoulders of the hand that holds and of the other one.
+    let (holds, other) = (v(SHOULDER.x * s, SHOULDER.y, 0.0), v(-SHOULDER.x * s, SHOULDER.y, 0.0));
+    let eye = v(0.0, 27.6, 1.0);
+    let (a, b) = match kind as i32 {
+        BOW => {
+            // The bow arm straight out to where one looks, the string hand from the bow back to the cheek; a full draw
+            // held long trembles.
+            let bow = eye + look * 9.0 + v(1.0 * s, -2.0, 0.0);
+            let bow = holds + (bow - holds).unit_or(look) * (bow - holds).len().min(REACHES);
+            let drawn = smooth(t / DRAWN);
+            let shake = ((t - TREMBLES) / 60.0).clamp(0.0, 1.0) * 0.35;
+            let tremble = v((t * 1.9).sin(), (t * 2.7).cos(), 0.0) * shake;
+            let cheek = v(CHEEK.x * s, CHEEK.y, CHEEK.z) + look * 1.5;
+            (arm(bow + tremble, holds, s), arm(mix(bow - look * 1.0, cheek, drawn) + tremble * 0.5, other, -s))
+        }
+        SHIELD => {
+            // The shield before the chest and face, raised with the look; the other hand ready at the side.
+            let up = smooth((t / 4.0).min(1.0));
+            let front = v(1.5 * s, 21.0 - 4.0 * pitch, 7.0);
+            let low = v(REST.x * s, REST.y, REST.z);
+            (arm(mix(low, front, up), holds, s), arm(v(-5.0 * s, 16.5, 5.0), other, -s))
+        }
+        _ => return None,
+    };
+    out[..4].copy_from_slice(&a);
+    out[4..].copy_from_slice(&b);
+    Some(AIM_OUT)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +195,22 @@ mod tests {
             }
             assert!(at(kind, 0.0, spot)[4] < 0.01 && at(kind, 1.0, spot)[4] < 0.01 && at(kind, 0.5, spot)[4] > 0.99);
         }
+    }
+
+    #[test]
+    fn the_string_comes_back_to_the_cheek_and_a_long_draw_trembles() {
+        let run = |t: f32| {
+            let mut out = [0.0; AIM_OUT];
+            assert_eq!(aim(&[BOW as f32, t, 0.0, -1.0], &mut out), Some(AIM_OUT));
+            out
+        };
+        // A left-handed bow: the string is drawn with the right hand, whose shoulder the test's hand() knows.
+        let cheek = v(-CHEEK.x, CHEEK.y, CHEEK.z) + v(0.0, 0.0, 1.5);
+        assert!((hand(&run(30.0)[4..]) - cheek).len() < 0.8, "not at the cheek: {:?}", hand(&run(30.0)[4..]));
+        assert!((hand(&run(0.0)[4..]) - cheek).len() > 2.5, "drawn before it starts");
+        let still = (hand(&run(30.0)[4..]) - hand(&run(31.0)[4..])).len();
+        let shaking = (0..20).map(|i| (hand(&run(120.0 + i as f32)[4..]) - hand(&run(121.0 + i as f32)[4..])).len()).fold(0.0, f32::max);
+        assert!(shaking > still + 0.1, "a long draw stays still: {still} {shaking}");
     }
 
     #[test]

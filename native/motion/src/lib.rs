@@ -19,7 +19,7 @@ mod spring;
 mod strike;
 mod swim;
 mod tool;
-pub use tool::{tool, TOOL_IN, TOOL_OUT};
+pub use tool::{aim, tool, AIM_IN, AIM_OUT, TOOL_IN, TOOL_OUT};
 pub use swim::{swim, SWIM_IN, SWIM_OUT};
 mod tuning;
 mod weak;

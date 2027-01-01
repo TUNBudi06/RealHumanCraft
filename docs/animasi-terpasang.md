@@ -218,6 +218,13 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - Masuk dan keluar halus dari pose sebelumnya. Untuk pemain sendiri, titiknya adalah blok yang dilihat. Untuk orang lain, titiknya 2,5 blok di depan mata. Tes `tool.rs`: tangan mendarat kurang dari 0,6 px dari titik, dan tidak ada lompatan lebih dari 2,5 px antar-langkah.
 - Belum: badan ikut membungkuk ke blok rendah, dan tangan kedua ikut memegang beliung.
 
+## Animasi dasar pemain, kelompok 5: busur, tameng, makan, tidur, duduk
+
+- **Busur (IK):** lengan busur lurus ke arah pandangan, termasuk saat mendongak atau menunduk. Tangan tali bergerak dari busur ke pipi selama satu detik tarikan. Tarikan penuh yang ditahan lebih dari 2 detik makin bergetar. Tes `the_string_comes_back_to_the_cheek_and_a_long_draw_trembles`. Busur saat tiarap tetap memakai pose tiarap yang sudah ada.
+- **Tameng (IK):** tameng naik ke depan dada dan wajah dalam 4 tick, ikut naik atau turun dengan pandangan, dan tangan lain siap di samping.
+- **Makan, minum, tidur, duduk:** sudah ada sebagai keyframe dan pose (lihat bagian keyframe di atas dan `PerchView`). Belum dirombak ke IK.
+- Belum: isi ulang crossbow dengan kaki di sanggurdi, dan tangan yang membawa makanan ke mulut lewat IK.
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
 1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.

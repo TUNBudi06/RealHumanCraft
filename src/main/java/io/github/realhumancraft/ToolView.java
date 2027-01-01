@@ -63,5 +63,35 @@ final class ToolView {
         PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[3]));
     }
 
+    /** A bow drawn to the cheek where one looks, or a shield raised before the face. */
+    static void aim(LivingEntity body, HumanoidModel<?> m, float partial) {
+        if (!Engine.Part.MOTION.ready() || !body.isUsingItem() || FightingView.holds(body) || Prone.flat(body) || body.isVisuallySwimming() || body.isFallFlying()) return;
+        var use = body.getUseItem().getUseAnimation();
+        int kind = use == net.minecraft.world.item.UseAnim.BOW ? 1 : use == net.minecraft.world.item.UseAnim.BLOCK ? 2 : 0;
+        if (kind == 0) return;
+        boolean right = body.getMainArm() == HumanoidArm.RIGHT == (body.getUsedItemHand() == InteractionHand.MAIN_HAND);
+        var buffer = AIMS.get();
+        buffer.asFloatBuffer().put(new float[] {kind, body.getTicksUsingItem() + partial, (float) Math.toRadians(body.getViewXRot(partial)), right ? 1 : -1}, 0, 4);
+        int written = NativeEngine.motionAim(buffer);
+        if (written != 8) {
+            Engine.Part.MOTION.failed(written);
+            return;
+        }
+        var o = new float[8];
+        buffer.asFloatBuffer().get(o);
+        // In over the first few ticks.
+        float w = Mth.clamp((body.getTicksUsingItem() + partial) / 3, 0, 1);
+        var arms = right ? new net.minecraft.client.model.geom.ModelPart[] {m.rightArm, m.leftArm} : new net.minecraft.client.model.geom.ModelPart[] {m.leftArm, m.rightArm};
+        for (int i = 0; i < 2; i++) {
+            var arm = arms[i];
+            arm.xRot = Mth.lerp(w, arm.xRot, o[i * 4]);
+            arm.yRot = Mth.lerp(w, arm.yRot, o[i * 4 + 1]);
+            arm.zRot = Mth.lerp(w, arm.zRot, o[i * 4 + 2]);
+            PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[i * 4 + 3]));
+        }
+    }
+
+    private static final ThreadLocal<ByteBuffer> AIMS = ThreadLocal.withInitial(() -> Engine.buffer(8));
+
     private ToolView() {}
 }

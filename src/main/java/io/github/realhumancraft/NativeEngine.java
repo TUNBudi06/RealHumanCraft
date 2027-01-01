@@ -160,6 +160,9 @@ final class NativeEngine {
     /** A hand at work on a block: see native/motion/src/tool.rs. Returns the floats written. */
     static native int motionTool(ByteBuffer buffer);
 
+    /** A bow drawn or a shield raised: see native/motion/src/tool.rs. Returns the floats written. */
+    static native int motionAim(ByteBuffer buffer);
+
     /** Whether a blade stays in what it met; see Wedged.java. */
     static native int motionStick(ByteBuffer buffer);
 
