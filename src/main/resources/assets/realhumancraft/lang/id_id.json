@@ -887,5 +887,17 @@
   "realhumancraft.hint.guard_or_dodge": "Kuda-kuda (dengan tombol jalan: menghindar)",
   "realhumancraft.hint.wriggle": "Menggeliat",
   "realhumancraft.hint.lie_down": "Berbaring",
-  "realhumancraft.hint.go_prone": "Tiarap"
+  "realhumancraft.hint.go_prone": "Tiarap",
+  "item.realhumancraft.handcuffs": "Borgol",
+  "item.realhumancraft.handcuff_key": "Kunci Borgol",
+  "realhumancraft.rope.locked": "%s diborgol: butuh kuncinya",
+  "realhumancraft.rope.feet_tied": "Kaki %s terikat: harus digendong",
+  "realhumancraft.rope.tore_free": "%s berhasil melepaskan diri",
+  "realhumancraft.hint.tie_front": "Ikat tangannya di depan",
+  "realhumancraft.hint.cuff": "Borgol dia",
+  "realhumancraft.hint.cuff_front": "Borgol dia di depan",
+  "realhumancraft.hint.tie_feet": "Ikat kakinya",
+  "realhumancraft.hint.unlock": "Buka borgol",
+  "realhumancraft.hint.cut_rope": "Potong talinya",
+  "realhumancraft.hint.tie_to_post": "Ikat ke tiang"
 }

@@ -616,3 +616,27 @@ Unpicked: 2433-2440, 2444-2449.
 ### Bug HUD tombol dan rombak tali/borgol (pemilik mod 2 Januari 2027 00:31)
 - **Bug:** beberapa petunjuk tombol di HUD tidak muncul. Audit semua konteks dan pastikan setiap aksi yang bisa dilakukan saat itu tampil di HUD dengan tombol hasil remap.
 - **Rombak tali dan borgol:** tali dan borgol untuk mengikat orang, termasuk secara paksa: mencengkeram (grab), menjatuhkan atau menekan korban, lalu mengikat tangan di depan atau belakang, kaki, atau keduanya, dengan animasi IK penuh (tangan pengikat mengikuti pergelangan korban) dan korban yang meronta. Peluang berhasil tergantung tenaga, luka, dan apakah korban pingsan atau diam. Korban terikat bisa berusaha melepaskan diri (tali bisa longgar atau putus, borgol tidak), dituntun, digendong, atau diikat ke tiang atau kursi. Borgol butuh kunci; tali bisa dipotong pisau. Menyambung ke sistem tahanan 2007, 2009, 2011 dan 2402.
+
+### Tahanan: 2471-2480 (semua dipilih pemilik mod 2 Januari 2027, menyambung ke rombak tali dan borgol)
+2471. **Menutup mata dan mulut:** karung atau kain di kepala tahanan supaya tidak melihat dan tidak berteriak.
+2472. **Menggeledah tahanan:** mengambil senjata dan barang; tahanan bisa menyembunyikan sesuatu.
+2473. **Kabur dari sel:** tahanan mencari celah, menyogok penjaga, atau menunggu penjaga lengah.
+2474. **Sidang desa:** kepala desa memutuskan hukuman, warga ikut menonton.
+2475. **Hukuman kerja:** tahanan dipekerjakan membangun tembok atau menambang.
+2476. **Tukar tawanan:** desa dan bandit saling menukar orang yang ditawan.
+2477. **Tahanan sakit atau luka:** perlu dirawat; kalau dibiarkan bisa mati.
+2478. **Dibebaskan teman:** kelompok bandit menyerang penjara untuk membebaskan bosnya.
+2479. **Dendam tahanan:** yang pernah ditawan pemain mengingatnya dan bisa membalas dendam.
+2480. **Tahanan tobat:** lama-lama bisa menjadi warga biasa.
+
+### Malam dan kegelapan: 2481-2490 (semua dipilih pemilik mod 2 Januari 2027, 2486 diubah)
+2481. **Malam benar-benar gelap:** tanpa lampu hanya terlihat bayangan; bulan purnama lebih terang dari bulan sabit.
+2482. **Mata menyesuaikan gelap:** setelah dari tempat terang butuh beberapa detik untuk melihat di gelap.
+2483. **Lampu rumah warga:** jendela menyala di malam hari, padam saat warga tidur.
+2484. **Jam malam desa:** warga masuk rumah saat malam; yang keluar ditanya penjaga.
+2485. **Suara malam membuat waspada:** ranting patah dan erangan jauh membuat NPC waspada.
+2486. **Obor dan lentera bisa dinyalakan dan dimatikan (diubah pemilik mod):** obor, lentera, dan lampu bisa dinyalakan atau dipadamkan oleh pemain dan NPC (menyambung ke 2419), tanpa habis bahan bakar.
+2487. **Mimpi buruk:** warga yang trauma terbangun berteriak di malam hari.
+2488. **Pencuri malam:** bandit menyelinap masuk rumah saat warga tidur.
+2489. **Bintang dan arah:** orang tua bisa menunjuk arah dengan bintang saat tersesat.
+2490. **Subuh dan embun:** pagi ada kabut tipis dan rumput basah, langkah lebih licin.

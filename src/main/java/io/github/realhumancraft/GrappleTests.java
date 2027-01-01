@@ -539,6 +539,94 @@ public final class GrappleTests {
         });
     }
 
+    @GameTest(template = "empty", batch = "cuffs", timeoutTicks = 400)
+    public static void cuffsNeverLoosenAndOnlyTheKeyOpensThem(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            Grapple.giveUp(villager);
+            var player = player(test, new ItemStack(Things.HANDCUFFS));
+            test.assertTrue(Grapple.use(player, villager, InteractionHand.MAIN_HAND), "the cuffs do nothing");
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(villager.hasData(Grapple.BOUND), "not cuffed"))
+                    .thenExecute(() -> {
+                        var bound = villager.getData(Grapple.BOUND);
+                        test.assertTrue(bound.cuffed() && (bound.how() & Grapple.FRONT) == 0 && (Posture.of(villager).act() & Grapple.CUFFS) != 0, "not cuffed behind: " + bound);
+                        // About to work loose, as rope would.
+                        villager.setData(Grapple.BOUND, new Grapple.Bound(0.999f, "", bound.rope(), bound.how(), bound.post()));
+                        player.setShiftKeyDown(true);
+                        Grapple.use(player, villager, InteractionHand.MAIN_HAND);
+                    })
+                    .thenIdle(50)
+                    .thenExecute(() -> {
+                        test.assertTrue(villager.hasData(Grapple.BOUND), "cuffs worked loose or came off by hand");
+                        player.setShiftKeyDown(false);
+                        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.HANDCUFF_KEY));
+                        Grapple.use(player, villager, InteractionHand.MAIN_HAND);
+                    })
+                    .thenWaitUntil(() -> test.assertTrue(!villager.hasData(Grapple.BOUND), "the key does not open them"))
+                    .thenExecute(() -> {
+                        test.assertValueEqual(player.getInventory().countItem(Things.HANDCUFFS), 1, "cuffs given back");
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "cut", timeoutTicks = 300)
+    public static void aBladeCutsTheRopeAndASecondRopeTiesTheFeet(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var villager = bind(GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0));
+            villager.setData(Grapple.BOUND, new Grapple.Bound(0, "", new ItemStack(Items.LEAD)));
+            var player = player(test, new ItemStack(Items.LEAD));
+            test.assertTrue(Grapple.use(player, villager, InteractionHand.MAIN_HAND), "the second rope does nothing");
+            test.startSequence().thenWaitUntil(() -> test.assertTrue((villager.getData(Grapple.BOUND).how() & Grapple.FEET) != 0, "feet not tied"))
+                    .thenExecute(() -> {
+                        test.assertTrue((Posture.of(villager).act() & Grapple.FEET) != 0, "the feet look free");
+                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        Grapple.use(player, villager, InteractionHand.MAIN_HAND);
+                        test.assertTrue(villager.getData(Grapple.BOUND).leader().isEmpty(), "led with bound feet");
+                        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+                        player.setShiftKeyDown(true);
+                        Grapple.use(player, villager, InteractionHand.MAIN_HAND);
+                    })
+                    .thenWaitUntil(() -> test.assertTrue(!villager.hasData(Grapple.BOUND), "the blade does not cut"))
+                    .thenExecute(() -> {
+                        test.assertValueEqual(player.getInventory().countItem(Items.LEAD), 0, "a cut rope came back whole");
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "tearfree", timeoutTicks = 200)
+    public static void oneWhoFightsTheRopeCanTearFree(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var player = player(test, new ItemStack(Items.LEAD));
+            Grapple.grab(player, villager);
+            test.assertTrue(Grapple.use(player, villager, InteractionHand.MAIN_HAND), "the rope does nothing");
+            test.assertTrue(Posture.move(villager) == Posture.TIED && (Posture.of(villager).act() & Grapple.FIGHTS) != 0, "does not fight it");
+            Grapple.roll = 0;
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Posture.move(villager) != Posture.TIED, "never tore free"))
+                    .thenExecute(() -> {
+                        Grapple.roll = -1;
+                        test.assertTrue(!villager.hasData(Grapple.BOUND) && player.getMainHandItem().is(Items.LEAD), "tied anyway, or the rope is gone");
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "post")
+    public static void someoneLedIsTiedToAFencePost(GameTestHelper test) {
+        var villager = bind(GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0));
+        var player = player(test, ItemStack.EMPTY);
+        villager.setData(Grapple.BOUND, new Grapple.Bound(0, player.getStringUUID(), new ItemStack(Items.LEAD)));
+        var pos = new net.minecraft.core.BlockPos(0, 1, 0);
+        test.setBlock(pos, net.minecraft.world.level.block.Blocks.OAK_FENCE);
+        test.assertTrue(Grapple.post(player, test.absolutePos(pos)), "the post takes nobody");
+        var bound = villager.getData(Grapple.BOUND);
+        test.assertTrue(bound.leader().isEmpty() && bound.post() == test.absolutePos(pos).asLong(), "not on the post: " + bound);
+        villager.discard();
+        test.succeed();
+    }
+
     private static <T extends LivingEntity> T bind(T body) {
         body.setData(Grapple.BOUND, new Grapple.Bound(0, "", ItemStack.EMPTY));
         Grapple.settle(body);

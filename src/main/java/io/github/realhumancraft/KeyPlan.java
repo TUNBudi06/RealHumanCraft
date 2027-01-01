@@ -116,6 +116,17 @@ final class KeyPlan {
         use(wheel, "cancel", "vanilla:use", With.NONE, 0);
         use(wheel, "cancel_esc", "fixed:escape", With.NONE, 0);
 
+        // Someone who gave up, is down or is held, and the rope, cuffs, key or blade in hand; or someone already tied.
+        String tying = "tying_someone";
+        use(tying, "tie_or_cuff_behind", "vanilla:use", With.NONE, 0);
+        use(tying, "tie_or_cuff_in_front", "vanilla:use", With.SNEAK, 0);
+        use(tying, "tie_feet", "vanilla:use", With.NONE, 1);
+        use(tying, "unlock_cuffs", "vanilla:use", With.NONE, 2);
+        use(tying, "cut_rope", "vanilla:use", With.SNEAK, 3);
+        use(tying, "lead_or_leave", "vanilla:use", With.NONE, 4);
+        use(tying, "untie", "vanilla:use", With.SNEAK, 4);
+        use(tying, "tie_to_fence_post", "vanilla:use", With.SNEAK, 5);
+
         String held = "held";
         use(held, "struggle_free", "vanilla:attack", With.NONE, 0);
         use(held, "break_free", "vanilla:sneak", With.NONE, 0);

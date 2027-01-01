@@ -20,6 +20,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -61,6 +62,10 @@ final class Grapple {
     /** Ticks in which the two come together when one takes hold. */
     static final int CLOSES = 6;
     private static final int TRY_EVERY = 16, CONTACT = 6, MOB_TRIES = 30, BITES = 40, WRESTLE_TICKS = 200, TIES_IN = 60, UNTIES_IN = 40;
+    /** Ticks to snap on handcuffs, to unlock them, and to cut a rope; ticks between two tries of one who fights the
+     * rope as it goes on; blocks a tied one may get from the post. */
+    private static final int CUFFS_IN = 30, UNLOCKS_IN = 20, CUTS_IN = 16, FIGHT_EVERY = 20;
+    private static final double POST_SLACK = 2.5;
     /** Ticks someone who gave up stays on their knees with no player near. */
     private static final int WAITS = 3600;
     /** Share of a bond that works loose each tick, at full strength: about five minutes. */
@@ -122,12 +127,40 @@ final class Grapple {
 
     private record Finish(LivingEntity victim, int move, long since, String region, Injuries.Kind kind, ItemStack with) {}
 
-    private record Tie(LivingEntity target, long since, boolean unties, int hand) {}
+    /** @param does what the work is: one of TIE_HANDS, TIE_FEET, UNTIE, UNLOCK, CUT */
+    private record Tie(LivingEntity target, long since, int does, int hand, int how) {
+        boolean unties() {
+            return does == UNTIE || does == UNLOCK || does == CUT;
+        }
+    }
 
-    /** Hands tied: how far they have worked loose, and who leads by the rope. */
-    record Bound(float loose, String leader, ItemStack rope) {
+    static final int TIE_HANDS = 0, TIE_FEET = 1, UNTIE = 2, UNLOCK = 3, CUT = 4;
+    /** How the hands are bound, as flags: in front of the body, the feet too, with handcuffs. Sent to the client in the
+     * act of the TIED posture, with FIGHTS while someone still fights the one who ties them. */
+    static final int FRONT = 1, FEET = 2, FIGHTS = 4, CUFFS = 8;
+    /** No post. */
+    static final long NO_POST = Long.MIN_VALUE;
+
+    /**
+     * Hands tied: how far they have worked loose, who leads by the rope, the rope or cuffs on the wrists, how they are
+     * bound (FRONT, FEET, CUFFS) and the fence post they are tied to, or NO_POST.
+     */
+    record Bound(float loose, String leader, ItemStack rope, int how, long post) {
+        Bound(float loose, String leader, ItemStack rope) {
+            this(loose, leader, rope, 0, NO_POST);
+        }
+
+        Bound with(float loose, String leader) {
+            return new Bound(loose, leader, rope, how, post);
+        }
+
+        boolean cuffed() {
+            return (how & CUFFS) != 0;
+        }
+
         static final Codec<Bound> CODEC = RecordCodecBuilder.create(i -> i.group(Codec.FLOAT.fieldOf("loose").forGetter(Bound::loose),
-                Codec.STRING.fieldOf("leader").forGetter(Bound::leader), ItemStack.OPTIONAL_CODEC.fieldOf("rope").forGetter(Bound::rope)).apply(i, Bound::new));
+                Codec.STRING.fieldOf("leader").forGetter(Bound::leader), ItemStack.OPTIONAL_CODEC.fieldOf("rope").forGetter(Bound::rope),
+                Codec.INT.optionalFieldOf("how", 0).forGetter(Bound::how), Codec.LONG.optionalFieldOf("post", NO_POST).forGetter(Bound::post)).apply(i, Bound::new));
     }
 
     static final AttachmentType<Bound> BOUND = AttachmentType.<Bound>builder(() -> new Bound(0, "", ItemStack.EMPTY)).serialize(Save.stored("bound", Bound.CODEC)).build();
@@ -820,8 +853,8 @@ final class Grapple {
         boolean tied = body.hasData(BOUND), given = body.hasData(GIVEN);
         if (!tied && !given) return;
         ACTIVE.add(body);
-        slow(body, tied && !given ? -0.6f : -1, true);
-        Posture.set(body, new Posture(tied ? Posture.TIED : Posture.KNEEL, -1, body.level().getGameTime(), 0, tied && given ? 1 : 0, 0, 0));
+        slow(body, tied && !given && (body.getData(BOUND).how() & FEET) == 0 ? -0.6f : -1, true);
+        Posture.set(body, new Posture(tied ? Posture.TIED : Posture.KNEEL, -1, body.level().getGameTime(), tied ? body.getData(BOUND).how() : 0, tied && given ? 1 : 0, 0, 0));
         if (tied) {
             // Whatever the hands were at ends here.
             body.stopUsingItem();
@@ -854,37 +887,76 @@ final class Grapple {
         return target.hasData(GIVEN) || Vitals.out(target) || Vitals.down(target) || hold != null && hold.holder == who;
     }
 
+    /** A blade that cuts a rope: a knife, sword or axe, or shears. */
+    static boolean cuts(ItemStack stack) {
+        var arm = Fighting.Arm.of(stack);
+        return stack.getItem() instanceof net.minecraft.world.item.ShearsItem || arm == Fighting.Arm.KNIFE || arm == Fighting.Arm.SWORD || arm == Fighting.Arm.AXE;
+    }
+
     /** Right click on someone, both sides: whether it is rope work, and then on the server it begins. */
     static boolean use(Player player, Entity entity, InteractionHand hand) {
         if (!(entity instanceof LivingEntity target) || !Fighting.enabled() || Vitals.down(player) || Vitals.out(player)) return false;
         var stack = player.getItemInHand(hand);
-        boolean tied = Posture.move(target) == Posture.TIED;
-        boolean ties = !tied && stack.is(TIES) && person(target) && !target.isBaby()
+        // The client only knows the posture: tied, and how, unless the tying still goes on.
+        var posture = Posture.of(target);
+        boolean tied = player.level().isClientSide ? posture != null && posture.move() == Posture.TIED && (posture.act() & FIGHTS) == 0 : target.hasData(BOUND);
+        int boundHow = !tied ? 0 : player.level().isClientSide ? posture.act() : target.getData(BOUND).how();
+        var bound = tied && !player.level().isClientSide ? target.getData(BOUND) : new Bound(0, "", ItemStack.EMPTY, boundHow, NO_POST);
+        boolean cuffs = stack.is(Things.HANDCUFFS);
+        boolean ties = !tied && (stack.is(TIES) || cuffs) && person(target) && !target.isBaby()
                 && (Posture.move(target) == Posture.KNEEL || Posture.move(target) >= Posture.CLINCHED && Posture.move(target) <= Posture.LOCKED || Vitals.out(target) || Vitals.down(target));
+        // Once the hands are bound, a second rope goes round the feet.
+        boolean feet = tied && stack.is(TIES) && (bound.how() & FEET) == 0;
+        boolean unlocks = tied && bound.cuffed() && stack.is(Things.HANDCUFF_KEY);
+        boolean cutting = tied && !bound.cuffed() && player.isShiftKeyDown() && cuts(stack);
         boolean handles = tied && hand == InteractionHand.MAIN_HAND && stack.isEmpty();
-        if (!ties && !handles) return false;
+        if (!ties && !feet && !unlocks && !cutting && !handles) return false;
         if (!(player instanceof ServerPlayer who) || TIERS.containsKey(who) || occupied(who) && !HOLDS.containsKey(who)) return true;
         if (ties) {
             if (!tieable(who, target)) return true;
             var hold = holding(target);
             if (hold != null) release(hold);
-            // Whoever is being tied keeps still for it.
+            // Whoever is being tied keeps still for it, or fights it.
             slow(target, -1, true);
-            work(who, target, false, hand);
-        } else if (who.isShiftKeyDown()) work(who, target, true, hand);
-        else {
-            var bound = target.getData(BOUND);
-            boolean led = bound.leader().equals(who.getStringUUID());
-            target.setData(BOUND, new Bound(bound.loose(), led ? "" : who.getStringUUID(), bound.rope()));
+            int how = (who.isShiftKeyDown() ? FRONT : 0) | (cuffs ? CUFFS : 0);
+            boolean fights = !target.hasData(GIVEN) && !Vitals.out(target) && !Vitals.down(target);
+            // One who fights it has the arms wrenched back as it goes on; one who gave up keeps kneeling.
+            if (fights) Posture.set(target, new Posture(Posture.TIED, who.getId(), who.level().getGameTime(), how | FIGHTS, 0, 0, 0));
+            work(who, target, TIE_HANDS, hand, how);
+        } else if (feet) work(who, target, TIE_FEET, hand, bound.how());
+        else if (unlocks) work(who, target, UNLOCK, hand, bound.how());
+        else if (cutting) work(who, target, CUT, hand, bound.how());
+        else if (who.isShiftKeyDown()) {
+            if (bound.cuffed()) who.displayClientMessage(Component.translatable("realhumancraft.rope.locked", target.getDisplayName()), true);
+            else work(who, target, UNTIE, hand, bound.how());
+        } else {
+            boolean led = bound.leader().equals(who.getStringUUID()), hobbled = (bound.how() & FEET) != 0;
+            // Taken off the post to be led; the feet have to be free for that.
+            if (!hobbled || led) target.setData(BOUND, new Bound(bound.loose(), led ? "" : who.getStringUUID(), bound.rope(), bound.how(), led ? bound.post() : NO_POST));
             if (led && target instanceof Mob mob) mob.getNavigation().stop();
-            who.displayClientMessage(Component.translatable(led ? "realhumancraft.rope.stopped" : "realhumancraft.rope.leading", target.getDisplayName()), true);
+            String says = !led && (bound.how() & FEET) != 0 ? "realhumancraft.rope.feet_tied" : led ? "realhumancraft.rope.stopped" : "realhumancraft.rope.leading";
+            who.displayClientMessage(Component.translatable(says, target.getDisplayName()), true);
         }
         return true;
     }
 
-    private static void work(ServerPlayer who, LivingEntity target, boolean unties, InteractionHand hand) {
+    /** Right click on a fence while leading someone who is tied: ties them to it. True if it did. */
+    static boolean post(Player player, BlockPos pos) {
+        if (!(player.level().getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.FenceBlock)) return false;
+        boolean any = false;
+        for (var body : player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(8), b -> b.hasData(BOUND) && b.getData(BOUND).leader().equals(player.getStringUUID()))) {
+            if (player.level().isClientSide) return true;
+            var bound = body.getData(BOUND);
+            body.setData(BOUND, new Bound(bound.loose(), "", bound.rope(), bound.how(), pos.asLong()));
+            sound(body, SoundEvents.LEASH_KNOT_PLACE, 1);
+            any = true;
+        }
+        return any;
+    }
+
+    private static void work(ServerPlayer who, LivingEntity target, int does, InteractionHand hand, int how) {
         long now = who.level().getGameTime();
-        TIERS.put(who, new Tie(target, now, unties, hand.ordinal()));
+        TIERS.put(who, new Tie(target, now, does, hand.ordinal(), how));
         var stand = who.position();
         boolean lies = Vitals.down(target) || Vitals.out(target);
         if (!lies) {
@@ -895,42 +967,104 @@ final class Grapple {
         }
         var to = target.position().subtract(stand);
         float yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
-        boolean low = lies || Posture.move(target) == Posture.KNEEL || target.hasData(GIVEN);
-        Posture.set(who, new Posture(Posture.TYING, target.getId(), now, 0, 0, (float) (Math.hypot(to.x, to.z) / (Fighting.scale(who) / 16) - 3.5), low ? 6 : 12.5f));
+        boolean low = lies || Posture.move(target) == Posture.KNEEL || target.hasData(GIVEN) || does == TIE_FEET;
+        // The hands go to the wrists, or to the ankles for the feet.
+        Posture.set(who, new Posture(Posture.TYING, target.getId(), now, 0, 0, (float) (Math.hypot(to.x, to.z) / (Fighting.scale(who) / 16) - 3.5), does == TIE_FEET ? 4 : low ? 6 : 12.5f));
         slow(who, -1, true);
         who.connection.teleport(stand.x, stand.y, stand.z, yaw, 45);
         who.yHeadRot = who.yBodyRot = yaw;
         sound(target, SoundEvents.LEASH_KNOT_PLACE, 0.8f);
     }
 
+    /** Ticks the work takes. */
+    private static int takes(Tie tie) {
+        return switch (tie.does) {
+            case TIE_HANDS -> (tie.how & CUFFS) != 0 ? CUFFS_IN : TIES_IN;
+            case TIE_FEET -> TIES_IN;
+            case UNLOCK -> UNLOCKS_IN;
+            case CUT -> CUTS_IN;
+            default -> UNTIES_IN;
+        };
+    }
+
+    /** What the hand must hold while the work goes on. */
+    private static boolean holds(ItemStack stack, Tie tie) {
+        return switch (tie.does) {
+            case TIE_HANDS -> (tie.how & CUFFS) != 0 ? stack.is(Things.HANDCUFFS) : stack.is(TIES);
+            case TIE_FEET -> stack.is(TIES);
+            case UNLOCK -> stack.is(Things.HANDCUFF_KEY);
+            case CUT -> cuts(stack);
+            default -> stack.isEmpty();
+        };
+    }
+
+    /**
+     * One who is not beaten, asleep or given up fights the rope as it goes on: how often they tear free depends on how
+     * strong both are and how hurt; cuffs snap shut quicker and give less time.
+     */
+    private static boolean tearsFree(ServerPlayer who, LivingEntity target, Tie tie, long now) {
+        if (tie.does != TIE_HANDS || target.hasData(GIVEN) || Vitals.out(target) || Vitals.down(target) || (now - tie.since) % FIGHT_EVERY != FIGHT_EVERY - 1) return false;
+        double mine = Fighting.strength(target) * Health.condition(target), theirs = Fighting.strength(who) * Health.condition(who);
+        double odds = Mth.clamp(0.35 * mine / (mine + theirs + 1e-3) - ((tie.how & CUFFS) != 0 ? 0.05 : 0), 0.02, 0.4);
+        return chance(target) < odds;
+    }
+
     private static void tying(ServerPlayer who, Tie tie, long now) {
         var target = tie.target;
         var stack = who.getItemInHand(InteractionHand.values()[tie.hand]);
+        boolean gone = tie.unties() || tie.does == TIE_FEET ? !target.hasData(BOUND) : target.hasData(BOUND);
         boolean broken = !who.isAlive() || who.isRemoved() || Vitals.down(who) || Vitals.out(who) || !target.isAlive() || target.isRemoved() || who.level() != target.level() || target.distanceTo(who) > 2.6
-                || (tie.unties ? !target.hasData(BOUND) || !stack.isEmpty() : target.hasData(BOUND) || !stack.is(TIES));
-        boolean done = !broken && now - tie.since >= (tie.unties ? UNTIES_IN : TIES_IN);
-        if (!broken && !done) {
-            if ((now - tie.since) % 12 == 6) sound(target, SoundEvents.LEASH_KNOT_PLACE, 1.2f);
+                || gone || !holds(stack, tie);
+        boolean free = !broken && tearsFree(who, target, tie, now);
+        boolean done = !broken && !free && now - tie.since >= takes(tie);
+        if (!broken && !free && !done) {
+            if ((now - tie.since) % 12 == 6) sound(target, tie.does == CUT ? SoundEvents.SHEEP_SHEAR : (tie.how & CUFFS) != 0 ? SoundEvents.CHAIN_HIT : SoundEvents.LEASH_KNOT_PLACE, 1.2f);
             return;
         }
         TIERS.remove(who);
         Posture.clear(who, Posture.TYING);
         quick(who);
+        if (tie.does == TIE_HANDS && !target.hasData(BOUND)) Posture.clear(target, Posture.TIED);
         if (!target.hasData(BOUND) && !target.hasData(GIVEN)) quick(target);
-        if (!done) return;
-        if (tie.unties) {
-            var rope = target.getData(BOUND).rope();
-            freed(target);
-            Wedged.give(who, rope);
+        if (free) {
+            // Torn out of their hands, and a shove to get away.
+            var away = target.position().subtract(who.position()).multiply(1, 0, 1).normalize().scale(0.5);
+            target.push(away.x, 0.2, away.z);
+            target.hurtMarked = true;
+            sound(target, SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1);
+            who.displayClientMessage(Component.translatable("realhumancraft.rope.tore_free", target.getDisplayName()), true);
             return;
         }
-        // The rope moves from the hand onto the wrists; in creative the hand keeps it.
-        var rope = who.getAbilities().instabuild ? ItemStack.EMPTY : stack.split(1);
-        target.setData(BOUND, new Bound(0, "", rope));
-        Fighting.drop(target);
-        Fighting.disarm(target);
-        settle(target);
-        sound(target, SoundEvents.LEASH_KNOT_PLACE, 0.6f);
+        if (!done) return;
+        var bound = target.hasData(BOUND) ? target.getData(BOUND) : null;
+        switch (tie.does) {
+            case UNTIE, UNLOCK -> {
+                freed(target);
+                Wedged.give(who, bound.rope());
+                sound(target, tie.does == UNLOCK ? SoundEvents.IRON_TRAPDOOR_OPEN : SoundEvents.LEASH_KNOT_BREAK, 1);
+            }
+            case CUT -> {
+                // The rope is in pieces: nothing comes back.
+                freed(target);
+                sound(target, SoundEvents.SHEEP_SHEAR, 1);
+                stack.hurtAndBreak(1, who, InteractionHand.values()[tie.hand] == InteractionHand.MAIN_HAND ? net.minecraft.world.entity.EquipmentSlot.MAINHAND : net.minecraft.world.entity.EquipmentSlot.OFFHAND);
+            }
+            case TIE_FEET -> {
+                if (!who.getAbilities().instabuild) stack.shrink(1);
+                target.setData(BOUND, new Bound(bound.loose(), bound.leader(), bound.rope(), bound.how() | FEET, bound.post()));
+                settle(target);
+                sound(target, SoundEvents.LEASH_KNOT_PLACE, 0.6f);
+            }
+            default -> {
+                // The rope or the cuffs move from the hand onto the wrists; in creative the hand keeps them.
+                var rope = who.getAbilities().instabuild ? ItemStack.EMPTY : stack.split(1);
+                target.setData(BOUND, new Bound(0, "", rope, tie.how & (FRONT | CUFFS), NO_POST));
+                Fighting.drop(target);
+                Fighting.disarm(target);
+                settle(target);
+                sound(target, (tie.how & CUFFS) != 0 ? SoundEvents.CHAIN_PLACE : SoundEvents.LEASH_KNOT_PLACE, 0.6f);
+            }
+        }
     }
 
     /** The rope falls where a tied one dies or is removed for good. */
@@ -948,11 +1082,27 @@ final class Grapple {
             // Whoever sees them sees the rope go to who holds it.
             var tied = Posture.of(body);
             int hand = leader == null ? -1 : leader.getId();
-            if (tied != null && tied.partner() != hand) Posture.set(body, new Posture(Posture.TIED, hand, tied.since(), 0, tied.charge(), 0, 0));
+            if (tied != null && (tied.partner() != hand || tied.act() != bound.how())) Posture.set(body, new Posture(Posture.TIED, hand, tied.since(), bound.how(), tied.charge(), 0, 0));
+            // Tied to a post: as far as the rope goes, and loose again if the post is gone.
+            if (bound.post() != NO_POST) {
+                var post = BlockPos.of(bound.post());
+                if (!(body.level().getBlockState(post).getBlock() instanceof net.minecraft.world.level.block.FenceBlock)) {
+                    body.setData(BOUND, new Bound(bound.loose(), "", bound.rope(), bound.how(), NO_POST));
+                } else if (body.position().distanceTo(Vec3.atBottomCenterOf(post)) > POST_SLACK) {
+                    var back = Vec3.atBottomCenterOf(post).subtract(body.position()).multiply(1, 0, 1).normalize().scale(0.15);
+                    body.setDeltaMovement(back.x, body.getDeltaMovement().y, back.z);
+                    body.hurtMarked = true;
+                }
+            }
+            // With the feet tied nobody walks: they have to be carried.
+            if ((bound.how() & FEET) != 0 && leader != null) {
+                body.setData(BOUND, bound.with(bound.loose(), ""));
+                leader = null;
+            }
             if (leader != null && leader.distanceTo(body) > 2.2 && !Vitals.down(body)) {
                 if (leader.distanceTo(body) > 8) {
                     // Torn out of the hand.
-                    body.setData(BOUND, new Bound(bound.loose(), "", bound.rope()));
+                    body.setData(BOUND, bound.with(bound.loose(), ""));
                 } else if (body instanceof Mob mob) {
                     // A body on its knees gets up to be led.
                     if (body.hasData(GIVEN)) {
@@ -966,14 +1116,15 @@ final class Grapple {
                     body.hurtMarked = true;
                 }
             } else if (body instanceof Mob mob && leader == null) mob.getNavigation().stop();
-            if (now % 20 == 0 && !Vitals.out(body)) {
+            // Cuffs never give.
+            if (now % 20 == 0 && !Vitals.out(body) && !bound.cuffed()) {
                 float loose = bound.loose() + 20 * LOOSENS * (0.3f + Health.condition(body)) * (body instanceof Mob mob && leader == null || body instanceof Player ? 1 : 0.4f);
                 if (loose >= 1) {
                     var rope = bound.rope();
                     freed(body);
                     if (!rope.isEmpty()) Wedged.fall(body, rope, 0.5);
                     sound(body, SoundEvents.LEASH_KNOT_BREAK, 1);
-                } else body.setData(BOUND, new Bound(loose, body.getData(BOUND).leader(), bound.rope()));
+                } else body.setData(BOUND, body.getData(BOUND).with(loose, body.getData(BOUND).leader()));
             }
             return;
         }

@@ -205,6 +205,11 @@ Semua tombolnya ada di kelompok "layar tubuh dan perawatan" di atas, dengan defa
 4. Tombol layar tubuh (R, B, T, N, 0, H, Tab, Enter, panah) dan langkah perawatan (Enter, W, S) ditulis mati di kode, jadi tidak bisa diatur ulang. Sekarang jadi tombol Controls sendiri di kelompok "layar tubuh dan perawatan", dan 1 sampai 9 ikut tombol hotbar.
 5. Teks petunjuk menulis tombol mati seperti "Klik kanan", "Shift", "[B]" atau "Enter". Sekarang teks itu (tooltip alat medis, tombol layar tubuh, pesan menyeret dan memanggul, petunjuk hidupkan lagi, langkah perawatan, roda) memakai tombol yang sedang terpasang, jadi ikut berubah setelah diatur ulang.
 
+## Mengikat orang (`tying_someone`)
+
+- Klik kanan: mengikat atau memborgol tangan di belakang, mengikat kaki dengan tali kedua, membuka borgol dengan kunci, atau menuntun dan melepas tuntunan dengan tangan kosong.
+- Shift + klik kanan: mengikat atau memborgol tangan di depan, memotong tali dengan pisau, pedang, kapak atau gunting, membuka ikatan tali dengan tangan kosong, dan mengikat orang yang dituntun ke pagar.
+
 ## Petunjuk tombol di HUD (audit 2 Januari 2027)
 
 Petunjuk di pojok layar (`Hints.java`) dicek terhadap semua adegan di tabel atas. Yang tadinya tidak muncul dan sekarang muncul:

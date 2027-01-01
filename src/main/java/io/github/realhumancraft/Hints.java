@@ -175,14 +175,31 @@ final class Hints {
             add(all, taken, new Row(keys.keyShift, false, "break_free", true));
         }
         if (mc.crosshairPickEntity instanceof LivingEntity target && !Vitals.down(player)) {
-            boolean rope = player.getMainHandItem().is(Grapple.TIES) || player.getOffhandItem().is(Grapple.TIES);
+            var hand = player.getMainHandItem();
+            boolean rope = hand.is(Grapple.TIES) || player.getOffhandItem().is(Grapple.TIES), cuffs = hand.is(Things.HANDCUFFS);
             int move = Posture.move(target);
-            if (move == Posture.TIED && player.getMainHandItem().isEmpty()) {
+            var posture = Posture.of(target);
+            int how = posture == null ? 0 : posture.act();
+            boolean tied = move == Posture.TIED && (how & Grapple.FIGHTS) == 0;
+            if (tied && hand.isEmpty()) {
                 add(all, taken, new Row(keys.keyUse, false, "lead", false));
-                add(all, taken, new Row(keys.keyUse, true, "untie", false));
-            } else if (rope && move != Posture.TIED && Grapple.person(target) && (move == Posture.KNEEL || move == Posture.CLINCHED || move == Posture.LOCKED || Vitals.down(target))) {
-                add(all, taken, new Row(keys.keyUse, false, "tie", false));
+                if ((how & Grapple.CUFFS) == 0) add(all, taken, new Row(keys.keyUse, true, "untie", false));
+            } else if (tied && hand.is(Things.HANDCUFF_KEY) && (how & Grapple.CUFFS) != 0) {
+                add(all, taken, new Row(keys.keyUse, false, "unlock", false));
+            } else if (tied && (how & Grapple.CUFFS) == 0 && Grapple.cuts(hand)) {
+                add(all, taken, new Row(keys.keyUse, true, "cut_rope", false));
+            } else if (tied && rope && (how & Grapple.FEET) == 0) {
+                add(all, taken, new Row(keys.keyUse, false, "tie_feet", false));
+            } else if ((rope || cuffs) && move != Posture.TIED && Grapple.person(target) && (move == Posture.KNEEL || move == Posture.CLINCHED || move == Posture.LOCKED || Vitals.down(target))) {
+                add(all, taken, new Row(keys.keyUse, false, cuffs ? "cuff" : "tie", false));
+                add(all, taken, new Row(keys.keyUse, true, cuffs ? "cuff_front" : "tie_front", false));
             }
+        }
+        // Leading someone tied, by a fence: make them fast to it.
+        if (player.getMainHandItem().isEmpty() && mc.hitResult instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK
+                && player.level().getBlockState(block.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.FenceBlock
+                && !player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(8), b -> Posture.move(b) == Posture.TIED && Posture.of(b).partner() == player.getId()).isEmpty()) {
+            add(all, taken, new Row(keys.keyUse, true, "tie_to_post", false));
         }
         if (!HandsView.aiming() && Throws.takes(player, mc.hitResult)) add(all, taken, new Row(keys.keyUse, false, "aim_throw", false));
     }

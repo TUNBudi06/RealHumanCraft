@@ -32,6 +32,8 @@ import org.joml.Vector3f;
  */
 final class RopeView<T extends LivingEntity, M extends EntityModel<T>> extends RenderLayer<T, M> {
     private static final ResourceLocation TEXTURE = ResourceLocation.withDefaultNamespace("textures/entity/lead_knot.png");
+    /** Steel for handcuffs. */
+    private static final ResourceLocation STEEL = ResourceLocation.withDefaultNamespace("textures/block/iron_block.png");
     /** One cube a pixel long, stretched into each piece of rope. */
     private static final ModelPart PIECE;
 
@@ -60,7 +62,25 @@ final class RopeView<T extends LivingEntity, M extends EntityModel<T>> extends R
             left = illager.root().getChild("left_arm");
         } else return;
         boolean slim = model instanceof PlayerModel<?> && body instanceof AbstractClientPlayer p && p.getSkin().model() == PlayerSkin.Model.SLIM;
-        var vertices = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+        int how = Posture.of(body).act();
+        var vertices = buffers.getBuffer(RenderType.entityCutoutNoCull((how & Grapple.CUFFS) != 0 ? STEEL : TEXTURE));
+        // Bound feet: two turns round both ankles.
+        if ((how & Grapple.FEET) != 0 && model instanceof HumanoidModel<?> legs) {
+            for (var leg : new ModelPart[] {legs.rightLeg, legs.leftLeg}) {
+                var at = new PoseStack();
+                leg.translateAndRotate(at);
+                for (float y : new float[] {9.5f, 10.5f}) {
+                    var a = point(at, -2.2f, y, -2.2f);
+                    var b = point(at, 2.2f, y + 0.2f, -2.2f);
+                    var c = point(at, 2.2f, y + 0.4f, 2.2f);
+                    var d = point(at, -2.2f, y + 0.6f, 2.2f);
+                    piece(pose, vertices, light, a, b, THICK);
+                    piece(pose, vertices, light, b, c, THICK);
+                    piece(pose, vertices, light, c, d, THICK);
+                    piece(pose, vertices, light, d, point(at, -2.2f, y + 0.8f, -2.2f), THICK);
+                }
+            }
+        }
         var wrists = new Vector3f[2];
         // How far back and forward the forearms' ends reach, where they are tilted.
         float back = -99, front = 99;

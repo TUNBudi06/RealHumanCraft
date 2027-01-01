@@ -412,6 +412,11 @@ public final class RealHumanCraft {
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock e) -> {
             if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
+            // Someone tied and led, made fast to a fence post.
+            else if (e.getEntity().isShiftKeyDown() && e.getEntity().getMainHandItem().isEmpty() && Grapple.post(e.getEntity(), e.getPos())) {
+                e.setCanceled(true);
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            }
         });
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem e) -> {
             if (Grapple.occupied(e.getEntity())) e.setCanceled(true);

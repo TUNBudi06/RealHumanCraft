@@ -225,20 +225,29 @@ pub fn key(class: usize, m: i32, weak: f32, charge: f32, t: f32, dist: f32, heig
             // Arms turned behind the back, forearms crossed; `charge` of 1 keeps them on their knees. `dist` is how
             // far into a stride, `height` how much they walk, `weak` is 1 for a thick body. Hands and elbows are
             // measured on the trunk (see pose in strike.rs), so no bend or sway puts an arm through it.
+            // `act` says how: hands in front (1), the feet too (2), still fighting whoever ties them (4).
             let (deep, walks, down) = (weak, height.clamp(0.0, 1.0), charge);
-            // Now and then they fight the rope.
+            let (front, feet, fighting) = (act & 1 != 0, act & 2 != 0, act & 4 != 0);
+            // Now and then they fight the rope; while it goes on, all the time and hard.
             let every = (t + seed * 90.0) % 110.0;
-            let fight = pulse(every, 70.0, 105.0);
-            let pull = v(0.35, 0.5, 0.2) * (shake(3.0) * fight) + v(0.0, 0.8, -0.4) * fight;
-            let right = v(0.35 + 0.75 * deep, 17.4, -4.9 - 0.8 * deep) + pull;
-            let left = v(-0.35 - 0.75 * deep, 18.2, -5.2 - 0.8 * deep) + v(-pull.x, pull.y, pull.z);
+            let fight = if fighting { 1.0 } else { pulse(every, 70.0, 105.0) };
+            let hard = if fighting { 2.2 } else { 1.0 };
+            let pull = v(0.35, 0.5, 0.2) * (shake(3.0) * fight * hard) + v(0.0, 0.8, -0.4) * fight;
+            let (right, left) = if front {
+                // Wrists together before the belly.
+                (v(0.9 + 0.4 * deep, 13.5, 5.0 + 0.8 * deep) + v(pull.x, pull.y, -pull.z), v(-0.9 - 0.4 * deep, 13.8, 5.2 + 0.8 * deep) + v(-pull.x, pull.y, -pull.z))
+            } else {
+                (v(0.35 + 0.75 * deep, 17.4, -4.9 - 0.8 * deep) + pull, v(-0.35 - 0.75 * deep, 18.2, -5.2 - 0.8 * deep) + v(-pull.x, pull.y, pull.z))
+            };
             let mut k = still(right, left);
-            (k.kneel, k.drop) = (down, 0.4 + 5.6 * down + 0.5 * walks * dist.sin().abs());
-            (k.lean, k.nod, k.back) = (0.14 + 0.02 * breath + 0.05 * walks + 0.05 * fight, 0.2 + 0.15 * walks, 1.5);
-            // Arms that cannot swing: the shoulders do.
-            k.twist = 0.13 * walks * dist.sin() + 0.1 * shake(1.0) * fight;
-            k.feet = [-1.0, 1.0];
-            k.pole = [v(1.2 + 0.8 * deep, 0.4 + 0.4 * deep, -0.5 - deep); 2];
+            // Feet bound together take no strides.
+            let stride = if feet { 0.2 } else { 1.0 };
+            (k.kneel, k.drop) = (down, 0.4 + 5.6 * down + 0.5 * walks * stride * dist.sin().abs());
+            (k.lean, k.nod, k.back) = (0.14 + 0.02 * breath + 0.05 * walks + 0.05 * fight * hard, 0.2 + 0.15 * walks, if front { 0.0 } else { 1.5 });
+            // Arms that cannot swing: the shoulders do; fighting, the whole trunk wrenches.
+            k.twist = 0.13 * walks * stride * dist.sin() + 0.1 * shake(1.0) * fight * hard;
+            k.feet = if feet { [0.0, 0.0] } else { [-1.0, 1.0] };
+            k.pole = if front { [v(1.0, -1.0, 0.2); 2] } else { [v(1.2 + 0.8 * deep, 0.4 + 0.4 * deep, -0.5 - deep); 2] };
             k
         }
         TYING => {

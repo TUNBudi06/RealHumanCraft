@@ -158,6 +158,9 @@ final class Things {
         }
     };
 
+    /** Cuffs lock the hands and never work loose; only the key opens them, and no blade cuts them (Grapple). */
+    static final Item HANDCUFFS = new Thing(new Item.Properties().stacksTo(4));
+    static final Item HANDCUFF_KEY = new Thing(new Item.Properties().stacksTo(1));
     static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
         @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
@@ -295,6 +298,8 @@ final class Things {
         use.accept("smartwatch", SMART);
         use.accept("uv_flashlight", UvLight.LAMP);
         use.accept("uv_battery", UvLight.BATTERY);
+        use.accept("handcuffs", HANDCUFFS);
+        use.accept("handcuff_key", HANDCUFF_KEY);
     }
 
     static void register(RegisterEvent e) {
@@ -309,7 +314,7 @@ final class Things {
         // Whatever is not named here is medical, so a new item is never missing.
         var furniture = Set.of("operating_table", "sterilizer", "autoclave", "medical_cooler", "wooden_wheelchair", "iron_wheelchair", "stretcher");
         var gear = Set.of("medical_bag", "leather_medical_bag", "paramedic_bag", "watch", "digital_watch", "smartwatch");
-        var tools = Set.of("uv_flashlight", "uv_battery");
+        var tools = Set.of("uv_flashlight", "uv_battery", "handcuffs", "handcuff_key");
         tab(e, "items", null, FORCEPS, name -> !furniture.contains(name) && !gear.contains(name) && !tools.contains(name));
         tab(e, "furniture", "items", OPERATING_TABLE, furniture::contains);
         tab(e, "gear", "furniture", Bags.PARAMEDIC, gear::contains);

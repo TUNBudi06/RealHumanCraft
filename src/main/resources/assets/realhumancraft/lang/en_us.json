@@ -887,5 +887,17 @@
   "realhumancraft.hint.guard_or_dodge": "Guard (with a walking key: dodge)",
   "realhumancraft.hint.wriggle": "Wriggle",
   "realhumancraft.hint.lie_down": "Lie down",
-  "realhumancraft.hint.go_prone": "Go prone"
+  "realhumancraft.hint.go_prone": "Go prone",
+  "item.realhumancraft.handcuffs": "Handcuffs",
+  "item.realhumancraft.handcuff_key": "Handcuff Key",
+  "realhumancraft.rope.locked": "%s is in handcuffs: it takes the key",
+  "realhumancraft.rope.feet_tied": "The feet of %s are tied: carry them",
+  "realhumancraft.rope.tore_free": "%s tore free",
+  "realhumancraft.hint.tie_front": "Tie their hands in front",
+  "realhumancraft.hint.cuff": "Handcuff them",
+  "realhumancraft.hint.cuff_front": "Handcuff them in front",
+  "realhumancraft.hint.tie_feet": "Tie their feet",
+  "realhumancraft.hint.unlock": "Unlock the cuffs",
+  "realhumancraft.hint.cut_rope": "Cut the rope",
+  "realhumancraft.hint.tie_to_post": "Tie them to the post"
 }

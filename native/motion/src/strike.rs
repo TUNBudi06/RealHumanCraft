@@ -1004,6 +1004,21 @@ mod tests {
     }
 
     #[test]
+    fn hands_tied_in_front_are_before_the_belly_and_bound_feet_stand_together() {
+        let tied = |act: f32| {
+            let mut i = input(7, hold::TIED, 30.0);
+            (i[11], i[12]) = (act, 0.0);
+            run(&i)
+        };
+        // Hands: the grip of the right, and the left palm; z is backwards in the model.
+        let (behind, front) = (tied(0.0), tied(1.0));
+        assert!(at(&behind, 41).z > 0.0 && left_hand(&behind).z > 0.0, "tied behind, hands in front");
+        assert!(at(&front, 41).z < -2.0 && left_hand(&front).z < -2.0, "tied in front, hands behind: {:?} {:?}", at(&front, 41), left_hand(&front));
+        let apart = |o: &[f32; STRIKE_OUT]| (at(o, 23) - at(o, 30)).len();
+        assert!(apart(&tied(2.0)) <= apart(&tied(0.0)) + 0.01);
+    }
+
+    #[test]
     fn a_carry_changes_now_and_then_and_never_jumps() {
         for class in [AXE, SPEAR] {
             let mut last: Option<[f32; STRIKE_OUT]> = None;
