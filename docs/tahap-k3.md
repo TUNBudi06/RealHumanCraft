@@ -191,7 +191,7 @@ Per jenis ("led" = hanya jalur dan langkahnya yang Rust):
 - Rust dan vanilla: berjalan memutari tembok (strider melewati lava) untuk tiap jenis; kelelawar terbang; kelinci lari dari serigala; serigala, kucing, beo jinak datang ke pemilik; serigala duduk tetap diam; serigala jauh teleport; serigala membela pemilik; serigala dijinakkan lalu meminta; beo naik ke bahu; ocelot dan rubah memburu ayam; rubah membawa barang temuan; kuda, llama, panda, penyu, katak tergoda makanan; kelinci, serigala, kucing, rubah, kuda, llama, lebah berkembang biak; lebah membawa serbuk sari pulang, mengambil nektar, menyengat saat marah; penyu bertelur di rumah; chicken jockey berjalan.
 - Rust saja: pindah AI di tengah jalan.
 - Susulan irisan 8: piglin memakai emas, piglin kabur dari zombified, unta duduk lalu berdiri, armadillo menggulung, beruang menjaga anaknya.
-- **Belum dites:** kucing tidur di kasur dan hadiah paginya, rubah tidur dan gerakan menerkamnya sendiri (tes berburu memasang targetnya), beo berjoget, menunggang kuda atau strider oleh pemain, karavan dan ludah llama, sifat panda, lidah dan telur katak, anak penyu, kelelawar bergantung, pindah AI di tengah aksi selain jalan, luka, ragdoll, digendong, dan grapple pada jenis baru.
+- **Belum dites:** kucing tidur di kasur dan hadiah paginya, rubah tidur (tes berburu memasang targetnya), beo berjoget, menunggang kuda atau strider oleh pemain, karavan dan ludah llama, sifat panda, lidah dan telur katak, anak penyu, kelelawar bergantung, pindah AI di tengah aksi selain jalan, luka, ragdoll, digendong, dan grapple pada jenis baru.
 
 **Belum diukur:** waktu tick jenis-jenis ini. Adegan film `fight_ai_wolf`, `fight_ai_cat`, `fight_ai_fox`, `fight_ai_horse`, `fight_ai_bee` sudah ditulis, belum dijalankan.
 
@@ -293,16 +293,17 @@ Hewan ternak, beruang kutub, golem salju, dan zombified piglin **belum** dipinda
 
 **Siapa yang memutuskan** (`land.rs` dan `RustAiLand.java`, cara yang sama dengan irisan 13):
 
-- **Rust, rubah:** panik, berkembang biak (anaknya percaya pada pemberi makan), menjauhi pemain, serigala liar, dan beruang kutub, mengintai lalu berjongkok, menggigit, menerjang, berteduh, tidur, ikut induk, memetik beri, mencari barang, duduk mengamati, jalan iseng, dan membela yang dipercaya. Membawa dan memakan barang adalah kode entitinya.
+- **Rust, rubah:** panik, berkembang biak (anaknya percaya pada pemberi makan), menjauhi pemain, serigala liar, dan beruang kutub, mengintai, berjongkok, menerkam, menggigit, menerjang, berteduh, tidur, ikut induk, memetik beri, mencari barang, duduk mengamati, jalan iseng, dan membela yang dipercaya. Membawa dan memakan barang adalah kode entitinya.
 - **Rust, kelinci, kuda, llama:** panik, berkembang biak, tergoda makanan, ikut induk, jalan iseng, kelinci menjauh (kelinci pembunuh menyerang), llama berbaris dalam karavan, meludah, dan membela pedagang keliling.
-- **Tetap goal game, dan sebabnya:** rubah tersungkur dan terkaman (lompatan diatur per tick oleh goalnya), mengambang, naik salju bubuk, menoleh, dan jalan lewat desa (memakai data POI game); kelinci memakan kebun; kuda berdiri iseng dan membanting penunggang (penjinakan); jebakan kuda tengkorak.
+- **Tetap goal game, dan sebabnya:** rubah tersungkur, mengambang, naik salju bubuk, menoleh, dan jalan lewat desa (memakai data POI game); kelinci memakan kebun; kuda berdiri iseng dan membanting penunggang (penjinakan); jebakan kuda tengkorak.
+- **Terkaman rubah:** rubah mengintai sampai 6 blok, berjongkok penuh (15 tick), lalu menerkam mangsa yang berjarak 2 sampai 7 blok. Rust menghitung kecepatan lompatnya dari jarak (puncak 1 sampai 2 blok) dan sedikit mendahului mangsa yang bergerak; di udara tidak bisa diputus, dan menggigit dalam 2 blok. Rubah tidak melompat kecil dari jongkok; kalau mangsa kurang dari 2 blok atau sudah menunggu 40 tick, ia berdiri dan mengejar. Saat mengintai ia hanya menjauhi pemain dalam 6 blok. Rubah `vanilla` tetap memakai terkaman game.
 - `TemptGoal` dan `FoxEatBerriesGoal` disimpan sebagai tangan: Java memanggilnya, Rust yang memutuskan kapan dan berjalan ke sana.
 
 **Beda dari vanilla:** rubah berburu menurut jenisnya (di game hanya rubah yang muncul atau dimuat di dunia yang diberi selera itu, jadi dalam permainan biasa sama); karavan tidak mempercepat saat tertinggal jauh.
 
-**Tes, Rust dan vanilla, baru:** llama meludah balik, llama ikut karavan, rubah memetik beri. Tes lama untuk jenis ini lulus. Tes unit Rust: rubah mengintai dan tidur, llama.
+**Tes, Rust dan vanilla, baru:** llama meludah balik, llama ikut karavan, rubah memetik beri. Tes lama untuk jenis ini lulus. Rust saja: rubah mengintai, menerkam, dan menggigit ayam dengan pemain di belakangnya. Tes unit Rust: rubah mengintai, menerkam (lengkungnya jatuh di mangsa), dan tidur; llama.
 
-**Belum dites di game:** rubah tidur (dunia tes selalu malam), berteduh, membela yang dipercaya, anak rubah, terkaman sampai tersungkur, kelinci pembunuh, llama pedagang membela, llama dan serigala, panik kuda, anak kuda ikut induk, pindah AI di tengah aksi, luka dan ragdoll khusus. Waktu tick tidak diukur.
+**Belum dites di game:** rubah tidur (dunia tes selalu malam), berteduh, membela yang dipercaya, anak rubah, terkaman sampai tersungkur di salju, kelinci pembunuh, llama pedagang membela, llama dan serigala, panik kuda, anak kuda ikut induk, pindah AI di tengah aksi, luka dan ragdoll khusus. Waktu tick tidak diukur.
 
 ## Pembagian kerja
 

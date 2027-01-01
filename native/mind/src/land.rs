@@ -70,6 +70,8 @@ const OWN_BED: u32 = 1 << 22;
 const BED: u32 = 1 << 23;
 const SEAT: u32 = 1 << 24;
 const FIRE: u32 = 1 << 25;
+/// A fox crouched all the way down.
+const PRIMED: u32 = 1 << 26;
 
 /// Whom it may go for: who struck its owner, whom the owner strikes, who struck it, a player it is angry at, prey, a baby
 /// turtle on land and a skeleton.
@@ -98,6 +100,8 @@ const BEG: u32 = 512;
 const CROUCH: u32 = 1024;
 const SLEEP: u32 = 2048;
 const PICK: u32 = 4096;
+/// Off it goes: where to is then the velocity to leave with.
+const SPRING: u32 = 8192;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Doing {
@@ -125,9 +129,11 @@ enum Doing {
     Perch,
     Caravan,
     Spit,
+    Crouch,
+    Spring,
 }
 
-const ALL: [Doing; 24] = [Doing::Nothing, Doing::Panic, Doing::Sit, Doing::Avoid, Doing::Leap, Doing::Melee, Doing::Owner, Doing::Breed, Doing::Stroll, Doing::Tempt, Doing::Relax, Doing::Bed, Doing::Seat, Doing::Pounce, Doing::Tag, Doing::Stalk, Doing::Shelter, Doing::Sleep, Doing::Parent, Doing::Berries, Doing::Search, Doing::Perch, Doing::Caravan, Doing::Spit];
+const ALL: [Doing; 26] = [Doing::Nothing, Doing::Panic, Doing::Sit, Doing::Avoid, Doing::Leap, Doing::Melee, Doing::Owner, Doing::Breed, Doing::Stroll, Doing::Tempt, Doing::Relax, Doing::Bed, Doing::Seat, Doing::Pounce, Doing::Tag, Doing::Stalk, Doing::Shelter, Doing::Sleep, Doing::Parent, Doing::Berries, Doing::Search, Doing::Perch, Doing::Caravan, Doing::Spit, Doing::Crouch, Doing::Spring];
 
 /// A kind's goals, as the game ranks them: the rank, what, and how fast. A running one gives way only to a lower rank.
 fn table(kind: usize) -> &'static [(u8, Doing, f64)] {
@@ -136,8 +142,8 @@ fn table(kind: usize) -> &'static [(u8, Doing, f64)] {
         WOLF => &[(1, Panic, 1.5), (2, Sit, 0.0), (3, Avoid, 1.5), (4, Leap, 0.0), (5, Melee, 1.0), (6, Owner, 1.0), (7, Breed, 1.0), (8, Stroll, 1.0)],
         CAT => &[(1, Panic, 1.5), (2, Sit, 0.0), (3, Relax, 1.1), (4, Tempt, 0.6), (4, Avoid, 0.8), (5, Bed, 1.1), (6, Owner, 1.0), (7, Seat, 0.8), (8, Leap, 0.0), (9, Pounce, 0.8), (10, Breed, 0.8), (11, Stroll, 0.8)],
         OCELOT => &[(3, Tempt, 0.6), (4, Avoid, 0.8), (7, Leap, 0.0), (8, Pounce, 0.8), (9, Breed, 0.8), (10, Stroll, 0.8)],
-        // Faceplanting, the pounce, floating and the village walk are goals of the game's, which go first.
-        FOX => &[(2, Panic, 2.2), (3, Breed, 1.0), (4, Avoid, 1.6), (5, Stalk, 1.5), (6, Shelter, 1.25), (7, Melee, 1.2), (7, Sleep, 0.0), (8, Parent, 1.25), (10, Berries, 1.2), (10, Leap, 0.0), (11, Stroll, 1.0), (11, Search, 1.2), (13, Perch, 0.0)],
+        // Faceplanting, floating and the village walk are goals of the game's, which go first. Nothing breaks off a pounce in the air.
+        FOX => &[(0, Spring, 0.0), (2, Panic, 2.2), (3, Breed, 1.0), (4, Avoid, 1.6), (5, Crouch, 0.0), (5, Stalk, 1.5), (6, Shelter, 1.25), (7, Melee, 1.2), (7, Sleep, 0.0), (8, Parent, 1.25), (10, Berries, 1.2), (10, Leap, 0.0), (11, Stroll, 1.0), (11, Search, 1.2), (13, Perch, 0.0)],
         // Raiding a garden, rearing and bucking a rider are goals of the game's, which go first.
         RABBIT => &[(1, Panic, 2.2), (2, Breed, 0.8), (3, Tempt, 1.0), (4, Avoid, 2.2), (4, Melee, 1.4), (6, Stroll, 0.6)],
         HORSE => &[(1, Panic, 1.2), (2, Breed, 1.0), (3, Tempt, 1.25), (4, Parent, 1.0), (6, Stroll, 0.7)],
@@ -151,6 +157,36 @@ type P = [f64; 3];
 
 fn dist2(a: P, b: P) -> f64 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+}
+
+/// How a fox leaves the ground to come down `off` (blocks east, up, south) from here: its velocity, and the ticks in the air.
+/// In the air the game moves a mob by its velocity, then takes 0.08 off the rise and keeps 0.98 of it, 0.91 of the rest.
+fn arc(off: P) -> (P, u32) {
+    let far = off[0].hypot(off[2]);
+    // One to two blocks high, higher the farther, and over what it lands on.
+    let high = (0.6 + 0.2 * far).clamp(1.0, 2.0).max(off[1] + 0.5);
+    let peak = |mut rise: f64| {
+        let mut y = 0.0;
+        while rise > 0.0 {
+            y += rise;
+            rise = (rise - 0.08) * 0.98;
+        }
+        y
+    };
+    let (mut low, mut top) = (0.0, 2.0);
+    for _ in 0..30 {
+        let mid = (low + top) * 0.5;
+        if peak(mid) < high { low = mid } else { top = mid }
+    }
+    let (mut y, mut rise, mut reach, mut step, mut ticks) = (0.0, top, 0.0, 1.0, 0);
+    while ticks < 60 && (rise > 0.0 || y > off[1]) {
+        y += rise;
+        rise = (rise - 0.08) * 0.98;
+        reach += step;
+        step *= 0.91;
+        ticks += 1;
+    }
+    ([off[0] / reach, top, off[2] / reach], ticks)
 }
 
 /// SplitMix64: the next number below one.
@@ -235,8 +271,11 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         Doing::Sit => has(ORDERED) && has(TAME) && !has(WET) && has(GROUND) && !(from_owner < 144.0 && has(ATTACKED)),
         // A wolf shies only from a llama that is strong enough for it; a tempted cat from nobody.
         Doing::Avoid => has(THREAT) && !has(TAME) && (kind != WOLF || strength >= (roll(seed) * 5.0).floor()),
-        Doing::Leap => has(FOE) && has(GROUND) && (4.0..=16.0).contains(&dist2(at, foe)) && chance(seed, 6.0),
-        Doing::Melee => has(FOE) && !(fox && has(CROUCHED | ASLEEP)),
+        Doing::Leap => has(FOE) && has(GROUND) && !(fox && has(CROUCHED)) && (4.0..=16.0).contains(&dist2(at, foe)) && chance(seed, 6.0),
+        // Getting up from a crouch or a pounce it goes straight in, before its pose is undone.
+        Doing::Melee => has(FOE) && !(fox && (has(ASLEEP) || has(CROUCHED) && !matches!(was, Doing::Crouch | Doing::Spring))),
+        Doing::Crouch => was == Doing::Stalk && has(FOE) && has(STALKABLE) && has(CLEAR) && has(GROUND) && !has(ASLEEP) && (4.0..=36.0).contains(&dist2(at, foe)),
+        Doing::Spring => was == Doing::Crouch && has(FOE) && has(PRIMED) && has(CLEAR) && has(GROUND) && (2.0..=7.0).contains(&(foe[0] - at[0]).hypot(foe[2] - at[2])),
         Doing::Pounce => has(FOE),
         Doing::Owner => has(COMES) && from_owner >= start * start,
         Doing::Breed => has(MATE),
@@ -272,8 +311,12 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         Doing::Bed => has(TAME) && !has(ORDERED) && has(BED) && since < 1200.0,
         Doing::Seat => has(TAME) && !has(ORDERED) && has(SEAT) && since < 1200.0,
         Doing::Tag => has(FRIEND) && (has(GOING) || since < 20.0),
-        // Near its prey with the way blocked, it gives the stalk up and goes in.
-        Doing::Stalk => stalks() && (dist2(at, foe) > 36.0 || has(CLEAR)),
+        // Near its prey it crouches, or with the way blocked goes in.
+        Doing::Stalk => stalks() && dist2(at, foe) > 36.0,
+        // Not beside its prey, and not for ever.
+        Doing::Crouch => has(FOE) && has(STALKABLE) && has(CLEAR) && since < 40.0 && (4.0..=49.0).contains(&dist2(at, foe)),
+        // The takeoff is not seen at once.
+        Doing::Spring => !has(GROUND) || since < 5.0,
         Doing::Shelter => has(GOING),
         Doing::Sleep => sleeps(),
         Doing::Parent => has(BABY) && has(FRIEND) && !has(DEFENDING) && (9.0..=256.0).contains(&dist2(at, friend)),
@@ -399,12 +442,22 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
                 halt = true;
             }
         }
-        Doing::Stalk => {
-            if dist2(at, foe) <= 36.0 {
-                halt = true;
-                deed |= CROUCH;
-            } else {
-                go(foe);
+        Doing::Stalk => go(foe),
+        Doing::Crouch => {
+            halt = true;
+            deed |= CROUCH;
+        }
+        Doing::Spring => {
+            if first {
+                // For a fox the owner's point is how its prey moved last tick: it aims half that far ahead.
+                let off = [foe[0] - at[0], foe[1] - at[1], foe[2] - at[2]];
+                let half = 0.5 * f64::from(arc(off).1);
+                let lead = |v: f64| v.clamp(-0.3, 0.3) * half;
+                to = arc([off[0] + lead(owner[0]), off[1], off[2] + lead(owner[2])]).0;
+                deed |= SPRING;
+            }
+            if has(FOE) && dist2(at, foe) <= 4.0 {
+                deed |= BITE;
             }
         }
         Doing::Shelter => {
@@ -480,7 +533,8 @@ impl Drive {
         }
         let rows = rows.get(..count * LAND_IN)?;
         let out = out.get_mut(..count * LAND_OUT)?;
-        if !rows.iter().all(|f| f.is_finite() && f.abs() < 3.4e7) || rows.chunks_exact(LAND_IN).any(|r| !(r[6] > 0.0 && r[6] <= 8.0 && r[7] > 0.0 && r[7] <= 8.0)) {
+        // The flags are the one number that may be larger than a coordinate.
+        if !rows.iter().enumerate().all(|(i, f)| f.is_finite() && f.abs() < if i % LAND_IN == 8 { 1.4e8 } else { 3.4e7 }) || rows.chunks_exact(LAND_IN).any(|r| !(r[6] > 0.0 && r[6] <= 8.0 && r[7] > 0.0 && r[7] <= 8.0)) {
             return None;
         }
         for (row, out) in rows.chunks_exact(LAND_IN).zip(out.chunks_exact_mut(LAND_OUT)) {
@@ -532,12 +586,38 @@ mod tests {
     }
 
     #[test]
-    fn a_fox_stalks_then_crouches_and_sleeps_under_a_roof() {
-        assert_eq!(does(&ask(FOX, FOE | STALKABLE | GROUND, 8.0, Doing::Nothing, 0.0, 0)).0, Doing::Stalk);
-        assert_eq!(does(&ask(FOX, FOE | STALKABLE | CLEAR | GROUND, 5.0, Doing::Stalk, 5.0, 0)), (Doing::Stalk, CROUCH, 0));
-        assert_ne!(does(&ask(FOX, FOE | STALKABLE | CROUCHED, 5.0, Doing::Stalk, 5.0, 0)).0, Doing::Stalk);
+    fn a_fox_stalks_crouches_pounces_and_sleeps_under_a_roof() {
+        let hunt = FOE | STALKABLE | CLEAR | GROUND;
+        assert_eq!(does(&ask(FOX, hunt, 8.0, Doing::Nothing, 0.0, 0)).0, Doing::Stalk);
+        assert_eq!(does(&ask(FOX, hunt, 5.0, Doing::Stalk, 5.0, 0)), (Doing::Crouch, CROUCH, 0));
+        assert_eq!(does(&ask(FOX, hunt | CROUCHED, 5.0, Doing::Crouch, 10.0, 0)).0, Doing::Crouch);
+        assert_eq!(does(&ask(FOX, hunt | CROUCHED | PRIMED, 5.0, Doing::Crouch, 16.0, 0)), (Doing::Spring, SPRING, 0));
+        // No small hop out of a crouch; beside its prey, or after too long, it gets up and goes in.
+        for i in 0..20 {
+            assert_ne!(does(&ask(FOX, hunt | CROUCHED, 3.0, Doing::Nothing, f64::from(i), 0)).0, Doing::Leap);
+        }
+        assert_eq!(does(&ask(FOX, hunt | CROUCHED, 1.5, Doing::Crouch, 10.0, 0)), (Doing::Melee, BITE, 0));
+        assert_eq!(does(&ask(FOX, hunt | CROUCHED, 5.0, Doing::Crouch, 40.0, 0)), (Doing::Melee, BITE, 0));
+        // In the air nothing breaks it off; on the ground it bites on.
+        assert_eq!(does(&ask(FOX, FOE | HURT, 1.0, Doing::Spring, 8.0, 0)), (Doing::Spring, BITE, 0));
+        assert_eq!(does(&ask(FOX, FOE | GROUND | CROUCHED, 1.0, Doing::Spring, 8.0, 0)).0, Doing::Melee);
         assert_eq!(does(&ask(FOX, SHELTERED | ASLEEP, 1.0, Doing::Sleep, 50.0, 0)), (Doing::Sleep, SLEEP, 0));
         assert_ne!(does(&ask(FOX, SHELTERED | ASLEEP | ALERT, 1.0, Doing::Sleep, 50.0, 0)).0, Doing::Sleep);
+    }
+
+    #[test]
+    fn a_pounce_comes_down_on_its_prey() {
+        for (far, up) in [(2.0, 0.0), (3.5, 0.0), (5.0, 0.0), (7.0, 0.0), (4.0, 1.0), (5.0, -2.0)] {
+            let (v, ticks) = arc([far * 0.6, up, far * 0.8]);
+            let (mut at, mut v, mut high) = ([0.0; 3], v, 0.0f64);
+            for _ in 0..ticks {
+                at = [at[0] + v[0], at[1] + v[1], at[2] + v[2]];
+                v = [v[0] * 0.91, (v[1] - 0.08) * 0.98, v[2] * 0.91];
+                high = high.max(at[1]);
+            }
+            assert!((at[0] - far * 0.6).hypot(at[2] - far * 0.8) < 1.0, "{far} {up}: {at:?}");
+            assert!((at[1] - up).abs() < 1.0 && (0.9..=2.2).contains(&high), "{far} {up}: {at:?}, {high} high");
+        }
     }
 
     #[test]

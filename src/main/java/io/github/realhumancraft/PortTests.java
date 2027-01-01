@@ -77,6 +77,7 @@ public final class PortTests {
             tests.add(one("anocelothuntsachicken" + by, test -> hunts(test, rust, EntityType.OCELOT)));
             tests.add(one("afoxhuntsachicken" + by, test -> hunts(test, rust, EntityType.FOX)));
             tests.add(one("afoxcarrieswhatitfinds" + by, test -> carries(test, rust)));
+            if (rust) tests.add(one("afoxpouncesonachicken" + by, PortTests::pounces));
             tests.add(one("allamaspitsback" + by, test -> spits(test, rust)));
             tests.add(one("allamafollowsthecaravan" + by, test -> caravan(test, rust)));
             tests.add(one("afoxpicksberries" + by, test -> picks(test, rust)));
@@ -537,6 +538,34 @@ public final class PortTests {
             if (done) pass(test, hunter, rust);
             return done;
         }, () -> "apart " + hunter.distanceTo(prey) + ", target " + hunter.getTarget() + ServerTests.where(hunter));
+    }
+
+    /** With an untrusted player eight blocks behind it, a fox still creeps up on its prey, pounces and bites it in the leap. */
+    private static void pounces(GameTestHelper test) {
+        // The trough is drawn out backwards for the player, and left open: a lid is in the way of a pounce.
+        var arena = AiTests.Arena.build(test, (level, from) -> {
+            ServerTests.place(level, from, -10, -1, -2, -2, 2, 2, Blocks.STONE.defaultBlockState());
+            ServerTests.place(level, from, -9, 0, -1, -2, 2, 1, Blocks.AIR.defaultBlockState());
+        });
+        var fox = mob(test, arena, EntityType.FOX, 0, 0, true);
+        var player = AiTests.player(test, arena, -8, 0);
+        var prey = test.spawnWithNoFreeWill(EntityType.CHICKEN, 1, 1, 1);
+        prey.setPos(arena.at(10, 0, 0));
+        prey.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 4));
+        boolean[] crouched = {false};
+        arena.until(test, 1200, tick -> {
+            if (tick % 100 == 3 && fox.getTarget() == null) fox.setTarget(prey);
+            crouched[0] |= fox.isCrouching();
+            if (prey.getLastHurtByMob() != fox) return false;
+            test.assertTrue(crouched[0] && fox.isPouncing(), "bitten without a pounce, crouched " + crouched[0]);
+            AiTests.gone(arena, player);
+            ServerTests.place(arena.level(), arena.from(), -10, -1, -2, -3, 2, 2, Blocks.AIR.defaultBlockState());
+            pass(test, fox, true);
+            return true;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "crouched " + crouched[0] + ", apart " + fox.distanceTo(prey) + ", target " + fox.getTarget() + ServerTests.where(fox);
+        });
     }
 
     private static void carries(GameTestHelper test, boolean rust) {

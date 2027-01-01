@@ -61,11 +61,11 @@ final class RustAiLand {
     /** Must match native/mind/src/land.rs. */
     private static final int IN = 41, OUT = 8;
     private static final int WET = 1, HURT = 2, TAME = 4, ORDERED = 8, IDLE = 16, GOING = 32, GROUND = 64, COMES = 128, ATTACKED = 256,
-            SLEEPS = 512, DAWN = 1024, STARTLED = 2048, CALM = 4096, TOUCHING = 8192, PERCHABLE = 16384, LYING = 32768, GIVEN = 16, FIRE = 1 << 25;
+            SLEEPS = 512, DAWN = 1024, STARTLED = 2048, CALM = 4096, TOUCHING = 8192, PERCHABLE = 16384, LYING = 32768, GIVEN = 16, FIRE = 1 << 25, PRIMED = 1 << 26;
     private static final int OWNERS_FOE = 1, OWNERS_PREY = 2, STRIKER = 4, HATED = 8, PREY = 16, TURTLE = 32, SKELETON = 64;
     private static final int GO = 1, HALT = 2;
-    private static final int LEAP = 1, BITE = 2, TELEPORT = 4, SIT_DOWN = 8, BREED_NOW = 16, CURL = 32, LIE = 64, GIFT = 128, PERCH = 256, BEG = 512, CROUCH = 1024, SLEEP = 2048, PICK = 4096;
-    private static final int SIT = 2, TEMPT = 9, RELAX = 10, BED = 11, SEAT = 12, SLEEPING = 17, PERCHING = 21, CARAVAN = 22;
+    private static final int LEAP = 1, BITE = 2, TELEPORT = 4, SIT_DOWN = 8, BREED_NOW = 16, CURL = 32, LIE = 64, GIFT = 128, PERCH = 256, BEG = 512, CROUCH = 1024, SLEEP = 2048, PICK = 4096, SPRING = 8192;
+    private static final int SIT = 2, TEMPT = 9, RELAX = 10, BED = 11, SEAT = 12, SLEEPING = 17, PERCHING = 21, CARAVAN = 22, CROUCHING = 24, SPRINGING = 25;
 
     static final class Land {
         private int doing;
@@ -100,8 +100,8 @@ final class RustAiLand {
             "FollowOwnerGoal", "BreedGoal", "WaterAvoidingRandomStrollGoal", "BegGoal", "CatRelaxOnOwnerGoal", "CatTemptGoal", "CatAvoidEntityGoal", "CatLieOnBedGoal",
             "CatSitOnBlockGoal", "OcelotAttackGoal", "OcelotTemptGoal", "OcelotAvoidEntityGoal", "ParrotWanderGoal", "LandOnOwnersShoulderGoal", "FollowMobGoal",
             "OwnerHurtByTargetGoal", "OwnerHurtTargetGoal", "HurtByTargetGoal", "NearestAttackableTargetGoal", "NonTameRandomTargetGoal", "ResetUniversalAngerTargetGoal",
-            // A fox's. Its faceplant, pounce, floating and village walk stay the game's.
-            "AvoidEntityGoal", "FoxPanicGoal", "FoxBreedGoal", "StalkPreyGoal", "SeekShelterGoal", "FoxMeleeAttackGoal", "SleepGoal", "FoxFollowParentGoal",
+            // A fox's. Its faceplant, floating and village walk stay the game's.
+            "FoxPounceGoal", "AvoidEntityGoal", "FoxPanicGoal", "FoxBreedGoal", "StalkPreyGoal", "SeekShelterGoal", "FoxMeleeAttackGoal", "SleepGoal", "FoxFollowParentGoal",
             "FoxEatBerriesGoal", "FoxSearchForItemsGoal", "PerchAndSearchGoal", "DefendTrustedTargetGoal",
             // A rabbit's, a horse's and a llama's. Raiding gardens, rearing and bucking stay the game's.
             "PanicGoal", "RabbitPanicGoal", "RabbitAvoidEntityGoal", "TemptGoal", "FollowParentGoal", "LlamaFollowCaravanGoal", "RangedAttackGoal",
@@ -145,6 +145,19 @@ final class RustAiLand {
         if (z instanceof Fox fox) {
             if (was == SLEEPING) fox.setSleeping(false);
             if (was == PERCHING) fox.setSitting(false);
+            if (was == CROUCHING || was == SPRINGING) {
+                fox.setIsCrouching(false);
+                fox.setIsInterested(false);
+            }
+            if (was == SPRINGING) {
+                fox.setIsPouncing(false);
+                // Nose first into snow, as the game's pounce.
+                if (fox.getXRot() > 0 && fox.onGround() && fox.level().getBlockState(fox.blockPosition()).is(Blocks.SNOW)) {
+                    fox.setXRot(60);
+                    fox.setTarget(null);
+                    fox.setFaceplanted(true);
+                }
+            }
         }
         if (was == CARAVAN && z instanceof Llama llama && llama.inCaravan()) llama.leaveCaravan();
         if (was == TEMPT && land.tempt != null && land.tempt.isRunning()) land.tempt.stop();
@@ -350,7 +363,7 @@ final class RustAiLand {
         var head = BlockPos.containing(fox.getX(), fox.getBoundingBox().maxY, fox.getZ());
         int flags = flag(fox.isDefending(), COMES) | flag(fox.isBaby(), DAWN) | flag(fox.isCrouching() || fox.isInterested(), STARTLED)
                 | flag(fox.isSleeping(), LYING) | flag(target instanceof Chicken || target instanceof Rabbit, TOUCHING)
-                | flag(target != null && Fox.isPathClear(fox, target), PERCHABLE)
+                | flag(target != null && Fox.isPathClear(fox, target), PERCHABLE) | flag(fox.isFullyCrouched(), PRIMED)
                 | flag(level.isDay() && !level.isThundering() && !fox.isInPowderSnow && !level.canSeeSky(head) && fox.getWalkTargetValue(head) >= 0, ATTACKED)
                 // As the fox's own alertable(): whoever is near that it sleeps or rests not beside.
                 | flag(!level.getNearbyEntities(LivingEntity.class, TargetingConditions.forCombat().range(12).ignoreLineOfSight().selector(e -> !(e instanceof Fox)
@@ -358,8 +371,12 @@ final class RustAiLand {
                                 || (e instanceof TamableAnimal t ? !t.isTame() : !(e instanceof Player p && (p.isSpectator() || p.isCreative()))
                                         && !fox.trusts(e.getUUID()) && !e.isSleeping() && !e.isDiscrete()))),
                         fox, fox.getBoundingBox().inflate(12, 6, 12)).isEmpty(), SLEEPS);
+        // How its prey moved last tick, for the pounce to aim ahead; no owner, so no flag for it.
+        if (target != null) point(row, 0, new Vec3(target.getX() - target.xo, 0, target.getZ() - target.zo));
         if (!fox.isDefending()) {
-            LivingEntity shy = nearest(fox, Player.class, 16, true, e -> !e.isDiscrete() && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(e) && !fox.trusts(e.getUUID()));
+            // On a hunt it only minds who comes close: fleeing from 16 blocks off, it never got to creep up on its prey.
+            boolean hunts = target instanceof Chicken || target instanceof Rabbit;
+            LivingEntity shy = nearest(fox, Player.class, hunts ? 6 : 16, true, e -> !e.isDiscrete() && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(e) && !fox.trusts(e.getUUID()));
             if (shy == null) shy = nearest(fox, Wolf.class, 8, true, e -> !((Wolf) e).isTame());
             if (shy == null) shy = nearest(fox, net.minecraft.world.entity.animal.PolarBear.class, 8, true, e -> true);
             if (shy != null) flags |= point(row, 2, shy.position());
@@ -568,7 +585,7 @@ final class RustAiLand {
         } else if (target != null && (deed & BITE) != 0) {
             z.getLookControl().setLookAt(target, 30, 30);
             // The pounce of a cat already knows it is near enough; the others' bite is the melee goal's.
-            if (now >= land.attacks && (z instanceof Cat || z instanceof Ocelot || z.isWithinMeleeAttackRange(target) && z.getSensing().hasLineOfSight(target))) {
+            if (now >= land.attacks && (z instanceof Cat || z instanceof Ocelot || doing == SPRINGING || z.isWithinMeleeAttackRange(target) && z.getSensing().hasLineOfSight(target))) {
                 land.attacks = now + 20;
                 z.swing(InteractionHand.MAIN_HAND);
                 z.doHurtTarget(target);
@@ -591,6 +608,7 @@ final class RustAiLand {
                 fox.setIsCrouching(true);
             }
             if ((deed & CROUCH) != 0 && target != null) z.getLookControl().setLookAt(target, 60, 30);
+            if (doing == SPRINGING) spring(fox, target, (deed & SPRING) != 0 ? to : null);
             if ((deed & SIT_DOWN) != 0) {
                 fox.setSitting(true);
                 // It looks somewhere else every so often.
@@ -630,6 +648,24 @@ final class RustAiLand {
             if ((deed & GIFT) != 0) gift(cat);
         }
         if ((deed & PERCH) != 0 && z instanceof Parrot parrot && owner instanceof ServerPlayer p) parrot.setEntityOnShoulder(p);
+    }
+
+    /** The game's pounce, but with the velocity Rust worked out: {@code off} at takeoff, null after. */
+    private static void spring(Fox fox, LivingEntity target, Vec3 off) {
+        if (target != null) fox.getLookControl().setLookAt(target, 60, 30);
+        if (off != null) {
+            fox.setIsPouncing(true);
+            fox.setIsInterested(false);
+            fox.getNavigation().stop();
+            fox.setDeltaMovement(off);
+            // Or the ground's friction takes half the speed in the first tick, and it falls short.
+            fox.setOnGround(false);
+            fox.hasImpulse = true;
+        }
+        if (fox.isFaceplanted()) return;
+        var v = fox.getDeltaMovement();
+        if (v.y * v.y < 0.03) fox.setXRot(Mth.rotLerp(0.2F, fox.getXRot(), 0));
+        else fox.setXRot((float) (Math.signum(-v.y) * Math.acos(v.horizontalDistance() / v.length()) * 180 / Math.PI));
     }
 
     /** As FoxBreedGoal's: the kit trusts whoever fed its parents. */
