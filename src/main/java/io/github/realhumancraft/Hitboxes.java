@@ -11,6 +11,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TieredItem;
+import net.minecraft.world.item.Tiers;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -19,7 +23,7 @@ import org.joml.Vector3f;
 /** A box for every region of a body, where it is right now. This tells Rust how the body stands; Rust does the rest. */
 public final class Hitboxes {
     /** Must match hit.rs. */
-    static final int HEADER = 22, RESULT = 16;
+    static final int HEADER = 28, RESULT = 17;
     /** Postures in native/wounds/src/stance.rs. */
     private static final int UPRIGHT = 0, PRONE = 1, SUPINE = 2, CROUCHED = 3, SEATED = 4, LIMP = 5, BED = 6, KNEELING = 7, SAT = 8;
 
@@ -78,6 +82,41 @@ public final class Hitboxes {
         return near > far ? -1 : near;
     }
 
+    /**
+     * What the edge that struck is, as native/wounds/src/blade.rs reads it: the kind of blade (0 not known, 1 knife, 2
+     * sword, 3 axe, 4 spear), what it is made of (1 wood, 2 stone, 3 iron, 4 gold, 5 diamond, 6 netherite, 0 anything
+     * else) and how worn it is, 0 to 1.
+     */
+    private static void blade(ItemStack weapon, FloatArrayList to) {
+        if (weapon == null || weapon.isEmpty()) {
+            to.addAll(FloatArrayList.of(0, 0, 0));
+            return;
+        }
+        int kind = switch (Fighting.Arm.of(weapon)) {
+            case KNIFE -> 1;
+            case SWORD, GREAT -> 2;
+            case AXE -> 3;
+            case SPEAR -> 4;
+            default -> 0;
+        };
+        int made = weapon.getItem() instanceof TieredItem t && t.getTier() instanceof Tiers tier ? switch (tier) {
+            case WOOD -> 1;
+            case STONE -> 2;
+            case IRON -> 3;
+            case GOLD -> 4;
+            case DIAMOND -> 5;
+            case NETHERITE -> 6;
+        } : 0;
+        float worn = weapon.isDamageableItem() ? (float) weapon.getDamageValue() / weapon.getMaxDamage() : 0;
+        to.addAll(FloatArrayList.of(kind, made, worn));
+    }
+
+    /** The place that ends this body at once: 1 the core of a slime or a magma cube, 2 the heart of a warden, 0 none. */
+    private static int weak(LivingEntity body) {
+        if (Bodies.of(body) == Bodies.Kind.SLIME) return 1;
+        return body instanceof Warden ? 2 : 0;
+    }
+
     /** Everything about a blow but the state of the body, as hit() in native/wounds/src/hit.rs reads it. */
     static FloatArrayList describe(LivingEntity body, Anatomy anatomy, Injuries.Blow blow, float seed, boolean armor) {
         // As it stands, however small Minecraft makes it now: the poses are Rust's.
@@ -95,6 +134,8 @@ public final class Hitboxes {
                 seed, blow.aimed() == null ? -1 : anatomy.regions().indexOf(blow.aimed()), (float) from.x, (float) from.y, (float) from.z,
                 (float) way.x, (float) way.y, (float) way.z, anatomy.regions().size(), anatomy.organs(), walked, pace,
                 Mth.wrapDegrees(body.getYHeadRot() - body.yBodyRot), body.getXRot(), body instanceof Zombie || body instanceof AbstractSkeleton s && s.isAggressive() ? 1 : 0, ServerConfig.CUT_PLACES.get() ? 1 : 0, blow.deep());
+        blade(Injuries.weapon, input);
+        input.addAll(FloatArrayList.of(weak(body), anatomy.heart()));
         input.addElements(input.size(), anatomy.shape());
         if (armor) Armor.shells(body, anatomy, input);
         else input.addElements(input.size(), new float[anatomy.regions().size() * Armor.SHELL]);

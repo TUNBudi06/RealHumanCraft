@@ -3,6 +3,7 @@
 use rhc_core::math::V3;
 use rhc_core::wound::*;
 
+use crate::blade::joint;
 use crate::hit::Body;
 use crate::kinds::*;
 
@@ -45,6 +46,13 @@ const EAR_OUT: f32 = 0.1;
 const EAR_HIGH: std::ops::Range<f32> = 0.25..0.7;
 /// Under this share of a head a blade finds the neck.
 const JAW: f32 = 0.2;
+/// Muscle and bone of a grown thigh; thicker limbs take more, thinner ones less.
+const THICK: f32 = 11.0;
+/// How much easier a blade parts a joint than the middle of a bone.
+const AT_JOINT: f32 = 2.0;
+/// Bone (or, without bone, muscle) cut this far through, a smaller blow finishes it; the share of a whole cut it then needs.
+const CUT_THROUGH: f32 = 0.85;
+const FINISHES: f32 = 0.35;
 
 impl Body<'_> {
     /// Everything that goes when `r` does, itself first.
@@ -96,6 +104,7 @@ impl Body<'_> {
     pub(crate) fn take_off(&mut self, kind: usize, r: usize, spot: V3, energy: f32, was_broken: bool) {
         let comes = self.regions[r].comes;
         let own: [f32; CHANNELS] = self.state[r * CHANNELS..][..CHANNELS].try_into().expect("one region");
+        let original = r;
         let (r, at) = self.place(r, 1.0 - spot.y);
         let limb = matches!(comes, Comes::Limb | Comes::Hand);
         // Nothing but the joint holds a bare bone, so once broken the next blow takes it off.
@@ -108,6 +117,9 @@ impl Body<'_> {
         let sharp = kind == CUT;
         if (sharp || kind == BITES) && energy >= DIGITS_OFF && self.small_parts(comes, r, spot, energy) {
             return;
+        }
+        if sharp && self.blade.known() && self.parts(original, 1.0 - spot.y, &own, energy) {
+            return self.sever(r, CLEAN, at);
         }
         if comes == Comes::Head {
             if sharp && spot.y < JAW && energy >= BEHEADS {
@@ -128,6 +140,25 @@ impl Body<'_> {
             let own = &mut self.state[r * CHANNELS..][..CHANNELS];
             (own[HANG], own[AT], own[BLEED]) = (1.0, at.max(0.05), own[BLEED].max(0.8));
         }
+    }
+
+    /// Whether a known blade takes a limb or the neck off here: in one stroke when it lands on a joint with enough behind
+    /// it, or once earlier strokes have cut most of the way through. A keen, heavy, square edge needs less; a thick
+    /// limb needs more. `own` is the region after this blow.
+    fn parts(&self, r: usize, from_top: f32, own: &[f32; CHANNELS], energy: f32) -> bool {
+        let region = &self.regions[r];
+        let lower = self.regions.iter().any(|other| other.beyond == Some(r));
+        let (joints, needs): (&[f32], f32) = match region.comes {
+            Comes::Limb | Comes::Hand if region.beyond.is_some() => (&[0.0, 1.0], CUTS_OFF),
+            Comes::Limb | Comes::Hand if lower => (&[0.0, 0.8], CUTS_OFF),
+            Comes::Limb | Comes::Hand => (&[0.0, 0.5, 0.85], CUTS_OFF),
+            Comes::Neck => (&[0.5], BEHEADS),
+            _ => return false,
+        };
+        let thick = ((region.layers[1] + region.layers[2]) / THICK).clamp(0.4, 2.5);
+        let cuts = energy * self.blade.bite(self.deep) * (1.0 + AT_JOINT * joint(from_top, joints)) / thick;
+        let through = if region.layers[2] > 0.0 { own[BONE].min(own[MUSCLE]) } else { own[MUSCLE] };
+        cuts >= needs || through >= CUT_THROUGH && cuts >= needs * FINISHES
     }
 
     /// Fingers, toes and ears. False if the blow was somewhere else.
@@ -182,10 +213,16 @@ mod tests {
 
     /// A blow from the front at a height, or on a region wherever it is.
     fn blow(kind: usize, damage: f32, aimed: i32, high: f32, state: &[f32]) -> Vec<f32> {
+        with(kind, damage, aimed, high, state, [0.0, 0.0, 0.0, 0.0, -1.0])
+    }
+
+    /// The same with a known blade: kind, material and wear, then the place that kills and its organ.
+    fn with(kind: usize, damage: f32, aimed: i32, high: f32, state: &[f32], blade: [f32; 5]) -> Vec<f32> {
         let from = if aimed < 0 { [0.12, high, 5.0] } else { [f32::NAN, 0.0, 0.0] };
         let mut input = vec![kind as f32, damage, 0.0, 0.0, 0.6, 1.8, 7.0, aimed as f32];
         input.extend(from);
         input.extend([0.0, 0.0, if aimed < 0 { -1.0 } else { 0.0 }, 5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        input.extend(blade);
         input.extend(REGIONS.concat());
         input.extend([0.0; 25]);
         input.extend(state);
@@ -246,6 +283,37 @@ mod tests {
         assert_eq!((of(&hangs, SHIN, HANG), of(&hangs, SHIN, LOST), of(&hangs, SHIN, AT)), (1.0, 0.0, 0.42));
         let off = blow(0, 3.0, -1, 0.3, &hangs);
         assert_eq!((of(&off, SHIN, LOST), of(&off, SHIN, BITE), of(&off, SHIN, AT)), (1.0, 1.0, 0.42));
+    }
+
+    #[test]
+    fn a_knife_on_the_knee_takes_the_shin_off_in_one_stroke_but_not_in_the_middle() {
+        let knife = [1.0, 3.0, 0.0, 0.0, -1.0];
+        let shin = |s: &[f32]| of(s, SHIN, LOST) > 0.0 && of(s, THIGH, LOST) == 0.0;
+        // The knee, the top of the shin, is 0.36 blocks up, the hip 0.72.
+        assert!(shin(&with(CUT, 10.0, -1, 0.355, &WHOLE_BODY, knife)), "on the knee");
+        assert!(!shin(&with(CUT, 10.0, -1, 0.18, &WHOLE_BODY, knife)), "through the middle of the bone in one stroke");
+        assert!(of(&with(CUT, 10.0, -1, 0.715, &WHOLE_BODY, knife), THIGH, LOST) > 0.0, "on the hip");
+        assert!(!shin(&blow(CUT, 10.0, -1, 0.355, &WHOLE_BODY)), "a blade nobody knows goes on as before");
+        assert!(!shin(&with(CUT, 3.0, -1, 0.355, &WHOLE_BODY, knife)), "too little behind it");
+        // A worn wooden one needs more than a new netherite one.
+        let wood = [2.0, 1.0, 1.0, 0.0, -1.0];
+        let netherite = [2.0, 6.0, 0.0, 0.0, -1.0];
+        assert!(!shin(&with(CUT, 7.0, -1, 0.355, &WHOLE_BODY, wood)) && shin(&with(CUT, 7.0, -1, 0.355, &WHOLE_BODY, netherite)));
+    }
+
+    #[test]
+    fn stroke_after_stroke_a_limb_comes_off_in_the_end() {
+        // An iron sword through the middle of the thigh: never at once, but cut after cut.
+        let sword = [2.0, 3.0, 0.0, 0.0, -1.0];
+        assert_eq!(of(&with(CUT, 8.0, -1, 0.54, &WHOLE_BODY, sword), THIGH, LOST), 0.0);
+        let mut state = WHOLE_BODY.to_vec();
+        let mut strokes = 0;
+        while of(&state, THIGH, LOST) == 0.0 && strokes < 40 {
+            state = with(CUT, 8.0, -1, 0.54, &state, sword);
+            strokes += 1;
+        }
+        assert!((2..40).contains(&strokes), "{strokes}");
+        assert!(of(&state, THIGH, BLEED) > 0.0);
     }
 
     #[test]

@@ -36,6 +36,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -78,7 +79,11 @@ final class Injuries {
      * @param letIn      share of the blow that armour let through
      * @param place      where it went in, seen from the entity in the world
      */
-    record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit, float letIn, Vec3 place) {}
+    /** @param killed the blow went into the one place that ends this body at once, see native/wounds/src/blade.rs */
+    record Result(String region, String part, boolean through, Vec3 entry, Vec3 way, String exitRegion, Vec3 exit, float letIn, Vec3 place, boolean killed) {}
+
+    /** What the blow that is landing was struck with, for Rust to know its edge; null when not known. */
+    static ItemStack weapon;
 
     /** Tells clients to play a player's reaction, at {@code pace} times its usual speed: nobody ever moves the same way twice. */
     record Reaction(int entity, String animation, float pace, float from, float strength) implements CustomPacketPayload {
@@ -165,14 +170,19 @@ final class Injuries {
             if (kind == Kind.BITE && Undead.biting != null) blow = new Blow(kind, blow.damage, Undead.bitePlace(victim), blow.origin, blow.direction, null, false);
             boolean ours = Armor.ours(victim, source);
             float dealt = amount, kept = absorbed, before = e.getNewDamage();
+            var with = met != null ? met.attacker() instanceof LivingEntity a ? a.getMainHandItem() : null : source.getWeaponItem();
+            weapon = with;
             float left = struck(victim, source, blow, ours, met, dealt, kept, before);
+            weapon = null;
             if (Float.isNaN(left)) {
                 // Nothing reaches the body or its health until Rust has said where this went.
                 e.setNewDamage(body ? absorbed : before);
                 var later = blow;
                 OWED.add(() -> {
                     if (gone(victim)) return true;
+                    weapon = with;
                     float end = struck(victim, source, later, ours, met, dealt, kept, before);
+                    weapon = null;
                     if (Float.isNaN(end)) return false;
                     if (body && end >= Health.LETHAL) Health.end(victim, source);
                     return true;
@@ -212,6 +222,8 @@ final class Injuries {
         if (result != null && !body) left = amount;
         // Nobody lives on in two halves.
         if (result != null && Pieces.ruined(of(victim)) && !headless) return Health.LETHAL;
+        // Through the core of a slime, or a netherite sword in the heart of a warden.
+        if (result != null && result.killed()) return Health.LETHAL;
         if (body) left = settle(victim, harm / victim.getMaxHealth()) ? Health.LETHAL : absorbed;
         if (result != null && (body ? left < Health.LETHAL : left < victim.getHealth())) Tumbles.afterHit(victim, source, blow, result);
         return left;
@@ -373,7 +385,7 @@ final class Injuries {
         }
         int region = (int) out.getFloat(0), exit = (int) out.getFloat(8 * 4);
         var result = new Result(anatomy.regions().get(region), anatomy.parts().get(region), out.getFloat(4) != 0,
-                vec(2), vec(5), exit < 0 ? null : anatomy.regions().get(exit), vec(9), out.getFloat(12 * 4), vec(13));
+                vec(2), vec(5), exit < 0 ? null : anatomy.regions().get(exit), vec(9), out.getFloat(12 * 4), vec(13), out.getFloat(16 * 4) > 0);
         micros += ((System.nanoTime() - start) / 1000.0 - micros) * (micros == 0 ? 1 : 0.2);
         // A hard blow or fall cracks a cast where it lands, and a second one breaks it off.
         if (blow.damage * 20 / victim.getMaxHealth() >= HARD_FALL && blow.kind != Kind.BURN) {

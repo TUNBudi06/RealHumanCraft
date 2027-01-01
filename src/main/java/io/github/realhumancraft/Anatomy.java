@@ -160,6 +160,13 @@ record Anatomy(List<String> regions, List<String> parts, float[] shape, float[] 
         return roles.length / 2;
     }
 
+    /** The number of the heart (or a slime's core) among the organs, -1 without one. */
+    int heart() {
+        int heart = ROLE_NUMBERS[ROLES.indexOf("heart")];
+        for (int i = 0; i < organs(); i++) if ((int) roles[2 * i] == heart) return i;
+        return -1;
+    }
+
     /** The names of the organs and arteries in a region. */
     List<String> organsIn(String region) {
         int at = regions.indexOf(region), first = regions.size() * CHANNELS.size();
