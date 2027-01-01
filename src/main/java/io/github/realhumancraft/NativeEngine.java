@@ -204,6 +204,8 @@ final class NativeEngine {
 
     static native int aiSea(java.nio.ByteBuffer in, int used, java.nio.ByteBuffer out, int room);
 
+    static native int aiBoss(java.nio.ByteBuffer in, int used, java.nio.ByteBuffer out, int room);
+
     static native int aiSection(int level, int x, int y, int z, java.nio.ByteBuffer blocks);
 
     static native int aiBlock(int level, int x, int y, int z, int blockClass);

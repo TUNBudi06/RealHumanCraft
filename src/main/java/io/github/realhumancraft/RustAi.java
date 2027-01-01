@@ -104,7 +104,7 @@ public final class RustAi {
     private static final double NEAR = 32, MIDDLE = 64;
     private static final int LOOKS = 10, HITS = 20, BREAKING = 240, FORGETS = 100;
 
-    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER, PILLAGER, VINDICATOR, WITCH, ENDERMAN, GOLEM, DROWNED, PHANTOM, BLAZE, GHAST, VEX, SLIME, SILVERFISH, ENDERMITE, EVOKER, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, PIGLIN, ZOMBIFIED, SNOWMAN, BEAR, GRAZER, PATHS, SEA, FARM }
+    enum Family { ZOMBIE, SKELETON, CREEPER, SPIDER, PILLAGER, VINDICATOR, WITCH, ENDERMAN, GOLEM, DROWNED, PHANTOM, BLAZE, GHAST, VEX, SLIME, SILVERFISH, ENDERMITE, EVOKER, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, PIGLIN, ZOMBIFIED, SNOWMAN, BEAR, GRAZER, PATHS, SEA, FARM, WITHER }
 
     static final class Brain {
         final List<WrappedGoal> goals = new ArrayList<>(), targets = new ArrayList<>();
@@ -142,6 +142,14 @@ public final class RustAi {
         boolean paths, told;
         /** A water mob's; see RustAiSea. Its walks are led as those of the paths-only. */
         RustAiSea.Sea sea;
+        /** The wither's; see RustAiWither. Led like a water mob. */
+        RustAiWither.Wither wither;
+
+        /** Its goals or behaviours set its walks, and Rust only leads them. */
+        boolean led() {
+            return paths || sea != null || wither != null;
+        }
+
         /** A farm animal's; see RustAiFarm. */
         RustAiFarm.Farm farm;
         /** Its target at the last decision. */
@@ -185,7 +193,8 @@ public final class RustAi {
 
     /** Whether a kind has its behaviour written in Rust at all. */
     static boolean written(EntityType<?> kind) {
-        return family(kind) != null;
+        // The dragon has no goals and no brain here; its ways are asked of Rust straight (mixin/DragonPathMixin).
+        return family(kind) != null || kind == EntityType.ENDER_DRAGON;
     }
 
     static Family family(EntityType<?> kind) {
@@ -220,6 +229,7 @@ public final class RustAi {
         // Brain animals that walk; see RustAiHands.
         if (kind == EntityType.GOAT || kind == EntityType.CAMEL || kind == EntityType.ARMADILLO || kind == EntityType.SNIFFER || kind == EntityType.ALLAY) return Family.GRAZER;
         if (RustAiSea.is(kind)) return Family.SEA;
+        if (kind == EntityType.WITHER) return Family.WITHER;
         // Their goals and behaviours stay the game's; only their paths and steps are Rust's (mixin/NavigationMixin).
         if (WALKERS.contains(kind)) return Family.PATHS;
         if (kind == EntityType.COW || kind == EntityType.MOOSHROOM || kind == EntityType.PIG || kind == EntityType.SHEEP || kind == EntityType.CHICKEN) return Family.FARM;
@@ -240,7 +250,7 @@ public final class RustAi {
     public static boolean leads(Mob z) {
         if (z.level().isClientSide) return false;
         var brain = BRAINS.get(z);
-        return brain != null && (brain.paths || brain.sea != null) && !restrained(z);
+        return brain != null && (brain.led()) && !restrained(z);
     }
 
     /** Heads a led mob for Rust's next step towards where its path ends; false when the walk is over. */
@@ -323,6 +333,7 @@ public final class RustAi {
             } else if (brain == null) {
                 if (walksOnly(z) || family(z.getType()) == Family.SEA || RustAiBrutes.is(z) || RustAiHands.is(z) || z.goalSelector.getAvailableGoals().stream().anyMatch(g -> !Clever.ours(g.getGoal()))) adopt(z);
             } else if (brain.sea != null) RustAiSea.strip(z, brain);
+            else if (brain.wither != null) RustAiWither.strip(z, brain);
             else if (!brain.paths) strip(z, brain);
             return false;
         });
@@ -342,6 +353,12 @@ public final class RustAi {
             brain.sea = new RustAiSea.Sea();
             BRAINS.put(z, brain);
             RustAiSea.strip(z, brain);
+            ((Led) z.getNavigation()).rhc$again();
+            return;
+        }
+        if (family(z.getType()) == Family.WITHER) {
+            BRAINS.put(z, brain);
+            RustAiWither.adopt(z, brain);
             ((Led) z.getNavigation()).rhc$again();
             return;
         }
@@ -379,6 +396,13 @@ public final class RustAi {
         }
         if (brain.sea != null) {
             RustAiSea.stop(z, brain);
+            brain.goals.forEach(g -> z.goalSelector.addGoal(g.getPriority(), g.getGoal()));
+            brain.targets.forEach(g -> z.targetSelector.addGoal(g.getPriority(), g.getGoal()));
+            ((Led) z.getNavigation()).rhc$again();
+            return;
+        }
+        if (brain.wither != null) {
+            RustAiWither.stop(z);
             brain.goals.forEach(g -> z.goalSelector.addGoal(g.getPriority(), g.getGoal()));
             brain.targets.forEach(g -> z.targetSelector.addGoal(g.getPriority(), g.getGoal()));
             ((Led) z.getNavigation()).rhc$again();
@@ -429,7 +453,7 @@ public final class RustAi {
     /** Sent there unless it has someone to chase; false if it is not Rust's to send. */
     static boolean go(Entity mob, Vec3 to) {
         var brain = BRAINS.get(mob);
-        if (brain == null || brain.paths || brain.sea != null) return false;
+        if (brain == null || brain.led()) return false;
         order(brain, to, mob.level().getGameTime() + 200);
         return true;
     }
@@ -443,7 +467,7 @@ public final class RustAi {
     /** Runs off and looks for nobody for a while; false if it is not Rust's. */
     static boolean flee(Mob mob, Vec3 to) {
         var brain = BRAINS.get(mob);
-        if (brain == null || brain.paths || brain.sea != null) return false;
+        if (brain == null || brain.led()) return false;
         brain.flees = mob.level().getGameTime() + 100;
         order(brain, to, brain.flees);
         return true;
@@ -480,7 +504,7 @@ public final class RustAi {
                 // Decided here, in Java; Rust only hears of one that walks, so that an idle one costs next to nothing.
                 if (turn && !restrained(z)) RustAiFarm.think((net.minecraft.world.entity.animal.Animal) z, brain, now);
                 if (brain.farm.to != null ? turn || !brain.farm.told : brain.farm.told) due.add(new Due(z, brain, far));
-            } else if (brain.paths || brain.sea != null) {
+            } else if (brain.led()) {
                 if (brain.sea != null && (turn || brain.asked == 0) && !restrained(z)) {
                     swimmers.add(z);
                     see((ServerLevel) z.level(), z.position().add(-10, 0, -10), z.position().add(10, 0, 10), budget);
@@ -534,7 +558,7 @@ public final class RustAi {
                     // Piglins open them; see act().
                     || z instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin;
             f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
-                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z instanceof SnowGolem || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast || z instanceof net.minecraft.world.entity.animal.allay.Allay || z instanceof net.minecraft.world.entity.animal.Parrot || z instanceof net.minecraft.world.entity.animal.Bee ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned || z instanceof net.minecraft.world.entity.animal.Turtle || z instanceof net.minecraft.world.entity.animal.frog.Frog ? DIVES : 0) | (z instanceof net.minecraft.world.entity.monster.Strider ? LAVAWALKS : 0) | (d.brain.sea != null ? DIVES | WATERONLY | SWIMS : 0) | (z instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ? DIVES : 0) | (d.brain.farm != null || d.brain.paths || z instanceof PolarBear || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0))
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z instanceof SnowGolem || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast || z instanceof net.minecraft.world.entity.animal.allay.Allay || z instanceof net.minecraft.world.entity.animal.Parrot || z instanceof net.minecraft.world.entity.animal.Bee || z instanceof net.minecraft.world.entity.boss.wither.WitherBoss ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned || z instanceof net.minecraft.world.entity.animal.Turtle || z instanceof net.minecraft.world.entity.animal.frog.Frog ? DIVES : 0) | (z instanceof net.minecraft.world.entity.monster.Strider ? LAVAWALKS : 0) | (d.brain.sea != null ? DIVES | WATERONLY | SWIMS : 0) | (z instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ? DIVES : 0) | (d.brain.farm != null || d.brain.paths || z instanceof PolarBear || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0))
                     .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
         }
         int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
@@ -685,7 +709,7 @@ public final class RustAi {
     private static Vec3 decide(Mob z, Brain brain, long now) {
         if (restrained(z)) return null;
         if (brain.farm != null) return brain.farm.to;
-        if (brain.paths || brain.sea != null) return destination(z, brain, now);
+        if (brain.led()) return destination(z, brain, now);
         var level = (ServerLevel) z.level();
         if (RustAiBrutes.is(z)) return RustAiBrutes.decide(level, z, brain, now);
         if (RustAiHands.is(z)) return RustAiHands.goal(z, brain, now);
@@ -917,7 +941,7 @@ public final class RustAi {
 
     private static void act(Mob z, Brain brain, long now) {
         // A led mob's own navigation moves it.
-        if (brain.paths || brain.sea != null) return;
+        if (brain.led()) return;
         var level = (ServerLevel) z.level();
         if (brain.state != AT_DOOR && brain.door != null) {
             level.destroyBlockProgress(z.getId(), brain.door, -1);

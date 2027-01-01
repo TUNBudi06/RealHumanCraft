@@ -435,6 +435,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiSea(
     })
 }
 
+/// One question about a wither or the dragon: rhc_mind::boss. Returns the numbers written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiBoss(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Mind, || {
+        let input = doubles(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::boss(input, doubles_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// The block classes of one chunk section, 4096 bytes.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_aiSection(

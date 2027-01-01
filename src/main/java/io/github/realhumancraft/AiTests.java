@@ -1948,7 +1948,9 @@ public final class AiTests {
                 sum[1] += ai;
                 worst[1] = Math.max(worst[1], ai);
             }
-            last[0] = now;
+            // A real server waits between ticks and its workers use that; the test server does not. The wait is not measured.
+            java.util.concurrent.locks.LockSupport.parkNanos(20_000_000);
+            last[0] = System.nanoTime();
             if (t < 300) return;
             RealHumanCraft.LOG.info(String.format("BENCH %s: tick mean %.1f ms worst %.1f ms; RustAi.tick mean %.2f worst %.2f ms; on Rust %d",
                     name, sum[0] / 200, worst[0], sum[1] / 200, worst[1], RustAi.BRAINS.size()));

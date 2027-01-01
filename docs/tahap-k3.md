@@ -75,7 +75,8 @@ Keputusan 1 Januari 2027: setiap jenis yang sudah dipindah **menyala sebagai baw
 |---|---|
 | Bawaan Rust | zombie, husk, zombie villager, drowned, skeleton, stray, bogged, wither skeleton, creeper, spider, cave spider, pillager, vindicator, evoker, ravager, vex, witch, iron golem, snow golem, enderman, endermite, silverfish, slime, magma cube, phantom, blaze, ghast, shulker, breeze, warden, zoglin, hoglin, piglin, piglin brute, zombified piglin, polar bear, sapi, mooshroom, babi, domba, ayam, kambing, unta, armadillo, sniffer, allay; sejak irisan 9 (hanya jalannya) kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey; dan kelelawar |
 | Bawaan Rust sejak irisan 10 | cod, salmon, pufferfish, tropical fish, kecebong, cumi, glow squid, lumba-lumba, guardian, elder guardian, axolotl (hanya jalannya) |
-| Masih vanilla, irisan lain | ender dragon, wither; villager dan pedagang keliling (tahap 8) |
+| Bawaan Rust sejak irisan 11 | wither; ender dragon (hanya rute keliling titiknya) |
+| Masih vanilla, irisan lain | villager dan pedagang keliling (tahap 8) |
 | Tidak dikerjakan | giant dan illusioner (tidak muncul di permainan biasa) |
 
 Katak sempat dibatalkan di irisan 8 (move control-nya hanya bergerak selagi navigasi game berjalan); irisan 9 menyelesaikannya dengan mengganti isi navigasi itu.
@@ -104,6 +105,8 @@ Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (
 | lumba-lumba | **Rust**: berenang iseng, menggigit balik, menjauhi guardian. Memilih lawan, bernapas, mencari air, harta karun, Dolphin's Grace, lompat, mainan, dan ikut perahu memakai goal game |
 | guardian, elder guardian | **Rust**: berkeliling dan pulang. Memilih mangsa di Java; sinar memakai goal game; Mining Fatigue tetap dari entitinya |
 | axolotl | **behavior brain game semuanya** (termasuk pura-pura mati, berburu, mengikuti); hanya jalannya Rust |
+| wither | **Rust** (`boss.rs`): memilih target (termasuk membalas), tembakan kepala tengah, waktu dan pilihan dua kepala samping, terbang ke target. Keliling iseng dan menoleh memakai goal game; fase isi tenaga, ledakan, merusak blok, penyembuhan, boss bar, kematian tidak disentuh |
+| ender dragon | **Rust** hanya rute di antara 24 titik (`findPath`). Semua fase, memilih titik dan target, kemudi terbang, serangan, kristal, portal, telur, dan dragon fight tetap game |
 
 ### Perilaku
 
@@ -192,7 +195,7 @@ Per jenis ("led" = hanya jalur dan langkahnya yang Rust):
 
 ## Irisan 10: mob air
 
-Ikan (cod, salmon, pufferfish, tropical fish), kecebong, cumi, glow squid, lumba-lumba, guardian, elder guardian, dan axolotl **menyala sebagai bawaan**. **Wither dan ender dragon belum dikerjakan** dan tetap vanilla.
+Ikan (cod, salmon, pufferfish, tropical fish), kecebong, cumi, glow squid, lumba-lumba, guardian, elder guardian, dan axolotl **menyala sebagai bawaan**. **Wither dan ender dragon belum dikerjakan** di irisan ini (lihat irisan 11).
 
 - **Keputusan di Rust** (`native/mind/src/water.rs`, satu panggilan `aiSea` per tick): lihat tabel "Siapa yang memutuskan". Java hanya mengumpulkan keadaan (`RustAiSea.java`) dan menjalankan. Rust tidak menyimpan apa-apa; peluang dihitung per tick yang terlewat.
 - **Jalur:** tiga dimensi, hanya lewat air (flag `WATER_ONLY`), diberikan ke move control lewat navigasi mob sendiri seperti irisan 9. Di luar air tidak ada jalur, jadi ikan menggelepar seperti di game.
@@ -214,7 +217,46 @@ Rata-rata ms per tick, satu server tes, dua kali jalan sesudah jalan pertama yan
 | beruang kutub | 2,3-2,7 / 4,0-4,5 | 4,4-4,8 / 7,2-7,3 | 7,3-7,4 / 8,0-9,7 |
 
 - **Lebih lambat di Rust:** kuda di semua jumlah, cod pada 300 dan 500, beruang kutub. Serigala kira-kira sama.
-- **Kuda dan beruang:** `RustAi.tick` 1,2 sampai 2,6 ms, jauh di atas serigala (0,2 sampai 0,4). Keduanya berbadan lebar (dua blok), jadi dugaannya pencarian jalan 2x2 yang mahal dan server tes menunggu pekerja. Sebabnya belum dibuktikan dan **tidak diperbaiki**.
+- Angka di atas diukur tanpa jeda antar tick; sebabnya diperiksa di irisan 11.
+
+## Irisan 11: wither, ender dragon, dan ukuran waktu
+
+### Waktu tick dengan jeda
+
+Server tes berjalan tanpa jeda, sedangkan server sungguhan memberi para pekerja sampai 50 ms di antara tick. Benchmark sekarang berhenti 20 ms di luar waktu yang diukur, untuk vanilla dan Rust. Rata-rata ms per tick, dua kali jalan sesudah jalan pertama yang dingin.
+
+| Jenis | 100: vanilla / Rust | 300: vanilla / Rust | 500: vanilla / Rust |
+|---|---|---|---|
+| beruang kutub | 9,1 / 3,2-6,4 | 9,0-9,5 / 8,7-9,2 | 10,7-11,2 / 10,7 |
+| kuda | 7,9-8,5 / 7,6 | 9,4-9,7 / 9,0-9,1 | 10,3-10,7 / 10,8-11,0 |
+| cod di kolam | 6,1-6,3 / 6,2-6,6 | 7,8-8,1 / 9,1-9,8 | 8,3-9,4 / 9,2-9,8 |
+| ternak campur | 5,6-7,5 / 8,9-9,0 | 10,1-10,6 / 10,4-10,5 | 9,1-9,7 / 10,8-11,3 |
+
+- **Beruang kutub dan kuda tidak lagi lebih lambat.** Dugaan irisan 10 benar: sebagian besar selisihnya adalah menunggu pencarian jalan dari tick sebelumnya.
+- **Masih lebih lambat di sebagian ukuran:** cod pada 300 (1 sampai 2 ms) dan ternak pada 100 dan 500 (1 sampai 3 ms). `RustAi.tick` di thread server 1,2 sampai 3,5 ms.
+- Angka mutlaknya jauh lebih tinggi daripada tanpa jeda, untuk keduanya (dugaan: prosesor melambat sesudah berhenti; tidak dibuktikan), jadi hanya bandingkan di dalam tabel ini.
+- Karena masih ada yang lebih lambat, `take()` di `drive.rs` sekarang **tidak menunggu** (`try_recv`): hasil yang belum jadi diambil di tick berikutnya, dan selama satu kumpulan pencarian belum kembali tidak ada yang meminta lagi. Benchmark **tidak diulang** sesudah perubahan ini.
+
+### Wither
+
+**Rust sebagai bawaan** (`native/mind/src/boss.rs`, `RustAiWither.java`, `mixin/WitherMixin`).
+
+- Dua goal milik mod menggantikan `HurtByTargetGoal`/`NearestAttackableTargetGoal` dan `RangedAttackGoal` di prioritas yang sama; goal lain (keliling terbang, menoleh, milik mod lain) tetap.
+- Angka dan urutannya disalin dari game: tengkorak tengah tiap 40 tick dalam 20 blok, kepala samping tiap 40 sampai 59 tick, tengkorak biru sesudah 16 giliran menganggur, naik sampai 5 blok di atas target (sejajar kalau tinggal setengah darah).
+- **Tidak ada fallback ke AI game.** Kalau Rust gagal, ingatannya diulang dari awal, satu baris log, dan ditanya lagi tick berikutnya.
+- Yang tidak disentuh: 220 tick isi tenaga, ledakan, merusak blok, penyembuhan, boss bar, kematian, nether star.
+
+### Ender dragon
+
+**Hanya rute terbangnya** (`findPath` di atas 24 titik, `mixin/DragonPathMixin`), menyala sebagai bawaan. Fasenya tidak dipindah: sebelas kelas fase saling terkait dengan dragon fight, kristal, dan portal dunia, dan risikonya merusak dunia terlalu besar untuk irisan ini. Kalau Rust gagal, fase mendapat "tidak ada jalan" kali itu dan bertanya lagi. `DragonHurtMixin` tidak berubah.
+
+### Tes (`PortTests.java`)
+
+- Wither, Rust dan vanilla: menembak dari atas dengan jeda tengah tepat 40 tick; versi setengah darah turun sejajar; tidak menembak selagi isi tenaga (150 tick pertama); mengabaikan mayat hidup, mengejar yang terdekat, lalu yang memukulnya, dan melempar tengkorak biru.
+- Rust saja: pindah ke vanilla dan kembali di tengah pertarungan (target, timer kepala, goal); gagal 10 kali dan tetap Rust.
+- Dragon: semua 576 pasang titik, dengan dan tanpa kristal, rute Rust sama titik demi titik dengan game; satu kegagalan dibuat, lalu Rust lagi. Urutan dan waktu fase tidak dites karena tetap kode game.
+- **Belum dites:** ledakan di akhir isi tenaga, merusak blok, jumlah tembakan samping secara tepat, luka dan ragdoll pada wither, dragon yang benar-benar terbang di End.
+- Tidak ada adegan film (tidak ada film lagi).
 
 ## Pembagian kerja
 
@@ -237,7 +279,7 @@ Rata-rata ms per tick, satu server tes, dua kali jalan sesudah jalan pertama yan
 - A* 3D: langkah naik 0,6, lompat 1,25, jatuh aman 3 blok, tidak memotong sudut, tidak menyerong di tepi.
 - Yang tidak bisa berenang hanya masuk air dalam untuk keluar darinya. Lava dan blok berbahaya terlarang; di sebelahnya mahal.
 - Paling banyak 1500 simpul per pencarian dan 18000 per tick. Sisanya menunggu; mob diurutkan dari yang terdekat ke pemain.
-- Pencarian jalan di thread pekerja (`pace`), hasilnya diambil pada panggilan berikutnya sesuai urutan minta.
+- Pencarian jalan di thread pekerja (`pace`), hasilnya diambil pada panggilan berikutnya yang sudah siap, sesuai urutan minta.
 - Jalur dicari ulang kalau blok di jalurnya berubah, tujuan bergeser cukup jauh, atau 40 tick tanpa kemajuan.
 - Kalau tujuan tidak terjangkau, mob berjalan ke titik terdekat lalu berhenti.
 
@@ -284,7 +326,7 @@ Setiap tick dalam 32 blok dari pemain, setiap 3 tick sampai 64, setiap 20 tick d
 - Config `rustAi` (semua) dan `rustAiVanillaKinds` (jenis yang dibiarkan vanilla; bawaan kosong, jadi jenis baru otomatis ikut). Daftar lama `rustAiKinds`/`rustAiMoreKinds` hanya dibaca saat server mulai: jenis yang dulu dihapus dari sana dipindah ke daftar baru.
 - `/bodysim ai <mob> rust|vanilla`: pindah saat itu juga, target, posisi, dan luka tetap.
 - `/bodysim ai debug`: percikan di sepanjang jalur dan satu baris di atas hotbar tentang mob yang dipandang (tujuan, keadaan, panjang jalur, simpul, waktu).
-- Kalau Rust gagal untuk satu mob, ia pindah ke vanilla dengan satu baris log. `rustAi` juga butuh `zombieAi` menyala.
+- Kalau Rust gagal untuk satu mob, ia pindah ke vanilla dengan satu baris log (kecuali wither dan ender dragon, yang tetap Rust dan dicoba lagi). `rustAi` juga butuh `zombieAi` menyala.
 - `rustPaths` hanya berarti untuk zombie yang masih vanilla.
 
 ## Tes
@@ -303,7 +345,7 @@ Server tes, 12 CPU logis, arena 64 x 64 dengan tembok, husk mengejar 8 villager,
 | 300 | 6,9 sampai 7,2 (15 sampai 19) | 5,0 sampai 5,1 (10 sampai 13) | 1,1 sampai 1,2 (3) |
 | 500 | 10,0 sampai 10,7 (18 sampai 23) | 7,7 sampai 8,0 (15 sampai 18) | 1,8 (2 sampai 3) |
 
-Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menunggu pekerja ikut terhitung.
+Dijalankan dengan `RHC_AI_BENCH=1`. Angka di atas diukur tanpa jeda antar tick, jadi waktu menunggu pekerja ikut terhitung; sejak irisan 11 benchmark memakai jeda.
 
 ## Yang belum ada
 
@@ -317,4 +359,4 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 
 ## Jenis berikutnya
 
-Ender dragon dan wither, lalu keputusan yang masih di game atau Java. Villager dan pedagang keliling di tahap 8.
+Keputusan yang masih di game atau Java (termasuk fase ender dragon). Villager dan pedagang keliling di tahap 8.

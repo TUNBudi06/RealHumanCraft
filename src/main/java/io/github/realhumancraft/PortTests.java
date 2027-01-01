@@ -21,6 +21,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.projectile.WitherSkull;
+import net.minecraft.world.level.dimension.end.EndDragonFight;
+import io.github.realhumancraft.mixin.WitherAccessor;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -111,6 +118,16 @@ public final class PortTests {
             tests.add(one("atadpoleistempted" + by, test -> follows(test, rust)));
             tests.add(one("codschool" + by, test -> schools(test, rust)));
         }
+        for (boolean rust : new boolean[] {true, false}) {
+            String by = rust ? "byrust" : "byvanilla";
+            tests.add(one("awithershootsfromabove" + by, test -> shoots(test, rust, false)));
+            tests.add(one("apoweredwithercomesdown" + by, test -> shoots(test, rust, true)));
+            tests.add(one("awitherchargesfirst" + by, test -> charges(test, rust)));
+            tests.add(one("awitherturnsonwhohurtit" + by, test -> turns(test, rust)));
+        }
+        tests.add(one("awitherswitchedmidfight", test -> witherSwitches(test)));
+        tests.add(one("awitherstaysrustsafterafailure", test -> witherFails(test)));
+        tests.add(one("adragonfindsthesameway", test -> ringRoutes(test)));
         tests.add(one("aguardianswitchedandback", test -> guardianSwitches(test)));
         tests.add(one("awolfswitchedonitsway", test -> switches(test)));
         tests.add(one("abarterswitchedhalfway", test -> barters(test, true, true)));
@@ -984,4 +1001,207 @@ public final class PortTests {
     }
 
     private PortTests() {}
+
+    private record Skull(long at, boolean middle, boolean dangerous) {}
+
+    /** Takes the wither's skulls out of the world as they are thrown, so that nothing is blown up. */
+    private static java.util.function.Consumer<EntityJoinLevelEvent> skulls(WitherBoss wither, List<Skull> thrown) {
+        java.util.function.Consumer<EntityJoinLevelEvent> listener = e -> {
+            if (!(e.getEntity() instanceof WitherSkull skull) || skull.getOwner() != wither) return;
+            // The middle head is 3 up, the others 2.2.
+            thrown.add(new Skull(wither.level().getGameTime(), skull.getY() - wither.getY() > 2.6, skull.isDangerous()));
+            e.setCanceled(true);
+        };
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, listener);
+        return listener;
+    }
+
+    private static Pig prey(GameTestHelper test, AiTests.Arena arena, int x, int z) {
+        var pig = test.spawnWithNoFreeWill(EntityType.PIG, 1, 1, 1);
+        pig.setPos(arena.at(x, 0, z));
+        return pig;
+    }
+
+    private static WitherBoss wither(GameTestHelper test, AiTests.Arena arena, boolean rust) {
+        return mob(test, arena, EntityType.WITHER, 1, 0, rust);
+    }
+
+    private static void done(java.util.function.Consumer<EntityJoinLevelEvent> listener, Runnable rest) {
+        NeoForge.EVENT_BUS.unregister(listener);
+        restore(EntityType.WITHER);
+        rest.run();
+    }
+
+    /** The middle head every 40 ticks, the others when they will; up to 5 above its prey, level with it once powered. */
+    private static void shoots(GameTestHelper test, boolean rust, boolean powered) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var wither = wither(test, arena, rust);
+        var pig = prey(test, arena, 8, 0);
+        List<Skull> thrown = new ArrayList<>();
+        var listener = skulls(wither, thrown);
+        arena.run(test, tick -> {
+            // Its body says how hurt it is, not its health points; healed again each time, as its own healing would.
+            if (powered) {
+                var state = Injuries.copy(Injuries.of(wither));
+                state.put("brain", 0.6f);
+                wither.setData(Injuries.STATE, state);
+                Vitals.live(List.of(wither), 0, 0, Vitals.NOTHING);
+                if (tick > 5) test.assertTrue(wither.isPowered(), "not powered");
+            }
+            return tick >= 220;
+        }, () -> done(listener, () -> {
+            var middle = thrown.stream().filter(Skull::middle).map(Skull::at).toList();
+            test.assertTrue(middle.size() >= 4, "middle head " + middle);
+            for (int i = 1; i < middle.size(); i++) test.assertTrue(middle.get(i) - middle.get(i - 1) == 40, "middle head " + middle);
+            var sides = thrown.stream().filter(s -> !s.middle()).count();
+            test.assertTrue(sides >= 4 && sides <= 12, "side heads " + sides);
+            double up = wither.getY() - pig.getY(), off = Math.hypot(wither.getX() - pig.getX(), wither.getZ() - pig.getZ());
+            test.assertTrue(powered ? up < 2 : up > 3.5 && up < 7, "up " + up);
+            test.assertTrue(off < 5, "off " + off);
+            test.succeed();
+        }));
+    }
+
+    /** While it charges it throws nothing; the explosion at the end is left out of the test. */
+    private static void charges(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var wither = wither(test, arena, rust);
+        prey(test, arena, 8, 0);
+        wither.makeInvulnerable();
+        List<Skull> thrown = new ArrayList<>();
+        var listener = skulls(wither, thrown);
+        arena.run(test, tick -> {
+            if (tick < 150) return false;
+            onRust(test, wither, rust);
+            test.assertTrue(thrown.isEmpty() && wither.getInvulnerableTicks() > 0, "thrown " + thrown.size() + ", charging " + wither.getInvulnerableTicks());
+            return true;
+        }, () -> done(listener, test::succeed));
+    }
+
+    /** The undead are its own; the nearest else is its prey until another hurts it. A long idle head throws a blue skull. */
+    private static void turns(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var wither = wither(test, arena, rust);
+        arena.foe(test, 2, 0);
+        var near = prey(test, arena, 5, 0);
+        var far = prey(test, arena, 10, 2);
+        List<Skull> thrown = new ArrayList<>();
+        var listener = skulls(wither, thrown);
+        arena.run(test, tick -> {
+            if (tick == 20) {
+                test.assertTrue(wither.getTarget() == near, "after " + wither.getTarget());
+                wither.hurt(wither.damageSources().mobAttack(far), 1);
+                ((WitherAccessor) wither).rhc$idle()[0] = 16;
+            }
+            if (tick == 40) test.assertTrue(wither.getTarget() == far, "hurt by the far one, after " + wither.getTarget());
+            if (tick < 100) return false;
+            onRust(test, wither, rust);
+            var difficulty = wither.level().getDifficulty();
+            test.assertTrue(difficulty.getId() < 2 || thrown.stream().anyMatch(Skull::dangerous), "no blue skull on " + difficulty);
+            return true;
+        }, () -> done(listener, test::succeed));
+    }
+
+    /** To vanilla and back in the middle of a fight: the same prey, head timers and other goals, and it goes on shooting. */
+    private static void witherSwitches(GameTestHelper test) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var wither = wither(test, arena, true);
+        var pig = prey(test, arena, 8, 0);
+        List<Skull> thrown = new ArrayList<>();
+        var listener = skulls(wither, thrown);
+        int[] seen = new int[2];
+        arena.run(test, tick -> {
+            var timers = ((WitherAccessor) wither).rhc$next();
+            if (tick == 60 || tick == 140) {
+                boolean rust = tick == 140;
+                onRust(test, wither, !rust);
+                int next = timers[0];
+                seen[rust ? 1 : 0] = thrown.size();
+                mob(wither, rust);
+                test.assertTrue(wither.getTarget() == pig && timers[0] == next, "switched to " + wither.getTarget() + ", timer " + timers[0] + " was " + next);
+                onRust(test, wither, rust);
+                int goals = wither.goalSelector.getAvailableGoals().size(), targets = wither.targetSelector.getAvailableGoals().size();
+                test.assertTrue(rust ? goals == 5 && targets == 1 : goals == 5 && targets == 2, "goals " + goals + " and " + targets);
+            }
+            if (tick < 220) return false;
+            test.assertTrue(thrown.size() > seen[1] && seen[1] > seen[0] && seen[0] > 0, seen[0] + ", " + seen[1] + ", " + thrown.size());
+            return true;
+        }, () -> done(listener, test::succeed));
+    }
+
+    /** A failed answer costs it a moment, not its mind: still Rust's, and shooting again. */
+    private static void witherFails(GameTestHelper test) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var wither = wither(test, arena, true);
+        var pig = prey(test, arena, 8, 0);
+        List<Skull> thrown = new ArrayList<>();
+        var listener = skulls(wither, thrown);
+        int[] before = new int[1];
+        arena.run(test, tick -> {
+            if (tick == 60) {
+                before[0] = thrown.size();
+                RustAi.BRAINS.get(wither).wither.failing = 10;
+            }
+            if (tick < 200) return false;
+            onRust(test, wither, true);
+            test.assertTrue(RustAi.BRAINS.get(wither).wither.failing == 0 && wither.getTarget() == pig, "failing still, or after " + wither.getTarget());
+            test.assertTrue(thrown.size() > before[0] + 2, before[0] + " then " + thrown.size());
+            return true;
+        }, () -> done(listener, test::succeed));
+    }
+
+    private static void mob(Mob mob, boolean rust) {
+        var vanilla = new ArrayList<String>(ServerConfig.RUST_AI_VANILLA.get());
+        vanilla.remove(RustAi.id(mob.getType()));
+        if (!rust) vanilla.add(RustAi.id(mob.getType()));
+        ServerConfig.RUST_AI_VANILLA.set(vanilla);
+        RustAi.sync();
+    }
+
+    /** Every pair of the dragon's 24 nodes, with and without crystals: Rust's way is the game's, node for node. */
+    private static void ringRoutes(GameTestHelper test) {
+        var dragon = test.spawnWithNoFreeWill(EntityType.ENDER_DRAGON, 2, 2, 4);
+        dragon.findClosestNode();
+        var fight = new EndDragonFight(test.getLevel(), 0, EndDragonFight.Data.DEFAULT);
+        var after = new net.minecraft.world.level.pathfinder.Node(3, 90, 3);
+        int ways = 0;
+        try {
+            var crystals = EndDragonFight.class.getDeclaredField("crystalsAlive");
+            crystals.setAccessible(true);
+            dragon.setDragonFight(fight);
+            mob(dragon, true);
+            RustAiBoss.failing = 1;
+            test.assertTrue(dragon.findPath(12, 16, null) == null && dragon.findPath(12, 16, null) != null && RustAiBoss.routes(dragon), "no way once, then Rust's again");
+            for (int alive = 0; alive < 2; alive++) {
+                crystals.setInt(fight, alive);
+                for (int from = 0; from < 24; from++) {
+                    for (int to = 0; to < 24; to++) {
+                        var then = (from + to) % 3 == 0 ? after : null;
+                        mob(dragon, false);
+                        var game = route(dragon.findPath(from, to, then));
+                        mob(dragon, true);
+                        test.assertTrue(RustAiBoss.routes(dragon), "not Rust's");
+                        var rust = route(dragon.findPath(from, to, then));
+                        test.assertTrue(game.equals(rust), "from " + from + " to " + to + " with " + alive + ": " + game + " and " + rust);
+                        if (!game.isEmpty()) ways++;
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        } finally {
+            restore(EntityType.ENDER_DRAGON);
+        }
+        test.assertTrue(ways > 500, "only " + ways + " ways");
+        dragon.discard();
+        test.succeed();
+    }
+
+    private static List<String> route(net.minecraft.world.level.pathfinder.Path path) {
+        List<String> nodes = new ArrayList<>();
+        if (path == null) return nodes;
+        for (int i = 0; i < path.getNodeCount(); i++) nodes.add(path.getNodePos(i).toShortString());
+        nodes.add("to " + path.getTarget().toShortString());
+        return nodes;
+    }
 }

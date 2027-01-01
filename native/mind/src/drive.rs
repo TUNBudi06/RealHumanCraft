@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use crate::nav::*;
 
@@ -186,11 +186,20 @@ impl Drive {
         self.mobs.get(&id).into_iter().flat_map(|m| m.path.iter().skip(m.at).map(|n| middle(n, m.wide)))
     }
 
-    /// Takes up what the workers found since the last call.
+    /// Takes up what the workers have found, if they are done; never waits for them.
     fn take(&mut self) {
-        let Some(done) = self.jobs.take().and_then(|jobs| jobs.recv().ok()) else { return };
+        let Some(done) = self.jobs.as_ref().map(Receiver::try_recv) else { return };
+        if matches!(done, Err(TryRecvError::Empty)) {
+            return;
+        }
+        self.jobs = None;
+        let Ok(done) = done else { return };
         for (id, found, goal) in done {
             let Some(mob) = self.mobs.get_mut(&id) else { continue };
+            // It has stopped walking since it asked.
+            if mob.searched.is_none() {
+                continue;
+            }
             let Some(found) = found else {
                 mob.failed = true;
                 continue;
@@ -235,7 +244,8 @@ impl Drive {
             let moved = flat(goal, mob.goal).max((goal[1] - mob.goal[1]).abs()) > (flat(goal, ask.at) * 0.1).max(0.9);
             let stuck = !mob.path.is_empty() && now.saturating_sub(mob.moved) > STUCK;
             let wait = if mob.reached || mob.searched.is_none() { AGAIN } else { NO_WAY_AGAIN };
-            let due = mob.searched.is_none_or(|t| mob.dirty || now.saturating_sub(t) >= wait && (moved || stuck || !mob.reached));
+            // One batch at a time: while one is out, nobody new asks.
+            let due = self.jobs.is_none() && mob.searched.is_none_or(|t| mob.dirty || now.saturating_sub(t) >= wait && (moved || stuck || !mob.reached));
             if due && !mob.failed && (searches.len() as u32) < PER_TICK / PER_SEARCH {
                 mob.fresh |= mob.searched.is_none();
                 mob.searched = Some(now);
