@@ -31,12 +31,14 @@ import org.joml.Vector3f;
  */
 final class HandsView {
     private static boolean aiming, pressed, squeezing, sneaked, jumped;
+    /** A choke chosen on the wheel holds on without the attack key, until it is chosen again or the key is pressed. */
+    private static boolean latched;
     private static int held;
     /** For the self-test and films: the last line that was drawn. */
     static List<Vec3> line = List.of();
 
     static void clear() {
-        aiming = pressed = squeezing = sneaked = jumped = false;
+        aiming = pressed = squeezing = sneaked = jumped = latched = false;
         line = List.of();
     }
 
@@ -57,6 +59,24 @@ final class HandsView {
     static boolean gripped(Player player) {
         int move = Posture.move(player);
         return move == Posture.CLINCHED || move == Posture.LOCKED;
+    }
+
+    static boolean choking() {
+        return latched;
+    }
+
+    static void toggleChoke() {
+        if (latched) stopChoking();
+        else {
+            latched = true;
+            send(Grapple.SQUEEZE, 1);
+        }
+    }
+
+    static void stopChoking() {
+        if (!latched) return;
+        latched = false;
+        send(Grapple.SQUEEZE, 0);
     }
 
     private static void send(int what, int arg) {
@@ -112,6 +132,8 @@ final class HandsView {
         } else if (wrestles) send(Grapple.STRIKE, 0);
         else if (gripped) send(Grapple.STRUGGLE, FightingView.direction());
         else if (Posture.move(player) == Posture.LOCK) {
+            // Pressed over a choke from the wheel: from now on it lasts as long as the key is held.
+            latched = false;
             squeezing = true;
             send(Grapple.SQUEEZE, 1);
         } else if (holds) send(Grapple.STRIKE, FightingView.direction());
@@ -134,6 +156,7 @@ final class HandsView {
             clear();
             return;
         }
+        if (latched && !holds(player)) latched = false;
         if (!mc.options.keyAttack.isDown()) {
             pressed = false;
             if (squeezing) {

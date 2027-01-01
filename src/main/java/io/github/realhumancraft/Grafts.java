@@ -151,7 +151,7 @@ final class Grafts {
         if (worst(limb, ".bone") >= 0.3f || worst(limb, ".cut", ".hole", ".burn", ".bite") >= 0.2f || worst(limb, ".infection", ".rot") > 0.05f || ragged(limb) > 0)
             lines.add(Component.translatable("realhumancraft.donor.damaged").withStyle(ChatFormatting.RED));
         lines.add(Component.translatable("realhumancraft.donor." + (sterile(stack, level) ? "sterile" : "unsterile")).withStyle(ChatFormatting.GRAY));
-        lines.add(Component.translatable("realhumancraft.donor.help").withStyle(ChatFormatting.DARK_GRAY));
+        lines.add(Component.translatable("realhumancraft.donor.help", KeyPlan.keys()).withStyle(ChatFormatting.DARK_GRAY));
         return true;
     }
 

@@ -78,6 +78,8 @@ final class Grapple {
         String tearing;
         float torn;
         long pulled;
+        /** The region chosen on the wheel, pulled at again and again until it comes off or something else is done; -1 none. */
+        int keeps = -1;
         /** Where and when the one held was taken hold of: they are drawn in from there. */
         final Vec3 from;
         final float turned;
@@ -216,6 +218,8 @@ final class Grapple {
         }
         var hold = HOLDS.get(player);
         var in = holding(player);
+        // Anything else done with the hands stops pulling.
+        if (hold != null && act.what != TEAR) hold.keeps = -1;
         switch (act.what) {
             case GRAB -> {
                 if (hold != null) release(hold);
@@ -237,7 +241,10 @@ final class Grapple {
                 if (in != null && !Vitals.down(player) && !Vitals.out(player)) struggle(in, act.arg);
             }
             case TEAR -> {
-                if (hold != null && !hold.dragging) tear(hold, player, act.arg);
+                if (hold != null && !hold.dragging) {
+                    if (act.arg >= 0) hold.keeps = act.arg;
+                    tear(hold, player, act.arg);
+                }
             }
             default -> { }
         }
@@ -439,6 +446,7 @@ final class Grapple {
         int comes = anatomy.comes(r);
         var state = Injuries.of(held);
         if (comes == 0 || comes == 4 || state.containsKey(name + ".lost")) {
+            hold.keeps = -1;
             if (who instanceof ServerPlayer p) p.displayClientMessage(net.minecraft.network.chat.Component.translatable("realhumancraft.tear.cannot"), true);
             return;
         }
@@ -491,6 +499,7 @@ final class Grapple {
         }
         hold.tearing = null;
         hold.torn = 0;
+        hold.keeps = -1;
         for (var piece : came) if (!(who instanceof ServerPlayer p && Pieces.take(p, piece))) Pieces.drop(piece);
         if (kills && held.isAlive()) Health.end(held, who instanceof Player p ? who.damageSources().playerAttack(p) : who.damageSources().mobAttack(who));
         if (!held.isAlive() || Vitals.down(held)) release(hold);
@@ -949,6 +958,10 @@ final class Grapple {
             return;
         }
         place(hold);
+        if (hold.keeps >= 0 && now - hold.pulled >= PULLS) {
+            tear(hold, who, hold.keeps);
+            if (HOLDS.get(who) != hold) return;
+        }
         if (hold.hits != 0 && now >= hold.hits) {
             hold.hits = 0;
             contact(hold);

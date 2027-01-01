@@ -76,7 +76,7 @@ final class Bags {
 
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-            lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable(getDescriptionId() + ".help", KeyPlan.keys()).withStyle(ChatFormatting.GRAY));
             long full = stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().count();
             lines.add(Component.translatable("realhumancraft.bag.holds", full, rows * 9).withStyle(ChatFormatting.GRAY));
         }

@@ -46,10 +46,16 @@ import net.neoforged.fml.loading.FMLPaths;
 /** The keys that do something right now, small at the edge of the screen. */
 final class Hints {
     /** @param sneak pressed together with the sneak key; urgent ones never fade */
-    record Row(KeyMapping key, boolean sneak, String label, boolean urgent) {
+    record Row(KeyMapping key, boolean sneak, String label, boolean urgent, boolean sprint) {
+        Row(KeyMapping key, boolean sneak, String label, boolean urgent) {
+            this(key, sneak, label, urgent, false);
+        }
+
         Component cap() {
             var own = key.getTranslatedKeyMessage();
-            return sneak ? Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage().copy().append(" + ").append(own) : own;
+            var options = Minecraft.getInstance().options;
+            if (sprint) return options.keySprint.getTranslatedKeyMessage().copy().append(" + ").append(own);
+            return sneak ? options.keyShift.getTranslatedKeyMessage().copy().append(" + ").append(own) : own;
         }
 
         Component text() {
@@ -145,7 +151,7 @@ final class Hints {
             add(all, taken, new Row(keys.keyAttack, false, Posture.move(player) == Posture.LOCK ? "choke" : "knee", true));
             add(all, taken, new Row(keys.keyUse, false, "throw_body", true));
             add(all, taken, new Row(keys.keyShift, false, "take_down", true));
-        } else if (HandsView.gripped(player)) {
+            } else if (HandsView.gripped(player)) {
             add(all, taken, new Row(keys.keyAttack, false, "struggle_free", true));
         }
         if (mc.crosshairPickEntity instanceof LivingEntity target && !Vitals.down(player)) {
@@ -162,7 +168,7 @@ final class Hints {
     }
 
     private static void add(List<Row> all, Set<String> taken, Row row) {
-        if (taken.add(row.key.getName() + row.sneak)) all.add(row);
+        if (taken.add(row.key.getName() + row.sneak + row.sprint)) all.add(row);
     }
 
     /** What the item in one hand does; the other hand only gets a use that the main hand leaves over. */

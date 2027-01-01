@@ -188,7 +188,7 @@ final class Carry {
             default -> null;
         };
         if (mode == Mode.TOSS) Vitals.react(carrier, "carry_toss", 1);
-        if (told != null) carrier.displayClientMessage(Component.translatable(told), true);
+        if (told != null) carrier.displayClientMessage(Component.translatable(told, KeyPlan.keys()), true);
     }
 
     static float mass(LivingEntity body) {

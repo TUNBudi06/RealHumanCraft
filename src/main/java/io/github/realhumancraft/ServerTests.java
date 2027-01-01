@@ -3194,6 +3194,50 @@ public final class ServerTests {
         test.succeed();
     }
 
+    /** A reversal shot wakes someone from the mask much sooner; an antibiotic takes germs out of a wound that is left alone. */
+    @GameTest(template = "empty")
+    public static void aReversalWakesAndAnAntibioticFightsGerms(GameTestHelper test) {
+        int now = test.getLevel().getServer().getTickCount();
+        int[] asleep = new int[2];
+        for (int i = 0; i < 2; i++) {
+            var patient = hurt(test, Map.of("vital.anaesthesia", 1f, "vital.inhaled", 0.6f, "vital.out", 3f));
+            Vitals.live(List.of(patient), 1, 0, Vitals.NOTHING);
+            test.assertTrue(Vitals.out(patient), "not asleep: " + Injuries.of(patient));
+            if (i == 1) {
+                var healer = person(test);
+                Actions.clear();
+                healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.REVERSAL));
+                test.assertTrue(Actions.start(healer, patient, Actions.Kind.REVERSAL, InteractionHand.MAIN_HAND), "could not give the reversal");
+                Actions.tick(now + Actions.Kind.REVERSAL.ticks * 6 / 5);
+                test.assertTrue(healer.getMainHandItem().isEmpty(), "the reversal was not used");
+            }
+            while (asleep[i] < 900 && Vitals.out(patient)) {
+                Vitals.live(List.of(patient), 1, 0, Vitals.NOTHING);
+                asleep[i]++;
+            }
+            test.assertTrue(patient.isAlive() && !Vitals.out(patient), "never woke: " + Injuries.of(patient));
+        }
+        test.assertTrue(asleep[1] * 2 < asleep[0], "the reversal did not hurry waking: " + asleep[1] + " s against " + asleep[0] + " s");
+
+        String arm = "left_forearm";
+        float[] germs = new float[2];
+        for (int i = 0; i < 2; i++) {
+            var patient = hurt(test, Map.of(arm + ".cut", 0.3f, arm + ".infection", 0.5f));
+            if (i == 1) {
+                var healer = person(test);
+                Actions.clear();
+                healer.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Things.ANTIBIOTIC));
+                test.assertTrue(Actions.start(healer, patient, Actions.Kind.ANTIBIOTIC, InteractionHand.MAIN_HAND), "could not give the antibiotic");
+                Actions.tick(now + Actions.Kind.ANTIBIOTIC.ticks * 6 / 5);
+            }
+            for (int s = 0; s < 120; s++) Vitals.live(List.of(patient), 1, 0, Vitals.NOTHING);
+            germs[i] = Vitals.get(patient, arm + ".infection");
+        }
+        test.assertTrue(germs[1] < germs[0] - 0.1f, "the antibiotic did nothing: " + germs[1] + " against " + germs[0]);
+        Actions.clear();
+        test.succeed();
+    }
+
     /** The mask puts people and animals to sleep for a while; too much for a small one kills it. */
     @GameTest(template = "empty")
     public static void theMaskPutsToSleep(GameTestHelper test) {

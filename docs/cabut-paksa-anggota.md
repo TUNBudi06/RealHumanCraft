@@ -4,7 +4,7 @@ Permintaan di `prompt-lanjutan-10.md` (Cabut paksa anggota tubuh). Keputusan seb
 
 ## Cara main
 
-- Pegang orang atau mob (G, seperti biasa), lalu **Shift + G** sambil melihat ke anggota tubuh yang mau dicabut. Bagian yang dipilih adalah bagian yang ada di tengah bidikan (tangan, lengan, kaki, atau kepala). G tanpa Shift tetap melepas pegangan.
+- Pegang orang atau mob (G, seperti biasa), lalu **tahan G** untuk membuka roda pilihan, arahkan mouse ke "Cabut lengan kanan/kiri", "Cabut kaki kanan/kiri" atau "Cabut kepala", lalu lepas G (atau klik kiri). Bagian itu terus ditarik sendiri sampai putus, atau sampai tangan dipakai untuk hal lain. Tekan G sebentar tetap melepas pegangan, dan Shift tetap menjatuhkan orang yang dipegang ke tanah. Detail roda ada di `docs/tombol.md`.
 - Tiap tarikan memutar animasi tarik dua tangan dengan badan condong ke belakang dan kaki menahan (FPP dan TPP), dan korban tersentak meronta.
 - Jeda antar tarikan sekitar 0,7 detik.
 
@@ -26,7 +26,7 @@ Permintaan di `prompt-lanjutan-10.md` (Cabut paksa anggota tubuh). Keputusan seb
 
 1. `cd native && cargo test -p rhc_wounds tear` (5 tes).
 2. `./gradlew runGameTestServer`: `aforearmistornoffinafewpulls` dan `aheadcomesoffonlyaruinedneck` di `GrappleTests.java`.
-3. Di game: pegang villager, Shift + G sambil melihat lengan bawahnya. Cek animasi tarik di F5 dan FPP, darah di tunggul, potongan di tangan. Coba kepala villager (tidak lepas), lalu kepala zombie yang sudah lama busuk.
+3. Di game: pegang villager, tahan G, pilih "Cabut lengan kanan". Cek animasi tarik di F5 dan FPP, darah di tunggul, potongan di tangan. Coba kepala villager (tidak lepas), lalu kepala zombie yang sudah lama busuk.
 
 ## Yang belum
 

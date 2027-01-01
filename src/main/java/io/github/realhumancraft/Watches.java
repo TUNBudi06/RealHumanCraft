@@ -93,8 +93,8 @@ record Watches(ItemStack left, ItemStack right) {
 
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-            lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("realhumancraft.watch.help").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable(getDescriptionId() + ".help", KeyPlan.keys()).withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("realhumancraft.watch.help", KeyPlan.keys()).withStyle(ChatFormatting.GRAY));
             if (broken(stack)) lines.add(Component.translatable("realhumancraft.watch.broken").withStyle(ChatFormatting.RED));
         }
     }

@@ -36,4 +36,6 @@ pub(crate) const ALLERGY: usize = 32; // how far an allergic reaction will go
 pub(crate) const ANAPHYLAXIS: usize = 33; // how far it has gone
 pub(crate) const ANAESTHESIA: usize = 34; // general anaesthetic in the blood
 pub(crate) const INHALED: usize = 35; // and what is still on its way there from the lungs
-pub(crate) const VITALS: usize = 36;
+pub(crate) const REVERSAL: usize = 36; // what reverses anaesthetics, in the blood; more than 1 is too much at once
+pub(crate) const ANTIBIOTIC: usize = 37; // what kills germs in wounds, in the blood
+pub(crate) const VITALS: usize = 38;

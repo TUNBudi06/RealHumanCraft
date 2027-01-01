@@ -34,6 +34,8 @@ import org.joml.Vector3f;
 final class Actions {
     enum Kind {
         PULL(0, 60), BREAK(1, 50), PAINKILLER(2, 95), BOOSTER(2, 95), EPINEPHRINE(3, 65),
+        /** Into the muscle, as a painkiller: undoes anaesthesia, and kills germs in the wounds. */
+        REVERSAL(2, 95), ANTIBIOTIC(2, 95),
         /** Numbs one place; it goes in as a painkiller does. */
         LOCAL(2, 95), SALINE(4, 190), BLOOD(4, 190), BANDAGE(5, 120), UNWRAP(6, 65), EXAMINE(7, 110),
         /** Done all at once at the end: broken off, nothing came of it. */
@@ -270,7 +272,7 @@ final class Actions {
         return switch (kind) {
             case TOURNIQUET -> Vitals.get(body, region + ".tourniquet") == 0;
             case SAW -> body.isAlive();
-            case BANDAGE, KIT, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, LOCAL, MASK, SURGERY, TRANSPLANT, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
+            case BANDAGE, KIT, SPLINT, CAST, ANTISEPTIC, SALVE, SUTURE, RESET, PAINKILLER, REVERSAL, ANTIBIOTIC, LOCAL, MASK, SURGERY, TRANSPLANT, BOOSTER, EPINEPHRINE, SALINE, BLOOD, PULL, BREAK -> true;
             default -> false;
         };
     }
@@ -411,7 +413,7 @@ final class Actions {
     /** Where a needle goes. */
     private static boolean site(Kind kind, String region) {
         return switch (kind) {
-            case PAINKILLER -> region.contains("upper_arm") || region.contains("thigh");
+            case PAINKILLER, REVERSAL, ANTIBIOTIC -> region.contains("upper_arm") || region.contains("thigh");
             case BOOSTER -> region.equals("belly");
             case EPINEPHRINE -> region.contains("thigh") || region.equals("belly");
             case SALINE, BLOOD -> region.contains("forearm") || region.contains("thigh");
@@ -461,7 +463,7 @@ final class Actions {
         // A living limb is never taken off by aim alone.
         if (kind == Kind.TRANSPLANT) {
             if (region == null || !ask.steps) {
-                player.displayClientMessage(Component.translatable("realhumancraft.transplantScreen"), true);
+                player.displayClientMessage(Component.translatable("realhumancraft.transplantScreen", KeyPlan.keys()), true);
                 return false;
             }
             if (!Grafts.fits(player, hand, target, region)) return false;
@@ -561,7 +563,7 @@ final class Actions {
         if (kind.atEnd() || kind == Kind.LOCAL) return needs(kind, body, anatomy);
         String own = left ? "left_" : "right_", other = left ? "right_" : "left_";
         List<String> wished = switch (kind) {
-            case PAINKILLER -> List.of(other + "upper_arm", own + "thigh", other + "thigh");
+            case PAINKILLER, REVERSAL, ANTIBIOTIC -> List.of(other + "upper_arm", own + "thigh", other + "thigh");
             case BOOSTER, WASH -> List.of("belly");
             case SEW -> Clothes.torn(body) instanceof String hole ? List.of(hole) : List.of();
             case EXAMINE, CPR -> List.of("chest");
@@ -1066,6 +1068,9 @@ final class Actions {
             case PULL -> draw(player, body, tool(player, r.hand), r.quality < FAIR ? 1 + 2 * (FAIR - r.quality) : 1 - (r.quality - FAIR) / 2);
             case BREAK, SNAP -> snap(body, r.what.kind == Kind.BREAK ? 0.4f : 0.08f);
             case PAINKILLER -> add(body, "vital.numb", NUMBS * share, 2);
+            // A second dose soon after is too much at once: see mind.rs.
+            case REVERSAL -> add(body, "vital.reversal", share, 2);
+            case ANTIBIOTIC -> add(body, "vital.antibiotic", share, 1);
             case LOCAL -> add(body, r.what.region + ".numb", share * Math.min(1, r.quality / FAIR), 1);
             case EPINEPHRINE -> add(body, "vital.adrenaline", share, 1);
             case BOOSTER -> add(body, "vital.boost", share, 1);

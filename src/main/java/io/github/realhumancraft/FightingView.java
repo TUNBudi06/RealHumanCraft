@@ -33,9 +33,9 @@ import org.joml.Quaternionf;
 /** The client of {@link Fighting}: asks for blows, draws them and the fighting stance from the same numbers. */
 public final class FightingView {
     /** Only for those who choose to raise their guard by hand. */
-    static final KeyMapping STANCE = new Keys.Shared("stance", -1);
+    static final KeyMapping STANCE = new Keys.Shared("stance", KeyPlan.key("stance"));
     /** Held: the weapon across the body. With a direction of walking: out of the way. */
-    static final KeyMapping GUARD = new Keys.Shared("guard", org.lwjgl.glfw.GLFW.GLFW_KEY_R);
+    static final KeyMapping GUARD = new Keys.Shared("guard", KeyPlan.key("guard"));
     /** Ticks the stance stays after a blow, and takes to come up or go down. */
     private static final int STAYS = 160, RISES = 6;
     /** Blocks from which an enemy puts someone on guard. */

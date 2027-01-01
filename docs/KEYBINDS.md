@@ -1,5 +1,7 @@
 # Tombol RealHumanCraft
 
+> Daftar terbaru dan lengkap per adegan, termasuk roda pilihan grab, tombol layar tubuh yang sekarang bisa diatur ulang, dan kelompok di menu Controls, ada di [tombol.md](tombol.md). File ini catatan lama.
+
 **Status: usulan, belum dikunci.** Semua tombol bisa diganti di *Options → Controls*, kategori RealHumanCraft.
 
 Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya nama pengaturan baru, jadi otomatis pindah ke G. Tombol yang pernah kamu ubah sendiri untuk "seret/panggul" dan "usap darah" perlu diatur ulang.
@@ -8,7 +10,7 @@ Kalau pernah main versi sebelumnya: dua aksi yang dulu memakai V sekarang punya 
 
 | Aksi | Bawaan | Jalan kalau | Urutan di tombol itu |
 |---|---|---|---|
-| Cengkeram orang di depanmu (dari belakang: kunci leher); sedang memegang: lepaskan | G | dua tangan kosong, dalam jangkauan | 2, sebelum seret |
+| Cengkeram orang di depanmu (dari belakang: kunci leher); sedang memegang: tahan G untuk roda pilihan, tekan sebentar untuk lepas | G | dua tangan kosong, dalam jangkauan | 2, sebelum seret |
 | Turunkan / panggul tubuh yang dibawa (jongkok: lepas; kalau dipanggul: lempar) | G | sedang membawa tubuh | 1 |
 | Cabut senjata yang tertancap di badan, perisai, atau kayu yang dibidik | G | ada senjata tertancap dalam bidikan, tidak pingsan | 2, mendahului cabut panah |
 | Cabut panah di badan sendiri (jongkok: patahkan batangnya) | G | ada panah utuh, tangan bisa dipakai, tidak sedang sibuk | 2 |

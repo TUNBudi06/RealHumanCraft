@@ -2,7 +2,6 @@ package io.github.realhumancraft;
 
 import static net.minecraft.commands.Commands.literal;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -51,7 +50,7 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 
 @Mod(value = RealHumanCraft.ID, dist = Dist.CLIENT)
 public final class RealHumanCraftClient {
-    static final KeyMapping PANEL = new Keys.Shared("panel", InputConstants.KEY_F7);
+    static final KeyMapping PANEL = new Keys.Shared("panel", KeyPlan.key("panel"));
     static boolean panelOpen;
     /** The second page: what everything costs. */
     static boolean costsShown;
@@ -72,6 +71,7 @@ public final class RealHumanCraftClient {
             e.register(OnLens.WIPE);
             e.register(FightingView.STANCE);
             e.register(FightingView.GUARD);
+            ScreenKeys.register(e);
         });
         modBus.addListener((ModConfigEvent.Loading e) -> noteConfig(e.getConfig()));
         modBus.addListener((ModConfigEvent.Reloading e) -> noteConfig(e.getConfig()));
@@ -90,6 +90,10 @@ public final class RealHumanCraftClient {
         ItemPack.register(modBus);
         modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(new Hints.Loader()));
         NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> Hints.pressed(e.getKeyMapping()));
+        // The wheel first: while it is open the mouse buttons are its own.
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, GrabWheel::click);
+        NeoForge.EVENT_BUS.addListener(GrabWheel::turn);
+        NeoForge.EVENT_BUS.addListener(GrabWheel::screen);
         NeoForge.EVENT_BUS.addListener(HandsView::use);
         // Being held still is not running slowly: the view does not close in on it.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ComputeFovModifierEvent e) -> {
@@ -109,6 +113,7 @@ public final class RealHumanCraftClient {
             e.registerAboveAll(Injuries.id("ghost"), (g, delta) -> GhostView.draw(g));
             e.registerAboveAll(Injuries.id("watch"), (g, delta) -> WatchView.draw(g, delta.getGameTimeDeltaPartialTick(false)));
             e.registerAboveAll(Injuries.id("hints"), (g, delta) -> Hints.draw(g));
+            e.registerAboveAll(Injuries.id("wheel"), (g, delta) -> GrabWheel.draw(g));
             e.registerAboveAll(Injuries.id("panel"), RealHumanCraftClient::drawPanel);
         });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> tick());
@@ -242,6 +247,7 @@ public final class RealHumanCraftClient {
         Reactions.tick(Minecraft.getInstance());
         RealHumanCraft.timed(Cost.MOTION, () -> Motion.tick(mc));
         Keys.tick(mc);
+        GrabWheel.tick(mc);
         FightingView.tick(mc);
         HandsView.tick(mc);
         BodyScreen.hold(mc);

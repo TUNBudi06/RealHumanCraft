@@ -1,6 +1,5 @@
 package io.github.realhumancraft;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
 
 /** Blood that hit your face, seen until it runs off or you wipe it. */
 final class OnLens {
-    static final KeyMapping WIPE = new Keys.Shared("face", InputConstants.KEY_G);
+    static final KeyMapping WIPE = new Keys.Shared("face", KeyPlan.key("face"));
     private static final ResourceLocation PICTURE = Injuries.id("textures/misc/blood.png");
     /** Ticks a splat stays, and most of them at once. */
     private static final int STAYS = 160, MOST = 24;

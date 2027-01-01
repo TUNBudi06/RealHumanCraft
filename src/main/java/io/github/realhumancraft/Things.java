@@ -40,7 +40,7 @@ final class Things {
 
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-            lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable(getDescriptionId() + ".help", KeyPlan.keys()).withStyle(ChatFormatting.GRAY));
         }
     }
 
@@ -137,7 +137,7 @@ final class Things {
     };
 
     static final Item BANDAGE = new Treatment(Actions.Kind.BANDAGE), PAINKILLER = new Treatment(Actions.Kind.PAINKILLER), EPINEPHRINE = new Treatment(Actions.Kind.EPINEPHRINE),
-            BOOSTER = new Treatment(Actions.Kind.BOOSTER), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
+            BOOSTER = new Treatment(Actions.Kind.BOOSTER), REVERSAL = new Treatment(Actions.Kind.REVERSAL), ANTIBIOTIC = new Treatment(Actions.Kind.ANTIBIOTIC), SALINE = new Treatment(Actions.Kind.SALINE), BLOOD_BAG = new Treatment(Actions.Kind.BLOOD);
 
     static final Item TOURNIQUET = new Treatment(Actions.Kind.TOURNIQUET), SPLINT = new Treatment(Actions.Kind.SPLINT), ANTISEPTIC = new Treatment(Actions.Kind.ANTISEPTIC),
             SUTURE_KIT = new Treatment(Actions.Kind.SUTURE),
@@ -154,7 +154,7 @@ final class Things {
     static final Item OPERATING_TABLE = new net.minecraft.world.item.BlockItem(OperatingTable.BLOCK, new Item.Properties()) {
         @Override
         public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-            lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable(getDescriptionId() + ".help", KeyPlan.keys()).withStyle(ChatFormatting.GRAY));
         }
     };
 
@@ -215,7 +215,7 @@ final class Things {
         return new net.minecraft.world.item.BlockItem(block, new Item.Properties()) {
             @Override
             public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
-                lines.add(Component.translatable(getDescriptionId() + ".help").withStyle(ChatFormatting.GRAY));
+                lines.add(Component.translatable(getDescriptionId() + ".help", KeyPlan.keys()).withStyle(ChatFormatting.GRAY));
             }
         };
     }
@@ -254,6 +254,8 @@ final class Things {
         use.accept("painkiller", PAINKILLER);
         use.accept("epinephrine", EPINEPHRINE);
         use.accept("booster", BOOSTER);
+        use.accept("anaesthetic_reversal", REVERSAL);
+        use.accept("antibiotic", ANTIBIOTIC);
         use.accept("saline", SALINE);
         use.accept("blood_bag", BLOOD_BAG);
         use.accept("tourniquet", TOURNIQUET);

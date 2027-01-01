@@ -114,7 +114,9 @@ final class Steps {
             case SURGERY -> phase == 0 ? "surgery_cut" : phase == 1 ? "surgery_find" : "surgery_close";
             default -> "needle";
         };
-        return Component.translatable("realhumancraft.step." + name);
+        // The keys as the player has them: done, tighten, and the walking key that tightens too.
+        return Component.translatable("realhumancraft.step." + name, ScreenKeys.name(ScreenKeys.CHOOSE), ScreenKeys.name(ScreenKeys.UP),
+                net.minecraft.client.Minecraft.getInstance().options.keyUp.getTranslatedKeyMessage());
     }
 
     private float shakeX() {
@@ -247,10 +249,12 @@ final class Steps {
         if (!done && !simple && kind == Actions.Kind.TOURNIQUET) progress = Math.clamp(progress + (float) Math.signum(down) * 0.08f, 0, 1);
     }
 
-    boolean key(int key) {
-        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) enter();
-        else if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_W) scroll(1);
-        else if (key == GLFW.GLFW_KEY_DOWN || key == GLFW.GLFW_KEY_S) scroll(-1);
+    boolean key(int key, int scan) {
+        var options = net.minecraft.client.Minecraft.getInstance().options;
+        var pressed = com.mojang.blaze3d.platform.InputConstants.getKey(key, scan);
+        if (ScreenKeys.is(ScreenKeys.CHOOSE, key, scan)) enter();
+        else if (ScreenKeys.is(ScreenKeys.UP, key, scan) || options.keyUp.getKey().equals(pressed)) scroll(1);
+        else if (ScreenKeys.is(ScreenKeys.DOWN, key, scan) || options.keyDown.getKey().equals(pressed)) scroll(-1);
         else return false;
         return true;
     }

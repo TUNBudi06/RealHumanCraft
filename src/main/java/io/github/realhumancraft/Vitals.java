@@ -44,7 +44,7 @@ final class Vitals {
             "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused",
             "vital.rush", "vital.spent", "vital.fitness", "vital.strength",
             "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
-            "vital.anaesthesia", "vital.inhaled");
+            "vital.anaesthesia", "vital.inhaled", "vital.reversal", "vital.antibiotic");
     /** Rounds between two things that slip from a maimed hand at work, and until a hanging limb tears off on the run. */
     private static final int SLIPS = 60, TEARS = 12;
     /** Set while someone lies on the floor to rest. */

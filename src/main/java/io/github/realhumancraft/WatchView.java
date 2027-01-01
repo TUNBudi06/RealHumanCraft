@@ -25,11 +25,10 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.ContainerScreenEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.lwjgl.glfw.GLFW;
 
 /** Watches on the arm, their face on the screen while you look at one, and their places in the inventory. */
 final class WatchView {
-    static final KeyMapping LOOK = new Keys.Shared("watch", GLFW.GLFW_KEY_B);
+    static final KeyMapping LOOK = new Keys.Shared("watch", KeyPlan.key("watch"));
     private static final ResourceLocation FACES = Injuries.id("textures/gui/watch.png"), HEART = Injuries.id("textures/gui/heart.png");
     /** Size on the screen; the pictures have twice as many pixels. The heart has one frame per tick of a second. */
     private static final int SIZE = 80, HEART_SIZE = 9, FRAMES = 20;

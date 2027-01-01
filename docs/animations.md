@@ -98,7 +98,7 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 | Naik turun ladder, sulur, scaffolding, 8 cara, 10 variasi diam | FPP + TPP | Di blok yang bisa dipanjat | loop | ya | 7 | ditulis, belum dicek di game |
 | Tergelincir di ladder, menggantung satu tangan | FPP + TPP | Satu tangan lepas (slip.rs) | sampai pegangan lagi atau jatuh, paling lama 2,5 | ya | 7 | ditulis, belum dicek di game |
 | Jatuh dari ladder atau terjungkal di tangga | 3D ragdoll | Lepas pegangan, tersandung anak tangga | sampai diam | ya | 7 | ditulis, belum dicek di game |
-| Cabut paksa anggota tubuh (tarik dua tangan, badan condong ke belakang) | FPP + TPP | Shift + G sambil memegang orang | 0.75 per tarikan | ya | 7 | ditulis, belum dicek di game |
+| Cabut paksa anggota tubuh (tarik dua tangan, badan condong ke belakang) | FPP + TPP | roda G saat memegang orang, pilih "Cabut ..." | 0.75 per tarikan | ya | 7 | ditulis, belum dicek di game |
 | Korban meronta saat ditarik | TPP | Tiap tarikan | 0.4 | ya | 7 | memakai reaksi hit_left_arm/hit_right_arm |
 | Zombie berlutut mengerumuni dan menggigit tubuh yang jatuh | TPP | Orang jatuh di antara zombie (feast.rs) | loop selama masih ada | ya | 7 | ditulis, belum dicek di game |
 | Tubuh meronta lalu meringkuk lalu lemas saat dimakan | 3D ragdoll | Sedang dimakan hidup-hidup | sampai lepas atau mati | ya | 7 | ditulis, belum dicek di game |
@@ -265,6 +265,8 @@ Yang bertanda *prosedural* dihitung Rust. Sisanya dibuat di Blockbench (`art-sou
 | Kit jahit: jahit luka | FPP + TPP | Tahan klik kanan | 6.0 | ya | 6 | jadi, lihat Medis (tahap 6) |
 | Pereda nyeri: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | jadi, lihat Item medis |
 | Adrenalin: lepas tutup, suntik, buang | FPP + TPP | Tahan klik kanan | 2.0 | ya | 6 | jadi, lihat Item medis |
+| Penawar bius: lepas tutup, suntik di lengan atas atau paha, buang | FPP + TPP | Tahan klik kanan | 4.8 | ya | 6 | memakai gerak suntik pereda nyeri, dites di server |
+| Antibiotik: lepas tutup, suntik di lengan atas atau paha, buang | FPP + TPP | Tahan klik kanan | 4.8 | ya | 6 | memakai gerak suntik pereda nyeri, dites di server |
 | Antibiotik: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |
 | Obat penawar zombie | FPP + TPP | Tahan klik kanan | 2.5 | ya | 6 | belum |
 | Imunosupresan: minum | FPP + TPP | Tahan klik kanan | 1.6 | ya | 6 | belum |

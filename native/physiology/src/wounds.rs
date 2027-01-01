@@ -64,7 +64,7 @@ impl Body<'_> {
             let closes = if self.now.pressing || own[BANDAGE] > BANDAGE_OLD { CLOSES_PRESSED } else { CLOSES };
             // Nothing gets past a tourniquet that is tight enough.
             let past = tied.map_or(care.pressed * let_through(own[BANDAGE]), |(_, slack)| slack);
-            own[NUMBNESS] = (own[NUMBNESS] - STEP / NUMBED_LASTS).max(0.0);
+            own[NUMBNESS] = (own[NUMBNESS] - STEP / NUMBED_LASTS - care.reverses).max(0.0);
             // All that this place hurts from here on is dulled by what was injected into it.
             let felt = 1.0 - NUMBED_SOOTHES * own[NUMBNESS];
             let before = toll.ache;
@@ -153,6 +153,9 @@ fn fester(own: &mut [f32], care: &Care) {
             * (1.0 - germs)
             * STEP)
         .clamp(0.0, 0.999);
+    if germs > 0.0 {
+        own[INFECTION] = (own[INFECTION] - care.kills).max(0.0);
+    }
     if own[INFECTION] < 0.005 {
         own[INFECTION] = 0.0;
     }

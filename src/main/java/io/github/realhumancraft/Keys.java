@@ -18,8 +18,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class Keys {
     /** A key of this mod: Controls must not paint it red for sharing with another one of ours, that is meant. */
     static final class Shared extends KeyMapping {
+        /** Only in the world, not in a screen: the body screen's keys may share one with it. */
         Shared(String name, int key) {
-            super("key.realhumancraft." + name, key, "key.categories.realhumancraft");
+            super("key.realhumancraft." + name, net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME, com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM, key,
+                    KeyPlan.category(name));
         }
 
         @Override
@@ -34,13 +36,14 @@ final class Keys {
     static final List<Action> ALL = List.of(
             new Action("put_down", Senses.CARRY, Keys::carrying, p -> PacketDistributor.sendToServer(new Carry.Ask(p.isShiftKeyDown()))),
             new Action("pull_weapon", Senses.GRAB, Keys::weapon, p -> PacketDistributor.sendToServer(new Actions.Grab(false))),
-            new Action("pull", Senses.GRAB, p -> !busy(p) && Actions.next(p, net.minecraft.world.item.ItemStack.EMPTY) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
+            new Action("pull", Senses.GRAB, p -> !busy(p) && !Grapple.occupied(p) && Actions.next(p, net.minecraft.world.item.ItemStack.EMPTY) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
                     p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
-            // Sneaking with someone held: the part looked at is torn off, one pull at a time.
-            new Action("tear", Senses.CARRY, p -> HandsView.holds(p) && p.isShiftKeyDown() ? "tear" : null,
-                    p -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.TEAR, -1))),
-            new Action("grapple", Senses.CARRY, p -> HandsView.holds(p) ? "let_go" : Grapple.reach(p) != null ? "grab" : null,
-                    p -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.GRAB, 0))),
+            // Someone held: the key opens the wheel of what to do with them (GrabWheel); a tap lets go.
+            new Action("grapple", Senses.CARRY, p -> HandsView.holds(p) ? "wheel" : Grapple.reach(p) != null ? "grab" : null,
+                    p -> {
+                        if (HandsView.holds(p)) GrabWheel.show();
+                        else PacketDistributor.sendToServer(new Grapple.Act(Grapple.GRAB, 0));
+                    }),
             new Action("drag", Senses.CARRY, Keys::reach, p -> PacketDistributor.sendToServer(new Carry.Ask(false))),
             // Before lying down: sneaking, the same key sits.
             new Action("sit", Senses.LIE, p -> Perch.sitting(p) ? "stand_up" : p.isShiftKeyDown() && p.onGround() && !Vitals.down(p) && !Vitals.out(p) && !p.isPassenger() && !Prone.down(p) ? "sit_down" : null,
@@ -111,7 +114,8 @@ final class Keys {
     }
 
     private static String weapon(LocalPlayer player) {
-        return !busy(player) && !Fighting.busy(player) && Wedged.aimed(player) != null ? "pull_weapon" : null;
+        // Hands that hold someone, or are held, let go first: the same key does that.
+        return !busy(player) && !Fighting.busy(player) && !Grapple.occupied(player) && Wedged.aimed(player) != null ? "pull_weapon" : null;
     }
 
     private static String carrying(LocalPlayer player) {

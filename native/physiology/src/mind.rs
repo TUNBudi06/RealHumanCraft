@@ -16,6 +16,22 @@ impl Body<'_> {
     /// General anaesthetic goes from the lungs into the blood, puts to sleep and wears off again.
     pub(crate) fn sedate(&mut self, person: bool) {
         let v = &mut *self.v;
+        // A reversal takes the anaesthetic out of the blood far faster, also what is still on its way from the lungs.
+        if v[REVERSAL] > 0.0 {
+            let takes = REVERSES * v[REVERSAL].min(1.0) * STEP;
+            let was = v[ANAESTHESIA];
+            v[INHALED] = (v[INHALED] - takes).max(0.0);
+            v[ANAESTHESIA] = (v[ANAESTHESIA] - takes).max(0.0);
+            // Too much at once: out of the sleep with a jolt, in the middle of whatever is being done.
+            if v[REVERSAL] > REVERSAL_JOLTS && was >= ASLEEP && v[ANAESTHESIA] < ASLEEP {
+                v[ADRENALINE] = v[ADRENALINE].max(0.6);
+                v[OUT] = v[OUT].min(1.0);
+            }
+            // The sleep it kept ahead ends with it.
+            if was >= ASLEEP && v[ANAESTHESIA] < ASLEEP {
+                v[OUT] = v[OUT].min(SLEEPS_ON);
+            }
+        }
         let flows = v[INHALED].min(UPTAKE * STEP);
         v[INHALED] -= flows;
         v[ANAESTHESIA] += flows;
@@ -90,7 +106,7 @@ impl Body<'_> {
 
     /// Medicine wears off.
     pub(crate) fn wear_off(&mut self) {
-        for (medicine, lasts) in [(NUMB, NUMB_LASTS), (ADRENALINE, ADRENALINE_LASTS), (BOOST, BOOST_LASTS)] {
+        for (medicine, lasts) in [(NUMB, NUMB_LASTS), (ADRENALINE, ADRENALINE_LASTS), (BOOST, BOOST_LASTS), (REVERSAL, REVERSAL_LASTS), (ANTIBIOTIC, ANTIBIOTIC_LASTS)] {
             self.v[medicine] = (self.v[medicine] - STEP / lasts).max(0.0);
         }
     }

@@ -5,7 +5,7 @@ use rhc_core::wound::{
 };
 
 use crate::organ::Organ;
-use crate::tuning::{CAST_STIFF, CAST_WHOLE, COMPANY_STEADIES, SLIME_GROWS, STEP};
+use crate::tuning::{ANTIBIOTIC_KILLS, CAST_STIFF, CAST_WHOLE, COMPANY_STEADIES, NUMBED_LASTS, REVERSES_LOCAL, SLIME_GROWS, STEP};
 use crate::vitals::*;
 
 pub(crate) const UNDEAD: u32 = 2;
@@ -74,6 +74,9 @@ pub(crate) struct Care {
     pub(crate) boost: f32,
     /// Share of the bleeding that gets past a pressing hand.
     pub(crate) pressed: f32,
+    /// Germs killed by antibiotic in each wound, and how strongly a reversal undoes local anaesthetic, per step.
+    pub(crate) kills: f32,
+    pub(crate) reverses: f32,
 }
 
 /// What all wounds and organs cost the body during this step.
@@ -221,6 +224,8 @@ impl<'a> Body<'a> {
             heal: self.now.speed * fed * rested * (1.0 + v[BOOST]) * STEP,
             boost: 1.0 + 2.0 * v[BOOST],
             pressed: if self.now.pressing { rhc_core::wound::PRESSED } else { 1.0 },
+            kills: ANTIBIOTIC_KILLS * v[ANTIBIOTIC].min(1.0) * STEP,
+            reverses: REVERSES_LOCAL * v[REVERSAL].min(1.0) * STEP / NUMBED_LASTS,
         }
     }
 }

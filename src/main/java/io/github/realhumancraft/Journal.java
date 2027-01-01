@@ -159,7 +159,7 @@ final class Journal {
             lines.addAll(clues(body));
             if (body instanceof ServerPlayer p) {
                 String why = Ghost.hopeless(p);
-                lines.add(why == null ? text("exam.hope", Ghost.secondsLeft(p) / 60 + 1) : text("hopeless." + why));
+                lines.add(why == null ? text("exam.hope", KeyPlan.keys(Ghost.secondsLeft(p) / 60 + 1)) : text("hopeless." + why));
             }
         } else lines.addAll(Vitals.describe(Injuries.of(body), body instanceof Player));
         var wounds = Injuries.describe(Injuries.of(body), Bodies.of(body));

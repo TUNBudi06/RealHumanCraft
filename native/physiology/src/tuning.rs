@@ -54,6 +54,17 @@ pub(crate) const BONE_MENDS: f32 = 0.0006;
 pub(crate) const NUMB_LASTS: f32 = 240.0;
 pub(crate) const ADRENALINE_LASTS: f32 = 90.0;
 pub(crate) const BOOST_LASTS: f32 = 300.0;
+/// Seconds a dose of anaesthetic reversal and one of antibiotic stay in the blood.
+pub(crate) const REVERSAL_LASTS: f32 = 90.0;
+pub(crate) const ANTIBIOTIC_LASTS: f32 = 1200.0;
+/// General anaesthetic a full dose of reversal takes out of the blood each second, and how many times as fast it
+/// makes a local one wear off.
+pub(crate) const REVERSES: f32 = 0.05;
+pub(crate) const REVERSES_LOCAL: f32 = 12.0;
+/// Above this much reversal at once, whoever is put under comes to with a jolt, heart racing.
+pub(crate) const REVERSAL_JOLTS: f32 = 1.0;
+/// Germs a full dose of antibiotic kills each second in every wound, whatever the body can do itself.
+pub(crate) const ANTIBIOTIC_KILLS: f32 = 0.004;
 /// Share of the pain a full dose takes away.
 pub(crate) const NUMBS: f32 = 0.85;
 /// Share of the pain that waits while the body's own adrenaline is at its highest.

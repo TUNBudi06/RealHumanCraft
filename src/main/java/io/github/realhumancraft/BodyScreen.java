@@ -288,11 +288,11 @@ public final class BodyScreen extends Screen {
     @Override
     protected void init() {
         int x = width - column() + 4, w = column() - 8;
-        addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.back"), b -> turnRound()).bounds(x, height - 58, w, 16).build());
-        addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.reset"), b -> reset()).bounds(x, height - 40, w, 16).build());
-        addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.bare"), b -> hidden = !hidden).bounds(x, height - 22, w, 16).build());
-        marker = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.mark"), b -> write()).bounds(x, height - 76, w / 2 - 1, 16).build());
-        turner = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.turn"), b -> turnOver()).bounds(x + w / 2 + 1, height - 76, w - w / 2 - 1, 16).build());
+        addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.back", ScreenKeys.name(ScreenKeys.TURN_ROUND)), b -> turnRound()).bounds(x, height - 58, w, 16).build());
+        addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.reset", ScreenKeys.name(ScreenKeys.RESET)), b -> reset()).bounds(x, height - 40, w, 16).build());
+        addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.bare", ScreenKeys.name(ScreenKeys.HIDE)), b -> hidden = !hidden).bounds(x, height - 22, w, 16).build());
+        marker = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.mark", ScreenKeys.name(ScreenKeys.MARK)), b -> write()).bounds(x, height - 76, w / 2 - 1, 16).build());
+        turner = addRenderableWidget(Button.builder(Component.translatable("realhumancraft.screen.turn", ScreenKeys.name(ScreenKeys.TURN_OVER)), b -> turnOver()).bounds(x + w / 2 + 1, height - 76, w - w / 2 - 1, 16).build());
         note = null;
         editor.clear();
         marker.active = turner.visible = false;
@@ -790,7 +790,10 @@ public final class BodyScreen extends Screen {
             }
         }
         String said = step != null ? "breakOff" : note != null ? "noteHelp" : "help";
-        var help = font.split(Component.translatable("realhumancraft.screen." + said), w);
+        var options = minecraft.options;
+        var help = font.split(Component.translatable("realhumancraft.screen." + said, ScreenKeys.name(ScreenKeys.NEXT),
+                options.keyHotbarSlots[0].getTranslatedKeyMessage().copy().append("-").append(options.keyHotbarSlots[8].getTranslatedKeyMessage()),
+                ScreenKeys.name(ScreenKeys.CHOOSE), ScreenKeys.name(ScreenKeys.AGAIN), ScreenKeys.name(ScreenKeys.UP), ScreenKeys.name(ScreenKeys.DOWN)), w);
         int top = height - 80 - help.size() * 10;
         for (var row : help) {
             if (top > y) g.drawString(font, row, x, top, 0xFF909090);
@@ -912,36 +915,38 @@ public final class BodyScreen extends Screen {
     public boolean keyPressed(int key, int scan, int modifiers) {
         if (step != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE || minecraft.options.keyInventory.isActiveAndMatches(InputConstants.getKey(key, scan))) onClose();
-            else step.key(key);
+            else step.key(key, scan);
             return true;
         }
         if (note != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE) closeNote();
-            else if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) pin(focus.region, color);
-            else if (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN) colour((Button) editor.get(1), key == GLFW.GLFW_KEY_UP ? 1 : -1);
+            else if (ScreenKeys.is(ScreenKeys.CHOOSE, key, scan)) pin(focus.region, color);
+            else if (ScreenKeys.is(ScreenKeys.UP, key, scan) || ScreenKeys.is(ScreenKeys.DOWN, key, scan)) colour((Button) editor.get(1), ScreenKeys.is(ScreenKeys.UP, key, scan) ? 1 : -1);
             else return super.keyPressed(key, scan, modifiers);
             return true;
         }
         var choices = choices();
-        if (key == GLFW.GLFW_KEY_TAB && !choices.isEmpty()) {
+        // Every key here is the player's to change in Controls (ScreenKeys); the numbers are the hotbar's.
+        int number = ScreenKeys.number(key, scan);
+        if (ScreenKeys.is(ScreenKeys.NEXT, key, scan) && !choices.isEmpty()) {
             int at = choices.indexOf(focus), step = hasShiftDown() ? -1 : 1;
             focus(choices.get(at < 0 ? 0 : Math.floorMod(at + step, choices.size())));
-        } else if ((key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) && focus != null) choose(focus);
-        else if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_9) {
-            if (key - GLFW.GLFW_KEY_1 < choices.size()) choose(choices.get(key - GLFW.GLFW_KEY_1));
-        } else if (key == GLFW.GLFW_KEY_R) choices.stream().filter(c -> c.region.equals(lastRegion)).findFirst().ifPresent(this::choose);
-        else if (key == GLFW.GLFW_KEY_B) turnRound();
-        else if (key == GLFW.GLFW_KEY_T) turnOver();
-        else if (key == GLFW.GLFW_KEY_N && focus != null) {
+        } else if (ScreenKeys.is(ScreenKeys.CHOOSE, key, scan) && focus != null) choose(focus);
+        else if (number >= 0) {
+            if (number < choices.size()) choose(choices.get(number));
+        } else if (ScreenKeys.is(ScreenKeys.AGAIN, key, scan)) choices.stream().filter(c -> c.region.equals(lastRegion)).findFirst().ifPresent(this::choose);
+        else if (ScreenKeys.is(ScreenKeys.TURN_ROUND, key, scan)) turnRound();
+        else if (ScreenKeys.is(ScreenKeys.TURN_OVER, key, scan)) turnOver();
+        else if (ScreenKeys.is(ScreenKeys.MARK, key, scan) && focus != null) {
             write();
             swallow = true;
         }
-        else if (key == GLFW.GLFW_KEY_0) reset();
-        else if (key == GLFW.GLFW_KEY_H) hidden = !hidden;
-        else if (key == GLFW.GLFW_KEY_LEFT) pan(-10, 0);
-        else if (key == GLFW.GLFW_KEY_RIGHT) pan(10, 0);
-        else if (key == GLFW.GLFW_KEY_UP) pan(0, -10);
-        else if (key == GLFW.GLFW_KEY_DOWN) pan(0, 10);
+        else if (ScreenKeys.is(ScreenKeys.RESET, key, scan)) reset();
+        else if (ScreenKeys.is(ScreenKeys.HIDE, key, scan)) hidden = !hidden;
+        else if (ScreenKeys.is(ScreenKeys.LEFT, key, scan)) pan(-10, 0);
+        else if (ScreenKeys.is(ScreenKeys.RIGHT, key, scan)) pan(10, 0);
+        else if (ScreenKeys.is(ScreenKeys.UP, key, scan)) pan(0, -10);
+        else if (ScreenKeys.is(ScreenKeys.DOWN, key, scan)) pan(0, 10);
         else if (minecraft.options.keyInventory.isActiveAndMatches(InputConstants.getKey(key, scan))) onClose();
         else return super.keyPressed(key, scan, modifiers);
         return true;

@@ -285,6 +285,55 @@ mod tests {
     }
 
     #[test]
+    fn a_reversal_wakes_the_sleeper_soon_and_too_much_with_a_jolt() {
+        let asleep = || {
+            let mut p = Person::with(&[(V + INHALED, dose(1.0, 70.0, 0.0)), (CUT_SKIN, 0.6)]);
+            p.until(|p| p.state[V + OUT] > 0.0);
+            p.live(20.0);
+            p
+        };
+        let mut left = asleep();
+        let slept = left.until(|p| p.state[V + OUT] == 0.0);
+        let mut woken = asleep();
+        woken.state[V + REVERSAL] = 1.0;
+        let soon = woken.until(|p| p.state[V + OUT] == 0.0);
+        assert!(soon * 3 < slept && woken.state[V + ADRENALINE] < 0.3, "{soon} s against {slept} s");
+        let mut jolted = asleep();
+        jolted.state[V + REVERSAL] = 1.8;
+        jolted.until(|p| p.state[V + OUT] == 0.0);
+        assert!(jolted.state[V + ADRENALINE] > 0.3, "{}", jolted.state[V + ADRENALINE]);
+    }
+
+    #[test]
+    fn a_reversal_brings_back_the_breath_of_one_who_had_too_much() {
+        let deep = || Person::with(&[(V + INHALED, dose(1.67, 12.0, 0.0))]);
+        let mut helped = deep();
+        helped.live(20.0);
+        // A dose every half minute, as long as the breath is slow.
+        for _ in 0..8 {
+            helped.state[V + REVERSAL] = 1.0;
+            helped.live(30.0);
+        }
+        helped.live(120.0);
+        assert!(helped.death == 0 && helped.state[V + ANAESTHESIA] < 0.5, "died {}, anaesthesia {}", helped.death, helped.state[V + ANAESTHESIA]);
+    }
+
+    #[test]
+    fn a_reversal_ends_a_local_anaesthetic_and_antibiotic_clears_germs() {
+        let mut numbed = Person::with(&[(NUMBNESS, 1.0), (V + REVERSAL, 1.0)]);
+        numbed.live(30.0);
+        let mut plain = Person::with(&[(NUMBNESS, 1.0)]);
+        plain.live(30.0);
+        assert!(numbed.state[NUMBNESS] < 0.5 && plain.state[NUMBNESS] > 0.85, "{} {}", numbed.state[NUMBNESS], plain.state[NUMBNESS]);
+        let germs = |antibiotic: f32| {
+            let mut p = Person::with(&[(CUT_SKIN, 0.5), (INFECTION, 0.3), (V + ANTIBIOTIC, antibiotic)]);
+            p.live(120.0);
+            p.state[INFECTION]
+        };
+        assert!(germs(1.0) < 0.5 * germs(0.0), "{} {}", germs(1.0), germs(0.0));
+    }
+
+    #[test]
     fn too_much_stops_the_breath() {
         let mut deep = Person::with(&[(V + INHALED, dose(1.67, 70.0, 0.0))]);
         deep.live(40.0);

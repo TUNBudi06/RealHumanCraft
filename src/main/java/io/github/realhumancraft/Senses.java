@@ -1,6 +1,5 @@
 package io.github.realhumancraft;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
@@ -22,11 +21,11 @@ import org.joml.Vector3f;
 
 /** What you see, hear and can still do yourself with a hurt body. */
 public final class Senses {
-    static final KeyMapping LIE = new Keys.Shared("lie", InputConstants.KEY_Z);
-    static final KeyMapping PRONE = new Keys.Shared("prone", InputConstants.KEY_V);
-    static final KeyMapping GRAB = new Keys.Shared("grab", InputConstants.KEY_G);
+    static final KeyMapping LIE = new Keys.Shared("lie", KeyPlan.key("lie"));
+    static final KeyMapping PRONE = new Keys.Shared("prone", KeyPlan.key("prone"));
+    static final KeyMapping GRAB = new Keys.Shared("grab", KeyPlan.key("grab"));
     /** Drags a limp body, then takes it on the shoulder, then puts it down. Not "carry" any more, so a saved V does not stay. */
-    static final KeyMapping CARRY = new Keys.Shared("body", InputConstants.KEY_G);
+    static final KeyMapping CARRY = new Keys.Shared("body", KeyPlan.key("body"));
     /** Animations that your legs are too busy for. */
     private static final Set<String> ROOTED = Set.of("wake", "wake_front", "get_up");
     /** How much a movement shakes your view; blows on any part count the same. */

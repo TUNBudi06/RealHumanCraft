@@ -184,6 +184,36 @@ public final class GrappleTests {
         });
     }
 
+    /** Chosen once on the wheel, a part is pulled at again and again by itself until it comes off; anything else stops it. */
+    @GameTest(template = "empty", batch = "tearwheel", timeoutTicks = 400)
+    public static void aPartChosenOnTheWheelIsPulledUntilItComesOff(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            Grapple.roll = 0.99f;
+            var villager = GrappleTests.<Mob>other(test, EntityType.VILLAGER, 0);
+            var player = player(test, ItemStack.EMPTY);
+            Grapple.grab(player, villager);
+            var regions = Anatomy.of(villager).regions();
+            float[] torn = {0};
+            Grapple.act(player, new Grapple.Act(Grapple.TEAR, regions.indexOf("left_forearm")));
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(Injuries.of(villager).containsKey("left_forearm.lost"), "still on: " + Injuries.of(villager)))
+                    .thenExecute(() -> {
+                        // The hands put the forearm away and take hold again; the other one is chosen, and pulled at.
+                        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        Grapple.grab(player, villager);
+                        Grapple.act(player, new Grapple.Act(Grapple.TEAR, regions.indexOf("right_forearm")));
+                    }).thenWaitUntil(() -> test.assertTrue(Grapple.torn(player) > 0, "the other one was not pulled at")).thenExecute(() -> {
+                        // Something else with the hands: the pulling stops where it was.
+                        Grapple.act(player, new Grapple.Act(Grapple.STRIKE, Fighting.ANY));
+                        torn[0] = Grapple.torn(player);
+                    }).thenIdle(60).thenExecute(() -> {
+                        Grapple.roll = -1;
+                        test.assertTrue(!Injuries.of(villager).containsKey("right_forearm.lost") && Grapple.torn(player) == torn[0], "pulled on after a strike: " + Injuries.of(villager));
+                        Grapple.clear();
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
     /** A sound neck holds the head on against any pull; a ruined one gives, and that kills. */
     @GameTest(template = "empty", batch = "tearhead", timeoutTicks = 600)
     public static void aHeadComesOffOnlyARuinedNeck(GameTestHelper test) {
