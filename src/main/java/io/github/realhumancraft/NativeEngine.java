@@ -191,6 +191,10 @@ final class NativeEngine {
     /** One village guard on its round: see native/mind/src/patrol.rs. Returns the floats written. */
     static native int mindWatch(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    static native int mindSite(ByteBuffer input, int used, ByteBuffer output, int room);
+
+    static native int mindHouse(ByteBuffer input, int used, ByteBuffer output, int room);
+
     /** Zombies over someone who is down: see native/mind/src/feast.rs. Returns the floats written. */
     static native int mindFeast(ByteBuffer input, int used, ByteBuffer output, int room);
 

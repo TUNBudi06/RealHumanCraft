@@ -931,5 +931,6 @@
   "block.realhumancraft.unlit_lantern": "Lentera (padam)",
   "block.realhumancraft.unlit_soul_lantern": "Lentera Jiwa (padam)",
   "realhumancraft.hint.put_out": "Padamkan",
-  "realhumancraft.hint.light": "Nyalakan"
+  "realhumancraft.hint.light": "Nyalakan",
+  "realhumancraft.configuration.villageBuilds": "Desa membangun rumah"
 }

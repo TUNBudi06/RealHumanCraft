@@ -232,6 +232,7 @@ public final class RealHumanCraft {
                 Undead.tick(e.getServer());
                 Feast.tick(e.getServer());
                 Patrol.tick(e.getServer());
+                Builders.tick(e.getServer());
             });
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
@@ -272,6 +273,7 @@ public final class RealHumanCraft {
             Ghost.clear();
             Pickup.clear();
             Prisoners.clear();
+            Builders.clear();
             Patrol.clear();
             Dressing.clear();
             Company.clear();

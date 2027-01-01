@@ -2711,6 +2711,28 @@ public final class ServerTests {
         }
     }
 
+    /** A village's house, put up block by block as Rust orders it: it stands, with a door, a roof and a bed that is a home. */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void aVillageHouseGoesUpBlockByBlock(GameTestHelper test) {
+        var level = test.getLevel();
+        var corner = test.absolutePos(new net.minecraft.core.BlockPos(0, 30, 0));
+        var bell = net.minecraft.core.GlobalPos.of(level.dimension(), corner);
+        var project = Builders.house(level, bell, corner, 5, 5, 3);
+        test.assertTrue(project != null && project.pieces.size() > 100, "no house planned");
+        try {
+            for (var piece : project.pieces) Builders.set(level, project, piece);
+            test.assertTrue(level.getBlockState(corner.offset(2, 0, 0)).getBlock() instanceof net.minecraft.world.level.block.DoorBlock, "no door");
+            test.assertTrue(level.getBlockState(corner.offset(1, 0, 3)).getBlock() instanceof net.minecraft.world.level.block.BedBlock, "no bed");
+            test.assertTrue(level.getBlockState(corner.offset(0, 2, 0)).is(net.minecraft.tags.BlockTags.LOGS), "no corner post");
+            test.assertTrue(level.getBlockState(corner.offset(2, 3, 2)).getBlock() instanceof net.minecraft.world.level.block.SlabBlock, "no roof");
+            test.assertTrue(level.getBlockState(corner.offset(2, 1, 4)).isAir(), "no window at the back");
+            test.assertTrue(level.getPoiManager().getCountInRange(p -> p.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME), corner, 8, net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY) == 1, "the bed is no home");
+            test.succeed();
+        } finally {
+            for (var at : net.minecraft.core.BlockPos.betweenClosed(corner.offset(-2, -6, -2), corner.offset(8, 5, 8))) level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+    }
+
     /** A torch, a lantern and a campfire are put out and lit again by hand, and a put-out one gives no light. */
     @GameTest(template = "empty")
     public static void lightsArePutOutAndLitByHand(GameTestHelper test) {

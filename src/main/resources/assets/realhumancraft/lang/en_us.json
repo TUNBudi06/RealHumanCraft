@@ -931,5 +931,6 @@
   "block.realhumancraft.unlit_lantern": "Lantern (out)",
   "block.realhumancraft.unlit_soul_lantern": "Soul Lantern (out)",
   "realhumancraft.hint.put_out": "Put it out",
-  "realhumancraft.hint.light": "Light it"
+  "realhumancraft.hint.light": "Light it",
+  "realhumancraft.configuration.villageBuilds": "Villages build houses"
 }

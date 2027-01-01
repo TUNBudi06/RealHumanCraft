@@ -21,6 +21,7 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | Sesudahnya | Rombak tali dan borgol | selesai | `tali-dan-borgol.md` |
 | Sesudahnya | Tahanan 2471-2480 | 2471, 2472, 2473, 2477, 2479 dan 2480 selesai. 2474-2476 dan 2478 menunggu sistem bandit | `tahanan.md` |
 | Sesudahnya | Malam 2481-2490 | 2481, 2482 dan 2490 selesai, 2486 selesai untuk pemain, sisanya belum | `malam.md` |
+| Sesudahnya | Warga membangun rumah (tahap pertama) | lokasi dan urutan di Rust, tukang tebang pohon dan pasang blok satu per satu | `warga-membangun.md` |
 | Sesudahnya | Pertarungan jarak dekat 2461-2469 | selesai, kecuali AI yang memutar ke belakang (2469) | `pertarungan-jarak-dekat.md` |
 | Sesudahnya | Gentayangan lengkap (2451-2460, peluang hidup, defibrilator) | selesai kecuali penolong NPC dan 2453 | `respawn-dan-gentayangan.md` |
 | Sesudahnya | Mayat membusuk sampai jadi kerangka | selesai | `mayat-membusuk.md` |

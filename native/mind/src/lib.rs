@@ -1,6 +1,7 @@
 //! What mobs decide: where to go and what to do there. Java tells what is around and carries it out.
 
 mod boss;
+mod build;
 mod drive;
 mod feast;
 mod group;
@@ -17,6 +18,7 @@ pub mod tuning;
 mod zombie;
 
 pub use boss::ask as boss;
+pub use build::{house, site, BED, DOOR, FLOOR, LAMP, PIECE, PLAN_IN, POST, ROOF, SITE_CELL, SITE_HEAD, SITE_OUT, TAKEN, TREE, WALL, WATER};
 pub use drive::{Drive, AI_HEAD, AI_IN, AI_OUT};
 pub use feast::{feast, FEASTER, FEAST_HEAD, FEAST_OUT, FEAST_TOP};
 pub use group::{horde, mood, Mood};

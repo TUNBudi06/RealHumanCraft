@@ -115,7 +115,7 @@ public final class Patrol {
 
     /** Whether this guard is out and the villager's own mind must wait; asked by mixin/BrainMixin. */
     public static boolean drives(LivingEntity body) {
-        return body instanceof Villager v && !v.level().isClientSide && !v.isSleeping() && GUARDS.get(v) instanceof Guard g && g.act != OFF;
+        return body instanceof Villager v && !v.level().isClientSide && !v.isSleeping() && (GUARDS.get(v) instanceof Guard g && g.act != OFF || Builders.drives(v));
     }
 
     static int act(Villager v) {

@@ -708,6 +708,24 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindPatrolPlan
 }
 
 /// What one village guard does: rhc_mind::watch. Returns the floats written.
+/// Where a village's next house goes: rhc_mind::site. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindSite(env: JNIEnv, _: JClass, input: JByteBuffer, used: jint, output: JByteBuffer, room: jint) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::site(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
+/// The blocks of a house in the order they go up: rhc_mind::house. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindHouse(env: JNIEnv, _: JClass, input: JByteBuffer, used: jint, output: JByteBuffer, room: jint) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::house(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindWatch(
     env: JNIEnv,
