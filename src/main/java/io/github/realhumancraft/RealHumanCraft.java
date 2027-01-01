@@ -83,6 +83,13 @@ public final class RealHumanCraft {
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
         NeoForge.EVENT_BUS.addListener(FolkSync::converted);
         NeoForge.EVENT_BUS.addListener(Pickup::walkedOver);
+        // Under a sack a shout is only a muffled sound, and a mob's voice is hardly heard.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.ServerChatEvent e) -> {
+            if (Prisoners.hooded(e.getPlayer())) e.setMessage(Component.literal(Prisoners.muffled(e.getRawText())));
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.PlayLevelSoundEvent.AtEntity e) -> {
+            if (e.getEntity() instanceof LivingEntity l && !l.level().isClientSide && Prisoners.hooded(l)) e.setNewVolume(e.getNewVolume() * 0.25f);
+        });
         NeoForge.EVENT_BUS.addListener(Undead::turning);
         // Before the game wakes whoever is struck.
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent e) -> Undead.startle(e.getEntity(), e.getSource()));
@@ -155,6 +162,8 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("flags"), () -> Care.FLAGS);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("laden"), () -> Ghost.LADEN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("auto_pickup"), () -> Pickup.AUTO);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("captor"), () -> Grapple.CAPTOR);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("captive"), () -> Grapple.CAPTIVE);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
             e.addListener(Skeletons.FILES);
@@ -227,6 +236,7 @@ public final class RealHumanCraft {
                 Actions.tick(e.getServer().getTickCount());
                 Ghost.tick();
                 Pickup.tick(e.getServer());
+                Prisoners.tick(e.getServer());
                 Dressing.tick();
                 Company.tick();
                 for (var player : e.getServer().getPlayerList().getPlayers()) {
@@ -260,6 +270,7 @@ public final class RealHumanCraft {
             Actions.clear();
             Ghost.clear();
             Pickup.clear();
+            Prisoners.clear();
             Patrol.clear();
             Dressing.clear();
             Company.clear();

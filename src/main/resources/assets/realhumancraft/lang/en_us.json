@@ -915,5 +915,12 @@
   "realhumancraft.pickup.nearby": "On the ground",
   "realhumancraft.pickup.none": "Nothing close",
   "realhumancraft.pickup.drop_here": "Let go here to drop it",
-  "realhumancraft.configuration.autoPickup": "Pick up by walking over"
+  "realhumancraft.configuration.autoPickup": "Pick up by walking over",
+  "item.realhumancraft.sack": "Sack",
+  "realhumancraft.hint.hood": "Pull the sack over their head",
+  "realhumancraft.hint.unhood": "Take the sack off",
+  "realhumancraft.hint.frisk": "Search them",
+  "realhumancraft.prisoner.frisked": "Searched %s: found %s things",
+  "realhumancraft.prisoner.frisked_nothing": "Searched %s: nothing on them",
+  "realhumancraft.prisoner.hooded": "A sack is over your head"
 }

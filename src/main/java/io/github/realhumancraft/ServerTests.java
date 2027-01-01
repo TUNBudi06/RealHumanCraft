@@ -2711,6 +2711,50 @@ public final class ServerTests {
         }
     }
 
+    /** A prisoner: the sack blinds them, a search finds what they carry, the rope gives faster unwatched, and a raider kept long enough by a village turns. */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    public static void aPrisonerIsHoodedSearchedAndMayTurn(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(test.absoluteVec(new Vec3(0.5, 1, 0.5)));
+        var raider = test.spawn(net.minecraft.world.entity.EntityType.PILLAGER, new net.minecraft.core.BlockPos(1, 1, 1));
+        try {
+            raider.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CROSSBOW));
+            raider.setData(Grapple.BOUND, new Grapple.Bound(0, "", new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEAD)));
+            Prisoners.taken(player, raider);
+            test.assertTrue(raider.getData(Grapple.CAPTOR).equals(player.getStringUUID()), "nobody took them");
+            // Watched by the one who took them, the rope gives at the usual speed; under the sack more slowly.
+            test.assertTrue(Prisoners.watched(raider, raider.getData(Grapple.BOUND)) == 1, "works at the rope under a guard's eyes");
+            var sack = new net.minecraft.world.item.ItemStack(Things.SACK);
+            Prisoners.hood(player, raider, sack);
+            test.assertTrue(Prisoners.hooded(raider), "no sack on");
+            test.assertTrue(Prisoners.watched(raider, raider.getData(Grapple.BOUND)) == Prisoners.BLIND, "sees through the sack");
+            test.assertTrue(!Prisoners.muffled("Help me!").contains("Help"), "a shout comes through the sack");
+            // Searched: the crossbow comes off, unless they hid it, which they may only now and then.
+            int found = 0;
+            for (int i = 0; i < 20; i++) {
+                raider.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CROSSBOW));
+                player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+                Prisoners.frisk(player, raider);
+                if (raider.getMainHandItem().isEmpty()) found++;
+            }
+            test.assertTrue(found >= 8, "searches missed the crossbow " + (20 - found) + " times in 20");
+            test.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, raider.getBoundingBox().inflate(4)).forEach(net.minecraft.world.entity.Entity::discard);
+            // Kept two days by a village, they lay down the crossbow for good.
+            test.setBlock(new net.minecraft.core.BlockPos(2, 1, 0), net.minecraft.world.level.block.Blocks.BELL);
+            long now = test.getLevel().getGameTime();
+            raider.setData(Grapple.CAPTIVE, now - Prisoners.REPENTS - 1);
+            Prisoners.held(raider, raider.getData(Grapple.BOUND), now);
+            var turned = test.getLevel().getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, raider.getBoundingBox().inflate(3));
+            test.assertTrue(raider.isRemoved() && turned.size() == 1, "never turned: " + turned.size());
+            turned.forEach(net.minecraft.world.entity.Entity::discard);
+            test.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, raider.getBoundingBox().inflate(4)).forEach(net.minecraft.world.entity.Entity::discard);
+            test.succeed();
+        } finally {
+            player.server.getPlayerList().remove(player);
+            raider.discard();
+        }
+    }
+
     /** Nothing is taken by walking over it unless one wants that; the key and the list take it into the slot asked for. */
     @GameTest(template = "empty")
     public static void thingsOnTheGroundAreTakenOnPurpose(GameTestHelper test) {

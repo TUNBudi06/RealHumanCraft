@@ -35,6 +35,9 @@ final class Keys {
 
     static final List<Action> ALL = List.of(
             new Action("put_down", Senses.CARRY, Keys::carrying, p -> PacketDistributor.sendToServer(new Carry.Ask(p.isShiftKeyDown()))),
+            // Sneaking, at someone tied up: go through what they carry.
+            new Action("frisk", Senses.CARRY, p -> p.isShiftKeyDown() && frisked(p) != null ? "frisk" : null,
+                    p -> PacketDistributor.sendToServer(new Grapple.Act(Grapple.FRISK, frisked(p).getId()))),
             new Action("pull_weapon", Senses.GRAB, Keys::weapon, p -> PacketDistributor.sendToServer(new Actions.Grab(false))),
             new Action("pull", Senses.GRAB, p -> !busy(p) && !Grapple.occupied(p) && Actions.next(p, net.minecraft.world.item.ItemStack.EMPTY) != null ? p.isShiftKeyDown() ? "snap" : "pull" : null,
                     p -> PacketDistributor.sendToServer(new Actions.Grab(p.isShiftKeyDown()))),
@@ -108,6 +111,13 @@ final class Keys {
             ran++;
             action.run.accept(mc.player);
         }
+    }
+
+    /** Someone tied up in front of empty hands. */
+    static LivingEntity frisked(LocalPlayer player) {
+        if (!(Minecraft.getInstance().crosshairPickEntity instanceof LivingEntity target) || !player.getMainHandItem().isEmpty() || player.distanceTo(target) > 3 || HandsView.holds(player)) return null;
+        var posture = Posture.of(target);
+        return posture != null && posture.move() == Posture.TIED && (posture.act() & Grapple.FIGHTS) == 0 ? target : null;
     }
 
     private static boolean busy(Player player) {

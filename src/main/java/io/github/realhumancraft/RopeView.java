@@ -36,11 +36,17 @@ final class RopeView<T extends LivingEntity, M extends EntityModel<T>> extends R
     private static final ResourceLocation STEEL = ResourceLocation.withDefaultNamespace("textures/block/iron_block.png");
     /** One cube a pixel long, stretched into each piece of rope. */
     private static final ModelPart PIECE;
+    /** A sack over a prisoner's head, a little larger than the head, tied off at the neck. */
+    private static final ModelPart SACK;
+    private static final ResourceLocation BURLAP = Injuries.id("textures/entity/sack.png");
 
     static {
         var mesh = new MeshDefinition();
         mesh.getRoot().addOrReplaceChild("piece", CubeListBuilder.create().texOffs(8, 8).addBox(-0.5f, -0.5f, 0, 1, 1, 1), PartPose.ZERO);
         PIECE = mesh.getRoot().bake(32, 32).getChild("piece");
+        var sack = new MeshDefinition();
+        sack.getRoot().addOrReplaceChild("sack", CubeListBuilder.create().texOffs(0, 0).addBox(-4.6f, -8.9f, -4.6f, 9.2f, 9.4f, 9.2f), PartPose.ZERO);
+        SACK = sack.getRoot().bake(64, 32).getChild("sack");
     }
 
     private static final float THICK = 0.5f;
@@ -54,6 +60,14 @@ final class RopeView<T extends LivingEntity, M extends EntityModel<T>> extends R
         if (Posture.move(body) != Posture.TIED || body.isInvisible() || PartPoser.drawingRagdoll() || FightingView.weight(body) < 0.6f) return;
         ModelPart right, left;
         var model = getParentModel();
+        // The sack, drawn whatever the body is, so long as it has a head (2471).
+        if ((Posture.of(body).act() & Grapple.HOOD) != 0 && model instanceof net.minecraft.client.model.HeadedModel headed
+                && !(body == Minecraft.getInstance().getCameraEntity() && Minecraft.getInstance().options.getCameraType().isFirstPerson())) {
+            pose.pushPose();
+            headed.getHead().translateAndRotate(pose);
+            SACK.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(BURLAP)), light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+            pose.popPose();
+        }
         if (model instanceof HumanoidModel<?> m) {
             right = m.rightArm;
             left = m.leftArm;

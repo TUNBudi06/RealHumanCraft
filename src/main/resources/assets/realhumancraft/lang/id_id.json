@@ -915,5 +915,12 @@
   "realhumancraft.pickup.nearby": "Di tanah",
   "realhumancraft.pickup.none": "Tidak ada apa-apa",
   "realhumancraft.pickup.drop_here": "Lepas di sini untuk menjatuhkan",
-  "realhumancraft.configuration.autoPickup": "Ambil otomatis saat diinjak"
+  "realhumancraft.configuration.autoPickup": "Ambil otomatis saat diinjak",
+  "item.realhumancraft.sack": "Karung",
+  "realhumancraft.hint.hood": "Pakaikan karung di kepalanya",
+  "realhumancraft.hint.unhood": "Lepas karungnya",
+  "realhumancraft.hint.frisk": "Geledah",
+  "realhumancraft.prisoner.frisked": "Menggeledah %s: ketemu %s barang",
+  "realhumancraft.prisoner.frisked_nothing": "Menggeledah %s: tidak ada apa-apa",
+  "realhumancraft.prisoner.hooded": "Kepalamu ditutup karung"
 }

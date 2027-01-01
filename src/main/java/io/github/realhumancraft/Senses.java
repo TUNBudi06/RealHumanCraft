@@ -221,10 +221,11 @@ public final class Senses {
         var player = Minecraft.getInstance().player;
         // A ghost hears the world from far away (2452).
         if (player != null && GhostView.floats()) return 0.35f;
+        float sack = player != null && player.isAlive() && Prisoners.hooded(player) ? 0.6f : 1;
         if (player == null || !player.isAlive()) return 1;
         float ears = 1 - 0.45f * (Vitals.get(player, "ear_left") + Vitals.get(player, "ear_right"));
         ears *= 1 - 0.85f * Math.min(1, ringing * 1.6f / RINGS);
-        return Vitals.out(player) ? ears * 0.15f : ears;
+        return (Vitals.out(player) ? ears * 0.15f : ears) * sack;
     }
 
     static void onMove(MovementInputUpdateEvent e) {

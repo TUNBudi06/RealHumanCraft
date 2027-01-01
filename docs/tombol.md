@@ -211,6 +211,8 @@ Semua tombolnya ada di kelompok "layar tubuh dan perawatan" di atas, dengan defa
 
 - Klik kanan: mengikat atau memborgol tangan di belakang, mengikat kaki dengan tali kedua, membuka borgol dengan kunci, atau menuntun dan melepas tuntunan dengan tangan kosong.
 - Shift + klik kanan: mengikat atau memborgol tangan di depan, memotong tali dengan pisau, pedang, kapak atau gunting, membuka ikatan tali dengan tangan kosong, dan mengikat orang yang dituntun ke pagar.
+- Klik kanan dengan karung: menutup kepala tahanan. Shift + klik kanan dengan tangan kosong melepas karungnya dulu, baru sesudah itu membuka ikatan.
+- Shift + G dengan tangan kosong: menggeledah tahanan.
 
 ## Petunjuk tombol di HUD (audit 2 Januari 2027)
 

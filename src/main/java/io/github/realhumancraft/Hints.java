@@ -139,7 +139,7 @@ final class Hints {
                 String hint = a.hint().apply(player);
                 if (hint == null || !claimed.add(a.key().getKey()) || hint.isEmpty() || a.key().isUnbound()) continue;
                 boolean urgent = a.name().startsWith("pull");
-                var row = new Row(a.key(), urgent && player.isShiftKeyDown(), hint, urgent);
+                var row = new Row(a.key(), (urgent || a.name().equals("frisk")) && player.isShiftKeyDown(), hint, urgent);
                 if (hint.equals("watch")) watch = row;
                 else add(all, taken, row);
                 if (a.name().equals("pull") && !player.isShiftKeyDown()) add(all, taken, new Row(a.key(), true, "snap", true));
@@ -181,9 +181,13 @@ final class Hints {
             var posture = Posture.of(target);
             int how = posture == null ? 0 : posture.act();
             boolean tied = move == Posture.TIED && (how & Grapple.FIGHTS) == 0;
-            if (tied && hand.isEmpty()) {
+            if (tied && hand.is(Things.SACK) && (how & Grapple.HOOD) == 0) {
+                add(all, taken, new Row(keys.keyUse, false, "hood", false));
+            } else if (tied && hand.isEmpty()) {
                 add(all, taken, new Row(keys.keyUse, false, "lead", false));
-                if ((how & Grapple.CUFFS) == 0) add(all, taken, new Row(keys.keyUse, true, "untie", false));
+                if ((how & Grapple.HOOD) != 0) add(all, taken, new Row(keys.keyUse, true, "unhood", false));
+                else if ((how & Grapple.CUFFS) == 0) add(all, taken, new Row(keys.keyUse, true, "untie", false));
+                add(all, taken, new Row(Senses.CARRY, true, "frisk", false));
             } else if (tied && hand.is(Things.HANDCUFF_KEY) && (how & Grapple.CUFFS) != 0) {
                 add(all, taken, new Row(keys.keyUse, false, "unlock", false));
             } else if (tied && (how & Grapple.CUFFS) == 0 && Grapple.cuts(hand)) {

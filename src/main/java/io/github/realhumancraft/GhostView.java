@@ -245,6 +245,12 @@ public final class GhostView {
 
     static void draw(GuiGraphics g) {
         var mc = Minecraft.getInstance();
+        // From inside a sack: rough cloth with light coming through the weave (2471).
+        if (mc.player != null && mc.player.isAlive() && Prisoners.hooded(mc.player)) {
+            g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0xF22A1E12);
+            g.blit(Injuries.id("textures/entity/sack.png"), 0, 0, g.guiWidth(), g.guiHeight(), 0f, 0f, 64, 32, 64, 32);
+            g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0xB0140E08);
+        }
         // The world has lost its colour for a ghost: a grey veil over it (2452).
         if (floats) g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0x55787C80);
         if (!floats || mc.options.hideGui || mc.screen != null) return;

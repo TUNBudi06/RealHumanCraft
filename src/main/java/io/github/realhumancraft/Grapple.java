@@ -137,7 +137,7 @@ final class Grapple {
     static final int TIE_HANDS = 0, TIE_FEET = 1, UNTIE = 2, UNLOCK = 3, CUT = 4;
     /** How the hands are bound, as flags: in front of the body, the feet too, with handcuffs. Sent to the client in the
      * act of the TIED posture, with FIGHTS while someone still fights the one who ties them. */
-    static final int FRONT = 1, FEET = 2, FIGHTS = 4, CUFFS = 8;
+    static final int FRONT = 1, FEET = 2, FIGHTS = 4, CUFFS = 8, HOOD = 16;
     /** No post. */
     static final long NO_POST = Long.MIN_VALUE;
 
@@ -164,6 +164,9 @@ final class Grapple {
     }
 
     static final AttachmentType<Bound> BOUND = AttachmentType.<Bound>builder(() -> new Bound(0, "", ItemStack.EMPTY)).serialize(Save.stored("bound", Bound.CODEC)).build();
+    /** Who tied them up, and since when in game time (Prisoners). */
+    static final AttachmentType<String> CAPTOR = AttachmentType.<String>builder(() -> "").serialize(Codec.STRING).build();
+    static final AttachmentType<Long> CAPTIVE = AttachmentType.<Long>builder(() -> 0L).serialize(Codec.LONG).build();
     /** When someone gave up, in game time. */
     static final AttachmentType<Long> GIVEN = AttachmentType.<Long>builder(() -> 0L).serialize(Save.stored("given_up", Codec.LONG)).build();
 
@@ -230,7 +233,7 @@ final class Grapple {
 
     // --- The wire ------------------------------------------------------------
 
-    static final int GRAB = 0, STRIKE = 1, SQUEEZE = 2, THROW = 3, DOWN = 4, STRUGGLE = 5, TEAR = 6;
+    static final int GRAB = 0, STRIKE = 1, SQUEEZE = 2, THROW = 3, DOWN = 4, STRUGGLE = 5, TEAR = 6, FRISK = 7;
 
     record Act(int what, int arg) implements CustomPacketPayload {
         static final Type<Act> TYPE = new Type<>(Injuries.id("grapple"));
@@ -260,6 +263,9 @@ final class Grapple {
             endPull(hold);
         }
         switch (act.what) {
+            case FRISK -> {
+                if (player.level().getEntity(act.arg) instanceof LivingEntity target) Prisoners.frisk(player, target);
+            }
             case GRAB -> {
                 if (hold != null) release(hold);
                 else if (reach(player) instanceof LivingEntity target && !Fighting.busy(player) && !Actions.busy(player)) grab(player, target);
@@ -867,6 +873,7 @@ final class Grapple {
     }
 
     static void freed(LivingEntity body) {
+        Prisoners.freed(body);
         ACTIVE.remove(body);
         body.removeData(BOUND);
         body.removeData(GIVEN);
@@ -910,7 +917,8 @@ final class Grapple {
         boolean unlocks = tied && bound.cuffed() && stack.is(Things.HANDCUFF_KEY);
         boolean cutting = tied && !bound.cuffed() && player.isShiftKeyDown() && cuts(stack);
         boolean handles = tied && hand == InteractionHand.MAIN_HAND && stack.isEmpty();
-        if (!ties && !feet && !unlocks && !cutting && !handles) return false;
+        boolean hoods = tied && stack.is(Things.SACK) && (bound.how() & HOOD) == 0;
+        if (!ties && !feet && !unlocks && !cutting && !handles && !hoods) return false;
         if (!(player instanceof ServerPlayer who) || TIERS.containsKey(who) || occupied(who) && !HOLDS.containsKey(who)) return true;
         if (ties) {
             if (!tieable(who, target)) return true;
@@ -923,9 +931,11 @@ final class Grapple {
             // One who fights it has the arms wrenched back as it goes on; one who gave up keeps kneeling.
             if (fights) Posture.set(target, new Posture(Posture.TIED, who.getId(), who.level().getGameTime(), how | FIGHTS, 0, 0, 0));
             work(who, target, TIE_HANDS, hand, how);
-        } else if (feet) work(who, target, TIE_FEET, hand, bound.how());
+        } else if (hoods) Prisoners.hood(who, target, stack);
+        else if (feet) work(who, target, TIE_FEET, hand, bound.how());
         else if (unlocks) work(who, target, UNLOCK, hand, bound.how());
         else if (cutting) work(who, target, CUT, hand, bound.how());
+        else if (who.isShiftKeyDown() && (bound.how() & HOOD) != 0) Prisoners.unhood(who, target);
         else if (who.isShiftKeyDown()) {
             if (bound.cuffed()) who.displayClientMessage(Component.translatable("realhumancraft.rope.locked", target.getDisplayName()), true);
             else work(who, target, UNTIE, hand, bound.how());
@@ -1059,6 +1069,7 @@ final class Grapple {
                 // The rope or the cuffs move from the hand onto the wrists; in creative the hand keeps them.
                 var rope = who.getAbilities().instabuild ? ItemStack.EMPTY : stack.split(1);
                 target.setData(BOUND, new Bound(0, "", rope, tie.how & (FRONT | CUFFS), NO_POST));
+                Prisoners.taken(who, target);
                 Fighting.drop(target);
                 Fighting.disarm(target);
                 settle(target);
@@ -1117,8 +1128,10 @@ final class Grapple {
                 }
             } else if (body instanceof Mob mob && leader == null) mob.getNavigation().stop();
             // Cuffs never give.
+            if (now % 20 == 0) Prisoners.held(body, bound, now);
+            if (!body.hasData(BOUND)) return;
             if (now % 20 == 0 && !Vitals.out(body) && !bound.cuffed()) {
-                float loose = bound.loose() + 20 * LOOSENS * (0.3f + Health.condition(body)) * (body instanceof Mob mob && leader == null || body instanceof Player ? 1 : 0.4f);
+                float loose = bound.loose() + 20 * LOOSENS * (0.3f + Health.condition(body)) * (body instanceof Mob mob && leader == null || body instanceof Player ? 1 : 0.4f) * Prisoners.watched(body, bound);
                 if (loose >= 1) {
                     var rope = bound.rope();
                     freed(body);

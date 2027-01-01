@@ -129,6 +129,9 @@ final class KeyPlan {
         use(tying, "lead_or_leave", "vanilla:use", With.NONE, 4);
         use(tying, "untie", "vanilla:use", With.SNEAK, 4);
         use(tying, "tie_to_fence_post", "vanilla:use", With.SNEAK, 5);
+        use(tying, "hood_with_sack", "vanilla:use", With.NONE, 6);
+        use(tying, "take_sack_off", "vanilla:use", With.SNEAK, 1);
+        use(tying, "frisk", "body", With.SNEAK, 0);
 
         String held = "held";
         use(held, "struggle_free", "vanilla:attack", With.NONE, 0);

@@ -18,7 +18,8 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | Sesudah 7 | Senjata dua tangan dan rombak animasi senjata (2376) | selesai untuk senjata jarak dekat; senjata api belum ada di mod | `animasi-terpasang.md` |
 | Sesudahnya | Rombak semua animasi dasar pemain dengan IK | kelompok 1 (jalan, lari, berhenti, 2441-2443, 2450) kelompok 2 (lompat, jatuh, jongkok) kelompok 3 (renang, terbang) kelompok 4 (menambang, menggali, menaruh blok) dan kelompok 5 (busur, tameng) selesai; makan, tidur dan duduk masih keyframe lama; kelompok lain antre | `animasi-terpasang.md` |
 | Sesudahnya | Bug petunjuk tombol di HUD yang tidak muncul | selesai | `tombol.md` |
-| Sesudahnya | Rombak tali dan borgol | selesai (tahanan 2471-2480 belum) | `tali-dan-borgol.md` |
+| Sesudahnya | Rombak tali dan borgol | selesai | `tali-dan-borgol.md` |
+| Sesudahnya | Tahanan 2471-2480 | 2471, 2472, 2473, 2477, 2479 dan 2480 selesai. 2474-2476 dan 2478 menunggu sistem bandit | `tahanan.md` |
 | Sesudahnya | Pertarungan jarak dekat 2461-2469 | selesai, kecuali AI yang memutar ke belakang (2469) | `pertarungan-jarak-dekat.md` |
 | Sesudahnya | Gentayangan lengkap (2451-2460, peluang hidup, defibrilator) | selesai kecuali penolong NPC dan 2453 | `respawn-dan-gentayangan.md` |
 | Sesudahnya | Mayat membusuk sampai jadi kerangka | selesai | `mayat-membusuk.md` |
