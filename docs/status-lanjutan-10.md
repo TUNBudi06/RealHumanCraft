@@ -20,7 +20,7 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | Sesudahnya | Bug petunjuk tombol di HUD yang tidak muncul | selesai | `tombol.md` |
 | Sesudahnya | Rombak tali dan borgol | selesai (tahanan 2471-2480 belum) | `tali-dan-borgol.md` |
 | Sesudahnya | Pertarungan jarak dekat 2461-2469 | selesai, kecuali AI yang memutar ke belakang (2469) | `pertarungan-jarak-dekat.md` |
-| Sesudahnya | Gentayangan lengkap sesuai lanjutan 1 bagian 15 dan 24 (peluang hidup dari kondisi mayat, defibrilator, penolong NPC) | antre | `respawn-dan-gentayangan.md` |
+| Sesudahnya | Gentayangan lengkap (2451-2460, peluang hidup, defibrilator) | selesai kecuali penolong NPC dan 2453 | `respawn-dan-gentayangan.md` |
 | Sesudahnya | Cek mayat membusuk sampai tulang | antre | |
 | Sesudahnya | Ambil barang ala PUBG | antre | `prompt-lanjutan-10.md` |
 

@@ -1062,7 +1062,7 @@ final class Actions {
                 Clothes.sewn(player, r.what.region);
             }
             case CPR -> {
-                if (body instanceof ServerPlayer p && Ghost.revive(p)) player.displayClientMessage(Component.translatable("realhumancraft.revived", p.getDisplayName()), true);
+                if (body instanceof ServerPlayer p) Ghost.told(player, p, Ghost.attempt(p, Ghost.Way.CPR, player.getRandom().nextFloat()));
             }
             // Slow and along the way it went in tears less, yanked or slanted tears more.
             case PULL -> draw(player, body, tool(player, r.hand), r.quality < FAIR ? 1 + 2 * (FAIR - r.quality) : 1 - (r.quality - FAIR) / 2);
@@ -1174,6 +1174,9 @@ final class Actions {
     static boolean help(ServerPlayer player, LivingEntity other, InteractionHand hand) {
         if (player.getItemInHand(hand).getItem() instanceof Things.Treatment t) return start(player, other, t.kind, hand);
         if (player.getItemInHand(hand).is(Things.STETHOSCOPE)) return start(player, other, Kind.EXAMINE, hand);
+        if (other instanceof ServerPlayer dead && !dead.isAlive() && player.getItemInHand(hand).is(Things.DEFIBRILLATOR)) return Ghost.shock(player, dead, hand);
+        // What the dead one carried can be taken while they still float about it (2458).
+        if (other instanceof ServerPlayer dead && !dead.isAlive() && !player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty() && hand == InteractionHand.MAIN_HAND && Ghost.loot(player, dead)) return true;
         if (other instanceof ServerPlayer dead && !dead.isAlive() && player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty()) {
             String why = Ghost.hopeless(dead);
             if (why == null) return start(player, dead, Kind.CPR, hand);

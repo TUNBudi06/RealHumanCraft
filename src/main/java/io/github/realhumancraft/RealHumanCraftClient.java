@@ -93,6 +93,7 @@ public final class RealHumanCraftClient {
         // The wheel first: while it is open the mouse buttons are its own.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, GrabWheel::click);
         NeoForge.EVENT_BUS.addListener(GrabWheel::turn);
+        NeoForge.EVENT_BUS.addListener(GhostView::fog);
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, GrabWheel::scroll);
         NeoForge.EVENT_BUS.addListener(GrabWheel::screen);
         NeoForge.EVENT_BUS.addListener(HandsView::use);

@@ -2693,7 +2693,7 @@ public final class ServerTests {
             wound(player, "left_thigh.muscle");
             dies.run();
             test.assertTrue(Journal.causeOf(player).getString().contains("artery_thigh_left") || Journal.causeOf(player).toString().contains("artery_thigh_left"), "died of something else: " + Journal.causeOf(player));
-            test.assertTrue(Ghost.minutes(player) > 0 && Ghost.hopeless(player) == null, "no hope for them: " + Ghost.hopeless(player));
+            test.assertTrue(Ghost.seconds(player) > 0 && Ghost.hopeless(player) == null, "no hope for them: " + Ghost.hopeless(player));
             test.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 3 && dropped.get() == 0, "things fell before it was over");
             test.assertTrue(Ghost.revive(player) && player.isAlive() && Vitals.out(player) && !Vitals.bleeding(player), "did not come back");
             test.assertTrue(player.getInventory().countItem(Items.DIAMOND) == 3 && Vitals.get(player, "left_thigh.muscle") > 0, "came back without things or without wounds");
@@ -2704,10 +2704,43 @@ public final class ServerTests {
             wound(player, "brain");
             player.getInventory().add(new ItemStack(Items.DIAMOND, 2));
             dies.run();
-            test.assertTrue(Ghost.minutes(player) == 0 && dropped.get() == 5, "someone without a brain waits");
+            test.assertTrue(Ghost.seconds(player) == 0 && dropped.get() == 5, "someone without a brain waits");
             test.succeed();
         } finally {
             player.server.getPlayerList().remove(player);
+        }
+    }
+
+    /** Bringing someone back takes the bleeding stopped first, and a try can fail; a respawn leaves the old body. */
+    @GameTest(template = "empty")
+    public static void aRevivalTakesTriesAndTheOldBodyStaysAfterARespawn(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(test.absoluteVec(new Vec3(1.5, 1, 1.5)));
+        try {
+            wound(player, "artery_thigh_left");
+            player.setHealth(0);
+            player.die(player.damageSources().source(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, Injuries.id("bled_out"))));
+            test.assertTrue(Ghost.seconds(player) > 0, "no time to wait");
+            test.assertValueEqual(Ghost.attempt(player, Ghost.Way.CPR, 0), "bleeding", "brought back bleeding");
+            var stopped = Injuries.copy(Injuries.of(player));
+            stopped.keySet().removeIf(k -> k.startsWith("artery") || k.endsWith(".bleed"));
+            player.setData(Injuries.STATE, stopped);
+            test.assertValueEqual(Ghost.attempt(player, Ghost.Way.CPR, 0.99f), "tried", "a try that cannot fail");
+            test.assertTrue(Ghost.attempt(player, Ghost.Way.DEFIBRILLATOR, 0).isEmpty() && player.isAlive(), "never comes back");
+            test.assertTrue(Vitals.get(player, "vital.frail") > 0 && player.hasEffect(net.minecraft.world.effect.MobEffects.CONFUSION), "comes back clear and strong");
+            // A worse body has less time.
+            var fine = Ghost.whole(player);
+            wound(player, "vital.blood");
+            test.assertTrue(Ghost.whole(player) < fine, "blood lost costs no time");
+
+            player.setHealth(0);
+            player.die(player.damageSources().generic());
+            Ghost.onRespawn(player);
+            test.assertTrue(!test.getLevel().getEntitiesOfClass(Remains.class, player.getBoundingBox().inflate(3)).isEmpty(), "no body left behind");
+            test.succeed();
+        } finally {
+            player.server.getPlayerList().remove(player);
+            test.getLevel().getEntitiesOfClass(Remains.class, player.getBoundingBox().inflate(3)).forEach(net.minecraft.world.entity.Entity::discard);
         }
     }
 

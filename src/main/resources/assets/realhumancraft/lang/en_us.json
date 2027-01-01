@@ -899,5 +899,11 @@
   "realhumancraft.hint.tie_feet": "Tie their feet",
   "realhumancraft.hint.unlock": "Unlock the cuffs",
   "realhumancraft.hint.cut_rope": "Cut the rope",
-  "realhumancraft.hint.tie_to_post": "Tie them to the post"
+  "realhumancraft.hint.tie_to_post": "Tie them to the post",
+  "item.realhumancraft.defibrillator": "Defibrillator",
+  "realhumancraft.revive.tried": "No pulse from %s yet: try again",
+  "realhumancraft.revive.bleeding": "%s is still bleeding: stop it first",
+  "realhumancraft.revive.bloodless": "%s has lost too much blood: give blood first",
+  "realhumancraft.revive.alive": "%s is not dead",
+  "realhumancraft.hopeless.eaten": "There is too little left of them to bring back"
 }

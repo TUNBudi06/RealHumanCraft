@@ -27,11 +27,11 @@ import net.neoforged.neoforge.network.PacketDistributor;
 final class Journal {
     /** @param death the reader's own; otherwise someone's body they have just examined
      *  @param minutes how long the dead one may wait for help, or 0 when nobody can bring them back */
-    record Report(boolean death, Component title, List<Component> lines, int minutes) implements CustomPacketPayload {
+    record Report(boolean death, Component title, List<Component> lines, int seconds) implements CustomPacketPayload {
         static final Type<Report> TYPE = new Type<>(Injuries.id("report"));
         static final StreamCodec<RegistryFriendlyByteBuf, Report> CODEC = Net.Traffic.DEATHS.counted(StreamCodec.composite(
                 ByteBufCodecs.BOOL, Report::death, ComponentSerialization.STREAM_CODEC, Report::title,
-                ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), Report::lines, ByteBufCodecs.VAR_INT, Report::minutes, Report::new));
+                ComponentSerialization.STREAM_CODEC.apply(ByteBufCodecs.list()), Report::lines, ByteBufCodecs.VAR_INT, Report::seconds, Report::new));
 
         @Override
         public Type<Report> type() {
@@ -80,7 +80,7 @@ final class Journal {
         Ghost.onDeath(p);
         List<Component> lines = new ArrayList<>(organs(body));
         lines.addAll(notes(body));
-        if (Net.listens(p, Report.TYPE)) PacketDistributor.sendToPlayer(p, new Report(true, cause, lines, Ghost.minutes(p)));
+        if (Net.listens(p, Report.TYPE)) PacketDistributor.sendToPlayer(p, new Report(true, cause, lines, Ghost.seconds(p)));
     }
 
     static Component causeOf(LivingEntity body) {

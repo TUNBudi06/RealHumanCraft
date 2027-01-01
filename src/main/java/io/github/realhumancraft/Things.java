@@ -161,6 +161,8 @@ final class Things {
     /** Cuffs lock the hands and never work loose; only the key opens them, and no blade cuts them (Grapple). */
     static final Item HANDCUFFS = new Thing(new Item.Properties().stacksTo(4));
     static final Item HANDCUFF_KEY = new Thing(new Item.Properties().stacksTo(1));
+    /** Brings a stopped heart back with a shock, a few tries to a charge of its battery (Ghost). */
+    static final Item DEFIBRILLATOR = new Thing(new Item.Properties().durability(30));
     static final Item STETHOSCOPE = new Thing(new Item.Properties().stacksTo(1)) {
         @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
@@ -300,6 +302,7 @@ final class Things {
         use.accept("uv_battery", UvLight.BATTERY);
         use.accept("handcuffs", HANDCUFFS);
         use.accept("handcuff_key", HANDCUFF_KEY);
+        use.accept("defibrillator", DEFIBRILLATOR);
     }
 
     static void register(RegisterEvent e) {

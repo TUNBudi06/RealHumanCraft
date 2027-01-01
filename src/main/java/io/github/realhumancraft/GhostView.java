@@ -77,7 +77,7 @@ public final class GhostView {
     static int secondsLeft() {
         var mc = Minecraft.getInstance();
         if (DeathView.last == null || mc.level == null) return 0;
-        return Math.max(0, DeathView.last.minutes() * 60 - (int) (mc.level.getGameTime() - died) / 20);
+        return Math.max(0, DeathView.last.seconds() - (int) (mc.level.getGameTime() - died) / 20);
     }
 
     /** Leaves the body and closes the death screen. */
@@ -245,10 +245,21 @@ public final class GhostView {
 
     static void draw(GuiGraphics g) {
         var mc = Minecraft.getInstance();
+        // The world has lost its colour for a ghost: a grey veil over it (2452).
+        if (floats) g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0x55787C80);
         if (!floats || mc.options.hideGui || mc.screen != null) return;
         int left = secondsLeft();
         g.drawCenteredString(mc.font, Component.translatable("realhumancraft.ghost.left", left / 60, "%02d".formatted(left % 60)), g.guiWidth() / 2, 12, 0xFFE8F4FF);
         g.drawCenteredString(mc.font, Component.translatable("realhumancraft.ghost.keys"), g.guiWidth() / 2, 24, 0xFFA8B4C0);
+    }
+
+    /** A ghost sees the distance in grey. */
+    static void fog(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor e) {
+        if (!floats) return;
+        float grey = (e.getRed() * 0.3f + e.getGreen() * 0.59f + e.getBlue() * 0.11f) * 0.9f;
+        e.setRed(grey);
+        e.setGreen(grey);
+        e.setBlue(grey * 1.04f);
     }
 
     private GhostView() {}

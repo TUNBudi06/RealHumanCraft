@@ -899,5 +899,11 @@
   "realhumancraft.hint.tie_feet": "Ikat kakinya",
   "realhumancraft.hint.unlock": "Buka borgol",
   "realhumancraft.hint.cut_rope": "Potong talinya",
-  "realhumancraft.hint.tie_to_post": "Ikat ke tiang"
+  "realhumancraft.hint.tie_to_post": "Ikat ke tiang",
+  "item.realhumancraft.defibrillator": "Defibrilator",
+  "realhumancraft.revive.tried": "Belum ada denyut dari %s: coba lagi",
+  "realhumancraft.revive.bleeding": "%s masih berdarah: hentikan dulu",
+  "realhumancraft.revive.bloodless": "%s kehilangan terlalu banyak darah: beri darah dulu",
+  "realhumancraft.revive.alive": "%s tidak mati",
+  "realhumancraft.hopeless.eaten": "Tubuhnya tinggal terlalu sedikit untuk dihidupkan"
 }
