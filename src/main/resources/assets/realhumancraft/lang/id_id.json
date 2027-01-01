@@ -879,5 +879,13 @@
   "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Cacat tetap ada setelah respawn (arwah yang dihidupkan lagi tetap memakai tubuhnya)",
   "realhumancraft.configuration.villageGuards": "Penjaga desa",
   "realhumancraft.configuration.patrolWinChance": "Seberapa sering penjaga menang melawan serangan biasa",
-  "realhumancraft.configuration.guardShare": "Bagian terbesar villager yang boleh jadi penjaga"
+  "realhumancraft.configuration.guardShare": "Bagian terbesar villager yang boleh jadi penjaga",
+  "realhumancraft.hint.wheel_do": "Lakukan yang ditunjuk",
+  "realhumancraft.hint.wheel_cancel": "Tutup roda",
+  "realhumancraft.hint.roll_twice": "Berguling (tekan dua kali)",
+  "realhumancraft.hint.parry": "Tangkis",
+  "realhumancraft.hint.guard_or_dodge": "Kuda-kuda (dengan tombol jalan: menghindar)",
+  "realhumancraft.hint.wriggle": "Menggeliat",
+  "realhumancraft.hint.lie_down": "Berbaring",
+  "realhumancraft.hint.go_prone": "Tiarap"
 }

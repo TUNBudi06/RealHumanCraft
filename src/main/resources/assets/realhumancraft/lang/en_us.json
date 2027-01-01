@@ -879,5 +879,13 @@
   "realhumancraft.configuration.keepDisabilitiesOnRespawn": "Disabilities stay after respawning (a ghost brought back keeps its body anyway)",
   "realhumancraft.configuration.villageGuards": "Village guards",
   "realhumancraft.configuration.patrolWinChance": "How often guards beat an ordinary raid",
-  "realhumancraft.configuration.guardShare": "Most villagers who may be guards"
+  "realhumancraft.configuration.guardShare": "Most villagers who may be guards",
+  "realhumancraft.hint.wheel_do": "Do the one pointed at",
+  "realhumancraft.hint.wheel_cancel": "Close the wheel",
+  "realhumancraft.hint.roll_twice": "Roll (tap twice)",
+  "realhumancraft.hint.parry": "Parry",
+  "realhumancraft.hint.guard_or_dodge": "Guard (with a walking key: dodge)",
+  "realhumancraft.hint.wriggle": "Wriggle",
+  "realhumancraft.hint.lie_down": "Lie down",
+  "realhumancraft.hint.go_prone": "Go prone"
 }

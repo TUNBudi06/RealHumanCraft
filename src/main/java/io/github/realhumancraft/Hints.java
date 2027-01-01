@@ -67,6 +67,8 @@ final class Hints {
     record ItemHint(List<String> items, String key, String label, String at, String block, String when, boolean sneak) {}
 
     static List<ItemHint> items = List.of();
+    /** Rows shown at once. */
+    static final int MOST = 7;
     private static List<Row> rows = List.of();
     /** A zombie has hold of you; only the server knows. */
     static boolean gripped;
@@ -92,7 +94,11 @@ final class Hints {
         // Keys already taken, so that only what a press really does is shown.
         Set<String> taken = new HashSet<>();
         var keys = mc.options;
-        if (GhostView.floats()) {
+        if (GrabWheel.open()) {
+            // The wheel names its own choices; these are the keys that take or drop the one pointed at.
+            add(all, taken, new Row(keys.keyAttack, false, "wheel_do", true));
+            add(all, taken, new Row(keys.keyUse, false, "wheel_cancel", true));
+        } else if (GhostView.floats()) {
             add(all, taken, new Row(keys.keyJump, false, "float_up", false));
             add(all, taken, new Row(keys.keyShift, false, "float_down", false));
         } else if (player.isAlive()) {
@@ -105,11 +111,18 @@ final class Hints {
                 add(all, taken, new Row(keys.keyJump, false, "climb_up", true));
                 add(all, taken, new Row(keys.keyShift, false, "drop_off", true));
                 add(all, taken, new Row(keys.keyLeft, false, "shuffle", true));
+                add(all, taken, new Row(keys.keyRight, false, "shuffle", true));
             } else if (player.isShiftKeyDown() && PerchView.canLower(player)) {
                 add(all, taken, new Row(keys.keyJump, true, "hang_down", false));
             }
             var held = Carry.by(player);
             if (held != null) add(all, taken, new Row(keys.keyAttack, false, held.mode() == Carry.Mode.SHOULDER ? "throw" : "let_go", false));
+            if (held != null) add(all, taken, new Row(Senses.CARRY, true, "let_go", false));
+            if (Prone.flat(player)) {
+                add(all, taken, new Row(keys.keyLeft, false, "roll_twice", false));
+                add(all, taken, new Row(keys.keyRight, false, "roll_twice", false));
+            }
+            fight(player, all, taken);
             if (held != null && (OperatingTable.looked(player) != null || mc.crosshairPickEntity instanceof Stretcher)) add(all, taken, new Row(keys.keyUse, false, "lay_body", false));
             if (held == null && player.getMainHandItem().isEmpty() && mc.crosshairPickEntity instanceof Stretcher stretcher) {
                 add(all, taken, new Row(keys.keyUse, false, stretcher.end(player) < 0 ? "take_end" : "drop_end", false));
@@ -133,9 +146,14 @@ final class Hints {
             }
             for (var hand : InteractionHand.values()) items(mc, hand, all, taken);
             if (watch != null) add(all, taken, watch);
+            // What the body's own keys do, last: they fade once known.
+            if (!Vitals.down(player) && !Vitals.out(player) && !player.isPassenger() && Perch.of(player) == null && !Prone.down(player)) {
+                if (Vitals.get(player, Vitals.REST) == 0 && !Senses.LIE.isUnbound()) add(all, taken, new Row(Senses.LIE, false, "lie_down", false));
+                if (!Senses.PRONE.isUnbound()) add(all, taken, new Row(Senses.PRONE, false, "go_prone", false));
+            }
         }
         if (mode == ClientConfig.Hinting.NEW_ONLY) all.removeIf(r -> !r.urgent && faded(r.label));
-        return List.copyOf(all.subList(0, Math.min(5, all.size())));
+        return List.copyOf(all.subList(0, Math.min(MOST, all.size())));
     }
 
     /** Throwing, holding, being held, wrestling and rope: what the hands are busy with comes first. */
@@ -147,12 +165,14 @@ final class Hints {
         } else if (HandsView.wrestles(player)) {
             add(all, taken, new Row(keys.keyAttack, false, "punch", true));
             add(all, taken, new Row(keys.keyJump, false, Posture.move(player) == Posture.ASTRIDE ? "get_up" : "break_free", true));
+            add(all, taken, new Row(keys.keyShift, false, "wriggle", true));
         } else if (HandsView.holds(player)) {
             add(all, taken, new Row(keys.keyAttack, false, Posture.move(player) == Posture.LOCK ? "choke" : "knee", true));
             add(all, taken, new Row(keys.keyUse, false, "throw_body", true));
             add(all, taken, new Row(keys.keyShift, false, "take_down", true));
             } else if (HandsView.gripped(player)) {
             add(all, taken, new Row(keys.keyAttack, false, "struggle_free", true));
+            add(all, taken, new Row(keys.keyShift, false, "break_free", true));
         }
         if (mc.crosshairPickEntity instanceof LivingEntity target && !Vitals.down(player)) {
             boolean rope = player.getMainHandItem().is(Grapple.TIES) || player.getOffhandItem().is(Grapple.TIES);
@@ -165,6 +185,15 @@ final class Hints {
             }
         }
         if (!HandsView.aiming() && Throws.takes(player, mc.hitResult)) add(all, taken, new Row(keys.keyUse, false, "aim_throw", false));
+    }
+
+    /** A weapon or bare fists: the guard, and from behind it the parry. */
+    private static void fight(net.minecraft.client.player.LocalPlayer player, List<Row> all, Set<String> taken) {
+        if (!Fighting.enabled() || Vitals.down(player) || FightingView.GUARD.isUnbound() || HandsView.holds(player) || HandsView.wrestles(player)) return;
+        var arm = Fighting.Arm.of(player.getMainHandItem());
+        if (arm == Fighting.Arm.BOW || arm == Fighting.Arm.IMPROVISED) return;
+        if (FightingView.GUARD.isDown()) add(all, taken, new Row(Minecraft.getInstance().options.keyAttack, false, "parry", false));
+        else add(all, taken, new Row(FightingView.GUARD, false, "guard_or_dodge", false));
     }
 
     private static void add(List<Row> all, Set<String> taken, Row row) {

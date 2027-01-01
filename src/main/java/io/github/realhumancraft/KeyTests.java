@@ -28,6 +28,18 @@ public final class KeyTests {
                 test.assertTrue(words.has(KeyPlan.category(name)), KeyPlan.category(name) + " has no name in " + lang);
             }
             for (var label : KeyPlan.WHEEL) test.assertTrue(words.has("realhumancraft.wheel." + label), "the wheel's " + label + " has no name in " + lang);
+            // A hint with no words would show its key next to nothing.
+            for (var file : new String[] {"items", "vanilla"}) {
+                try (var in = KeyTests.class.getResourceAsStream("/assets/realhumancraft/key_hints/" + file + ".json")) {
+                    var hints = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("hints");
+                    for (var hint : hints) {
+                        String label = hint.getAsJsonObject().get("label").getAsString();
+                        test.assertTrue(words.has("realhumancraft.hint." + label), "the hint " + label + " has no words in " + lang);
+                    }
+                } catch (java.io.IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
         }
         test.succeed();
     }

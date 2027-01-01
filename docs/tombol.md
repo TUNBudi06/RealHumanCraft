@@ -205,6 +205,25 @@ Semua tombolnya ada di kelompok "layar tubuh dan perawatan" di atas, dengan defa
 4. Tombol layar tubuh (R, B, T, N, 0, H, Tab, Enter, panah) dan langkah perawatan (Enter, W, S) ditulis mati di kode, jadi tidak bisa diatur ulang. Sekarang jadi tombol Controls sendiri di kelompok "layar tubuh dan perawatan", dan 1 sampai 9 ikut tombol hotbar.
 5. Teks petunjuk menulis tombol mati seperti "Klik kanan", "Shift", "[B]" atau "Enter". Sekarang teks itu (tooltip alat medis, tombol layar tubuh, pesan menyeret dan memanggul, petunjuk hidupkan lagi, langkah perawatan, roda) memakai tombol yang sedang terpasang, jadi ikut berubah setelah diatur ulang.
 
+## Petunjuk tombol di HUD (audit 2 Januari 2027)
+
+Petunjuk di pojok layar (`Hints.java`) dicek terhadap semua adegan di tabel atas. Yang tadinya tidak muncul dan sekarang muncul:
+
+- **Roda grab terbuka:** klik kiri untuk melakukan yang ditunjuk, klik kanan untuk menutup roda.
+- **Dipegang orang:** sekarang ada juga Shift untuk melepaskan diri, bukan cuma klik kiri.
+- **Bergulat:** Shift untuk menggeliat.
+- **Memanggul atau menyeret:** Shift + tombol tubuh untuk melepas.
+- **Tiarap:** kiri atau kanan dua kali untuk berguling.
+- **Bergantung di tepian:** geser ke kanan, bukan hanya ke kiri.
+- **Bertarung:** tombol kuda-kuda untuk semua senjata jarak dekat dan tangan kosong (tadinya hanya pedang dan kapak), dan selama kuda-kuda terangkat, klik kiri untuk menangkis.
+- **Berdiri biasa:** tombol berbaring dan tiarap.
+
+Yang berubah:
+
+- Paling banyak 7 baris sekaligus (tadinya 5). Baris yang mendesak, seperti melepaskan diri, selalu di atas.
+- Dengan pengaturan default "hanya yang baru" (`keyHints = NEW_ONLY`), petunjuk yang sudah sering dipakai memudar dan bisa tidak muncul lagi. Pilih ALWAYS di pengaturan klien kalau ingin semua selalu tampil.
+- KeyTests sekarang juga memastikan setiap petunjuk di `key_hints/*.json` punya teks dalam dua bahasa.
+
 ## Cara remap
 
 1. Options, Controls, Key Binds, cari kelompok yang namanya diawali RealHumanCraft (tangan, tubuh, bertarung, layar tubuh, mesin).
