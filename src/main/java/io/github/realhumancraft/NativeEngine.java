@@ -154,6 +154,9 @@ final class NativeEngine {
     /** A blow or a stance, in place: see Fighting. */
     static native int motionStrike(ByteBuffer buffer);
 
+    /** Arms and legs in water and in flight: see native/motion/src/swim.rs. Returns the floats written. */
+    static native int motionSwim(ByteBuffer buffer);
+
     /** Whether a blade stays in what it met; see Wedged.java. */
     static native int motionStick(ByteBuffer buffer);
 

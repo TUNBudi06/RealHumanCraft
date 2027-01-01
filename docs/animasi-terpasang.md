@@ -200,6 +200,15 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - **Mendarat:** lutut menekuk sesuai tinggi jatuh, jatuh keras sampai jongkok penuh dan terhuyung ke samping, dan berguling kalau mendarat sambil lari. Semua ini sudah ada dari tahap sebelumnya.
 - **Jongkok dan mengendap:** sudah memakai IK dua tulang. Kaki tetap di tanah, termasuk di blok yang lebih rendah (`crouch.rs`).
 
+## Animasi dasar pemain, kelompok 3: renang dan terbang (`swim.rs`, `SwimView`)
+
+- **Mengapung di air dalam:** tangan menyapu keluar dan masuk di bawah permukaan, kaki mengayuh bergantian, dan kepala terangkat. Iramanya lebih cepat saat kehabisan napas. Berlaku untuk semua humanoid, termasuk villager.
+- **Berenang (gaya bebas):** saat pose renang Minecraft, tiap lengan menjulur ke depan, menarik ke pinggul, lalu kembali di atas air dengan siku tinggi, bergantian. Kaki menendang tiga kali per kayuhan, dan kepala menoleh ke atas untuk mengambil napas tiap dua kayuhan. Makin cepat berenang, makin cepat kayuhannya.
+- **Elytra:** lengan ke belakang dan sedikit terbuka seperti sayap, lalu makin rapat saat menukik. Kaki rapat dan sedikit bergetar kena angin.
+- **Terbang kreatif:** saat melayang, kaki menggantung longgar dan bergoyang. Saat bergerak, kaki dan lengan tertarik ke belakang.
+- Perpindahan antar-mode dan keluar-masuk mode dalam 6 tick, tanpa lompatan. Tiap badan punya irama sendiri. Tes di `swim.rs`.
+- Ini animasi prosedural (ritme sendi), bukan IK. Tangan belum mengunci ke permukaan air.
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
 1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.

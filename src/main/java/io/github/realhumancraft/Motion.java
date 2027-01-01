@@ -448,6 +448,7 @@ public final class Motion {
         pose.translate(0, o.at(19, partial) / 16, 0);
         smooth(body, m, pose, partial);
         PerchView.pose(body, m, partial);
+        SwimView.pose(body, m, partial);
         m.hat.copyFrom(m.head);
         if (m instanceof PlayerModel<?> p) {
             p.jacket.copyFrom(p.body);
