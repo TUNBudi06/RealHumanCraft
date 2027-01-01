@@ -209,6 +209,15 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - Perpindahan antar-mode dan keluar-masuk mode dalam 6 tick, tanpa lompatan. Tiap badan punya irama sendiri. Tes di `swim.rs`.
 - Ini animasi prosedural (ritme sendi), bukan IK. Tangan belum mengunci ke permukaan air.
 
+## Animasi dasar pemain, kelompok 4: memukul, menambang, menaruh blok (`tool.rs`, `ToolView`)
+
+- **Memukul makhluk atau udara** dengan tangan kosong, pedang, kapak atau pisau sudah memakai `strike.rs` (pukulan prosedural 4 fase dengan IK lengan ke jalur bilah dan seluruh badan).
+- **Menambang dengan beliung, kapak atau tangan:** tangan naik ke atas dan ke belakang bahu, lalu dipukulkan keras ke titik blok yang sedang dilihat lewat IK dua tulang, lalu kembali. Blok tinggi, rendah, dekat atau jauh semuanya kena di titiknya. Kalau terlalu jauh, lengan lurus ke arahnya.
+- **Menggali dengan sekop:** tangan rendah ke depan, didorong masuk ke tanah, lalu diangkat ke arah badan.
+- **Menaruh blok:** tangan terulur ke tempat blok diletakkan, lalu kembali.
+- Masuk dan keluar halus dari pose sebelumnya. Untuk pemain sendiri, titiknya adalah blok yang dilihat. Untuk orang lain, titiknya 2,5 blok di depan mata. Tes `tool.rs`: tangan mendarat kurang dari 0,6 px dari titik, dan tidak ada lompatan lebih dari 2,5 px antar-langkah.
+- Belum: badan ikut membungkuk ke blok rendah, dan tangan kedua ikut memegang beliung.
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
 1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.

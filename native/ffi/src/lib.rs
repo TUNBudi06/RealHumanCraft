@@ -345,6 +345,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionSwim(env
     })
 }
 
+/// A hand at work on a block, in place: rhc_motion::tool. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionTool(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {
+    guarded(Part::Motion, || {
+        let input = floats(&env, &buffer, rhc_motion::TOOL_IN)?.to_vec();
+        rhc_motion::tool(&input, floats_mut(&env, &buffer, rhc_motion::TOOL_OUT)?)?.try_into().ok()
+    })
+}
+
 /// Whether a blade stays in what it met: rhc_motion::stick. Returns 1 and writes the depth in blocks, or -1 for no.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_motionStick(env: JNIEnv, _: JClass, buffer: JByteBuffer) -> jint {

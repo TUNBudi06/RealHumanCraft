@@ -18,6 +18,8 @@ pub use slip::{slip, SLIP_IN, SLIP_OUT};
 mod spring;
 mod strike;
 mod swim;
+mod tool;
+pub use tool::{tool, TOOL_IN, TOOL_OUT};
 pub use swim::{swim, SWIM_IN, SWIM_OUT};
 mod tuning;
 mod weak;

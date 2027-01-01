@@ -157,6 +157,9 @@ final class NativeEngine {
     /** Arms and legs in water and in flight: see native/motion/src/swim.rs. Returns the floats written. */
     static native int motionSwim(ByteBuffer buffer);
 
+    /** A hand at work on a block: see native/motion/src/tool.rs. Returns the floats written. */
+    static native int motionTool(ByteBuffer buffer);
+
     /** Whether a blade stays in what it met; see Wedged.java. */
     static native int motionStick(ByteBuffer buffer);
 
