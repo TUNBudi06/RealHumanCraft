@@ -118,6 +118,12 @@ pub struct Mover {
     crouch: Crouch,
     climb: Climb,
     in_air: bool,
+    /// Ticks lived, for what repeats; the leg that led the last jump (0 right, 1 left); how far a run carries the jump;
+    /// and how hard someone flails who falls far.
+    ticks: f32,
+    lead: usize,
+    split: Spring,
+    flail: Spring,
     /// Ticks left of a skid, and how hard it was.
     skid: f32,
     skidding: Spring,
@@ -140,6 +146,7 @@ impl Mover {
 
     pub fn tick(&mut self, input: &[f32], out: &mut [f32]) {
         self.seen = true;
+        self.ticks += 1.0;
         let now = Now(input);
         let v = now.velocity();
         // Someone who was teleported didn't really move that fast.
@@ -332,6 +339,7 @@ impl Mover {
         let spin = now.0[5].clamp(-0.5, 0.5).abs();
         let run = ((now.0[2] - RUNNING.0) / (RUNNING.1 - RUNNING.0)).clamp(0.0, 1.0);
         let skid = self.skidding.at;
+        let (flail, ticks) = (self.flail.at, self.ticks);
         for (side, arm) in self.arms.iter_mut().enumerate() {
             let out = if side == 0 { 1.0 } else { -1.0 };
             let (limp, busy) = (now.0[10 + side].clamp(0.0, 1.0), now.0[12 + side].clamp(0.0, 1.0));
@@ -343,10 +351,11 @@ impl Mover {
             // In the air they swing forward and up, and out for balance on the way down.
             let air = if now.on_ground() { 0.0 } else { free * (1.0 - limp) };
             let (up, wide) = if now.0[4] > 0.0 { (-0.8, 0.15) } else { (-0.35, 0.6) };
-            // Skidding, the arms go out for balance.
+            // Skidding, the arms go out for balance; falling far, they wheel.
             let balance = skid * free;
-            arm.pitch.step(up * air - 0.3 * balance, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
-            arm.roll.step(out * (breath * 0.8 + wide * air + 0.5 * balance), spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
+            let wheel = flail * free * FLAIL_ARMS * (ticks * FLAIL_PACE + side as f32 * 2.2).sin();
+            arm.pitch.step(up * air - 0.3 * balance + wheel - 0.6 * flail * free, spring, (change[0] - 0.4 * change[2]) * ARM_LAG * loose + step);
+            arm.roll.step(out * (breath * 0.8 + wide * air + 0.5 * balance + 0.5 * flail * free), spring, (change[1] * ARM_LAG + out * spin * 8.0) * loose);
             arm.pitch.within(1.2);
             arm.roll.within(0.8);
             let forward = out * phase.cos();
@@ -379,6 +388,9 @@ impl Mover {
             let up = now.velocity()[2];
             // Minecraft has already left the ground: the gathering is blended into the take-off.
             if !was && up > 0.2 {
+                // The leg that was behind pushes off; the other leads.
+                let (phase, _) = now.gait();
+                self.lead = usize::from(phase.sin() < 0.0);
                 self.dip.speed += JUMP_DIP;
                 for arm in &mut self.arms {
                     arm.pitch.speed += JUMP_ARMS;
@@ -404,6 +416,13 @@ impl Mover {
                 }
             }
         }
+        let air = !now.on_ground();
+        let runs = ((now.velocity()[0] - SPLITS) / SPLITS).clamp(0.0, 1.0);
+        self.split.step(if air && now.velocity()[2] > -FLAILS { runs } else { 0.0 }, BLEND, 0.0);
+        self.split.at = self.split.at.clamp(0.0, 1.0);
+        let wild = if air { ((-now.velocity()[2] - FLAILS) / 0.6).clamp(0.0, 1.0) } else { 0.0 };
+        self.flail.step(wild, BLEND, 0.0);
+        self.flail.at = self.flail.at.clamp(0.0, 1.0);
         self.dip.step(0.0, DIP, 0.0);
         self.dip.at = self.dip.at.clamp(0.0, DEEPEST);
     }
@@ -439,6 +458,16 @@ impl Mover {
             out[16 + side * 2] = knee + extra + (shin - knee - extra) * kneels;
         }
         out[19] = sink - low * PIXELS + step;
+        // A running jump splits the legs; a long fall kicks them.
+        let (split, flail) = (self.split.at, self.flail.at);
+        for side in 0..2 {
+            let leads = side == self.lead;
+            out[15 + side * 2] += split * if leads { -SPLIT_LEAD } else { SPLIT_TRAIL };
+            out[16 + side * 2] += split * if leads { SPLIT_KNEE - 0.4 } else { 0.2 };
+            let kick = (self.ticks * FLAIL_PACE * 1.3 + side as f32 * 3.1).sin();
+            out[15 + side * 2] += flail * FLAIL_LEGS * kick;
+            out[16 + side * 2] += flail * FLAIL_LEGS * (0.6 + 0.6 * kick.max(0.0));
+        }
         // A skid: the leading leg straight out ahead on the slide, the other knee bent under the weight.
         let skid = self.skidding.at;
         if skid > 0.0 {

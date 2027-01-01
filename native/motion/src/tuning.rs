@@ -89,6 +89,18 @@ pub const SHIFT_TILT: (f32, f32) = (0.02, 0.055);
 pub const GAIT: f32 = 0.6662;
 pub const KNEE_SWING: f32 = 0.95;
 pub const KNEE_AIR: f32 = 0.45;
+/// Of a running jump: forward speed from which the legs split in the air, the leading thigh ahead, the trailing one
+/// back, and the bend of the leading knee.
+pub const SPLITS: f32 = 0.12;
+pub const SPLIT_LEAD: f32 = 0.75;
+pub const SPLIT_TRAIL: f32 = 0.45;
+pub const SPLIT_KNEE: f32 = 1.1;
+/// Falling faster than this (blocks a tick), the arms wheel and the legs kick for balance; how fast they do, and how
+/// wide.
+pub const FLAILS: f32 = 0.55;
+pub const FLAIL_PACE: f32 = 0.45;
+pub const FLAIL_ARMS: f32 = 0.9;
+pub const FLAIL_LEGS: f32 = 0.5;
 pub const ELBOW_REST: f32 = 0.12;
 pub const ELBOW_RUN: f32 = 0.6;
 /// How far Minecraft swings the legs of someone who walks.

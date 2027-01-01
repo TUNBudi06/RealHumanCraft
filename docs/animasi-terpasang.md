@@ -193,6 +193,13 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - **Lereng (2442):** foot IK saat berdiri sudah ada sejak tahap sebelumnya. Tiap kaki mencari tanah di bawahnya, dan lutut di sisi yang lebih rendah menekuk lebih dalam. Saat berjalan, kaki belum menapak ke ketinggian blok.
 - **Umur (2450):** villager tua (berambut abu-abu) berjalan bungkuk, langkahnya lebih pendek, dan ayunan lengannya lebih kecil. Tes `the_old_stoop`. Anak dan badan gemuk belum, karena mod belum menyimpan data bentuk badan.
 
+## Animasi dasar pemain, kelompok 2: lompat, jatuh, jongkok
+
+- **Lompat sambil lari:** kaki terbelah di udara. Kaki yang tadinya di depan memimpin dengan paha ke depan dan lutut menekuk, kaki yang menolak tertinggal di belakang. Lompat di tempat tetap menekuk kedua lutut sama rata. Tes `a_running_jump_splits_the_legs_and_a_standing_one_does_not`.
+- **Jatuh jauh:** kalau jatuh lebih cepat dari sekitar 0,55 blok per tick, lengan berputar dan kaki menendang-nendang mencari keseimbangan, lalu berhenti saat mendarat. Lompatan kecil tidak memicu ini. Tes `a_long_fall_wheels_the_arms`.
+- **Mendarat:** lutut menekuk sesuai tinggi jatuh, jatuh keras sampai jongkok penuh dan terhuyung ke samping, dan berguling kalau mendarat sambil lari. Semua ini sudah ada dari tahap sebelumnya.
+- **Jongkok dan mengendap:** sudah memakai IK dua tulang. Kaki tetap di tanah, termasuk di blok yang lebih rendah (`crouch.rs`).
+
 ## Urutan rombak berikutnya (dari aturan IK penuh)
 
 1. Senjata dua tangan: tangan kedua dikunci ke gagang (2376). Selesai, lihat di atas.

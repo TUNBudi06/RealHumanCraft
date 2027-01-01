@@ -154,6 +154,43 @@ mod tests {
         assert!(ice.last().unwrap()[15].abs() < 0.1, "the skid never ends");
     }
 
+    /// In the air `ticks` ticks after leaving the ground at `ahead` blocks a tick, then on the way down at `down`.
+    fn jump(ahead: f32, down: f32, ticks: usize) -> Vec<[f32; OUTPUT]> {
+        let mut crowd = Crowd::default();
+        let mut b = body(9.0);
+        (b[2], b[7]) = (ahead, if ahead > 0.0 { 1.0 } else { 0.0 });
+        for t in 0..20 {
+            b[6] = t as f32 * 0.9;
+            run(&mut crowd, &b, 1);
+        }
+        (b[20], b[4]) = (0.0, 0.42);
+        let mut all = run(&mut crowd, &b, 3);
+        b[4] = down;
+        all.extend(run(&mut crowd, &b, ticks));
+        all
+    }
+
+    #[test]
+    fn a_running_jump_splits_the_legs_and_a_standing_one_does_not() {
+        let apart = |all: &[[f32; OUTPUT]]| all.iter().map(|o| (o[15] - o[17]).abs()).fold(0.0, f32::max);
+        let running = jump(0.26, -0.1, 8);
+        let standing = jump(0.0, -0.1, 8);
+        assert!(apart(&running) > 0.8, "no split: {}", apart(&running));
+        assert!(apart(&standing) < 0.5, "a standing jump splits: {}", apart(&standing));
+    }
+
+    #[test]
+    fn a_long_fall_wheels_the_arms() {
+        let span = |all: &[[f32; OUTPUT]]| {
+            let p: Vec<f32> = all[10..].iter().map(|o| o[7]).collect();
+            p.iter().cloned().fold(f32::MIN, f32::max) - p.iter().cloned().fold(f32::MAX, f32::min)
+        };
+        let far = jump(0.0, -1.2, 40);
+        let short = jump(0.0, -0.3, 40);
+        assert!(span(&far) > 0.6, "the arms hang still: {}", span(&far));
+        assert!(span(&short) < 0.3, "a hop flails: {}", span(&short));
+    }
+
     #[test]
     fn the_old_stoop() {
         let mut old = body(3.0);
