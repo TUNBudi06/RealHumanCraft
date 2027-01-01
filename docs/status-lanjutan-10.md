@@ -19,7 +19,7 @@ Yang dikerjakan di rangkaian bagian 1 sampai 7 dari `prompt-lanjutan-10.md`. But
 | Sesudahnya | Rombak semua animasi dasar pemain dengan IK | kelompok 1 (jalan, lari, berhenti, 2441-2443, 2450) kelompok 2 (lompat, jatuh, jongkok) kelompok 3 (renang, terbang) kelompok 4 (menambang, menggali, menaruh blok) dan kelompok 5 (busur, tameng) selesai; makan, tidur dan duduk masih keyframe lama; kelompok lain antre | `animasi-terpasang.md` |
 | Sesudahnya | Bug petunjuk tombol di HUD yang tidak muncul | selesai | `tombol.md` |
 | Sesudahnya | Rombak tali dan borgol | selesai (tahanan 2471-2480 belum) | `tali-dan-borgol.md` |
-| Sesudahnya | Pertarungan jarak dekat 2461-2469 | antre | `prompt-lanjutan-10.md` |
+| Sesudahnya | Pertarungan jarak dekat 2461-2469 | selesai, kecuali AI yang memutar ke belakang (2469) | `pertarungan-jarak-dekat.md` |
 | Sesudahnya | Gentayangan lengkap sesuai lanjutan 1 bagian 15 dan 24 (peluang hidup dari kondisi mayat, defibrilator, penolong NPC) | antre | `respawn-dan-gentayangan.md` |
 | Sesudahnya | Cek mayat membusuk sampai tulang | antre | |
 | Sesudahnya | Ambil barang ala PUBG | antre | `prompt-lanjutan-10.md` |

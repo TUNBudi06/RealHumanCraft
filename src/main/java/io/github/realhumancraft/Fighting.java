@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.component.DataComponents;
@@ -528,6 +530,24 @@ public final class Fighting {
         return Mth.clamp(bad, 0, 1);
     }
 
+    /** How winded someone is, 0 to 1. */
+    static float winded(LivingEntity body) {
+        return Mth.clamp(Vitals.get(body, "vital.oxygen") * 2, 0, 1);
+    }
+
+    /**
+     * How a weapon's weight shows in a blow (2461): the heavy hit harder and the light cut shallower. Force, then depth.
+     */
+    static float[] weight(Arm arm) {
+        return switch (arm) {
+            case GREAT -> new float[] {1.3f, 1.1f};
+            case MACE -> new float[] {1.2f, 1};
+            case AXE -> new float[] {1.15f, 1.05f};
+            case KNIFE -> new float[] {0.8f, 0.7f};
+            default -> new float[] {1, 1};
+        };
+    }
+
     private static float speed(LivingEntity body, ItemStack weapon) {
         var attribute = body.getAttribute(Attributes.ATTACK_SPEED);
         return (float) (attribute != null ? attribute.getValue() : 4 + Arm.modified(weapon, Attributes.ATTACK_SPEED));
@@ -630,10 +650,11 @@ public final class Fighting {
         float[] numbers = new float[IN];
         numbers[CLASS] = arm.ordinal();
         numbers[MOVE] = move;
-        numbers[SPEED] = speed(who, weapon);
-        // Mobs see badly in the dark as well.
+        // Out of breath from a long fight, every swing is slower (2465).
+        numbers[SPEED] = speed(who, weapon) * (1 - TIRED_SLOWS * winded(who));
+        // Mobs see badly in the dark as well; a blow at a run goes wide more easily (2464).
         boolean dark = who instanceof Mob && who.level().getMaxLocalRawBrightness(net.minecraft.core.BlockPos.containing(who.getEyePosition())) < 5;
-        numbers[CLUMSY] = Math.min(1, clumsy(who) + (dark ? 0.35f : 0));
+        numbers[CLUMSY] = Math.min(1, clumsy(who) + (dark ? 0.35f : 0) + (move == RUN ? RUN_WIDE : 0));
         numbers[PITCH] = pitch;
         // Pixels of a model, from the eyes.
         numbers[DIST] = (float) (far[0] * 16 / scale(who));
@@ -676,6 +697,7 @@ public final class Fighting {
     }
 
     static void tick(MinecraftServer server) {
+        knelt(server.overworld().getGameTime());
         for (var held : new ArrayList<>(HELD)) {
             if (server.overworld().getGameTime() < held.due) continue;
             HELD.remove(held);
@@ -920,7 +942,10 @@ public final class Fighting {
         blow.through--;
         var weapon = blow.other ? ItemStack.EMPTY : who.getMainHandItem();
         var kind = kind(weapon, arm, move, contact.along);
-        float deep = deep(kind, arm, contact.along, speed, blow.numbers[CHARGE], blow.numbers[CLUMSY]);
+        var heavy = weight(arm);
+        force *= heavy[0];
+        float cut = deep(kind, arm, contact.along, speed, blow.numbers[CHARGE], blow.numbers[CLUMSY]);
+        final float deep = kind != Injuries.Kind.BLUNT ? Math.min(1, cut * heavy[1]) : cut;
         if (move == RIPOSTE) force *= 1.6f;
         float hard = force;
         // Someone far from the server sees the blow late: give their key the time to arrive.
@@ -971,10 +996,19 @@ public final class Fighting {
                 force *= 0.6f;
             }
         }
-        // From behind, or in their sleep, nothing is braced.
+        // On their knees from a blow to the legs, they are easy to finish (2467).
+        if (KNELT.getOrDefault(victim, 0L) > who.level().getGameTime()) {
+            force *= 1.3f;
+            deep = Math.min(1, deep + 0.15f);
+        }
+        // From behind, or in their sleep, nothing is braced; worse while they are busy with another in front (2469).
         if (victim.isSleeping() || !faces(victim, who, -0.3)) {
             force *= 1.35f;
             deep = Math.min(1, deep + 0.25f);
+            if (who.level().getGameTime() - CONTACT.getOrDefault(victim, -100L) < BUSY) {
+                force *= 1.2f;
+                deep = Math.min(1, deep + 0.1f);
+            }
         }
         var head = contact.region != null && contact.region.equals("head");
         boolean armoured = contact.region != null && Armor.SLOTS.stream().anyMatch(s -> Armor.covers(s, contact.region) && victim.getItemBySlot(s).getItem() instanceof net.minecraft.world.item.ArmorItem);
@@ -998,14 +1032,62 @@ public final class Fighting {
                     ((io.github.realhumancraft.mixin.ChargeAccessor) player).rhc$setCharge(1000);
                     player.attack(victim);
                     landed++;
-                    if (move == ELBOW || arm == Arm.HANDS && move == RUN) victim.knockback(0.6, player.getX() - victim.getX(), player.getZ() - victim.getZ());
+                    // A shoulder at a run drives them back, over an edge if there is one (2468).
+                    if (move == ELBOW || arm == Arm.HANDS && move == RUN) victim.knockback(move == RUN ? SHOULDER : 0.6, player.getX() - victim.getX(), player.getZ() - victim.getZ());
                 }
             }
         } finally {
             landing = null;
         }
         if (!blow.other && who.getMainHandItem() == with) sticks(who, blow, victim, kind, deep, shielded);
+        if (contact.region != null && legs(contact.region) && (deep > KNEELS_DEEP || force > KNEELS_FORCE)) kneel(victim);
+        // Wood and stone give on bone and metal (2466).
+        if (!blow.other && who.getMainHandItem() == with && (armoured || kind == Injuries.Kind.BLUNT && head || shielded)) snaps(who, with);
         if (arm == Arm.HANDS && move == JUMP) Wedged.kicked(who, victim);
+    }
+
+    /** Blows that bring one to the knees: a cut this deep or a hit this hard on a leg, and for how long. */
+    private static final float KNEELS_DEEP = 0.35f, KNEELS_FORCE = 1.25f, TIRED_SLOWS = 0.35f, RUN_WIDE = 0.25f;
+    private static final int KNEELS_FOR = 50, BUSY = 20;
+    /** How hard a shoulder at a run shoves. */
+    private static final double SHOULDER = 1.1;
+    /** Chances that a weapon of wood or of stone breaks on bone or metal. */
+    private static final float WOOD_SNAPS = 0.08f, STONE_SNAPS = 0.04f;
+    static final Map<LivingEntity, Long> KNELT = new java.util.WeakHashMap<>();
+
+    static boolean legs(String region) {
+        return region.contains("thigh") || region.contains("shin") || region.contains("knee") || region.contains("foot") || region.contains("leg");
+    }
+
+    /** Down on one knee for a while: they cannot walk, and they are easy to finish. */
+    static void kneel(LivingEntity victim) {
+        if (victim instanceof Player || !victim.isAlive() || Posture.move(victim) != 0) return;
+        KNELT.put(victim, victim.level().getGameTime() + KNEELS_FOR);
+        Posture.set(victim, new Posture(Posture.KNEEL, -1, victim.level().getGameTime(), 0, 0, 0, 0));
+        if (victim instanceof Mob mob) mob.getNavigation().stop();
+    }
+
+    /** Each tick: who knelt from a blow gets up again when it is over. */
+    static void knelt(long now) {
+        if (KNELT.isEmpty()) return;
+        KNELT.entrySet().removeIf(e -> {
+            var body = e.getKey();
+            if (now < e.getValue() && body.isAlive()) {
+                if (body instanceof Mob mob) mob.getNavigation().stop();
+                return false;
+            }
+            if (!body.hasData(Grapple.GIVEN) && !body.hasData(Grapple.BOUND)) Posture.clear(body, Posture.KNEEL);
+            return true;
+        });
+    }
+
+    /** A weapon of wood or stone that met bone or metal may break. */
+    static void snaps(LivingEntity who, ItemStack weapon) {
+        if (!(weapon.getItem() instanceof net.minecraft.world.item.TieredItem t)) return;
+        float chance = t.getTier() == net.minecraft.world.item.Tiers.WOOD ? WOOD_SNAPS : t.getTier() == net.minecraft.world.item.Tiers.STONE ? STONE_SNAPS : 0;
+        if (chance == 0 || who.getRandom().nextFloat() >= chance) return;
+        who.level().playSound(null, who.blockPosition(), SoundEvents.ITEM_BREAK, SoundSource.PLAYERS, 1, 0.9f);
+        weapon.shrink(1);
     }
 
     private static void parried(LivingEntity who, Active blow, LivingEntity victim, int sound) {

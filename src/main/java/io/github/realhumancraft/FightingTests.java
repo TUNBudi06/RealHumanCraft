@@ -1053,5 +1053,32 @@ public final class FightingTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void heavyWeaponsHitHarderAndWoodGivesOnBone(GameTestHelper test) {
+        float great = Fighting.weight(Fighting.Arm.GREAT)[0], sword = Fighting.weight(Fighting.Arm.SWORD)[0], knife = Fighting.weight(Fighting.Arm.KNIFE)[0];
+        test.assertTrue(great > sword && sword > knife && Fighting.weight(Fighting.Arm.KNIFE)[1] < 1, "weight does nothing");
+        var villager = test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER, 1, 1, 1);
+        int wood = 0, iron = 0;
+        for (int i = 0; i < 400; i++) {
+            var w = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_SWORD);
+            Fighting.snaps(villager, w);
+            if (w.isEmpty()) wood++;
+            var f = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD);
+            Fighting.snaps(villager, f);
+            if (f.isEmpty()) iron++;
+        }
+        test.assertTrue(wood > 5 && wood < 80 && iron == 0, "breaks: wood " + wood + " iron " + iron);
+        test.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 120)
+    public static void aBlowToTheLegsBringsThemToTheirKneesForAWhile(GameTestHelper test) {
+        var villager = test.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.VILLAGER, 1, 1, 1);
+        test.assertTrue(Fighting.legs("left_thigh") && Fighting.legs("right_shin") && !Fighting.legs("chest"), "which are legs");
+        Fighting.kneel(villager);
+        test.assertTrue(Posture.move(villager) == Posture.KNEEL, "still standing");
+        test.startSequence().thenWaitUntil(() -> test.assertTrue(Posture.move(villager) == 0, "never gets up")).thenSucceed();
+    }
+
     private FightingTests() {}
 }
