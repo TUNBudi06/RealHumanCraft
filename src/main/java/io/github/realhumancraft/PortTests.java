@@ -77,6 +77,9 @@ public final class PortTests {
             tests.add(one("anocelothuntsachicken" + by, test -> hunts(test, rust, EntityType.OCELOT)));
             tests.add(one("afoxhuntsachicken" + by, test -> hunts(test, rust, EntityType.FOX)));
             tests.add(one("afoxcarrieswhatitfinds" + by, test -> carries(test, rust)));
+            tests.add(one("allamaspitsback" + by, test -> spits(test, rust)));
+            tests.add(one("allamafollowsthecaravan" + by, test -> caravan(test, rust)));
+            tests.add(one("afoxpicksberries" + by, test -> picks(test, rust)));
             tests.add(one("ahorseistempted" + by, test -> tempted(test, rust, EntityType.HORSE, Items.GOLDEN_CARROT)));
             tests.add(one("allamaistempted" + by, test -> tempted(test, rust, EntityType.LLAMA, Items.HAY_BLOCK)));
             tests.add(one("apandaistempted" + by, test -> tempted(test, rust, EntityType.PANDA, Items.BAMBOO)));
@@ -395,6 +398,8 @@ public final class PortTests {
         player.startSleeping(arena.from().offset(6, 0, 0));
         var cat = tame(test, arena, EntityType.CAT, 1, 0, rust, player);
         arena.until(test, 900, tick -> {
+            // Another test may have made it day, and then the sleeper gets up.
+            if (!player.isSleeping()) player.startSleeping(arena.from().offset(6, 0, 0));
             boolean done = cat.isRelaxStateOne() || cat.isLying() && cat.distanceTo(player) < 2;
             if (done) {
                 pass(test, cat, rust);
@@ -405,6 +410,58 @@ public final class PortTests {
             AiTests.gone(arena, player);
             return "lying " + cat.isLying() + " apart " + cat.distanceTo(player) + ServerTests.where(cat);
         });
+    }
+
+    private static void spits(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var llama = mob(test, arena, EntityType.LLAMA, 0, 0, rust);
+        var husk = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
+        husk.setPos(arena.at(6, 0, 0));
+        husk.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 4));
+        arena.until(test, 900, tick -> {
+            // A spit may miss: each blow earns another.
+            if (tick % 100 == 5) llama.hurt(arena.level().damageSources().mobAttack(husk), 0.1f);
+            boolean done = husk.getLastHurtByMob() == llama;
+            if (done) pass(test, llama, rust);
+            return done;
+        }, () -> "not spat at, target " + llama.getTarget() + ServerTests.where(llama));
+    }
+
+    private static void caravan(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 9, 0);
+        var first = mob(test, arena, EntityType.LLAMA, 8, 0, rust);
+        first.setLeashedTo(player, true);
+        var second = mob(test, arena, EntityType.LLAMA, 2, 0, rust);
+        arena.until(test, 900, tick -> {
+            boolean done = second.inCaravan() && second.distanceTo(first) < 4;
+            if (done) {
+                pass(test, second, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + second.distanceTo(first) + " in line " + second.inCaravan() + ServerTests.where(second);
+        });
+    }
+
+    private static void picks(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {
+            ServerTests.place(level, from, 7, -1, 0, 7, -1, 0, net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState());
+            ServerTests.place(level, from, 7, 0, 0, 7, 0, 0, net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE, 3));
+        });
+        var fox = mob(test, arena, EntityType.FOX, 1, 0, rust);
+        arena.until(test, 1500, tick -> {
+            // No hunting: other tests' chickens are within reach through the walls.
+            fox.setTarget(null);
+            // The bush, not its mouth: after 600 ticks a fox eats what it picks at once.
+            var bush = arena.level().getBlockState(arena.from().offset(7, 0, 0));
+            boolean done = bush.is(net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH) && bush.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) == 1;
+            if (done) pass(test, fox, rust);
+            return done;
+        }, () -> "holds " + fox.getMainHandItem() + " at " + fox.position().subtract(arena.at(0, 0, 0)) + ", target " + fox.getTarget() + ServerTests.where(fox));
     }
 
     private static void teleports(GameTestHelper test, boolean rust) {

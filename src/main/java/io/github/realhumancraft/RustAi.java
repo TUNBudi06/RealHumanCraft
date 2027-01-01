@@ -240,9 +240,7 @@ public final class RustAi {
         return kind == EntityType.IRON_GOLEM ? Family.GOLEM : null;
     }
 
-    private static final Set<EntityType<?>> WALKERS = Set.of(EntityType.RABBIT, EntityType.FOX,
-            EntityType.HORSE, EntityType.DONKEY, EntityType.MULE, EntityType.SKELETON_HORSE, EntityType.ZOMBIE_HORSE, EntityType.LLAMA, EntityType.TRADER_LLAMA,
-            EntityType.TURTLE, EntityType.BEE, EntityType.PANDA, EntityType.STRIDER, EntityType.FROG, EntityType.BAT, EntityType.AXOLOTL);
+    private static final Set<EntityType<?>> WALKERS = Set.of(EntityType.TURTLE, EntityType.BEE, EntityType.PANDA, EntityType.STRIDER, EntityType.FROG, EntityType.BAT, EntityType.AXOLOTL);
 
     /** A chicken jockey's chicken too: its rider steers it by its own goals, and Rust finds the way. */
     private static boolean walksOnly(Mob z) {

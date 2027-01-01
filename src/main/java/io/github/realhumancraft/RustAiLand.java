@@ -34,6 +34,7 @@ import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.Turtle;
 import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
@@ -52,7 +53,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Wolves, cats, ocelots and parrots: what they do and whom they go for is decided in Rust (land.rs), from what is
+ * Wolves, cats, ocelots, parrots, foxes, rabbits, horses and llamas: what they do and whom they go for is decided in Rust (land.rs), from what is
  * gathered here, and their ways are Rust's through their own navigation (mixin/NavigationMixin). The goals taken over
  * are removed; floating, looking and other mods' goals stay and go first.
  */
@@ -63,8 +64,8 @@ final class RustAiLand {
             SLEEPS = 512, DAWN = 1024, STARTLED = 2048, CALM = 4096, TOUCHING = 8192, PERCHABLE = 16384, LYING = 32768, GIVEN = 16, FIRE = 1 << 25;
     private static final int OWNERS_FOE = 1, OWNERS_PREY = 2, STRIKER = 4, HATED = 8, PREY = 16, TURTLE = 32, SKELETON = 64;
     private static final int GO = 1, HALT = 2;
-    private static final int LEAP = 1, BITE = 2, TELEPORT = 4, SIT_DOWN = 8, BREED_NOW = 16, CURL = 32, LIE = 64, GIFT = 128, PERCH = 256, BEG = 512;
-    private static final int SIT = 2, TEMPT = 9, RELAX = 10, BED = 11, SEAT = 12;
+    private static final int LEAP = 1, BITE = 2, TELEPORT = 4, SIT_DOWN = 8, BREED_NOW = 16, CURL = 32, LIE = 64, GIFT = 128, PERCH = 256, BEG = 512, CROUCH = 1024, SLEEP = 2048, PICK = 4096;
+    private static final int SIT = 2, TEMPT = 9, RELAX = 10, BED = 11, SEAT = 12, SLEEPING = 17, PERCHING = 21, CARAVAN = 22;
 
     static final class Land {
         private int doing;
@@ -73,25 +74,38 @@ final class RustAiLand {
         }
         private long began, asked, attacks, calm, beds, seats;
         private int ownerHurt, ownerStruck;
+        private LivingEntity trusted;
+        private Llama head;
         private LivingEntity[] candidates;
         private Animal mate;
         private BlockPos bed, seat;
         private Vec3 tempterAt;
         private float tempterTurn;
         private TemptGoal tempt;
+        private Fox.FoxEatBerriesGoal eat;
+        private long reached, looks;
+        private BlockPos shelter, berries;
     }
 
     private static ByteBuffer in = Engine.buffer(2 * 64 * IN), out = Engine.buffer(2 * 64 * OUT);
 
     static boolean is(EntityType<?> kind) {
-        return kind == EntityType.WOLF || kind == EntityType.CAT || kind == EntityType.OCELOT || kind == EntityType.PARROT;
+        return kind == EntityType.WOLF || kind == EntityType.CAT || kind == EntityType.OCELOT || kind == EntityType.PARROT || kind == EntityType.FOX
+                || kind == EntityType.RABBIT || kind == EntityType.HORSE || kind == EntityType.DONKEY || kind == EntityType.MULE || kind == EntityType.SKELETON_HORSE
+                || kind == EntityType.ZOMBIE_HORSE || kind == EntityType.LLAMA || kind == EntityType.TRADER_LLAMA;
     }
 
     /** The goals whose work Rust and this have taken over; those of other mods stay. */
     private static final Set<String> TAKEN = Set.of("TamableAnimalPanicGoal", "SitWhenOrderedToGoal", "WolfAvoidEntityGoal", "LeapAtTargetGoal", "MeleeAttackGoal",
             "FollowOwnerGoal", "BreedGoal", "WaterAvoidingRandomStrollGoal", "BegGoal", "CatRelaxOnOwnerGoal", "CatTemptGoal", "CatAvoidEntityGoal", "CatLieOnBedGoal",
             "CatSitOnBlockGoal", "OcelotAttackGoal", "OcelotTemptGoal", "OcelotAvoidEntityGoal", "ParrotWanderGoal", "LandOnOwnersShoulderGoal", "FollowMobGoal",
-            "OwnerHurtByTargetGoal", "OwnerHurtTargetGoal", "HurtByTargetGoal", "NearestAttackableTargetGoal", "NonTameRandomTargetGoal", "ResetUniversalAngerTargetGoal");
+            "OwnerHurtByTargetGoal", "OwnerHurtTargetGoal", "HurtByTargetGoal", "NearestAttackableTargetGoal", "NonTameRandomTargetGoal", "ResetUniversalAngerTargetGoal",
+            // A fox's. Its faceplant, pounce, floating and village walk stay the game's.
+            "AvoidEntityGoal", "FoxPanicGoal", "FoxBreedGoal", "StalkPreyGoal", "SeekShelterGoal", "FoxMeleeAttackGoal", "SleepGoal", "FoxFollowParentGoal",
+            "FoxEatBerriesGoal", "FoxSearchForItemsGoal", "PerchAndSearchGoal", "DefendTrustedTargetGoal",
+            // A rabbit's, a horse's and a llama's. Raiding gardens, rearing and bucking stay the game's.
+            "PanicGoal", "RabbitPanicGoal", "RabbitAvoidEntityGoal", "TemptGoal", "FollowParentGoal", "LlamaFollowCaravanGoal", "RangedAttackGoal",
+            "LlamaHurtByTargetGoal", "LlamaAttackWolfGoal", "TraderLlamaDefendWanderingTraderGoal");
 
     private static boolean ours(Goal g) {
         return g.getClass().getName().startsWith("net.minecraft.") && TAKEN.contains(g.getClass().getSimpleName());
@@ -108,6 +122,8 @@ final class RustAiLand {
                 kept.add(g);
                 // The game asks its tempt goal whether the animal may be fed, so that goal is still started and stopped.
                 if (g.getGoal() instanceof TemptGoal t) brain.land.tempt = t;
+                // And whose picking of berries is called for.
+                if (g.getGoal() instanceof Fox.FoxEatBerriesGoal e) brain.land.eat = e;
             }
             selector.removeAllGoals(RustAiLand::ours);
         }
@@ -126,6 +142,11 @@ final class RustAiLand {
             cat.setLying(false);
             cat.setRelaxStateOne(false);
         }
+        if (z instanceof Fox fox) {
+            if (was == SLEEPING) fox.setSleeping(false);
+            if (was == PERCHING) fox.setSitting(false);
+        }
+        if (was == CARAVAN && z instanceof Llama llama && llama.inCaravan()) llama.leaveCaravan();
         if (was == TEMPT && land.tempt != null && land.tempt.isRunning()) land.tempt.stop();
         if (was == TEMPT) land.calm = z.level().getGameTime() + 100;
     }
@@ -197,10 +218,11 @@ final class RustAiLand {
         var land = brain.land;
         var pet = z instanceof TamableAnimal t ? t : null;
         boolean tame = pet != null ? pet.isTame() : z instanceof Ocelot o && o.isTrusting();
-        int kind = z instanceof Wolf ? 0 : z instanceof Cat ? 1 : z instanceof Ocelot ? 2 : 3;
+        int kind = z instanceof Wolf ? 0 : z instanceof Cat ? 1 : z instanceof Ocelot ? 2 : z instanceof Fox ? 4 : z instanceof Rabbit ? 5
+                : z instanceof net.minecraft.world.entity.animal.horse.TraderLlama ? 8 : z instanceof Llama ? 7 : z instanceof AbstractHorse ? 6 : 3;
         var hurt = z.getLastDamageSource();
         int flags = flag(z.isInWater(), WET) | flag(z.isOnFire(), FIRE) | flag(tame, TAME) | flag(pet != null && pet.isOrderedToSit(), ORDERED)
-                | flag(z.getNoActionTime() >= 100, IDLE) | flag(!z.getNavigation().isDone(), GOING) | flag(z.onGround(), GROUND)
+                | flag(z.getNoActionTime() >= 100 || z.hasControllingPassenger(), IDLE) | flag(!z.getNavigation().isDone(), GOING) | flag(z.onGround(), GROUND)
                 | flag(hurt != null && hurt.is(kind == 0 ? DamageTypeTags.PANIC_ENVIRONMENTAL_CAUSES : DamageTypeTags.PANIC_CAUSES), HURT)
                 | flag(now < land.calm, CALM) | flag(z instanceof Cat c && c.isLying(), LYING);
 
@@ -229,14 +251,33 @@ final class RustAiLand {
             if (llama != null) row[36] = llama.getStrength();
             shy = llama;
         } else if (!tame && (kind == 1 || kind == 2)) shy = nearest(z, Player.class, 16, true, EntitySelector.NO_CREATIVE_OR_SPECTATOR::test);
+        if (z instanceof Rabbit rabbit && rabbit.getVariant() != Rabbit.Variant.EVIL) {
+            shy = nearest(z, Player.class, 8, true, EntitySelector.NO_CREATIVE_OR_SPECTATOR::test);
+            if (shy == null) shy = nearest(z, Wolf.class, 10, true, e -> true);
+            if (shy == null) shy = nearest(z, net.minecraft.world.entity.monster.Monster.class, 4, true, e -> true);
+        }
         if (shy != null) flags |= point(row, 2, shy.position());
 
         Player tempter = switch (kind) {
             case 0 -> holding(z, 8, s -> s.is(Items.BONE) || ((Wolf) z).isFood(s));
             case 1 -> tame ? null : holding(z, 10, s -> s.is(ItemTags.CAT_FOOD));
             case 2 -> holding(z, 10, s -> s.is(ItemTags.OCELOT_FOOD));
+            case 5 -> holding(z, 10, s -> s.is(ItemTags.RABBIT_FOOD));
+            case 6 -> z.getType() == EntityType.SKELETON_HORSE || z.getType() == EntityType.ZOMBIE_HORSE ? null : holding(z, 10, s -> s.is(ItemTags.HORSE_TEMPT_ITEMS));
+            case 7, 8 -> holding(z, 10, s -> s.is(ItemTags.LLAMA_TEMPT_ITEMS));
             default -> null;
         };
+        if (z instanceof Fox fox) flags |= fox(fox, land, row, now);
+        if (z instanceof AbstractHorse young && young.isBaby()) {
+            var parent = level.getEntitiesOfClass(young.getClass(), young.getBoundingBox().inflate(8, 4, 8), h -> !h.isBaby()).stream()
+                    .min(java.util.Comparator.comparingDouble(young::distanceToSqr)).orElse(null);
+            if (parent != null) flags |= DAWN | point(row, 5, parent.position());
+        }
+        if (z instanceof Llama llama) {
+            land.head = llama.inCaravan() ? llama.getCaravanHead() : llama.isLeashed() ? null : ahead(llama);
+            if (land.head != null && (!land.head.isAlive() || llama.distanceToSqr(land.head) > 676 || llama.inCaravan() && !leashedAhead(llama, 0))) land.head = null;
+            if (land.head != null) flags |= point(row, 6, land.head.position());
+        }
         if (tempter != null) {
             flags |= point(row, 3, tempter.position());
             // As TemptGoal's: a sudden move close by scares one that does not trust yet.
@@ -249,7 +290,9 @@ final class RustAiLand {
         if (z instanceof Animal a && a.isInLove()) {
             if (land.mate == null || !land.mate.isAlive() || !land.mate.isInLove()) {
                 land.mate = null;
-                for (var other : level.getNearbyEntities(a.getClass(), TargetingConditions.forNonCombat().range(8).ignoreLineOfSight(), a, a.getBoundingBox().inflate(8))) {
+                // Horses and donkeys cross.
+                Class<? extends Animal> with = a instanceof AbstractHorse && !(a instanceof Llama) ? AbstractHorse.class : a.getClass();
+                for (var other : level.getNearbyEntities(with, TargetingConditions.forNonCombat().range(8).ignoreLineOfSight(), a, a.getBoundingBox().inflate(8))) {
                     if (a.canMate(other) && !other.isPanicking() && (land.mate == null || a.distanceToSqr(other) < a.distanceToSqr(land.mate))) land.mate = other;
                 }
             }
@@ -300,6 +343,79 @@ final class RustAiLand {
         land.asked = now;
     }
 
+    /** What only a fox has, in the places land.rs reads for one. */
+    private static int fox(Fox fox, Land land, double[] row, long now) {
+        var level = (ServerLevel) fox.level();
+        var target = fox.getTarget();
+        var head = BlockPos.containing(fox.getX(), fox.getBoundingBox().maxY, fox.getZ());
+        int flags = flag(fox.isDefending(), COMES) | flag(fox.isBaby(), DAWN) | flag(fox.isCrouching() || fox.isInterested(), STARTLED)
+                | flag(fox.isSleeping(), LYING) | flag(target instanceof Chicken || target instanceof Rabbit, TOUCHING)
+                | flag(target != null && Fox.isPathClear(fox, target), PERCHABLE)
+                | flag(level.isDay() && !level.isThundering() && !fox.isInPowderSnow && !level.canSeeSky(head) && fox.getWalkTargetValue(head) >= 0, ATTACKED)
+                // As the fox's own alertable(): whoever is near that it sleeps or rests not beside.
+                | flag(!level.getNearbyEntities(LivingEntity.class, TargetingConditions.forCombat().range(12).ignoreLineOfSight().selector(e -> !(e instanceof Fox)
+                        && (e instanceof Chicken || e instanceof Rabbit || e instanceof net.minecraft.world.entity.monster.Monster
+                                || (e instanceof TamableAnimal t ? !t.isTame() : !(e instanceof Player p && (p.isSpectator() || p.isCreative()))
+                                        && !fox.trusts(e.getUUID()) && !e.isSleeping() && !e.isDiscrete()))),
+                        fox, fox.getBoundingBox().inflate(12, 6, 12)).isEmpty(), SLEEPS);
+        if (!fox.isDefending()) {
+            LivingEntity shy = nearest(fox, Player.class, 16, true, e -> !e.isDiscrete() && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(e) && !fox.trusts(e.getUUID()));
+            if (shy == null) shy = nearest(fox, Wolf.class, 8, true, e -> !((Wolf) e).isTame());
+            if (shy == null) shy = nearest(fox, net.minecraft.world.entity.animal.PolarBear.class, 8, true, e -> true);
+            if (shy != null) flags |= point(row, 2, shy.position());
+        }
+        if (fox.isBaby()) {
+            var parent = level.getEntitiesOfClass(Fox.class, fox.getBoundingBox().inflate(8, 4, 8), f -> !f.isBaby()).stream()
+                    .min(java.util.Comparator.comparingDouble(fox::distanceToSqr)).orElse(null);
+            if (parent != null) flags |= point(row, 5, parent.position());
+        }
+        if (fox.getMainHandItem().isEmpty() && fox.getLastHurtByMob() == null && !fox.isSitting()) {
+            var item = level.getEntitiesOfClass(ItemEntity.class, fox.getBoundingBox().inflate(8), e -> !e.hasPickUpDelay() && e.isAlive()).stream().findFirst().orElse(null);
+            if (item != null) flags |= point(row, 6, item.position());
+        }
+        // FleeSunGoal's: ten draws for a place under a roof, every 100 ticks by day under the sky, at once in a storm.
+        boolean storm = level.isThundering() && level.canSeeSky(fox.blockPosition());
+        // Offered once a look, as the goal starts once: a place with no way to it is not tried again and again.
+        land.shelter = null;
+        if (land.looks == 0) land.looks = now + 100;
+        if (storm || now >= land.looks) {
+            land.looks = now + 100;
+            if (storm || level.isDay() && level.canSeeSky(fox.blockPosition()) && !level.isVillage(fox.blockPosition())) {
+                var random = fox.getRandom();
+                for (int i = 0; i < 10 && land.shelter == null; i++) {
+                    var at = fox.blockPosition().offset(random.nextInt(20) - 10, random.nextInt(6) - 3, random.nextInt(20) - 10);
+                    if (!level.canSeeSky(at) && fox.getWalkTargetValue(at) < 0) land.shelter = at;
+                }
+            }
+        }
+        if (land.shelter != null) flags |= point(row, 7, Vec3.atBottomCenterOf(land.shelter));
+        if (land.berries != null && !berries(level, land.berries)) land.berries = null;
+        if (land.berries == null && now >= land.seats) {
+            land.seats = now + 200 + fox.getRandom().nextInt(200);
+            land.berries = BlockPos.findClosestMatch(fox.blockPosition(), 12, 1, at -> berries(level, at)).orElse(null);
+        }
+        if (land.berries != null) flags |= point(row, 8, Vec3.atBottomCenterOf(land.berries));
+        return flags;
+    }
+
+    /** Whom it would fall in behind, as LlamaFollowCaravanGoal chooses: a caravan's last one, or a leashed llama. */
+    private static Llama ahead(Llama llama) {
+        var near = llama.level().getEntitiesOfClass(Llama.class, llama.getBoundingBox().inflate(9, 4, 9), l -> l != llama && !l.hasCaravanTail());
+        var by = java.util.Comparator.<Llama>comparingDouble(llama::distanceToSqr);
+        var head = near.stream().filter(Llama::inCaravan).min(by).or(() -> near.stream().filter(Llama::isLeashed).min(by)).orElse(null);
+        return head == null || llama.distanceToSqr(head) < 4 || !head.isLeashed() && !leashedAhead(head, 1) ? null : head;
+    }
+
+    private static boolean leashedAhead(Llama llama, int place) {
+        return place <= 8 && llama.inCaravan() && (llama.getCaravanHead().isLeashed() || leashedAhead(llama.getCaravanHead(), place + 1));
+    }
+
+    private static boolean berries(ServerLevel level, BlockPos at) {
+        var state = level.getBlockState(at);
+        return state.is(Blocks.SWEET_BERRY_BUSH) && state.getValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE) >= 2
+                || net.minecraft.world.level.block.CaveVines.hasGlowBerries(state);
+    }
+
     private static boolean bed(ServerLevel level, BlockPos at) {
         return level.isEmptyBlock(at.above()) && level.getBlockState(at).is(BlockTags.BEDS);
     }
@@ -319,13 +435,44 @@ final class RustAiLand {
         var land = brain.land;
         var found = land.candidates = new LivingEntity[7];
         var wolf = z instanceof Wolf w ? w : null;
+        if (z instanceof Fox fox) {
+            var level = (ServerLevel) z.level();
+            // Who struck one it trusts.
+            for (var id : fox.getTrustedUUIDs()) {
+                if (id != null && level.getEntity(id) instanceof LivingEntity friend) {
+                    var by = friend.getLastHurtByMob();
+                    if (by != null && friend.getLastHurtByMobTimestamp() != land.ownerHurt && z.canAttack(by) && !fox.trusts(by.getUUID())) {
+                        found[0] = by;
+                        land.trusted = friend;
+                    }
+                }
+            }
+            if (target == null && z.getRandom().nextInt(10) < steps) {
+                found[4] = nearest(z, Animal.class, range, false, e -> e instanceof Chicken || e instanceof Rabbit);
+                if (found[4] == null) found[4] = nearest(z, net.minecraft.world.entity.animal.AbstractSchoolingFish.class, range, false, e -> true);
+                found[5] = nearest(z, Turtle.class, range, false, Turtle.BABY_ON_LAND_SELECTOR);
+            }
+        }
         if (z instanceof TamableAnimal pet && pet.isTame() && wolf != null && owner != null) {
             var by = owner.getLastHurtByMob();
             if (owner.getLastHurtByMobTimestamp() != land.ownerHurt && by != null && z.canAttack(by) && pet.wantsToAttack(by, owner)) found[0] = by;
             var at = owner.getLastHurtMob();
             if (owner.getLastHurtMobTimestamp() != land.ownerStruck && at != null && z.canAttack(at) && pet.wantsToAttack(at, owner)) found[1] = at;
         }
-        if (wolf != null) {
+        boolean killer = z instanceof Rabbit r && r.getVariant() == Rabbit.Variant.EVIL;
+        if (z instanceof net.minecraft.world.entity.animal.horse.TraderLlama llama && llama.getLeashHolder() instanceof net.minecraft.world.entity.npc.WanderingTrader trader) {
+            var by = trader.getLastHurtByMob();
+            if (trader.getLastHurtByMobTimestamp() != land.ownerHurt && by != null && z.canAttack(by)) {
+                found[0] = by;
+                land.trusted = trader;
+            }
+        }
+        if (target == null && z instanceof Llama && z.getRandom().nextInt(8) < steps) found[4] = nearest(z, Wolf.class, range * 0.25, false, e -> !((Wolf) e).isTame());
+        if (target == null && killer && z.getRandom().nextInt(10) < steps) {
+            found[4] = nearest(z, Player.class, range, true, e -> true);
+            if (found[4] == null) found[4] = nearest(z, Wolf.class, range, true, e -> true);
+        }
+        if (wolf != null || killer || z instanceof Llama) {
             var by = z.getLastHurtByMob();
             if (z.getLastHurtByMobTimestamp() != brain.hurtStamp && by != null && z.canAttack(by)) found[2] = by;
         }
@@ -344,18 +491,27 @@ final class RustAiLand {
         return bits;
     }
 
+    @SuppressWarnings("unchecked")
     private static void take(Mob z, Brain brain, int bit) {
         var who = brain.land.candidates[Integer.numberOfTrailingZeros(bit)];
         var owner = z instanceof TamableAnimal pet ? pet.getOwner() : null;
         if (bit == OWNERS_FOE && owner != null) brain.land.ownerHurt = owner.getLastHurtByMobTimestamp();
         if (bit == OWNERS_PREY && owner != null) brain.land.ownerStruck = owner.getLastHurtMobTimestamp();
         z.setTarget(who);
+        if (z instanceof Llama && bit == OWNERS_FOE) brain.land.ownerHurt = brain.land.trusted.getLastHurtByMobTimestamp();
+        if (z instanceof Fox fox && bit == OWNERS_FOE) {
+            brain.land.ownerHurt = brain.land.trusted.getLastHurtByMobTimestamp();
+            fox.setDefending(true);
+            fox.setSleeping(false);
+            fox.playSound(net.minecraft.sounds.SoundEvents.FOX_AGGRO, 1, 1);
+        }
         if (bit != STRIKER) return;
         brain.hurtStamp = z.getLastHurtByMobTimestamp();
         // The pack joins in, as HurtByTargetGoal's alertOthers has it.
+        if (z instanceof Llama) return;
         double range = z.getAttributeValue(Attributes.FOLLOW_RANGE);
-        for (var other : z.level().getEntitiesOfClass(Wolf.class, z.getBoundingBox().inflate(range, 10, range))) {
-            if (other != z && other.getTarget() == null && !other.isAlliedTo(who) && (!(z instanceof TamableAnimal t) || !t.isTame() || other.getOwner() == owner)) other.setTarget(who);
+        for (var other : z.level().getEntitiesOfClass((Class<Mob>) z.getClass(), z.getBoundingBox().inflate(range, 10, range))) {
+            if (other != z && other.getTarget() == null && !other.isAlliedTo(who) && (!(z instanceof TamableAnimal t) || !t.isTame() || ((TamableAnimal) other).getOwner() == owner)) other.setTarget(who);
         }
     }
 
@@ -373,6 +529,14 @@ final class RustAiLand {
         if (doing != was) {
             leave(z, land, was);
             if (was != 0) z.getNavigation().stop();
+            // The clearStates() of the fox's goals as they start.
+            if (z instanceof Fox fox && mode == GO) {
+                fox.setSitting(false);
+                fox.setSleeping(false);
+                fox.setIsCrouching(false);
+                fox.setIsInterested(false);
+            }
+            land.reached = 0;
             land.doing = doing;
             land.began = now;
         }
@@ -380,6 +544,7 @@ final class RustAiLand {
         var target = z.getTarget();
         var owner = z instanceof TamableAnimal pet ? pet.getOwner() : null;
         if (doing == TEMPT && land.tempt != null && !land.tempt.isRunning() && land.tempt.canUse()) land.tempt.start();
+        if (doing == CARAVAN && z instanceof Llama llama && !llama.inCaravan() && land.head != null && !land.head.hasCaravanTail()) llama.joinCaravan(land.head);
         var navigation = z.getNavigation();
         if (mode == GO) navigation.moveTo(to.x, to.y, to.z, speed);
         else if (mode == HALT) navigation.stop();
@@ -391,13 +556,23 @@ final class RustAiLand {
             var holder = (deed & BEG) != 0 ? holding(z, 8, s -> s.is(Items.BONE) || wolf.isFood(s)) : null;
             if (holder != null) z.getLookControl().setLookAt(holder.getX(), holder.getEyeY(), holder.getZ(), 10, z.getMaxHeadXRot());
         }
-        if (target != null && (deed & BITE) != 0) {
+        if (target != null && (deed & BITE) != 0 && z instanceof Llama llama) {
             z.getLookControl().setLookAt(target, 30, 30);
-            // The pounce of a cat already knows it is near enough; a wolf's bite is the melee goal's.
-            if (now >= land.attacks && (!(z instanceof Wolf) || z.isWithinMeleeAttackRange(target) && z.getSensing().hasLineOfSight(target))) {
+            if (land.attacks < land.began) land.attacks = now + 20;
+            else if (now >= land.attacks && z.getSensing().hasLineOfSight(target)) {
+                land.attacks = now + 40;
+                llama.performRangedAttack(target, 1);
+                // One spit pays back a blow; wolves and a trader's foe it goes on at.
+                if (target == z.getLastHurtByMob() && !(target instanceof Wolf) && target != (land.trusted == null ? null : land.trusted.getLastHurtByMob())) z.setTarget(null);
+            }
+        } else if (target != null && (deed & BITE) != 0) {
+            z.getLookControl().setLookAt(target, 30, 30);
+            // The pounce of a cat already knows it is near enough; the others' bite is the melee goal's.
+            if (now >= land.attacks && (z instanceof Cat || z instanceof Ocelot || z.isWithinMeleeAttackRange(target) && z.getSensing().hasLineOfSight(target))) {
                 land.attacks = now + 20;
                 z.swing(InteractionHand.MAIN_HAND);
                 z.doHurtTarget(target);
+                if (z instanceof Fox) z.playSound(net.minecraft.sounds.SoundEvents.FOX_BITE, 1, 1);
             }
         }
         if (target != null && (deed & LEAP) != 0 && z.onGround()) leap(z, target);
@@ -406,8 +581,41 @@ final class RustAiLand {
             if ((deed & SIT_DOWN) != 0) pet.setInSittingPose(true);
         }
         if ((deed & BREED_NOW) != 0 && z instanceof Animal a && land.mate != null) {
-            a.spawnChildFromBreeding((ServerLevel) z.level(), land.mate);
+            if (a instanceof Fox fox) kits(fox, (Fox) land.mate);
+            else a.spawnChildFromBreeding((ServerLevel) z.level(), land.mate);
             land.mate = null;
+        }
+        if (z instanceof Fox fox) {
+            if ((deed & CROUCH) != 0 && target != null && Fox.isPathClear(fox, target)) {
+                fox.setIsInterested(true);
+                fox.setIsCrouching(true);
+            }
+            if ((deed & CROUCH) != 0 && target != null) z.getLookControl().setLookAt(target, 60, 30);
+            if ((deed & SIT_DOWN) != 0) {
+                fox.setSitting(true);
+                // It looks somewhere else every so often.
+                if ((now - land.began) % 90 < 2) {
+                    double way = z.getRandom().nextDouble() * Math.PI * 2;
+                    z.getLookControl().setLookAt(z.getX() + Math.cos(way), z.getEyeY(), z.getZ() + Math.sin(way));
+                }
+            }
+            if ((deed & SLEEP) != 0) {
+                fox.setSitting(false);
+                fox.setIsCrouching(false);
+                fox.setIsInterested(false);
+                fox.setJumping(false);
+                fox.setSleeping(true);
+            }
+            if ((deed & PICK) != 0 && land.eat != null && land.berries != null) {
+                fox.setSitting(false);
+                if (land.reached == 0) land.reached = now;
+                if (now - land.reached >= 40) {
+                    land.eat.blockPos = land.berries;
+                    land.eat.onReachedTarget();
+                    land.berries = null;
+                    land.reached = 0;
+                }
+            }
         }
         if (z instanceof Cat cat) {
             if ((deed & CURL) != 0) {
@@ -422,6 +630,24 @@ final class RustAiLand {
             if ((deed & GIFT) != 0) gift(cat);
         }
         if ((deed & PERCH) != 0 && z instanceof Parrot parrot && owner instanceof ServerPlayer p) parrot.setEntityOnShoulder(p);
+    }
+
+    /** As FoxBreedGoal's: the kit trusts whoever fed its parents. */
+    private static void kits(Fox fox, Fox mate) {
+        var level = (ServerLevel) fox.level();
+        var event = new net.neoforged.neoforge.event.entity.living.BabyEntitySpawnEvent(fox, mate, fox.getBreedOffspring(level, mate));
+        if (net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(event).isCanceled() || !(event.getChild() instanceof Fox kit)) {
+            for (var parent : List.of(fox, mate)) {
+                parent.setAge(6000);
+                parent.resetLove();
+            }
+            return;
+        }
+        for (var by : new ServerPlayer[] {fox.getLoveCause(), mate.getLoveCause()}) if (by != null) kit.addTrustedUUID(by.getUUID());
+        kit.setBaby(true);
+        kit.moveTo(fox.getX(), fox.getY(), fox.getZ(), 0, 0);
+        fox.finalizeSpawnChildFromBreeding(level, mate, kit);
+        level.addFreshEntityWithPassengers(kit);
     }
 
     private static void leap(Mob z, LivingEntity target) {

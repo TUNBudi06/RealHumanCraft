@@ -97,8 +97,9 @@ Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (
 | piglin, kambing, unta, armadillo, sniffer, allay | **behavior game** semuanya (barter, mengagumi emas, marah, berburu, kabur, joget, menunggang, menyeruduk, menggali, mengambil barang). Hanya jalan (`MoveToTargetSink`) yang diganti Rust |
 | zombified piglin, golem salju, beruang kutub | Java; marah universal dan mengambang beruang memakai goal game |
 | sapi, mooshroom, babi, domba, ayam | Java (`RustAiFarm`); mengambang, makan rumput, menoleh memakai goal game |
-| kelinci, rubah, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
+| penyu, lebah, panda, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
 | serigala, kucing, ocelot, beo | sejak irisan 13 **Rust** (`land.rs`): lihat "Irisan 13" untuk yang tetap di game dan sebabnya |
+| rubah, kelinci, kuda, keledai, bagal, kuda tengkorak, kuda zombie, llama, trader llama | sejak irisan 14 **Rust** (`land.rs`): lihat "Irisan 14" |
 | kelelawar | Java (`RustAiBat`): bergantung dan terbang seperti aturan vanilla |
 | cod, salmon, tropical fish, pufferfish | **Rust** (`water.rs`): panik, menjauhi pemain, mengikuti ketua, berenang iseng. Pembentukan kawanan di Java (data milik ikan); pufferfish mengembang memakai goal game |
 | kecebong | **Rust**: panik, tergoda slime ball, berenang. Behavior brain dibekukan |
@@ -285,6 +286,23 @@ Rubah, juga bagian dari kelompok ini, **belum**: masih goal game, hanya jalannya
 **Tes:** perilaku lama untuk jenis ini lulus di Rust dan vanilla. Baru, Rust dan vanilla: kucing duduk di peti; kucing meringkuk di dekat pemilik yang tidur. Tes unit Rust untuk peringkat, berburu, dan kucing dengan hadiahnya.
 
 **Belum dites di game:** hadiah pagi (butuh mengubah jam dunia), kucing di kasur, joget beo, kawanan serigala dipanggil, serigala lari dari llama, menerjang, kucing atau ocelot tergoda, pindah AI di tengah aksi untuk kucing, ocelot, dan beo, luka dan ragdoll khusus. Waktu tick belum diukur.
+
+## Irisan 14: rubah, kelinci, kuda, llama diputuskan di Rust
+
+Hewan ternak, beruang kutub, golem salju, dan zombified piglin **belum** dipindah: keputusannya masih di Java mod (`RustAiFarm`, `RustAi`).
+
+**Siapa yang memutuskan** (`land.rs` dan `RustAiLand.java`, cara yang sama dengan irisan 13):
+
+- **Rust, rubah:** panik, berkembang biak (anaknya percaya pada pemberi makan), menjauhi pemain, serigala liar, dan beruang kutub, mengintai lalu berjongkok, menggigit, menerjang, berteduh, tidur, ikut induk, memetik beri, mencari barang, duduk mengamati, jalan iseng, dan membela yang dipercaya. Membawa dan memakan barang adalah kode entitinya.
+- **Rust, kelinci, kuda, llama:** panik, berkembang biak, tergoda makanan, ikut induk, jalan iseng, kelinci menjauh (kelinci pembunuh menyerang), llama berbaris dalam karavan, meludah, dan membela pedagang keliling.
+- **Tetap goal game, dan sebabnya:** rubah tersungkur dan terkaman (lompatan diatur per tick oleh goalnya), mengambang, naik salju bubuk, menoleh, dan jalan lewat desa (memakai data POI game); kelinci memakan kebun; kuda berdiri iseng dan membanting penunggang (penjinakan); jebakan kuda tengkorak.
+- `TemptGoal` dan `FoxEatBerriesGoal` disimpan sebagai tangan: Java memanggilnya, Rust yang memutuskan kapan dan berjalan ke sana.
+
+**Beda dari vanilla:** rubah berburu menurut jenisnya (di game hanya rubah yang muncul atau dimuat di dunia yang diberi selera itu, jadi dalam permainan biasa sama); karavan tidak mempercepat saat tertinggal jauh.
+
+**Tes, Rust dan vanilla, baru:** llama meludah balik, llama ikut karavan, rubah memetik beri. Tes lama untuk jenis ini lulus. Tes unit Rust: rubah mengintai dan tidur, llama.
+
+**Belum dites di game:** rubah tidur (dunia tes selalu malam), berteduh, membela yang dipercaya, anak rubah, terkaman sampai tersungkur, kelinci pembunuh, llama pedagang membela, llama dan serigala, panik kuda, anak kuda ikut induk, pindah AI di tengah aksi, luka dan ragdoll khusus. Waktu tick tidak diukur.
 
 ## Pembagian kerja
 

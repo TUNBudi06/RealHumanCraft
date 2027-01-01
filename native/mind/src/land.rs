@@ -1,4 +1,4 @@
-//! What wolves, cats, ocelots and parrots do. Java tells what is around and carries out; the rules of the game's goals are
+//! What wolves, cats, ocelots, parrots, foxes, rabbits, horses and llamas do. Java tells what is around and carries out; the rules of the game's goals are
 //! here, each written once with the kind's own numbers. Nothing is kept: chance comes from the tick and the mob's id, and
 //! what it was doing, and since when, goes to and fro.
 
@@ -17,6 +17,12 @@ const WOLF: usize = 0;
 const CAT: usize = 1;
 const OCELOT: usize = 2;
 const PARROT: usize = 3;
+const FOX: usize = 4;
+const RABBIT: usize = 5;
+const HORSE: usize = 6;
+const LLAMA: usize = 7;
+/// A trader llama; and of a llama, the point of its own bed is whom it follows in the caravan.
+const TRADER: usize = 8;
 
 const WET: u32 = 1;
 const HURT: u32 = 2;
@@ -41,6 +47,18 @@ const CALM: u32 = 4096;
 const TOUCHING: u32 = 8192;
 const PERCHABLE: u32 = 16384;
 const LYING: u32 = 32768;
+/// What some flags mean of a fox, which has no owner. Its friend is its parent, its own bed a thing to pick up, its bed
+/// a shelter and its seat a berry bush.
+const DEFENDING: u32 = COMES;
+const SHELTERED: u32 = ATTACKED;
+const ALERT: u32 = SLEEPS;
+const BABY: u32 = DAWN;
+/// Crouching or taking aim.
+const CROUCHED: u32 = STARTLED;
+const ASLEEP: u32 = LYING;
+const STALKABLE: u32 = TOUCHING;
+/// Nothing in the way of a pounce.
+const CLEAR: u32 = PERCHABLE;
 /// Which of the points are given, from here up in their order.
 const OWNER: u32 = 1 << 16;
 const FOE: u32 = 1 << 17;
@@ -77,6 +95,9 @@ const LIE: u32 = 64;
 const GIFT: u32 = 128;
 const PERCH: u32 = 256;
 const BEG: u32 = 512;
+const CROUCH: u32 = 1024;
+const SLEEP: u32 = 2048;
+const PICK: u32 = 4096;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Doing {
@@ -95,9 +116,18 @@ enum Doing {
     Seat,
     Pounce,
     Tag,
+    Stalk,
+    Shelter,
+    Sleep,
+    Parent,
+    Berries,
+    Search,
+    Perch,
+    Caravan,
+    Spit,
 }
 
-const ALL: [Doing; 15] = [Doing::Nothing, Doing::Panic, Doing::Sit, Doing::Avoid, Doing::Leap, Doing::Melee, Doing::Owner, Doing::Breed, Doing::Stroll, Doing::Tempt, Doing::Relax, Doing::Bed, Doing::Seat, Doing::Pounce, Doing::Tag];
+const ALL: [Doing; 24] = [Doing::Nothing, Doing::Panic, Doing::Sit, Doing::Avoid, Doing::Leap, Doing::Melee, Doing::Owner, Doing::Breed, Doing::Stroll, Doing::Tempt, Doing::Relax, Doing::Bed, Doing::Seat, Doing::Pounce, Doing::Tag, Doing::Stalk, Doing::Shelter, Doing::Sleep, Doing::Parent, Doing::Berries, Doing::Search, Doing::Perch, Doing::Caravan, Doing::Spit];
 
 /// A kind's goals, as the game ranks them: the rank, what, and how fast. A running one gives way only to a lower rank.
 fn table(kind: usize) -> &'static [(u8, Doing, f64)] {
@@ -106,6 +136,13 @@ fn table(kind: usize) -> &'static [(u8, Doing, f64)] {
         WOLF => &[(1, Panic, 1.5), (2, Sit, 0.0), (3, Avoid, 1.5), (4, Leap, 0.0), (5, Melee, 1.0), (6, Owner, 1.0), (7, Breed, 1.0), (8, Stroll, 1.0)],
         CAT => &[(1, Panic, 1.5), (2, Sit, 0.0), (3, Relax, 1.1), (4, Tempt, 0.6), (4, Avoid, 0.8), (5, Bed, 1.1), (6, Owner, 1.0), (7, Seat, 0.8), (8, Leap, 0.0), (9, Pounce, 0.8), (10, Breed, 0.8), (11, Stroll, 0.8)],
         OCELOT => &[(3, Tempt, 0.6), (4, Avoid, 0.8), (7, Leap, 0.0), (8, Pounce, 0.8), (9, Breed, 0.8), (10, Stroll, 0.8)],
+        // Faceplanting, the pounce, floating and the village walk are goals of the game's, which go first.
+        FOX => &[(2, Panic, 2.2), (3, Breed, 1.0), (4, Avoid, 1.6), (5, Stalk, 1.5), (6, Shelter, 1.25), (7, Melee, 1.2), (7, Sleep, 0.0), (8, Parent, 1.25), (10, Berries, 1.2), (10, Leap, 0.0), (11, Stroll, 1.0), (11, Search, 1.2), (13, Perch, 0.0)],
+        // Raiding a garden, rearing and bucking a rider are goals of the game's, which go first.
+        RABBIT => &[(1, Panic, 2.2), (2, Breed, 0.8), (3, Tempt, 1.0), (4, Avoid, 2.2), (4, Melee, 1.4), (6, Stroll, 0.6)],
+        HORSE => &[(1, Panic, 1.2), (2, Breed, 1.0), (3, Tempt, 1.25), (4, Parent, 1.0), (6, Stroll, 0.7)],
+        LLAMA => &[(2, Caravan, 2.1), (3, Spit, 1.25), (3, Panic, 1.2), (4, Breed, 1.0), (5, Tempt, 1.25), (6, Parent, 1.0), (7, Stroll, 0.7)],
+        TRADER => &[(1, Panic, 2.0), (2, Caravan, 2.1), (3, Spit, 1.25), (4, Breed, 1.0), (5, Tempt, 1.25), (6, Parent, 1.0), (7, Stroll, 0.7)],
         _ => &[(0, Panic, 1.25), (2, Sit, 0.0), (2, Owner, 1.0), (2, Stroll, 1.0), (3, Tag, 1.0)],
     }
 }
@@ -169,6 +206,7 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
     let mut take = 0;
     for bit in [OWNERS_FOE, OWNERS_PREY, STRIKER, HATED, PREY, TURTLE, SKELETON] {
         let allowed = match bit {
+            OWNERS_FOE if kind == FOX || kind == TRADER => true,
             OWNERS_FOE | OWNERS_PREY => has(TAME) && !has(ORDERED),
             STRIKER => true,
             PREY | TURTLE => !has(FOE) && (!has(TAME) || kind == OCELOT),
@@ -187,13 +225,19 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         CAT => (10.0, 5.0),
         _ => (5.0, 1.0),
     };
+    let fox = kind == FOX;
+    // A fox looks about for two to four times 90 ticks.
+    let looks = f64::from(2 + (id.unsigned_abs() % 3) as u32) * 90.0;
+    let sleeps = || has(SHELTERED) && !has(ALERT) && !has(FOE);
+    let stalks = || has(FOE) && has(STALKABLE) && !has(CROUCHED) && !has(ASLEEP);
     let starts = |doing: Doing, seed: &mut u64| match doing {
-        Doing::Panic => has(HURT),
+        Doing::Panic => has(HURT) && !(fox && has(DEFENDING)),
         Doing::Sit => has(ORDERED) && has(TAME) && !has(WET) && has(GROUND) && !(from_owner < 144.0 && has(ATTACKED)),
         // A wolf shies only from a llama that is strong enough for it; a tempted cat from nobody.
         Doing::Avoid => has(THREAT) && !has(TAME) && (kind != WOLF || strength >= (roll(seed) * 5.0).floor()),
         Doing::Leap => has(FOE) && has(GROUND) && (4.0..=16.0).contains(&dist2(at, foe)) && chance(seed, 6.0),
-        Doing::Melee | Doing::Pounce => has(FOE),
+        Doing::Melee => has(FOE) && !(fox && has(CROUCHED | ASLEEP)),
+        Doing::Pounce => has(FOE),
         Doing::Owner => has(COMES) && from_owner >= start * start,
         Doing::Breed => has(MATE),
         Doing::Stroll => !has(GOING) && !has(IDLE) && chance(seed, 120.0),
@@ -202,13 +246,23 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         Doing::Bed => has(TAME) && !has(ORDERED) && !has(LYING) && has(BED),
         Doing::Seat => has(TAME) && !has(ORDERED) && has(SEAT),
         Doing::Tag => has(FRIEND),
+        Doing::Stalk => stalks() && dist2(at, foe) > 36.0,
+        Doing::Shelter => has(BED) && !has(FOE) && !has(ASLEEP),
+        // The game counts down up to 140 ticks before it lies down.
+        Doing::Sleep => sleeps() && (has(ASLEEP) || chance(seed, 70.0)),
+        Doing::Parent => has(BABY) && has(FRIEND) && !has(DEFENDING) && dist2(at, friend) >= 9.0,
+        Doing::Berries => has(SEAT) && !has(ASLEEP),
+        Doing::Search => has(OWN_BED) && !has(FOE) && !has(ASLEEP) && chance(seed, 10.0),
+        Doing::Perch => !has(FOE) && !has(ALERT) && !has(GOING) && !has(CROUCHED | ASLEEP) && chance(seed, 100.0),
+        Doing::Caravan => has(OWN_BED),
+        Doing::Spit => has(FOE),
         Doing::Nothing => false,
     };
     let goes_on = |doing: Doing| match doing {
         Doing::Panic | Doing::Avoid | Doing::Stroll => has(GOING),
         Doing::Sit => has(ORDERED),
         Doing::Leap => !has(GROUND),
-        Doing::Melee => has(FOE),
+        Doing::Melee => has(FOE) && !(fox && has(CROUCHED)),
         Doing::Pounce => has(FOE) && dist2(at, foe) <= 225.0,
         Doing::Owner => has(COMES) && from_owner > stop * stop && (has(GOING) || since < 20.0),
         Doing::Breed => has(MATE),
@@ -218,6 +272,16 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         Doing::Bed => has(TAME) && !has(ORDERED) && has(BED) && since < 1200.0,
         Doing::Seat => has(TAME) && !has(ORDERED) && has(SEAT) && since < 1200.0,
         Doing::Tag => has(FRIEND) && (has(GOING) || since < 20.0),
+        // Near its prey with the way blocked, it gives the stalk up and goes in.
+        Doing::Stalk => stalks() && (dist2(at, foe) > 36.0 || has(CLEAR)),
+        Doing::Shelter => has(GOING),
+        Doing::Sleep => sleeps(),
+        Doing::Parent => has(BABY) && has(FRIEND) && !has(DEFENDING) && (9.0..=256.0).contains(&dist2(at, friend)),
+        Doing::Berries => has(SEAT) && since < 1200.0,
+        Doing::Search => has(OWN_BED) && !has(FOE),
+        Doing::Perch => !has(FOE) && since < looks,
+        Doing::Caravan => has(OWN_BED),
+        Doing::Spit => has(FOE),
         Doing::Nothing => false,
     };
 
@@ -257,7 +321,9 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
             }
         }
         Doing::Avoid => {
-            if kind != WOLF {
+            if fox {
+                speed = if dist2(at, threat) < 49.0 { 1.4 } else { 1.6 };
+            } else if kind == CAT || kind == OCELOT {
                 speed = if dist2(at, threat) < 49.0 { 1.33 } else { 0.8 };
             }
             if first {
@@ -331,6 +397,59 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
                 go([2.0 * at[0] - friend[0], at[1], 2.0 * at[2] - friend[2]]);
             } else {
                 halt = true;
+            }
+        }
+        Doing::Stalk => {
+            if dist2(at, foe) <= 36.0 {
+                halt = true;
+                deed |= CROUCH;
+            } else {
+                go(foe);
+            }
+        }
+        Doing::Shelter => {
+            if first {
+                go(bed);
+            }
+        }
+        Doing::Sleep => {
+            halt = true;
+            deed |= SLEEP;
+        }
+        Doing::Parent => go(friend),
+        Doing::Berries => {
+            if dist2(at, seat) < 4.0 {
+                halt = true;
+                deed |= PICK;
+            } else {
+                // No way leads into a berry bush: to just short of it.
+                let (x, z) = (at[0] - seat[0], at[2] - seat[2]);
+                let short = 1.1 / x.hypot(z).max(1.1);
+                go([seat[0] + x * short, seat[1], seat[2] + z * short]);
+            }
+        }
+        Doing::Search => go(own_bed),
+        Doing::Perch => {
+            halt = true;
+            deed |= SIT_DOWN;
+        }
+        Doing::Caravan => {
+            // Two blocks behind the one ahead.
+            let (x, y, z) = (own_bed[0] - at[0], own_bed[1] - at[1], own_bed[2] - at[2]);
+            let far = dist2(at, own_bed).sqrt();
+            if far <= 2.0 {
+                halt = true;
+            } else {
+                let part = (far - 2.0) / far;
+                go([at[0] + x * part, at[1] + y * part, at[2] + z * part]);
+            }
+        }
+        Doing::Spit => {
+            if dist2(at, foe) > 400.0 {
+                go(foe);
+            } else {
+                halt = true;
+                deed |= BITE;
             }
         }
         Doing::Nothing => {}
@@ -410,6 +529,24 @@ mod tests {
         assert_eq!(does(&ask(WOLF, TAME | GROUND, 8.0, Doing::Nothing, 0.0, PREY)).2, 0);
         assert_eq!(does(&ask(WOLF, TAME | FOE, 8.0, Doing::Melee, 5.0, OWNERS_FOE | PREY)).2, OWNERS_FOE);
         assert_eq!(does(&ask(OCELOT, FOE, 0.8, Doing::Nothing, 0.0, 0)), (Doing::Pounce, BITE, 0));
+    }
+
+    #[test]
+    fn a_fox_stalks_then_crouches_and_sleeps_under_a_roof() {
+        assert_eq!(does(&ask(FOX, FOE | STALKABLE | GROUND, 8.0, Doing::Nothing, 0.0, 0)).0, Doing::Stalk);
+        assert_eq!(does(&ask(FOX, FOE | STALKABLE | CLEAR | GROUND, 5.0, Doing::Stalk, 5.0, 0)), (Doing::Stalk, CROUCH, 0));
+        assert_ne!(does(&ask(FOX, FOE | STALKABLE | CROUCHED, 5.0, Doing::Stalk, 5.0, 0)).0, Doing::Stalk);
+        assert_eq!(does(&ask(FOX, SHELTERED | ASLEEP, 1.0, Doing::Sleep, 50.0, 0)), (Doing::Sleep, SLEEP, 0));
+        assert_ne!(does(&ask(FOX, SHELTERED | ASLEEP | ALERT, 1.0, Doing::Sleep, 50.0, 0)).0, Doing::Sleep);
+    }
+
+    #[test]
+    fn a_llama_keeps_in_line_and_spits() {
+        assert_eq!(does(&ask(LLAMA, OWN_BED, 6.0, Doing::Nothing, 0.0, 0)).0, Doing::Caravan);
+        assert!((ask(LLAMA, OWN_BED, 6.0, Doing::Caravan, 5.0, 0)[2] - 4.5).abs() < 1e-9);
+        assert_eq!(does(&ask(TRADER, FOE | HURT, 8.0, Doing::Nothing, 0.0, 0)).0, Doing::Panic);
+        assert_eq!(does(&ask(LLAMA, FOE | HURT, 8.0, Doing::Nothing, 0.0, 0)), (Doing::Spit, BITE, 0));
+        assert_eq!(does(&ask(RABBIT, THREAT, 5.0, Doing::Nothing, 0.0, 0)).0, Doing::Avoid);
     }
 
     #[test]

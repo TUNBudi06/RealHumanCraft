@@ -160,21 +160,54 @@ final class DevChecks {
     /** The scene being set up, how far it is, and which one /demo next takes. */
     private static Scene demo;
     private static int demoAt, demoNext;
+    /** Played one after another from the start, until /demo picks something else; the words stand on the screen. */
+    private static final String[][] TOUR = {{"fight_folk_live", "Villager manusia: bekerja sendiri, lalu lari dari zombie"}, {"fight_ai_barter", "Piglin mengamati emas, lalu melempar barang"},
+            {"fight_ai_bear", "Induk beruang melindungi anaknya dan menyerang kamu"}, {"fight_ai_snowman", "Golem salju melempari husk"}, {"fight_ai_cat", "Kucing liar mendekati ikan di tanganmu"},
+            {"fight_ai_fox", "Rubah berburu ayam"}, {"fight_ai_horse", "Kuda mendatangi wortel emas"}, {"fight_ai_bee", "Lebah ke bunga, lalu ke sarang"}, {"fight_ai_guardian", "Guardian membakar cumi di akuarium"},
+            {"fight_ai_archer", "Skeleton menjaga jarak dan memanah"}, {"fight_ai_warden", "Warden memburu kamu"}};
+    private static final Map<String, Double> demoMoved = new java.util.TreeMap<>();
+    /** Where the tour is, -1 when it is off, and the ticks until its next scene. */
+    private static int tour, tourWait = 60;
 
     /** The throwaway check world with the player in charge: /demo sets up a scene of {@link GoreScenes} around them. */
     private static void demo() {
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(Commands.literal("demo")
-                .then(Commands.literal("next").executes(c -> demo(GoreScenes.ALL.get(demoNext))))
+                .then(Commands.literal("next").executes(c -> picked(GoreScenes.ALL.get(demoNext))))
+                .then(Commands.literal("tour").executes(c -> {
+                    demo = null;
+                    tour = 0;
+                    tourWait = 20;
+                    return 1;
+                }))
                 .then(Commands.argument("name", StringArgumentType.word())
                         .suggests((c, b) -> SharedSuggestionProvider.suggest(GoreScenes.ALL.stream().map(Scene::name), b))
                         .executes(c -> {
                             String name = StringArgumentType.getString(c, "name");
                             var found = GoreScenes.ALL.stream().filter(s -> s.name.equals(name)).findFirst();
-                            if (found.isPresent()) return demo(found.get());
+                            if (found.isPresent()) return picked(found.get());
                             c.getSource().sendFailure(Component.literal("No scene " + name));
                             return 0;
                         }))));
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> demoTick(Minecraft.getInstance()));
+    }
+
+    private static int picked(Scene scene) {
+        tour = -1;
+        return demo(scene);
+    }
+
+    /** The next scene of the tour once the last is over; its words stay above the hotbar while it plays. */
+    private static void guide(Minecraft mc) {
+        if (tour < 0) return;
+        if (demo == null && --tourWait <= 0) {
+            var name = TOUR[tour][0];
+            demo(GoreScenes.ALL.stream().filter(s -> s.name.equals(name)).findFirst().orElseThrow());
+            tour = (tour + 1) % TOUR.length;
+            tourWait = 60;
+        }
+        if (age % 20 != 0) return;
+        int shown = Math.floorMod(tour - 1, TOUR.length);
+        mc.player.displayClientMessage(Component.literal(age < 60 ? "Demo mulai sebentar lagi. Lihat ke depan saja." : (shown + 1) + "/" + TOUR.length + "  " + TOUR[shown][1]), true);
     }
 
     private static int demo(Scene scene) {
@@ -198,11 +231,18 @@ final class DevChecks {
         }
         if (++age == 1) for (String command : List.of("time set 2000", "gamerule doMobSpawning false", "gamerule doMobLoot false", "gamerule sendCommandFeedback false", "kill @e[type=!player]"))
             mc.player.connection.sendCommand(command);
+        guide(mc);
         if (demo == null) return;
         int n = demoAt++;
         play(mc, demo, n);
+        for (var e : mc.level.entitiesForRendering()) {
+            if (e instanceof net.minecraft.world.entity.Mob && e.distanceToSqr(mc.player) < 400) demoMoved.merge(e.getType().toShortString() + "#" + e.getId(), e.position().distanceTo(new Vec3(e.xo, e.yo, e.zo)), Double::sum);
+        }
         if (demo.name.startsWith("step_") && n >= PAUSE + 10) drawStep(mc, demo, n - PAUSE - 10);
         if (n < PAUSE + settle(demo) + demo.ticks) return;
+        // So that the log tells an empty scene from one where things moved.
+        RealHumanCraft.LOG.info("Demo {}: blocks moved {}", demo.name, demoMoved);
+        demoMoved.clear();
         // The keys are the player's again.
         demo = null;
         var keys = mc.options;
@@ -213,8 +253,8 @@ final class DevChecks {
 
     private static void createWorld(Minecraft mc) {
         creating = true;
+        mc.options.pauseOnLostFocus = false;
         if (!DEMO) {
-            mc.options.pauseOnLostFocus = false;
             mc.options.enableVsync().set(false);
             mc.options.framerateLimit().set(260);
         }
