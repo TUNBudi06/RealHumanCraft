@@ -128,6 +128,8 @@ pub struct Walker {
     pub flies: bool,
     /// Swims through water in every direction, and walks on land.
     pub dives: bool,
+    /// Walks on lava as on a floor.
+    pub lava: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -184,6 +186,9 @@ impl<'a> Ground<'a> {
         }
         if self.who.dry && kind(class) == WATER {
             return HURT << 4;
+        }
+        if self.who.lava && kind(class) == LAVA {
+            return SOLID << 4 | 8;
         }
         class
     }
@@ -472,7 +477,7 @@ pub(crate) mod tests {
     }
 
     fn walker() -> Walker {
-        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false }
+        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, lava: false }
     }
 
     fn line(world: &mut World, x: i32, y: i32, z: std::ops::RangeInclusive<i32>, class: u8) {
@@ -533,6 +538,11 @@ pub(crate) mod tests {
     fn walks_straight_and_around_what_hurts_or_is_tall() {
         let mut world = flat();
         assert!(go(&world, walker()).reached);
+        // Lava is a floor to who walks on it, and to nobody else.
+        let mut pool = flat();
+        line(&mut pool, 0, 0, 0..=0, LAVA << 4);
+        let at = |lava| Ground::new(&pool, Walker { lava, ..walker() }).class([0, 0, 0]) >> 4;
+        assert_eq!((at(true), at(false)), (SOLID, LAVA));
         for class in [TALL << 4 | 12, LAVA << 4, HURT << 4, LOCKED << 4 | 8] {
             line(&mut world, 4, 0, -5..=2, class);
             let found = go(&world, walker());

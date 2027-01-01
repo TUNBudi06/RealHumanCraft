@@ -49,6 +49,50 @@ public final class PortTests {
             tests.add(one("anallayfetches" + by, test -> fetches(test, rust)));
             tests.add(one("agoatrams" + by, test -> rams(test, rust)));
         }
+        for (boolean rust : new boolean[] {true, false}) {
+            String by = rust ? "byrust" : "byvanilla";
+            for (var type : List.of(EntityType.RABBIT, EntityType.WOLF, EntityType.CAT, EntityType.OCELOT, EntityType.FOX, EntityType.PARROT, EntityType.HORSE, EntityType.DONKEY,
+                    EntityType.MULE, EntityType.SKELETON_HORSE, EntityType.ZOMBIE_HORSE, EntityType.LLAMA, EntityType.TRADER_LLAMA, EntityType.TURTLE, EntityType.BEE, EntityType.PANDA,
+                    EntityType.STRIDER, EntityType.FROG)) {
+                tests.add(one("walks" + type.toShortString().replace("_", "") + by, test -> walks(test, rust, type)));
+            }
+            tests.add(one("abatflutters" + by, test -> flutters(test, rust)));
+            tests.add(one("arabbitrunsfromawolf" + by, test -> shies(test, rust)));
+            tests.add(one("atamewolfcomestoitsowner" + by, test -> follows(test, rust, EntityType.WOLF, false)));
+            tests.add(one("atamecatcomestoitsowner" + by, test -> follows(test, rust, EntityType.CAT, false)));
+            tests.add(one("atameparrotcomestoitsowner" + by, test -> follows(test, rust, EntityType.PARROT, false)));
+            tests.add(one("asittingwolfstays" + by, test -> follows(test, rust, EntityType.WOLF, true)));
+            tests.add(one("awolfleftfarbehindteleports" + by, test -> teleports(test, rust)));
+            tests.add(one("awolfdefendsitsowner" + by, test -> defends(test, rust)));
+            tests.add(one("aparrotlandsonashoulder" + by, test -> perches(test, rust)));
+            tests.add(one("anocelothuntsachicken" + by, test -> hunts(test, rust, EntityType.OCELOT)));
+            tests.add(one("afoxhuntsachicken" + by, test -> hunts(test, rust, EntityType.FOX)));
+            tests.add(one("afoxcarrieswhatitfinds" + by, test -> carries(test, rust)));
+            tests.add(one("ahorseistempted" + by, test -> tempted(test, rust, EntityType.HORSE, Items.GOLDEN_CARROT)));
+            tests.add(one("allamaistempted" + by, test -> tempted(test, rust, EntityType.LLAMA, Items.HAY_BLOCK)));
+            tests.add(one("apandaistempted" + by, test -> tempted(test, rust, EntityType.PANDA, Items.BAMBOO)));
+            tests.add(one("aturtleistempted" + by, test -> tempted(test, rust, EntityType.TURTLE, Items.SEAGRASS)));
+            tests.add(one("afrogistempted" + by, test -> tempted(test, rust, EntityType.FROG, Items.SLIME_BALL)));
+            tests.add(one("abeetakesapollenhome" + by, test -> hive(test, rust)));
+            tests.add(one("achickenjockeyrides" + by, test -> jockey(test, rust)));
+            tests.add(one("apiglinputsongold" + by, test -> dresses(test, rust)));
+            tests.add(one("apiglinfleeszombified" + by, test -> shuns(test, rust)));
+            tests.add(one("asittingcamelgetsup" + by, test -> rises(test, rust)));
+            tests.add(one("anarmadillorollsup" + by, test -> curls(test, rust)));
+            tests.add(one("apolarbearguardsitscub" + by, test -> guards(test, rust)));
+        }
+        for (boolean rust : new boolean[] {true, false}) {
+            String by = rust ? "byrust" : "byvanilla";
+            for (var type : List.of(EntityType.RABBIT, EntityType.WOLF, EntityType.CAT, EntityType.FOX, EntityType.HORSE, EntityType.LLAMA, EntityType.BEE)) {
+                tests.add(one("twobreed" + type.toShortString() + by, test -> breeds(test, rust, type)));
+            }
+            tests.add(one("aturtlelaysathome" + by, test -> lays(test, rust)));
+            tests.add(one("anangrybeestings" + by, test -> stings(test, rust)));
+            // Twice the time: whether the game's goal gets round to its 400 ticks on a flower is chance.
+            tests.add(new TestFunction("abeegathersnectar" + by, "abeegathersnectar" + by, RealHumanCraft.ID + ":empty", 3200, 0, true, test -> gathers(test, rust)));
+            tests.add(one("awolfistamedandbegs" + by, test -> begs(test, rust)));
+        }
+        tests.add(one("awolfswitchedonitsway", test -> switches(test)));
         tests.add(one("abarterswitchedhalfway", test -> barters(test, true, true)));
         return tests;
     }
@@ -195,6 +239,446 @@ public final class PortTests {
         }, () -> "targets " + all.stream().map(z -> z.getTarget() + " anger " + z.getRemainingPersistentAngerTime()).toList() + ServerTests.where(all.get(1)));
     }
 
+    private static void pass(GameTestHelper test, Mob z, boolean rust) {
+        onRust(test, z, rust);
+        restore(z.getType());
+    }
+
+    /** Sent across the trough, round a wall (or over lava, a strider): the same order, the walk Rust's or the game's. */
+    private static void walks(GameTestHelper test, boolean rust, EntityType<? extends Mob> type) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {
+            if (type == EntityType.STRIDER) ServerTests.place(level, from, 5, -1, -3, 5, -1, 3, Blocks.LAVA.defaultBlockState());
+            else ServerTests.place(level, from, 5, 0, -3, 5, 1, 1, Blocks.STONE.defaultBlockState());
+        });
+        var z = mob(test, arena, type, 0, -2, rust);
+        var to = arena.at(10, 0, -2);
+        arena.until(test, 1200, tick -> {
+            // Its own whims would lead it off: told again now and then.
+            if (tick % 30 == 3) z.getNavigation().moveTo(to.x, to.y, to.z, 1.2);
+            if (tick == 3) test.assertTrue(RustAi.leads(z) == rust, "led " + RustAi.leads(z));
+            // A strider off its lava wants straight back: over the far side of it is enough.
+            boolean done = type == EntityType.STRIDER ? z.getX() - arena.from().getX() > 6.5
+                    : z.position().multiply(1, 0, 1).distanceTo(to.multiply(1, 0, 1)) < 2.2;
+            if (done) pass(test, z, rust);
+            return done;
+        }, () -> "at " + z.position().subtract(arena.at(0, 0, 0)) + " path " + z.getNavigation().getPath() + ServerTests.where(z));
+    }
+
+    private static void flutters(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var bat = mob(test, arena, EntityType.BAT, 4, 0, rust);
+        var start = arena.at(4, 0, 0);
+        arena.until(test, 400, tick -> {
+            if (tick == 3) {
+                bat.setResting(false);
+                test.assertTrue(RustAi.leads(bat) == rust, "led " + RustAi.leads(bat));
+            }
+            boolean done = bat.position().distanceTo(start) > 3;
+            if (done) pass(test, bat, rust);
+            return done;
+        }, () -> "at " + bat.position().subtract(start) + ServerTests.where(bat));
+    }
+
+    private static void shies(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var rabbit = mob(test, arena, EntityType.RABBIT, 3, 0, rust);
+        var wolf = test.spawnWithNoFreeWill(EntityType.WOLF, 1, 1, 1);
+        wolf.setPos(arena.at(0, 0, 0));
+        arena.until(test, 900, tick -> {
+            boolean done = rabbit.distanceTo(wolf) > 6;
+            if (done) {
+                pass(test, rabbit, rust);
+            }
+            return done;
+        }, () -> "apart " + rabbit.distanceTo(wolf) + ServerTests.where(rabbit));
+    }
+
+    private static <T extends net.minecraft.world.entity.TamableAnimal> T tame(GameTestHelper test, AiTests.Arena arena, EntityType<T> type, int x, int z, boolean rust, net.minecraft.world.entity.player.Player owner) {
+        var pet = mob(test, arena, type, x, z, rust);
+        pet.setTame(true, true);
+        pet.setOwnerUUID(owner.getUUID());
+        return pet;
+    }
+
+    private static void follows(GameTestHelper test, boolean rust, EntityType<? extends net.minecraft.world.entity.TamableAnimal> type, boolean sits) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 11, 0);
+        var pet = tame(test, arena, type, 0, 0, rust, player);
+        pet.setOrderedToSit(sits);
+        arena.until(test, sits ? 200 : 900, tick -> {
+            if (sits && tick < 200) {
+                test.assertTrue(pet.distanceTo(player) > 9, "came though told to sit");
+                return false;
+            }
+            boolean done = sits ? pet.isInSittingPose() : pet.distanceTo(player) < 6;
+            if (done) {
+                test.assertTrue(pet.isTame() && player.getUUID().equals(pet.getOwnerUUID()), "owner lost");
+                pass(test, pet, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + pet.distanceTo(player) + " sitting " + pet.isInSittingPose() + ServerTests.where(pet);
+        });
+    }
+
+    private static void teleports(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 11, 3);
+        var wolf = tame(test, arena, EntityType.WOLF, -1, -3, rust, player);
+        arena.until(test, 40, tick -> {
+            // Further than twelve: no walk is that quick.
+            boolean done = wolf.distanceTo(player) < 5;
+            if (done) {
+                pass(test, wolf, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + wolf.distanceTo(player) + ServerTests.where(wolf);
+        });
+    }
+
+    private static void defends(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 1, 2);
+        var wolf = tame(test, arena, EntityType.WOLF, 0, 0, rust, player);
+        var foe = arena.foe(test, 8, 0);
+        arena.until(test, 600, tick -> {
+            if (tick == 5) player.setLastHurtByMob(foe);
+            boolean done = foe.getLastHurtByMob() == wolf;
+            if (done) {
+                pass(test, wolf, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "target " + wolf.getTarget() + ServerTests.where(wolf);
+        });
+    }
+
+    private static void perches(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 5, 0);
+        var parrot = tame(test, arena, EntityType.PARROT, 1, 0, rust, player);
+        arena.until(test, 1500, tick -> {
+            // A player on the ground takes it up; the mock one is not ticked.
+            player.setOnGround(true);
+            // The goal only sits where the two already touch: the owner steps up to it, as players do.
+            if (tick > 200 && tick % 20 == 0) player.setPos(parrot.position());
+            boolean done = !player.getShoulderEntityLeft().isEmpty() || !player.getShoulderEntityRight().isEmpty();
+            if (done) {
+                restore(EntityType.PARROT);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + parrot.distanceTo(player) + " removed " + parrot.isRemoved() + " may sit " + parrot.canSitOnShoulder() + " owner " + (parrot.getOwner() == player) + " goals "
+                    + parrot.goalSelector.getAvailableGoals().stream().filter(g -> g.isRunning()).map(g -> g.getGoal().getClass().getSimpleName()).toList() + ServerTests.where(parrot);
+        });
+    }
+
+    private static void hunts(GameTestHelper test, boolean rust, EntityType<? extends Mob> type) {
+        // A pouncing fox clears the walls, and the trough hangs high up.
+        var arena = AiTests.Arena.build(test, PortTests::lid);
+        var hunter = mob(test, arena, type, 0, 0, rust);
+        var prey = test.spawnWithNoFreeWill(EntityType.CHICKEN, 1, 1, 1);
+        prey.setPos(arena.at(8, 0, 0));
+        prey.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 4));
+        arena.until(test, 1200, tick -> {
+            // A fox is only given its taste for chickens when it spawns in the world.
+            if (type == EntityType.FOX && tick % 100 == 3) hunter.setTarget(prey);
+            boolean done = prey.getLastHurtByMob() == hunter;
+            if (done) pass(test, hunter, rust);
+            return done;
+        }, () -> "apart " + hunter.distanceTo(prey) + ", target " + hunter.getTarget() + ServerTests.where(hunter));
+    }
+
+    private static void carries(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var fox = mob(test, arena, EntityType.FOX, 0, 0, rust);
+        fox.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        fox.setCanPickUpLoot(true);
+        var box = new AABB(arena.from()).inflate(16);
+        arena.until(test, 1200, tick -> {
+            if (tick == 3) {
+                var at = arena.at(8, 0, 0);
+                arena.level().addFreshEntity(new ItemEntity(arena.level(), at.x, at.y, at.z, new ItemStack(Items.EMERALD), 0, 0, 0));
+            }
+            if (tick < 4) return false;
+            int lying = arena.level().getEntitiesOfClass(ItemEntity.class, box, e -> e.getItem().is(Items.EMERALD)).size();
+            boolean held = fox.getMainHandItem().is(Items.EMERALD);
+            test.assertTrue(lying + (held ? 1 : 0) == 1, "emeralds lying " + lying + ", held " + held);
+            if (held) pass(test, fox, rust);
+            return held;
+        }, () -> "at " + fox.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(fox));
+    }
+
+    /** A bee with nectar flies to the hive it knows and goes in. */
+    private static void hive(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> level.setBlock(from.offset(9, 1, 0), Blocks.BEEHIVE.defaultBlockState(), 3));
+        var bee = mob(test, arena, EntityType.BEE, 0, 0, rust);
+        var at = arena.from().offset(9, 1, 0);
+        var saved = new net.minecraft.nbt.CompoundTag();
+        arena.until(test, 1200, tick -> {
+            if (tick == 3) {
+                bee.addAdditionalSaveData(saved);
+                saved.putBoolean("HasNectar", true);
+                saved.put("hive_pos", net.minecraft.nbt.NbtUtils.writeBlockPos(at));
+                bee.readAdditionalSaveData(saved);
+            }
+            boolean done = tick > 3 && arena.level().getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.BeehiveBlockEntity home && home.getOccupantCount() == 1;
+            if (done) restore(EntityType.BEE);
+            return done;
+        }, () -> "at " + bee.position().subtract(arena.at(0, 0, 0)) + " removed " + bee.isRemoved() + ServerTests.where(bee));
+    }
+
+    /** The baby zombie's own goals steer its chicken, whose walk is Rust's or the game's. */
+    private static void jockey(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var hen = mob(test, arena, EntityType.CHICKEN, 0, 0, rust);
+        var rider = mob(test, arena, EntityType.ZOMBIE, 0, 0, true);
+        rider.setBaby(true);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        villager.setPos(arena.at(10, 0, 0));
+        villager.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 4));
+        arena.until(test, 900, tick -> {
+            if (tick == 3) {
+                rider.startRiding(hen, true);
+                rider.setTarget(villager);
+            }
+            boolean done = tick > 10 && hen.distanceTo(villager) < 2.5;
+            if (done) {
+                test.assertTrue(rider.getVehicle() == hen && RustAi.leads(hen) == rust, "riding " + rider.getVehicle() + ", led " + RustAi.leads(hen));
+                restore(EntityType.CHICKEN);
+            }
+            return done;
+        }, () -> "apart " + hen.distanceTo(villager) + " riding " + rider.getVehicle() + ServerTests.where(hen));
+    }
+
+    private static void dresses(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var piglin = mob(test, arena, EntityType.PIGLIN, 1, 0, rust);
+        piglin.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        piglin.setCanPickUpLoot(true);
+        var box = new AABB(arena.from()).inflate(16);
+        arena.until(test, 900, tick -> {
+            if (tick == 3) {
+                var at = arena.at(7, 0, 0);
+                arena.level().addFreshEntity(new ItemEntity(arena.level(), at.x, at.y, at.z, new ItemStack(Items.GOLDEN_HELMET), 0, 0, 0));
+            }
+            boolean done = piglin.getItemBySlot(EquipmentSlot.HEAD).is(Items.GOLDEN_HELMET);
+            if (done) {
+                test.assertTrue(arena.level().getEntitiesOfClass(ItemEntity.class, box, e -> e.getItem().is(Items.GOLDEN_HELMET)).isEmpty(), "doubled");
+                pass(test, piglin, rust);
+            }
+            return done;
+        }, () -> "wears " + piglin.getItemBySlot(EquipmentSlot.HEAD) + ", holds " + piglin.getOffhandItem() + ServerTests.where(piglin));
+    }
+
+    private static void shuns(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var piglin = mob(test, arena, EntityType.PIGLIN, 3, 0, rust);
+        var dead = test.spawnWithNoFreeWill(EntityType.ZOMBIFIED_PIGLIN, 1, 1, 1);
+        dead.setPos(arena.at(0, 0, 0));
+        // Where it runs to is drawn at random, most of it outside the trough: give it many draws.
+        arena.until(test, 1500, tick -> {
+            boolean done = piglin.distanceTo(dead) > 7;
+            if (done) pass(test, piglin, rust);
+            return done;
+        }, () -> "apart " + piglin.distanceTo(dead) + " at " + piglin.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(piglin));
+    }
+
+    private static void rises(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var camel = mob(test, arena, EntityType.CAMEL, 0, 0, rust);
+        var player = AiTests.player(test, arena, 8, 0);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.CACTUS));
+        boolean[] sat = {false};
+        arena.until(test, 1400, tick -> {
+            if (tick == 3) camel.sitDown();
+            sat[0] |= camel.isCamelSitting();
+            boolean done = sat[0] && !camel.isCamelSitting() && camel.distanceTo(player) < 4.5;
+            if (done) {
+                pass(test, camel, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "sat " + sat[0] + ", sits " + camel.isCamelSitting() + ", apart " + camel.distanceTo(player) + ServerTests.where(camel);
+        });
+    }
+
+    private static void curls(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var shell = mob(test, arena, EntityType.ARMADILLO, 3, 0, rust);
+        var undead = arena.foe(test, 5, 0);
+        arena.until(test, 400, tick -> {
+            boolean done = shell.isScared();
+            if (done) pass(test, shell, rust);
+            return done;
+        }, () -> "state " + shell.getState() + " apart " + shell.distanceTo(undead) + ServerTests.where(shell));
+    }
+
+    private static void guards(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var bear = mob(test, arena, EntityType.POLAR_BEAR, 4, 0, rust);
+        var cub = test.spawnWithNoFreeWill(EntityType.POLAR_BEAR, 1, 1, 1);
+        cub.setPos(arena.at(2, 0, 0));
+        cub.setBaby(true);
+        var player = AiTests.player(test, arena, 9, 0);
+        arena.until(test, 400, tick -> {
+            // It stops short of striking: a mock player cannot be sent what its wounds would bring.
+            boolean done = bear.getTarget() == player;
+            if (done) {
+                pass(test, bear, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "target " + bear.getTarget() + ServerTests.where(bear);
+        });
+    }
+
+    /** Over to the game's own and back while it walks to its owner: still tame, still the same owner, and it gets there. */
+    private static void switches(GameTestHelper test) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 11, 0);
+        var wolf = tame(test, arena, EntityType.WOLF, 0, 0, true, player);
+        int[] goals = {0};
+        boolean[] went = {false};
+        arena.until(test, 900, tick -> {
+            if (tick == 3) goals[0] = wolf.goalSelector.getAvailableGoals().size();
+            if (tick == 20) {
+                ServerConfig.RUST_AI_VANILLA.set(List.of(RustAi.id(EntityType.WOLF)));
+                RustAi.sync();
+                went[0] = !RustAi.runs(wolf);
+            }
+            if (tick == 30) {
+                restore(EntityType.WOLF);
+                RustAi.sync();
+            }
+            boolean done = tick > 30 && wolf.distanceTo(player) < 4;
+            if (done) {
+                test.assertTrue(went[0] && RustAi.leads(wolf) && wolf.isTame() && player.getUUID().equals(wolf.getOwnerUUID())
+                        && wolf.goalSelector.getAvailableGoals().size() == goals[0], "went " + went[0] + " goals " + wolf.goalSelector.getAvailableGoals().size() + " of " + goals[0]);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "apart " + wolf.distanceTo(player) + ServerTests.where(wolf);
+        });
+    }
+
+    private static <T extends net.minecraft.world.entity.animal.Animal> void breeds(GameTestHelper test, boolean rust, EntityType<T> type) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var owner = AiTests.player(test, arena, 5, 2);
+        var pair = List.of(mob(test, arena, type, 2, 0, rust), mob(test, arena, type, 7, 0, rust));
+        for (var one : pair) {
+            // A llama with no strength, which only a spawn gives, cannot breed at all.
+            one.finalizeSpawn(arena.level(), arena.level().getCurrentDifficultyAt(one.blockPosition()), net.minecraft.world.entity.MobSpawnType.COMMAND, null);
+            one.setBaby(false);
+            // With no owner about, a tame animal sits and will not breed.
+            if (one instanceof net.minecraft.world.entity.TamableAnimal pet) {
+                pet.setTame(true, true);
+                pet.setOwnerUUID(owner.getUUID());
+            }
+            if (one instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse) horse.setTamed(true);
+        }
+        var box = new AABB(arena.from()).inflate(16, 4, 8);
+        arena.until(test, 1200, tick -> {
+            if (tick == 3) pair.forEach(a -> a.setInLove(null));
+            boolean done = !arena.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, box, a -> a.getType() == type && a.isBaby()).isEmpty();
+            if (done) {
+                pass(test, pair.get(0), rust);
+                AiTests.gone(arena, owner);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, owner);
+            return "apart " + pair.get(0).distanceTo(pair.get(1)) + " in love " + pair.get(0).isInLove() + ServerTests.where(pair.get(0));
+        });
+    }
+
+    /** With an egg, a turtle goes to its home sand and lays there. */
+    private static void lays(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> ServerTests.place(level, from, 7, -1, -3, 11, -1, 3, Blocks.SAND.defaultBlockState()));
+        var turtle = mob(test, arena, EntityType.TURTLE, 6, 0, rust);
+        // Home is the nearest sand: elsewhere, going home and going to the sand pull it two ways.
+        var home = arena.from().offset(7, 0, 0);
+        var saved = new net.minecraft.nbt.CompoundTag();
+        arena.until(test, 1500, tick -> {
+            if (tick == 3) {
+                turtle.addAdditionalSaveData(saved);
+                saved.putBoolean("HasEgg", true);
+                saved.putInt("HomePosX", home.getX());
+                saved.putInt("HomePosY", home.getY());
+                saved.putInt("HomePosZ", home.getZ());
+                turtle.readAdditionalSaveData(saved);
+            }
+            boolean done = BlockPos.betweenClosedStream(arena.from().offset(-1, 0, -3), arena.from().offset(11, 0, 3)).anyMatch(at -> arena.level().getBlockState(at).is(Blocks.TURTLE_EGG));
+            if (done) pass(test, turtle, rust);
+            return done;
+        }, () -> "egg " + turtle.hasEgg() + " laying " + turtle.isLayingEgg() + " water " + turtle.isInWater() + " goals " + turtle.goalSelector.getAvailableGoals().stream().filter(g -> g.isRunning()).map(g -> g.getGoal().getClass().getSimpleName()).toList() + " under " + turtle.getBlockStateOn() + " at " + turtle.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(turtle));
+    }
+
+    private static void stings(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var bee = mob(test, arena, EntityType.BEE, 0, 0, rust);
+        var foe = arena.foe(test, 8, 0);
+        arena.until(test, 600, tick -> {
+            if (tick == 5) bee.hurt(arena.level().damageSources().mobAttack(foe), 1);
+            boolean done = bee.hasStung();
+            if (done) pass(test, bee, rust);
+            return done;
+        }, () -> "apart " + bee.distanceTo(foe) + " target " + bee.getTarget() + ServerTests.where(bee));
+    }
+
+    private static void lid(net.minecraft.server.level.ServerLevel level, BlockPos from) {
+        ServerTests.place(level, from, -1, 3, -3, 11, 3, 3, Blocks.GLASS.defaultBlockState());
+    }
+
+    private static void gathers(GameTestHelper test, boolean rust) {
+        // A lid and flowers all over: a bee that flies off over the walls may never come by one again.
+        var arena = AiTests.Arena.build(test, (level, from) -> {
+            lid(level, from);
+            ServerTests.place(level, from, -1, 0, -3, 11, 0, 3, Blocks.POPPY.defaultBlockState());
+        });
+        var bee = mob(test, arena, EntityType.BEE, 0, 0, rust);
+        arena.until(test, 3000, tick -> {
+            boolean done = bee.hasNectar();
+            if (done) pass(test, bee, rust);
+            return done;
+        }, () -> "at " + bee.position().subtract(arena.at(0, 0, 0)) + ServerTests.where(bee));
+    }
+
+    private static void begs(GameTestHelper test, boolean rust) {
+        var arena = AiTests.Arena.build(test, (level, from) -> {});
+        var player = AiTests.player(test, arena, 4, 0);
+        var wolf = mob(test, arena, EntityType.WOLF, 1, 0, rust);
+        arena.until(test, 1200, tick -> {
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.BONE, 64));
+            // A bone tames it one time in three.
+            if (!wolf.isTame() && tick % 10 == 0) wolf.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+            boolean done = wolf.isTame() && wolf.isOwnedBy(player) && wolf.isInterested();
+            if (done) {
+                pass(test, wolf, rust);
+                AiTests.gone(arena, player);
+            }
+            return done;
+        }, () -> {
+            AiTests.gone(arena, player);
+            return "tame " + wolf.isTame() + " interested " + wolf.isInterested() + ServerTests.where(wolf);
+        });
+    }
+
     /** Food in a player's hand draws it over: its own brain decides, the walk is Rust's or the game's. */
     private static void tempted(GameTestHelper test, boolean rust, EntityType<? extends Mob> type, net.minecraft.world.item.Item food) {
         var arena = AiTests.Arena.build(test, (level, from) -> {});
@@ -212,7 +696,7 @@ public final class PortTests {
             return done;
         }, () -> {
             AiTests.gone(arena, player);
-            return "apart " + beast.distanceTo(player) + " tempted " + beast.getBrain().getMemory(MemoryModuleType.IS_TEMPTED) + " by " + beast.getBrain().getMemory(MemoryModuleType.TEMPTING_PLAYER) + " cooling " + beast.getBrain().getMemory(MemoryModuleType.TEMPTATION_COOLDOWN_TICKS) + " walk " + beast.getBrain().getMemory(MemoryModuleType.WALK_TARGET) + " pose " + beast.getPose() + " doing " + beast.getBrain().getRunningBehaviors() + ServerTests.where(beast);
+            return "apart " + beast.distanceTo(player) + " walk " + beast.getNavigation().getPath() + ServerTests.where(beast);
         });
     }
 

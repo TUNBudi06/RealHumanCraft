@@ -229,6 +229,11 @@ final class GoreScenes {
                     "summon item ~ ~ ~3.5 {Item:{id:\"minecraft:gold_ingot\",count:1},PickupDelay:20}", "tp @e[type=armor_stand,limit=1] ~-4.5 ~1.4 ~2.6 -90 8"),
             mobs("snowman", 120, 0, 0, "summon snow_golem ~ ~ ~2", "summon husk ~ ~ ~9", "tp @e[type=armor_stand,limit=1] ~-5 ~0.8 ~5 -90 6"),
             mobs("bear", 140, 0, 0, "effect give @s minecraft:resistance infinite 4", "effect give @s minecraft:regeneration infinite 4", "summon polar_bear ~ ~ ~7", "summon polar_bear ~1.5 ~ ~8 {Age:-24000}", "tp @e[type=armor_stand,limit=1] ~-6 ~1 ~3.5 -90 6"),
+            mobs("wolf", 180, 0, 0, held("bone"), "summon wolf ~ ~ ~8", "data modify entity @e[type=wolf,limit=1] Owner set from entity @s UUID", "tp @e[type=armor_stand,limit=1] ~-6 ~1 ~4 -90 8"),
+            mobs("cat", 180, 0, 0, held("cod"), "summon cat ~ ~ ~7", "tp @e[type=armor_stand,limit=1] ~-4 ~0.6 ~3 -90 10"),
+            mobs("fox", 200, 0, 0, "summon fox ~-2 ~ ~8", "summon chicken ~2 ~ ~8", "tp @e[type=armor_stand,limit=1] ~-7 ~1 ~8 -90 8"),
+            mobs("horse", 200, 0, 0, held("golden_carrot"), "summon horse ~ ~ ~9", "tp @e[type=armor_stand,limit=1] ~-6 ~1.2 ~4 -90 8"),
+            mobs("bee", 240, 0, 0, "setblock ~3 ~1 ~7 minecraft:oak_fence", "setblock ~3 ~2 ~7 minecraft:beehive", "fill ~-3 ~ ~5 ~-1 ~ ~7 minecraft:poppy", "summon bee ~ ~1 ~6", "tp @e[type=armor_stand,limit=1] ~-6 ~1.4 ~6 -90 8"),
             // Farm animals, the camera close to them.
             mobs("tempt", 160, 0, 0, "bodysim ai minecraft:cow rust", held("wheat"), "summon cow ~ ~ ~7", "tp @e[type=armor_stand,limit=1] ~-4 ~0.6 ~3 -90 10"),
             mobs("pigs", 200, 0, 0, "bodysim ai minecraft:pig rust", "summon pig ~ ~ ~4 {InLove:600}", "summon pig ~ ~ ~7 {InLove:600}", "tp @e[type=armor_stand,limit=1] ~-3.5 ~0.4 ~5.5 -90 14"),

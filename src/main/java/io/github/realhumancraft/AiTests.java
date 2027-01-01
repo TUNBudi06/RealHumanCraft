@@ -1866,7 +1866,7 @@ public final class AiTests {
             }
             if (tick < 8) return false;
             test.assertTrue(!RustAi.runs(pig) && pig.goalSelector.getAvailableGoals().size() == had[0] + 1, "a goal added later: " + RustAi.runs(pig) + " " + pig.goalSelector.getAvailableGoals().size() + " of " + had[0]);
-            test.assertTrue(hen.getControllingPassenger() == rider && !RustAi.runs(hen) && !hen.goalSelector.getAvailableGoals().isEmpty(), "a jockey's chicken");
+            test.assertTrue(hen.getControllingPassenger() == rider && RustAi.runs(hen) && RustAi.leads(hen) && !hen.goalSelector.getAvailableGoals().isEmpty(), "a jockey's chicken keeps its goals and is led");
             return true;
         }, () -> "did not run");
     }

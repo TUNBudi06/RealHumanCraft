@@ -151,7 +151,7 @@ final class RustAiFarm {
 
     private static boolean panicking(Animal other) {
         var brain = RustAi.BRAINS.get(other);
-        return brain == null ? other.isPanicking() : brain.farm != null && brain.farm.doing == Doing.PANIC;
+        return brain == null || brain.farm == null ? other.isPanicking() : brain.farm.doing == Doing.PANIC;
     }
 
     private static boolean breeds(Animal z, Farm farm, long now) {

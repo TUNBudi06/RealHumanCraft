@@ -45,7 +45,7 @@ Sapi, mooshroom, babi, domba, dan ayam dijalankan Rust. Waktu itu bawaannya vani
 
 - **Sama seperti vanilla:** mengambang, panik (ke air kalau terbakar), kawin, tergoda makanan (babi juga wortel pancing; 5 detik tidak tergoda lagi sesudah makanan disimpan), anak mengikuti induk, domba makan rumput, jalan santai yang menghindari air, menoleh ke pemain dan ke sekitar. Bertelur, melayang, menunggang babi, petir pada mooshroom tetap milik entitinya (tidak diubah dan tidak dites khusus).
 - **Tempat:** keputusan di `RustAiFarm.java`, jalur dan langkah di Rust. Mengambang, makan rumput, dan menoleh memakai goal milik game sebagai "tangan". Hewan yang diam tidak dikirim ke Rust; yang jauh dari pemain memutuskan lebih jarang dengan peluang yang disesuaikan.
-- **Tetap vanilla:** hewan yang diberi goal oleh mod lain (dari awal atau belakangan) dan ayam yang ditunggangi (chicken jockey).
+- **Tetap vanilla:** hewan yang diberi goal oleh mod lain (dari awal atau belakangan). Ayam yang ditunggangi (chicken jockey) waktu itu juga; sejak irisan 9 jalannya di Rust.
 - **Waktu tick:** angka terbaru ada di irisan 8.
 - **Perbaikan yang ketahuan lewat tes:** badan selebar 0,625 sampai 1 (sapi, domba, babi) tidak lagi nyangkut di gerbang pagar terbuka atau memotong sudut ke api; target yang dipasang dari luar saat tidak terlihat (pemilik vex, perintah) tidak lagi langsung dibuang; vex yang serangannya berhenti tanpa kena tidak lagi menggantung di atas lawan.
 
@@ -73,18 +73,17 @@ Keputusan 1 Januari 2027: setiap jenis yang sudah dipindah **menyala sebagai baw
 
 | Keadaan | Jenis |
 |---|---|
-| Bawaan Rust | zombie, husk, zombie villager, drowned, skeleton, stray, bogged, wither skeleton, creeper, spider, cave spider, pillager, vindicator, evoker, ravager, vex, witch, iron golem, snow golem, enderman, endermite, silverfish, slime, magma cube, phantom, blaze, ghast, shulker, breeze, warden, zoglin, hoglin, piglin, piglin brute, zombified piglin, polar bear, sapi, mooshroom, babi, domba, ayam, kambing, unta, armadillo, sniffer, allay |
-| Masih vanilla, belum dikerjakan (hewan darat) | kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, kelelawar; juga chicken jockey (ayam dan penunggangnya) |
+| Bawaan Rust | zombie, husk, zombie villager, drowned, skeleton, stray, bogged, wither skeleton, creeper, spider, cave spider, pillager, vindicator, evoker, ravager, vex, witch, iron golem, snow golem, enderman, endermite, silverfish, slime, magma cube, phantom, blaze, ghast, shulker, breeze, warden, zoglin, hoglin, piglin, piglin brute, zombified piglin, polar bear, sapi, mooshroom, babi, domba, ayam, kambing, unta, armadillo, sniffer, allay; sejak irisan 9 (hanya jalannya) kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey; dan kelelawar |
 | Masih vanilla, irisan lain | axolotl, ikan (cod, salmon, pufferfish, tropical), cumi dan glow squid, lumba-lumba, guardian, elder guardian, kecebong (mob air); ender dragon, wither; villager dan pedagang keliling (tahap 8) |
 | Tidak dikerjakan | giant dan illusioner (tidak muncul di permainan biasa) |
 
-Katak dicoba dan dibatalkan: move control-nya hanya bergerak di jalur navigasi game, jadi Rust tidak bisa menggerakkannya.
+Katak sempat dibatalkan di irisan 8 (move control-nya hanya bergerak selagi navigasi game berjalan); irisan 9 menyelesaikannya dengan mengganti isi navigasi itu.
 
-Jenis bawaan Rust tetap vanilla selama: `NoAi`, menumpang sesuatu, ravager, hoglin, atau hewan ternak yang dikendalikan mob penunggang, unta yang dinaiki, raider yang sedang raid, patroli, atau Johnny, badan lebih dari 8 blok, dan hewan ternak yang diberi goal mod lain.
+Jenis bawaan Rust tetap vanilla selama: `NoAi`, menumpang sesuatu, ravager atau hoglin yang dikendalikan mob penunggang, unta yang dinaiki, raider yang sedang raid, patroli, atau Johnny, badan lebih dari 8 blok, dan hewan ternak yang diberi goal mod lain.
 
 ### Siapa yang memutuskan
 
-Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (`RustAi.look`) atau indra brain game, tidak di Rust.
+Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (`RustAi.look`), indra brain game, atau (jenis irisan 9) goal game, tidak di Rust.
 
 | Jenis | Keputusan selain memilih target |
 |---|---|
@@ -96,6 +95,8 @@ Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (
 | piglin, kambing, unta, armadillo, sniffer, allay | **behavior game** semuanya (barter, mengagumi emas, marah, berburu, kabur, joget, menunggang, menyeruduk, menggali, mengambil barang). Hanya jalan (`MoveToTargetSink`) yang diganti Rust |
 | zombified piglin, golem salju, beruang kutub | Java; marah universal dan mengambang beruang memakai goal game |
 | sapi, mooshroom, babi, domba, ayam | Java (`RustAiFarm`); mengambang, makan rumput, menoleh memakai goal game |
+| kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
+| kelelawar | Java (`RustAiBat`): bergantung dan terbang seperti aturan vanilla |
 
 ### Perilaku
 
@@ -133,6 +134,54 @@ Apa adanya:
 - **Beruang:** `RustAi.tick` 1,8 sampai 2,3 ms pada 100 dan 300 tetapi hanya 1,0 pada 500. Dugaan: badannya lebar sehingga pencarian jalan lama, dan server tes yang tick tanpa jeda menunggu pekerja saat tick-nya pendek. Belum dibuktikan dan tidak diperbaiki.
 - **Piglin:** sama saja dengan vanilla, karena keputusannya tetap behavior game.
 - Game sungguhan memberi jeda 50 ms antar tick; itu belum diukur.
+
+## Irisan 9: hewan darat sisanya (hanya jalannya di Rust)
+
+Kelinci, serigala, kucing, ocelot, rubah, beo, penyu, lebah, panda, llama, trader llama, kuda, keledai, bagal, kuda tengkorak, kuda zombie, katak, strider, kelelawar, dan chicken jockey **menyala sebagai bawaan**. Yang masih vanilla tinggal mob air, ender dragon, wither, villager, dan pedagang keliling (serta giant dan illusioner).
+
+**Batasnya harus dibaca apa adanya:** kecuali kelelawar, untuk jenis-jenis ini Rust **tidak memutuskan apa pun**. Jinak, duduk, mengikuti dan teleport ke pemilik, meminta makan, membela, tidur, hadiah kucing, rubah menerkam, beo di bahu, bertelur, sarang lebah, dan seterusnya tetap goal atau behavior game, tanpa dicabut atau ditulis ulang. Yang diganti hanya pencarian jalan dan langkahnya.
+
+Per jenis ("led" = hanya jalur dan langkahnya yang Rust):
+
+| Jenis | Jalur | Keputusan, termasuk target, di game | Keputusan di Java mod |
+|---|---|---|---|
+| kelinci | led | semua (goal) | tidak ada |
+| serigala | led | semua (goal) | tidak ada |
+| kucing | led | semua (goal) | tidak ada |
+| ocelot | led | semua (goal) | tidak ada |
+| rubah | led | semua (goal) | tidak ada |
+| beo | led | semua (goal) | tidak ada |
+| penyu | led | semua (goal) | tidak ada |
+| lebah | led | semua (goal) | tidak ada |
+| panda | led | semua (goal) | tidak ada |
+| llama | led | semua (goal) | tidak ada |
+| trader llama | led | semua (goal) | tidak ada |
+| kuda | led | semua (goal) | tidak ada |
+| keledai | led | semua (goal) | tidak ada |
+| bagal | led | semua (goal) | tidak ada |
+| kuda tengkorak | led | semua (goal) | tidak ada |
+| kuda zombie | led | semua (goal) | tidak ada |
+| strider | led | semua (goal) | tidak ada |
+| katak | led | semua (behavior brain) | tidak ada |
+| chicken jockey | led | semua (goal penunggang dan ayam) | tidak ada |
+| kelelawar | tidak memakai jalur | tidak ada | semua: bergantung, terbang, bangun (`RustAiBat`) |
+
+- **Cara kerja** (`mixin/NavigationMixin`, `mixin/FlyingNavigationMixin`): jalur yang diminta goal hanya berisi tujuannya. Rust mencari jalan ke sana, dan tiap tick simpul jalur itu diganti langkah berikutnya, lalu diberikan ke move control milik mob. Bagi goal dan move control, perjalanan sedang berlangsung seperti biasa; karena itu katak, penyu, beo, dan lebah bisa.
+- **Pindah AI:** tidak ada goal yang dicabut, jadi jinak, pemilik, barang di mulut, dan telur tidak tersentuh. Perjalanan yang sedang berlangsung dicari ulang oleh pencari jalan yang baru.
+- **Kelelawar** tidak memakai navigasi, jadi aturannya ditulis ulang di `RustAiBat.java` (`mixin/BatMixin`).
+- **Strider:** jalur Rust menganggap lava sebagai lantai untuknya.
+- **Chicken jockey:** goal penunggangnya menyetir navigasi ayam seperti biasa; jalannya Rust.
+- **Ditunggangi pemain:** penunggang menyetir seperti biasa; tidak ada yang berubah.
+- **Batas:** jalur titipan itu selalu mengaku bisa dicapai dan hanya punya satu simpul, jadi goal atau mod lain yang memeriksa panjang jalur atau `canReach` mendapat jawaban yang berbeda dari vanilla. Kalau Rust tidak menemukan jalan, perjalanan berakhir. Mob yang dituntun tali tetap dijalankan game.
+
+**Tes (`PortTests.java`):**
+
+- Rust dan vanilla: berjalan memutari tembok (strider melewati lava) untuk tiap jenis; kelelawar terbang; kelinci lari dari serigala; serigala, kucing, beo jinak datang ke pemilik; serigala duduk tetap diam; serigala jauh teleport; serigala membela pemilik; serigala dijinakkan lalu meminta; beo naik ke bahu; ocelot dan rubah memburu ayam; rubah membawa barang temuan; kuda, llama, panda, penyu, katak tergoda makanan; kelinci, serigala, kucing, rubah, kuda, llama, lebah berkembang biak; lebah membawa serbuk sari pulang, mengambil nektar, menyengat saat marah; penyu bertelur di rumah; chicken jockey berjalan.
+- Rust saja: pindah AI di tengah jalan.
+- Susulan irisan 8: piglin memakai emas, piglin kabur dari zombified, unta duduk lalu berdiri, armadillo menggulung, beruang menjaga anaknya.
+- **Belum dites:** kucing tidur di kasur dan hadiah paginya, rubah tidur dan gerakan menerkamnya sendiri (tes berburu memasang targetnya), beo berjoget, menunggang kuda atau strider oleh pemain, karavan dan ludah llama, sifat panda, lidah dan telur katak, anak penyu, kelelawar bergantung, pindah AI di tengah aksi selain jalan, luka, ragdoll, digendong, dan grapple pada jenis baru.
+
+**Belum diukur:** waktu tick jenis-jenis ini. Adegan film `fight_ai_wolf`, `fight_ai_cat`, `fight_ai_fox`, `fight_ai_horse`, `fight_ai_bee` sudah ditulis, belum dijalankan.
 
 ## Pembagian kerja
 
@@ -228,11 +277,11 @@ Dijalankan dengan `RHC_AI_BENCH=1`. Server tes tick tanpa jeda, jadi waktu menun
 - Jalur kasar antar chunk. Tujuan jauh dicapai sepotong demi sepotong, dan labirin besar bisa membuat mob berhenti di jalan buntu.
 - Mendatangi desa (`MoveThroughVillage`), menoleh ke pemain saat menganggur, memperingatkan lewat `HurtByTarget` persis seperti vanilla.
 - Membuka pintu dengan tangan.
-- Penunggang dan tunggangan (tetap vanilla, termasuk hoglin yang ditunggangi dan unta yang dinaiki).
+- Penunggang dan tunggangan tetap vanilla (hoglin dan ravager yang ditunggangi mob, unta yang dinaiki); chicken jockey sejak irisan 9 jalannya di Rust.
 - Bentuk blok yang berbeda menurut posisi dipakai satu kelas per keadaan.
 - Tes dua klien dan dunia dengan mod worldgen.
 - Persepsi, ingatan, dan perencana yang lebih dalam dari permintaan: irisan ini memakai pemilih tahap 5.
 
 ## Jenis berikutnya
 
-Sisa tingkat port darat di tabel irisan 8, lalu mob air, ender dragon dan wither, lalu keputusan yang masih di game atau Java. Villager dan pedagang keliling di tahap 8.
+Mob air, ender dragon dan wither, lalu keputusan yang masih di game atau Java. Villager dan pedagang keliling di tahap 8.
