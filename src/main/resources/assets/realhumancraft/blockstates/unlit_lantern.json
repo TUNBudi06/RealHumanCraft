@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "hanging=false": {
+      "model": "realhumancraft:block/unlit_lantern"
+    },
+    "hanging=true": {
+      "model": "realhumancraft:block/unlit_lantern_hanging"
+    }
+  }
+}

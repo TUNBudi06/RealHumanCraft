@@ -184,7 +184,7 @@ public final class Motion {
         var feet = level.getBlockState(body.blockPosition());
         boolean soft = under.is(net.minecraft.world.level.block.Blocks.MUD) || under.is(net.minecraft.world.level.block.Blocks.SNOW_BLOCK)
                 || under.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW) || feet.is(net.minecraft.world.level.block.Blocks.SNOW);
-        return Math.max(ice, soft ? 0.5f : 0);
+        return Math.max(Math.max(ice, soft ? 0.5f : 0), Night.dew(body));
     }
 
     /**

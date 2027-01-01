@@ -922,5 +922,14 @@
   "realhumancraft.hint.frisk": "Geledah",
   "realhumancraft.prisoner.frisked": "Menggeledah %s: ketemu %s barang",
   "realhumancraft.prisoner.frisked_nothing": "Menggeledah %s: tidak ada apa-apa",
-  "realhumancraft.prisoner.hooded": "Kepalamu ditutup karung"
+  "realhumancraft.prisoner.hooded": "Kepalamu ditutup karung",
+  "realhumancraft.configuration.darkNights": "Malam gelap dan pagi berkabut",
+  "block.realhumancraft.unlit_torch": "Obor (padam)",
+  "block.realhumancraft.unlit_wall_torch": "Obor (padam)",
+  "block.realhumancraft.unlit_soul_torch": "Obor Jiwa (padam)",
+  "block.realhumancraft.unlit_soul_wall_torch": "Obor Jiwa (padam)",
+  "block.realhumancraft.unlit_lantern": "Lentera (padam)",
+  "block.realhumancraft.unlit_soul_lantern": "Lentera Jiwa (padam)",
+  "realhumancraft.hint.put_out": "Padamkan",
+  "realhumancraft.hint.light": "Nyalakan"
 }

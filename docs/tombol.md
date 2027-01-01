@@ -80,6 +80,7 @@ Angka di kolom Urutan: di keadaan yang sama, untuk tombol yang sama, yang kecil 
 | G | lap darah di muka | 8 |
 | G | buka tas medis kalau ada yang luka | 12 |
 | X / Shift + X | ambil barang di tanah / ambil otomatis nyala atau mati | |
+| Shift + klik kanan dengan tangan kosong ke obor, lentera atau api unggun | padamkan atau nyalakan | 8 |
 | Z / Shift + Z | berbaring atau bangun / duduk atau berdiri | |
 | V | tiarap | |
 | B | lihat jam | |

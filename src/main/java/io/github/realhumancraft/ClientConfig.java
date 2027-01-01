@@ -111,7 +111,7 @@ final class ClientConfig {
     static final ModConfigSpec.EnumValue<Preset> PRESET;
     static final ModConfigSpec.IntValue EFFECTS, SHAKE, BODY_SOUNDS, HIT_SOUNDS;
     static final ModConfigSpec.IntValue BLOOD, STAINS, SKIN_TICKS, STRONG_MEMORY, FPS;
-    static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN, LENS, DEPTH;
+    static final ModConfigSpec.BooleanValue RAGDOLLS, HEAD_CAMERA, MOTION, SKIN, LENS, DEPTH, DARK_NIGHTS;
     static final ModConfigSpec.IntValue MAX, SECONDS, SPLIT, VIDEO_MEMORY, CUDA_FROM;
     static final ModConfigSpec.EnumValue<Compute> COMPUTE;
     /** One for each system of {@link Cost} that a graphics card can do; AUTO follows {@link #COMPUTE}. */
@@ -158,6 +158,8 @@ final class ClientConfig {
         STRONG_MEMORY = b.comment("Megabytes of video memory from which a graphics card may count as strong").defineInRange("strongMemory", 6000, 0, 100000);
         b.translation("realhumancraft.configuration.ragdolls");
         RAGDOLLS = b.comment("Dead creatures fall as ragdolls").define("ragdolls", true);
+        b.translation("realhumancraft.configuration.darkNights");
+        DARK_NIGHTS = b.comment("Nights are dark without a light, lighter under a full moon, eyes need a while to get used to the dark, and mornings are misty").define("darkNights", true);
         b.translation("realhumancraft.configuration.headCamera");
         HEAD_CAMERA = b.comment("In first person, your view falls with your head when you die").define("headCamera", true);
         b.translation("realhumancraft.configuration.maxRagdolls");

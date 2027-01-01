@@ -922,5 +922,14 @@
   "realhumancraft.hint.frisk": "Search them",
   "realhumancraft.prisoner.frisked": "Searched %s: found %s things",
   "realhumancraft.prisoner.frisked_nothing": "Searched %s: nothing on them",
-  "realhumancraft.prisoner.hooded": "A sack is over your head"
+  "realhumancraft.prisoner.hooded": "A sack is over your head",
+  "realhumancraft.configuration.darkNights": "Dark nights and misty mornings",
+  "block.realhumancraft.unlit_torch": "Torch (out)",
+  "block.realhumancraft.unlit_wall_torch": "Torch (out)",
+  "block.realhumancraft.unlit_soul_torch": "Soul Torch (out)",
+  "block.realhumancraft.unlit_soul_wall_torch": "Soul Torch (out)",
+  "block.realhumancraft.unlit_lantern": "Lantern (out)",
+  "block.realhumancraft.unlit_soul_lantern": "Soul Lantern (out)",
+  "realhumancraft.hint.put_out": "Put it out",
+  "realhumancraft.hint.light": "Light it"
 }

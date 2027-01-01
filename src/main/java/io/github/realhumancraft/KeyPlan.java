@@ -100,6 +100,7 @@ final class KeyPlan {
         use(free, "treat", "vanilla:use", With.NONE, 6);
         use(free, "examine", "vanilla:use", With.SNEAK, 6);
         use(free, "uv_lamp_on_off_or_battery_in", "vanilla:use", With.NONE, 7);
+        use(free, "put_out_or_light_a_lamp", "vanilla:use", With.SNEAK, 8);
 
         // Holding someone: their own key of the mod, and the vanilla keys the hold takes over.
         String holding = "holding";

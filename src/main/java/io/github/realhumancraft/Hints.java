@@ -205,6 +205,10 @@ final class Hints {
                 && !player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(8), b -> Posture.move(b) == Posture.TIED && Posture.of(b).partner() == player.getId()).isEmpty()) {
             add(all, taken, new Row(keys.keyUse, true, "tie_to_post", false));
         }
+        // A torch, lantern or campfire: put out or lit by hand.
+        if (player.getMainHandItem().isEmpty() && mc.hitResult instanceof BlockHitResult lamp && lamp.getType() == HitResult.Type.BLOCK && Lamps.toggles(player.level().getBlockState(lamp.getBlockPos()))) {
+            add(all, taken, new Row(keys.keyUse, true, Lamps.lit(player.level().getBlockState(lamp.getBlockPos())) ? "put_out" : "light", false));
+        }
         if (!HandsView.aiming() && Throws.takes(player, mc.hitResult)) add(all, taken, new Row(keys.keyUse, false, "aim_throw", false));
     }
 

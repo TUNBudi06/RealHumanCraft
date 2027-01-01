@@ -78,6 +78,7 @@ public final class RealHumanCraft {
         });
         modBus.addListener(Things::register);
         modBus.addListener(Clinic::register);
+        modBus.addListener(Lamps::register);
         modBus.addListener((EntityAttributeCreationEvent e) -> e.put(Things.REMAINS, Mob.createMobAttributes().build()));
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
@@ -432,6 +433,10 @@ public final class RealHumanCraft {
             if (Grapple.occupied(e.getEntity())) e.setCanceled(true);
             // Someone tied and led, made fast to a fence post.
             else if (e.getEntity().isShiftKeyDown() && e.getEntity().getMainHandItem().isEmpty() && Grapple.post(e.getEntity(), e.getPos())) {
+                e.setCanceled(true);
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            } else if (e.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND && Lamps.used(e.getEntity(), e.getPos())) {
+                // A light put out or lit by hand.
                 e.setCanceled(true);
                 e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
             }

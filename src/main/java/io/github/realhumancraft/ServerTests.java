@@ -2711,6 +2711,21 @@ public final class ServerTests {
         }
     }
 
+    /** A torch, a lantern and a campfire are put out and lit again by hand, and a put-out one gives no light. */
+    @GameTest(template = "empty")
+    public static void lightsArePutOutAndLitByHand(GameTestHelper test) {
+        var at = new net.minecraft.core.BlockPos(1, 1, 1);
+        for (var light : new net.minecraft.world.level.block.Block[] {net.minecraft.world.level.block.Blocks.TORCH, net.minecraft.world.level.block.Blocks.LANTERN, net.minecraft.world.level.block.Blocks.CAMPFIRE}) {
+            test.setBlock(at, light);
+            var pos = test.absolutePos(at);
+            test.assertTrue(Lamps.toggle(test.getLevel(), pos) && !Lamps.lit(test.getLevel().getBlockState(pos)), light + " not put out");
+            test.assertTrue(test.getLevel().getBlockState(pos).getLightEmission(test.getLevel(), pos) == 0, light + " still gives light");
+            test.assertTrue(Lamps.toggle(test.getLevel(), pos) && test.getLevel().getBlockState(pos).is(light) && Lamps.lit(test.getLevel().getBlockState(pos)), light + " not lit again");
+        }
+        test.setBlock(at, net.minecraft.world.level.block.Blocks.AIR);
+        test.succeed();
+    }
+
     /** A prisoner: the sack blinds them, a search finds what they carry, the rope gives faster unwatched, and a raider kept long enough by a village turns. */
     @GameTest(template = "empty", timeoutTicks = 60)
     public static void aPrisonerIsHoodedSearchedAndMayTurn(GameTestHelper test) {
