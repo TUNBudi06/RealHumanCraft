@@ -1,6 +1,8 @@
 //! What makes a body look alive between its recorded animations: breath, weight, swing, feet on uneven ground and a
 //! hand that finds its target. Only for the eye; the server never sees any of it.
 
+mod climb;
+pub use climb::CLIMB_OUT;
 mod crouch;
 mod fall;
 mod gait;
@@ -26,8 +28,10 @@ use std::collections::HashMap;
 pub use work::{done, work, Kind, WORK_IN, WORK_OUT};
 
 /// See Motion.java for the order of the numbers.
-pub const INPUT: usize = 34;
-pub const OUTPUT: usize = hobble::CRAWL + hobble::CRAWL_OUT + crouch::CROUCH_OUT;
+pub const INPUT: usize = 39;
+pub const OUTPUT: usize = CLIMB + CLIMB_OUT;
+/// Where the numbers on climbing begin; see native/motion/src/climb.rs.
+pub const CLIMB: usize = hobble::CRAWL + hobble::CRAWL_OUT + crouch::CROUCH_OUT;
 
 /// Everyone in view, by the number of their entity.
 #[derive(Default)]
@@ -97,6 +101,20 @@ mod tests {
                 out
             })
             .collect()
+    }
+
+    #[test]
+    fn on_a_ladder_the_hands_take_the_rungs_and_let_go_at_the_top() {
+        let mut crowd = Crowd::default();
+        let mut climbs = body(4.0);
+        (climbs[4], climbs[20], climbs[34], climbs[35]) = (0.12, 0.0, 1.0, 0.4);
+        let all = run(&mut crowd, &climbs, 60);
+        let last = all.last().unwrap();
+        assert!(last[CLIMB] > 0.9 && (last[CLIMB + 17] - 0.4).abs() < 1e-6, "turns to the wall");
+        let reach = all[20..].iter().map(|o| o[CLIMB + 4]).fold(0.0, f32::min);
+        assert!(reach < -2.0, "a hand goes over the head: {reach}");
+        let off = run(&mut crowd, &body(4.0), 40);
+        assert!(off.last().unwrap()[CLIMB] < 0.02);
     }
 
     #[test]

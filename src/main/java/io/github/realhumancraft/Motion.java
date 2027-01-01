@@ -16,6 +16,8 @@ import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -26,6 +28,11 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.level.block.ScaffoldingBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
@@ -35,7 +42,7 @@ import org.joml.Vector3f;
  * works out how (native/motion); this collects what it needs and moves the model.
  */
 public final class Motion {
-    static final int INPUT = 34, OUTPUT = 64;
+    static final int INPUT = 39, OUTPUT = 86;
     private static final int POSE = 43;
     /** How far from the middle of the body a hand finds a wall, and how high, in blocks. */
     private static final double WALL = 0.8, WALL_HIGH = 1.15;
@@ -50,6 +57,10 @@ public final class Motion {
     private static final float HIP = 12;
     /** From which of Rust's numbers on someone low on the legs is described; see native/motion/src/crouch.rs. */
     private static final int CROUCH = 52;
+    /** From which of Rust's numbers on someone on a ladder or on stairs is described; see native/motion/src/climb.rs. */
+    private static final int CLIMB = 64;
+    /** What someone climbs: nothing, a ladder, vines and the like, scaffolding, or the low half of stairs. */
+    private static final int LADDER = 1, VINE = 2, SCAFFOLD = 3, STAIRS = 4;
     /** Where Minecraft puts the feet of a model, in blocks. */
     private static final float FEET = 1.501f;
 
@@ -155,6 +166,43 @@ public final class Motion {
         knock(body, player, to);
         // Creeping, half down with a weapon up, or on the knees on the way to the belly.
         to.add(Prone.kneeling(body) ? 3 : player == null || !body.isCrouching() ? 0 : FightingView.weight(body) > 0.5f ? 2 : 1);
+        climbs(body, dx, dz, to);
+        to.add(body instanceof Zombie ? 1 : 0);
+    }
+
+    /**
+     * What is under or around the feet to climb: the kind, then on a ladder how far the body has to turn to face the
+     * wall; on stairs where it is along their way up, how high in its block, and whether it goes up or down.
+     */
+    private static void climbs(LivingEntity body, double dx, double dz, FloatArrayList to) {
+        var level = body.level();
+        if (body.onClimbable()) {
+            var state = level.getBlockState(body.blockPosition());
+            Direction wall = null;
+            int kind = VINE;
+            if (state.getBlock() instanceof LadderBlock) {
+                kind = LADDER;
+                wall = state.getValue(LadderBlock.FACING).getOpposite();
+            } else if (state.getBlock() instanceof ScaffoldingBlock) {
+                kind = SCAFFOLD;
+            } else if (state.getBlock() instanceof VineBlock) {
+                for (var side : Direction.Plane.HORIZONTAL) {
+                    var grows = VineBlock.PROPERTY_BY_DIRECTION.get(side);
+                    if (grows != null && state.getValue(grows)) wall = side;
+                }
+            }
+            float turn = wall == null ? 0 : (float) Math.toRadians(Mth.wrapDegrees(wall.toYRot() - body.yBodyRot));
+            to.addAll(FloatArrayList.of(kind, turn, 0, 0));
+            return;
+        }
+        var state = level.getBlockState(BlockPos.containing(body.getX(), body.getY() - 0.01, body.getZ()));
+        if (!body.onGround() || !(state.getBlock() instanceof StairBlock) || state.getValue(StairBlock.HALF) != Half.BOTTOM) {
+            to.addAll(FloatArrayList.of(0, 0, 0, 0));
+            return;
+        }
+        var up = state.getValue(StairBlock.FACING);
+        double along = body.getX() * up.getStepX() + body.getZ() * up.getStepZ(), moves = dx * up.getStepX() + dz * up.getStepZ();
+        to.addAll(FloatArrayList.of(STAIRS, (float) (along - Math.floor(along)), (float) (body.getY() - Math.floor(body.getY())), moves > 0.01 ? 1 : moves < -0.01 ? -1 : 0));
     }
 
     /**
@@ -373,6 +421,7 @@ public final class Motion {
         // How far Minecraft has turned a player onto the belly, out of water.
         float turns = body instanceof AbstractClientPlayer && !body.isInWater() && !body.isFallFlying() ? body.getSwimAmount(partial) : 0;
         crouch(body, m, o, pose, sneaks ? 2 : 0, 1 - turns, partial);
+        climb(body, m, o, pose, partial);
         float low = o.at(CRAWL, partial);
         if (low > 0.005f) crawl(body, m, o, pose, low, partial);
         if (turns > 0) overKnees(m, turns);
@@ -390,6 +439,58 @@ public final class Motion {
             p.rightPants.copyFrom(p.rightLeg);
             p.leftPants.copyFrom(p.leftLeg);
         }
+    }
+
+    /**
+     * On a ladder or on stairs: hands on the rungs, feet on the rungs or the steps, the hips where the legs put them.
+     * The body turns to face a ladder, except for the one whose eyes are the camera, whose view must not turn.
+     */
+    private static void climb(LivingEntity body, HumanoidModel<?> m, Moves o, PoseStack pose, float partial) {
+        float w = o.at(CLIMB, partial);
+        if (w <= 0.001f) return;
+        float lean = o.at(CLIMB + 1, partial) * w, lift = o.at(CLIMB + 2, partial) * w, back = o.at(CLIMB + 3, partial) * w, roll = o.at(CLIMB + 16, partial) * w;
+        float arms = o.at(CLIMB + 21, partial), turn = o.now[CLIMB + 17] * w;
+        var mc = Minecraft.getInstance();
+        boolean eyes = body == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson();
+        pose.translate(0, -lift / 16, 0);
+        if (!eyes && Math.abs(turn) > 0.001f) {
+            pose.mulPose(Axis.YP.rotation(turn));
+            // The head still looks where it looked.
+            m.head.yRot -= turn;
+        }
+        for (var part : new ModelPart[] {m.head, m.body, m.rightArm, m.leftArm}) {
+            around(part, lean, roll, 0);
+            part.z += back;
+        }
+        m.body.xRot += lean;
+        m.body.zRot += roll;
+        m.head.zRot += roll * 0.4f;
+        // A player's head follows the mouse; everyone else looks for the next rung or step.
+        if (!(body instanceof AbstractClientPlayer)) {
+            m.head.xRot = Mth.lerp(w, m.head.xRot, lean + o.at(CLIMB + 14, partial));
+            m.head.yRot += o.at(CLIMB + 15, partial) * w;
+        }
+        for (int i = 0; i < 2; i++) {
+            var arm = i == 0 ? m.rightArm : m.leftArm;
+            float a = w * arms;
+            if (a > 0.001f) {
+                arm.xRot = Mth.lerp(a, arm.xRot, o.at(CLIMB + 4 + i * 3, partial) + m.body.xRot);
+                arm.yRot = Mth.lerp(a, arm.yRot, 0);
+                arm.zRot = Mth.lerp(a, arm.zRot, o.at(CLIMB + 5 + i * 3, partial) + m.body.zRot);
+                PartPoser.bend(arm, Mth.lerp(a, PartPoser.bendOf(arm), -o.at(CLIMB + 6 + i * 3, partial)));
+            }
+            var leg = i == 0 ? m.rightLeg : m.leftLeg;
+            leg.z += back;
+            leg.xRot = Mth.lerp(w, leg.xRot, o.at(CLIMB + 10 + i * 2, partial));
+            leg.yRot *= 1 - w;
+            leg.zRot *= 1 - w;
+            PartPoser.bend(leg, Mth.lerp(w, PartPoser.bendOf(leg), o.at(CLIMB + 11 + i * 2, partial)));
+        }
+    }
+
+    /** First person: how far the eyes sink with each pull up a ladder or step onto a stair, in blocks. */
+    private static float climbBob(Moves o, float partial) {
+        return o.at(CLIMB, partial) * o.at(CLIMB + 18, partial) / 16;
     }
 
     /** Takes Minecraft's own sneaking off again, so that there is only one. */
@@ -560,7 +661,7 @@ public final class Motion {
     /** First person: how the head tilts, in radians, and sinks after a landing, in blocks. Never up or down: the cross-hair must stay true. */
     static float[] head(LivingEntity body, float partial) {
         var o = moves.get(body.getId());
-        return o == null ? new float[2] : new float[] {o.at(3, partial) + o.at(6, partial), -o.at(24, partial) / 16};
+        return o == null ? new float[2] : new float[] {o.at(3, partial) + o.at(6, partial), -o.at(24, partial) / 16 - climbBob(o, partial)};
     }
 
     /** First person: what falling or being weak does to the view: roll and pitch in radians, and how far it sinks in blocks. */

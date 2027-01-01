@@ -25,7 +25,7 @@ Ini daftar semua animasi yang harus ada di RealHumanCraft, dikelompokkan per kat
 - [BARU] Putar di tempat 90 dan 180 derajat dengan langkah kaki, 4 var
 - [BARU] Jalan mundur, 4 var
 - [BARU] Jalan menyamping kiri dan kanan di luar mode bertarung, 4 var
-- [ADA] Langkah di tanjakan, turunan, tangga blok (1905)
+- [ADA] Langkah di tanjakan, turunan, tangga blok, 8 cara naik dan turun tangga (1905, animasi-tangga.md)
 - [ADA] Jalan di lumpur, salju, pasir (166)
 - [BARU] Jalan di es, terpeleset kecil lalu seimbang lagi, 4 var
 - [BARU] Jalan di air sebetis dan sepinggang, kaki diangkat tinggi, 4 var
@@ -42,8 +42,8 @@ Ini daftar semua animasi yang harus ada di RealHumanCraft, dikelompokkan per kat
 - [ADA] Memanjat tepi 1 sampai 2 blok (35)
 - [BARU] Melompati pagar atau penghalang rendah (vault), 4 var
 - [BARU] Menunduk lewat celah rendah, 2 var
-- [ADA] Naik turun ladder, goyah kalau luka (173)
-- [BARU] Naik vine dan scaffolding, turun ladder merosot cepat, 2 var
+- [ADA] Naik turun ladder, goyah kalau luka, 8 cara dan 10 variasi diam di ladder (173, animasi-tangga.md)
+- [ADA] Naik vine dan scaffolding, turun ladder merosot cepat, 2 var (animasi-tangga.md)
 - [ADA] Pegangan terakhir di tepi lalu naik atau jatuh (75)
 - [BARU] Bergelantungan dan geser di tepi, 2 var
 - [ADA] Mencari pegangan di tempat tinggi atau sempit (1919)

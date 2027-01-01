@@ -40,5 +40,5 @@ Modul baru `native/mind/src/guard.rs`, dipanggil tiap 5 tick:
 
 ## Yang belum
 
-- Animasi naik dan turun tangga serta ladder yang realistis untuk semua makhluk (permintaan 1 Januari 2027 20:37): belum dikerjakan. Belum ada animasi ladder sama sekali, jadi perlu dibuat dan dicek di klien.
+- Animasi naik dan turun tangga serta ladder: sudah dibuat untuk makhluk berbentuk manusia, lihat `animasi-tangga.md`. Makhluk lain belum.
 - Tim penjaga, barikade, menahan pintu, dan sisa nomor 2201-2210 lainnya.

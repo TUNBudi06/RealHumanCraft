@@ -1,5 +1,6 @@
 //! One body that stands, walks, lands and gets tired.
 
+use crate::climb::{self, Climb, CLIMB_OUT};
 use crate::crouch::{Body, Crouch, CROUCH_OUT};
 use crate::fall::{self, Fall, LIES};
 use crate::hobble::{Hobble, Legs, Step, CRAWL, CRAWL_OUT};
@@ -45,6 +46,25 @@ impl Now<'_> {
         let ground = [self.0[14], self.0[15]];
         Body { kind: self.0[33], upright: self.0[1] > 0.0, speed: v[0].hypot(v[1]).min(0.2) * if v[0] < -0.01 { -1.0 } else { 1.0 }, ground, bad: worse, tired: (self.weak() + self.0[8]).min(1.0) }
     }
+    /// Ladder, vines, scaffolding or stairs, if any.
+    fn climb(&self) -> climb::Body {
+        let (v, i) = (self.velocity(), self.0);
+        climb::Body {
+            kind: i[34],
+            wall: i[35],
+            along: i[35],
+            height: i[36],
+            way: i[37],
+            rise: v[2],
+            speed: v[0].hypot(v[1]),
+            bad: [i[26], i[27]],
+            arms: [i[29] == 0.0, i[30] == 0.0],
+            tired: (self.weak() + i[8]).min(1.0),
+            clumsy: i[38] > 0.0,
+            holds: self.crouches(),
+            upright: i[1] > 0.0,
+        }
+    }
     fn hobbles(&self) -> Legs {
         Legs::read(&self.0[25..])
     }
@@ -87,12 +107,13 @@ pub struct Mover {
     held: Spring,
     hobble: Hobble,
     crouch: Crouch,
+    climb: Climb,
     in_air: bool,
 }
 
 impl Mover {
     pub fn new(id: i32) -> Self {
-        let mut m = Mover { random: (id as u32).wrapping_mul(2_654_435_761) | 1, ..Default::default() };
+        let mut m = Mover { random: (id as u32).wrapping_mul(2_654_435_761) | 1, climb: Climb::new(id), ..Default::default() };
         m.pace = m.between((0.88, 1.12));
         m.breath = m.between((0.0, 1.0));
         m
@@ -147,6 +168,7 @@ impl Mover {
         self.reach(&now, strength, breath, out);
         self.hobble.crawl(&hobbles, v[0], input[5], [input[14], input[15]], breath, out);
         self.crouch.tick(&now.crouch(), &mut out[CRAWL + CRAWL_OUT..CRAWL + CRAWL_OUT + CROUCH_OUT]);
+        self.climb.tick(&now.climb(), &mut out[crate::CLIMB..crate::CLIMB + CLIMB_OUT]);
         self.last = v;
     }
 
