@@ -1085,6 +1085,52 @@ public final class AiTests {
         });
     }
 
+    /** A villager cries out: the golem goes for whoever hurts it before a monster nearer by. See guard.rs. */
+    @GameTest(template = "empty", batch = "agolemdefendsahurtvillager", timeoutTicks = 1600)
+    public static void aGolemGoesFirstForWhoHurtsAVillager(GameTestHelper test) {
+        var arena = Arena.build(test, (level, from) -> {});
+        var golem = arena.mob(test, EntityType.IRON_GOLEM, 0, 0);
+        golem.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        var near = arena.foe(test, 3, 2);
+        var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        villager.setPos(arena.at(10, 0, -2));
+        var attacker = arena.foe(test, 10, 0);
+        arena.until(test, 300, tick -> {
+            onlyRust(test, golem);
+            if (tick % 40 == 5) villager.hurt(arena.level.damageSources().mobAttack(attacker), 0.5f);
+            return golem.getTarget() == attacker;
+        }, () -> "went for " + golem.getTarget() + " (the one nearer is " + near + ") and not the one hurting the villager" + ServerTests.where(golem));
+    }
+
+    /** Behind a shut door they are not forgotten: it keeps after them and, on normal, beats the wooden door down. */
+    @GameTest(template = "empty", batch = "aidoor", timeoutTicks = 1900)
+    public static void aZombieKeepsAfterSomeoneBehindAShutDoor(GameTestHelper test) {
+        var server = test.getLevel().getServer();
+        var usual = server.getWorldData().getDifficulty();
+        server.setDifficulty(Difficulty.NORMAL, true);
+        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST);
+        var arena = Arena.build(test, (level, from) -> corridor(level, from, door));
+        var husk = arena.husk(test);
+        var player = player(test, arena, 9, 0);
+        long[] broke = {0};
+        arena.until(test, 900, tick -> {
+            onlyRust(test, husk);
+            if (tick == 3) husk.setTarget(player);
+            test.assertTrue(husk.getTarget() == player, "gave up on who is behind the door after " + tick + " ticks");
+            if (broke[0] == 0 && arena.level.getBlockState(arena.from.offset(5, 0, 0)).isAir()) broke[0] = tick;
+            boolean done = broke[0] > 0;
+            if (done) {
+                gone(arena, player);
+                server.setDifficulty(usual, true);
+            }
+            return done;
+        }, () -> {
+            gone(arena, player);
+            server.setDifficulty(usual, true);
+            return "the door still stands, target " + husk.getTarget() + ServerTests.where(husk);
+        });
+    }
+
     // --- Spell casters, the ravager, the shulker, and those with brains ------
 
     private static <E extends net.minecraft.world.entity.Entity> E still(GameTestHelper test, Arena arena, EntityType<E> type, int x, int z) {

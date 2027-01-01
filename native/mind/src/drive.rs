@@ -26,6 +26,8 @@ const DIVES: u32 = 128;
 const LAVA_WALKS: u32 = 256;
 /// Through water only.
 const WATER_ONLY: u32 = 512;
+/// Goes at iron doors too; see pursue.rs.
+pub const BASHES: u32 = 1024;
 
 /// Stand still; walk to the point; break the door at the point; there; something failed; as near as it can get.
 pub const IDLE: f64 = 0.0;
@@ -104,7 +106,15 @@ pub(crate) fn corner(at: [f64; 3], wide: i32) -> Cell {
 /// The cell a body is in. A wide one that is off the middle may round into a wall: then the nearest cell it can be in.
 pub(crate) fn home(ground: &Ground, at: [f64; 3], wide: i32) -> Cell {
     let first = corner(at, wide);
-    if wide == 1 || ground.floor(first).is_some() {
+    if ground.floor(first).is_some() {
+        return first;
+    }
+    // Feet on the low half of a stair are inside its cell; the way goes on from the top of it.
+    let above = [first[0], first[1] + 1, first[2]];
+    if matches!(ground.class(first) >> 4, SOLID | STAIR) && ground.floor(above).is_some() {
+        return above;
+    }
+    if wide == 1 {
         return first;
     }
     let half = f64::from(wide) * 0.5;
@@ -152,7 +162,7 @@ fn read(row: &[f64]) -> Option<Ask> {
 }
 
 fn walker(ask: &Ask) -> Walker {
-    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0, flies: ask.flags & FLIES != 0, dives: ask.flags & DIVES != 0, lava: ask.flags & LAVA_WALKS != 0, water: ask.flags & WATER_ONLY != 0 }
+    Walker { level: ask.level, height: ask.height, safe_fall: 3, swims: ask.flags & SWIMS != 0, breaks: ask.flags & BREAKS != 0, bashes: ask.flags & BASHES != 0, wide: wide(ask.width), climbs: ask.flags & CLIMBS != 0, dry: ask.flags & DRY != 0, flies: ask.flags & FLIES != 0, dives: ask.flags & DIVES != 0, lava: ask.flags & LAVA_WALKS != 0, water: ask.flags & WATER_ONLY != 0 }
 }
 
 impl Drive {
@@ -334,7 +344,8 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
         mob.moved = now;
     }
     // A shut door in the next step is broken first.
-    let door = [node.cell, [node.cell[0], node.cell[1] + 1, node.cell[2]]].into_iter().find(|&c| ground.class(c) >> 4 == DOOR);
+    let bashes = ask.flags & BASHES != 0;
+    let door = [node.cell, [node.cell[0], node.cell[1] + 1, node.cell[2]]].into_iter().find(|&c| ground.class(c) >> 4 == DOOR || bashes && ground.class(c) >> 4 == LOCKED);
     if let Some([x, y, z]) = door {
         if flat(ask.at, middle(node, wide)) < 1.6 {
             mob.moved = now;
@@ -356,13 +367,27 @@ fn steer(mob: &mut Mob, ask: &Ask, ground: &Ground, now: u64) -> (f64, [f64; 3],
     let node = mob.path[to];
     let mut aim = middle(&node, wide);
     let rise = node.floor - ask.at[1];
-    // The game jumps at anything higher than a step that it heads for; up stairs it should just walk.
+    // The game jumps at anything higher than a step that it heads for; up stairs it should just walk. Come at a stair
+    // from its side or its back, where it is a whole block high, it is stepped up on as on any block.
     let stairs = ground.class([node.cell[0], node.cell[1] - 1, node.cell[2]]) >> 4 == STAIR;
-    if rise > STEP && stairs {
+    if rise > STEP && stairs && ask.flags & BLOCKED == 0 {
         aim[1] = ask.at[1];
     }
     // Caught on a corner: to the middle of the block it is in first, and all the way there, or it would swing to and fro.
     let here = home(ground, ask.at, wide);
+    // Up a ladder or vines, for who cannot climb walls: the game climbs what it is on while it pushes into the wall
+    // behind it or jumps, so it does both; standing still under the next rung it would never go up.
+    let rung = |c: Cell| ground.class(c) >> 4 == CLIMB;
+    if !climbs && wide == 1 && node.floor - ask.at[1] > 0.3 && flat(ask.at, middle(&node, wide)) < 0.6 && (rung(here) || rung(node.cell)) {
+        let solid = |c: Cell| matches!(ground.class(c) >> 4, SOLID | STAIR);
+        let column = if rung(here) { here } else { node.cell };
+        let mut aim = middle(&node, wide);
+        if let Some([dx, dz]) = [[1, 0], [-1, 0], [0, 1], [0, -1]].into_iter().find(|[dx, dz]| solid([column[0] + dx, column[1], column[2] + dz])) {
+            aim[0] += f64::from(dx) * 0.6;
+            aim[2] += f64::from(dz) * 0.6;
+        }
+        return (FOLLOW, aim, 1.0);
+    }
     let half = f64::from(wide) * 0.5;
     let mid = [f64::from(here[0]) + half, ask.at[1], f64::from(here[2]) + half];
     // Up a wall: push into it, and the game climbs.
@@ -529,6 +554,206 @@ mod tests {
             assert!(tick < 7 || !(4.0..5.0).contains(&x) || !(0.0..1.0).contains(&z), "walked into it at {tick}");
         }
         panic!("never arrived, at {x} {z}");
+    }
+
+    /// Stairs as the game shapes them: the low half everywhere, the high half on the side it faces.
+    struct Steps(Vec<(Cell, [i32; 2])>);
+
+    impl Steps {
+        /// How high the ground under one point is, from what is at or below `feet`.
+        fn under(&self, x: f64, z: f64, feet: f64) -> f64 {
+            let mut top: f64 = 0.0;
+            for &([sx, sy, sz], [fx, fz]) in &self.0 {
+                let (ix, iz) = (x - f64::from(sx), z - f64::from(sz));
+                if !(0.0..1.0).contains(&ix) || !(0.0..1.0).contains(&iz) {
+                    continue;
+                }
+                let high = [fx, fz] == [9, 9] || (fx > 0 && ix >= 0.5) || (fx < 0 && ix < 0.5) || (fz > 0 && iz >= 0.5) || (fz < 0 && iz < 0.5);
+                let h = f64::from(sy) + if high { 1.0 } else { 0.5 };
+                if h <= feet + 1.3 {
+                    top = top.max(h);
+                }
+            }
+            top
+        }
+
+        fn ground(&self, at: [f64; 3], half: f64) -> f64 {
+            [-half, half].iter().flat_map(|dx| [-half, half].map(|dz| (dx, dz))).map(|(dx, dz)| self.under(at[0] + dx, at[2] + dz, at[1])).fold(0.0, f64::max)
+        }
+    }
+
+    /// A walker pushed as the game's move control pushes it: steps up what is no higher than 0.6, jumps when told or
+    /// when the aim is higher and close, and is blocked by the rest. Returns where it ended and how often it turned back.
+    fn walk(steps: &Steps, start: [f64; 3], goal: [f64; 3], ticks: u64) -> ([f64; 3], u32, bool) {
+        let mut drive = Drive { world: ground(), ..Drive::default() };
+        for &(c, f) in &steps.0 {
+            drive.changed(0, c, if f == [9, 9] { SOLID << 4 | 8 } else { STAIR << 4 | 8 });
+        }
+        let mut at = start;
+        let (mut blocked, mut turns, mut last): (bool, u32, Option<[f64; 2]>) = (false, 0, None);
+        let (mut rising, mut air) = (0.0, false);
+        for tick in 1..ticks {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            let mut input = vec![tick as f64, 1.0];
+            input.extend([7.0, 0.0, at[0], at[1], at[2], 0.6, 1.95, if blocked { BLOCKED as f64 } else { 0.0 }, 1.0, goal[0], goal[1], goal[2]]);
+            let mut o = [0.0; AI_OUT];
+            assert_eq!(drive.tick(&input, &mut o), Some(AI_OUT));
+            if o[0] == ARRIVED || flat(at, goal) < 0.35 && (at[1] - goal[1]).abs() < 0.6 {
+                return (at, turns, true);
+            }
+            blocked = false;
+            if o[0] != FOLLOW {
+                continue;
+            }
+            let (dx, dz) = (o[1] - at[0], o[3] - at[2]);
+            let far = dx.hypot(dz);
+            let floor = steps.ground(at, 0.3);
+            if !air && (o[4] > 0.0 || o[2] - at[1] > 0.6 && far < 1.0) {
+                (rising, air) = (1.25, true);
+            }
+            if far > 1e-3 {
+                let way = [dx / far, dz / far];
+                if let Some(l) = last {
+                    if l[0] * way[0] + l[1] * way[1] < -0.5 {
+                        turns += 1;
+                    }
+                }
+                last = Some(way);
+                let next = [at[0] + way[0] * far.min(0.2), at[1], at[2] + way[1] * far.min(0.2)];
+                let h = steps.ground(next, 0.3);
+                let reach = if air { floor + rising } else { at[1] + 0.6 };
+                if h <= reach + 1e-9 {
+                    at = [next[0], h.max(if air { at[1] } else { h }), next[2]];
+                } else {
+                    blocked = true;
+                }
+            }
+            let h = steps.ground(at, 0.3);
+            at[1] = if air { h.max(floor) } else { h };
+            air = false;
+        }
+        (at, turns, false)
+    }
+
+    fn stairs_east(from: i32, count: i32) -> Steps {
+        // A flight three wide, up towards east: the n-th at height n, with full blocks ([9, 9]) under each higher one.
+        let mut all = Vec::new();
+        for n in 0..count {
+            for z in -1..=1 {
+                all.push(([from + n, n, z], [1, 0]));
+                for y in 0..n {
+                    all.push(([from + n, y, z], [9, 9]));
+                }
+            }
+        }
+        // And a landing two long at the top.
+        for x in from + count..from + count + 2 {
+            for z in -1..=1 {
+                for y in 0..count {
+                    all.push(([x, y, z], [9, 9]));
+                }
+            }
+        }
+        Steps(all)
+    }
+
+    #[test]
+    fn walks_up_and_down_a_flight_without_turning_about() {
+        let steps = stairs_east(3, 4);
+        // From the front, then from the side, then down again from the top.
+        for (start, goal) in [([0.5, 0.0, 0.5], [7.5, 4.0, 0.5]), ([4.5, 0.0, -4.5], [6.5, 4.0, 0.5]), ([6.5, 4.0, 0.5], [0.5, 0.0, 0.5])] {
+            let (end, turns, arrived) = walk(&steps, start, goal, 400);
+            assert!(arrived && turns <= 1, "from {start:?} to {goal:?}: at {end:?}, turned back {turns} times");
+        }
+    }
+
+    #[test]
+    fn a_walker_standing_on_the_low_half_of_a_step_finds_its_way_on() {
+        let steps = stairs_east(3, 4);
+        let (end, turns, arrived) = walk(&steps, [4.2, 1.5, 0.5], [7.5, 4.0, 0.5], 300);
+        assert!(arrived && turns <= 1, "at {end:?}, turned back {turns} times");
+    }
+
+    /// A flight one wide up towards +z between two walls, with a landing at the top: the way in is from the front only.
+    fn walled_north(x: i32, from: i32, count: i32) -> Steps {
+        let mut all = Vec::new();
+        for n in 0..count {
+            all.push(([x, n, from + n], [0, 1]));
+            for y in 0..n {
+                all.push(([x, y, from + n], [9, 9]));
+            }
+        }
+        for z in from + count..from + count + 2 {
+            for y in 0..count {
+                all.push(([x, y, z], [9, 9]));
+            }
+        }
+        for z in from..from + count + 2 {
+            for y in 0..count + 3 {
+                all.push(([x - 1, y, z], [9, 9]));
+                all.push(([x + 1, y, z], [9, 9]));
+            }
+        }
+        Steps(all)
+    }
+
+    #[test]
+    fn goes_round_to_the_foot_of_a_walled_flight_and_up_it() {
+        let steps = walled_north(6, 2, 4);
+        for start in [[0.5, 0.0, 0.5], [0.5, 0.0, 9.5], [12.5, 0.0, 4.5]] {
+            let (end, turns, arrived) = walk(&steps, start, [6.5, 4.0, 7.5], 600);
+            assert!(arrived && turns <= 2, "from {start:?}: at {end:?}, turned back {turns} times");
+        }
+        // And down it again, to someone at its foot.
+        let (end, turns, arrived) = walk(&steps, [6.5, 4.0, 7.5], [6.5, 0.0, 0.5], 600);
+        assert!(arrived && turns <= 1, "down: at {end:?}, turned back {turns} times");
+    }
+
+    #[test]
+    fn climbs_a_ladder_on_a_wall_and_steps_off_at_the_top() {
+        let mut drive = Drive { world: ground(), ..Drive::default() };
+        for y in 0..4 {
+            for z in -16..16 {
+                drive.changed(0, [5, y, z], SOLID << 4 | 8);
+            }
+            drive.changed(0, [4, y, 0], CLIMB << 4);
+        }
+        let goal = [5.5, 4.0, 0.5];
+        let mut at = [1.5, 0.0, 0.5];
+        for tick in 1..300 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            let mut input = vec![tick as f64, 1.0];
+            input.extend([7.0, 0.0, at[0], at[1], at[2], 0.6, 1.95, 0.0, 1.0, goal[0], goal[1], goal[2]]);
+            let mut o = [0.0; AI_OUT];
+            assert_eq!(drive.tick(&input, &mut o), Some(AI_OUT));
+            if flat(at, goal) < 0.4 && (at[1] - goal[1]).abs() < 0.1 {
+                return;
+            }
+            if o[0] != FOLLOW {
+                continue;
+            }
+            let on = (4.0..5.0).contains(&at[0]) && at[1] < 4.0 && (0.0..1.0).contains(&at[2]);
+            let (dx, dz) = (o[1] - at[0], o[3] - at[2]);
+            let far = dx.hypot(dz);
+            let mut next = at;
+            if far > 1e-3 {
+                next[0] += dx / far * far.min(0.2);
+                next[2] += dz / far * far.min(0.2);
+            }
+            // The wall stops it below its top; on the rungs, pushing into it or jumping takes it up.
+            let into = next[0] + 0.3 > 5.0 && at[1] < 4.0;
+            if into {
+                next[0] = at[0];
+            }
+            if on && (into || o[4] > 0.0) {
+                next[1] = (at[1] + 0.2).min(4.0);
+            }
+            if next[0] + 0.3 > 5.0 && next[1] >= 4.0 {
+                next[1] = 4.0;
+            }
+            at = next;
+        }
+        panic!("never got up, at {at:?}");
     }
 
     #[test]

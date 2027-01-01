@@ -97,7 +97,9 @@ import net.minecraft.world.phys.Vec3;
 public final class RustAi {
     /** Must match native/mind/src/drive.rs and nav.rs. */
     private static final int HEAD = 2, IN = 12, OUT = 6;
-    private static final int WET = 1, BLOCKED = 2, BREAKS = 4, SWIMS = 8, CLIMBS = 16, DRY = 32, FLIES = 64, DIVES = 128, LAVAWALKS = 256, WATERONLY = 512;
+    private static final int WET = 1, BLOCKED = 2, BREAKS = 4, SWIMS = 8, CLIMBS = 16, DRY = 32, FLIES = 64, DIVES = 128, LAVAWALKS = 256, WATERONLY = 512, BASHES = 1024;
+    /** Must match native/mind/src/pursue.rs and guard.rs. */
+    private static final int PURSUER = 10, PURSUE_OUT = 5, GUARD_HEAD = 5, GUARD_FOE = 6, GUARD_CRY = 4, GUARD_OUT = 6, MOST_FOES = 32, MOST_CRIES = 16;
     /** Must match native/mind/src/tactics.rs. */
     private static final int TAC_IN = 23, TAC_OUT = 11;
     private static final int FOE = 1, SEES = 2, BOW = 4, FRIEND = 8, BURNS = 16, THREAT = 32, SWELLING = 64, GROUND = 128, HURT_ARM = 256, LOADED = 512, CROWDED = 1024, ENGAGED = 2048;
@@ -119,7 +121,18 @@ public final class RustAi {
         /** Where the mind, a horde or a whim sends it while it has nobody to chase. */
         Vec3 order, lastGoal;
         long orderUntil, seen, attacks;
-        int state = IDLE, hurtStamp, breaking, stomping;
+        int state = IDLE, hurtStamp, stomping;
+        /** How much of the door in its way it has beaten down (1 is through), and how much each tick of blows does. */
+        double doorWork, doorRate;
+        /** A zombie after someone it can't see (see pursue.rs): when it last saw, heard or smelled them, where it saw them
+         * last, where they were at the last think, which doors it breaks, and how near other prey must be to take their place. */
+        long sensed;
+        Vec3 last, heardAt;
+        boolean pursuing;
+        int bashes;
+        float switchWithin = Float.MAX_VALUE;
+        /** A golem running to a fight or a cry, not strolling. */
+        boolean rushing;
         /** A warden's or breeze's walk, when it ends, and until when it stands about. */
         net.minecraft.world.entity.ai.memory.WalkTarget walk;
         long walkEnds, rests;
@@ -180,6 +193,10 @@ public final class RustAi {
     private static final Map<net.minecraft.resources.ResourceKey<Level>, Integer> LEVELS = new HashMap<>();
     private static final Map<BlockState, Byte> CLASSES = new IdentityHashMap<>();
     private static final ByteBuffer BLOCKS = Engine.buffer(1024), POINTS = Engine.buffer(2 * 384);
+    private static final ByteBuffer PURSUE_IN = Engine.buffer(PURSUER), PURSUE_ANSWER = Engine.buffer(PURSUE_OUT);
+    private static final ByteBuffer GUARD_IN = Engine.buffer(GUARD_HEAD + MOST_FOES * GUARD_FOE + MOST_CRIES * GUARD_CRY), GUARD_ANSWER = Engine.buffer(GUARD_OUT);
+    /** How many are at each shut door this tick: together they beat it down faster. */
+    private static final Map<BlockPos, Integer> KNOCKING = new HashMap<>();
     private static ByteBuffer in = Engine.buffer(2 * 64 * IN), out = Engine.buffer(2 * 64 * OUT);
     private static ByteBuffer tacIn = Engine.buffer(2 * 64 * TAC_IN), tacOut = Engine.buffer(2 * 64 * TAC_OUT);
     /** What the last tick took, and every mob at full detail wherever the players are, for the tests. */
@@ -559,6 +576,10 @@ public final class RustAi {
     private static void walk(MinecraftServer server) {
         long now = server.overworld().getGameTime();
         int tired = Cost.MIND.level;
+        KNOCKING.clear();
+        BRAINS.forEach((z, brain) -> {
+            if (brain.state == AT_DOOR && brain.door != null) KNOCKING.merge(brain.door, 1, Integer::sum);
+        });
         List<Due> due = new ArrayList<>();
         List<Mob> swimmers = new ArrayList<>(), pets = new ArrayList<>();
         int[] budget = {SENT_PER_TICK};
@@ -630,9 +651,11 @@ public final class RustAi {
             var level = (ServerLevel) z.level();
             boolean breaks = z instanceof Zombie zombie && zombie.canBreakDoors() && level.getDifficulty() == Difficulty.HARD && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
                     // Piglins open them; see act().
-                    || z instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+                    || z instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin
+                    // After someone behind a door, as pursue.rs says.
+                    || z instanceof Zombie && d.brain.bashes > 0;
             f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
-                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z instanceof SnowGolem || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast || z instanceof net.minecraft.world.entity.animal.allay.Allay || z instanceof net.minecraft.world.entity.animal.Parrot || z instanceof net.minecraft.world.entity.animal.Bee || z instanceof net.minecraft.world.entity.boss.wither.WitherBoss ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned || z instanceof net.minecraft.world.entity.animal.Turtle || z instanceof net.minecraft.world.entity.animal.frog.Frog ? DIVES : 0) | (z instanceof net.minecraft.world.entity.monster.Strider ? LAVAWALKS : 0) | (d.brain.sea != null ? DIVES | WATERONLY | SWIMS : 0) | (z instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ? DIVES : 0) | (d.brain.paths || d.brain.land != null || z instanceof PolarBear || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0))
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z instanceof SnowGolem || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast || z instanceof net.minecraft.world.entity.animal.allay.Allay || z instanceof net.minecraft.world.entity.animal.Parrot || z instanceof net.minecraft.world.entity.animal.Bee || z instanceof net.minecraft.world.entity.boss.wither.WitherBoss ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned || z instanceof net.minecraft.world.entity.animal.Turtle || z instanceof net.minecraft.world.entity.animal.frog.Frog ? DIVES : 0) | (z instanceof net.minecraft.world.entity.monster.Strider ? LAVAWALKS : 0) | (d.brain.sea != null ? DIVES | WATERONLY | SWIMS : 0) | (z instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ? DIVES : 0) | (d.brain.paths || d.brain.land != null || z instanceof PolarBear || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0) | (z instanceof Zombie && d.brain.bashes >= 2 ? BASHES : 0))
                     .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
         }
         int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
@@ -790,13 +813,19 @@ public final class RustAi {
         var family = family(z.getType());
         // A phantom seeks its prey far below, whatever its attribute says.
         double range = family == Family.PHANTOM ? Math.max(64, z.getAttributeValue(Attributes.FOLLOW_RANGE)) : z.getAttributeValue(Attributes.FOLLOW_RANGE);
+        // A golem goes farther for whoever hurts its villagers; see guard.rs.
+        if (family == Family.GOLEM) range = Math.max(32, range);
         if (target != null && (!target.isAlive() || !z.canAttack(target) || target.level() != level || z.distanceToSqr(target) > range * range)) {
             z.setTarget(target = null);
         }
         // Set from outside (an owner, a command) while out of sight: as long to find it as if just lost.
         if (target != brain.watched) {
             brain.watched = target;
-            brain.seen = now;
+            brain.seen = brain.sensed = now;
+            brain.last = brain.heardAt = target == null ? null : target.position();
+            brain.pursuing = false;
+            brain.bashes = 0;
+            brain.switchWithin = Float.MAX_VALUE;
         }
         if (z instanceof net.minecraft.world.entity.NeutralMob) {
             // Under universal anger, one blow of a player angers it and its kind at all of them: the game's own goal.
@@ -822,6 +851,11 @@ public final class RustAi {
                             || family == Family.SHULKER && family(other.getType()) == Family.SHULKER) && other != z && other.level() == level && other.getTarget() == null && other.distanceToSqr(z) < range * range) other.setTarget(by);
                 }
             }
+        }
+        // A golem looks about for who threatens its village, and hears its villagers cry out.
+        if (z instanceof IronGolem golem && (now + z.getId()) % 5 == 0) {
+            guard(level, golem, brain, now);
+            target = z.getTarget();
         }
         // As the game's own, a spider in daylight loses interest.
         boolean bright = family == Family.SPIDER && z.getLightLevelDependentMagicValue() >= 0.5f;
@@ -850,7 +884,25 @@ public final class RustAi {
         }
         // These fly and hop on their own; a way is only looked for towards prey.
         if (target != null) {
-            if (z.getSensing().hasLineOfSight(target)) brain.seen = now;
+            boolean sees = z.getSensing().hasLineOfSight(target);
+            if (sees) {
+                brain.seen = now;
+                brain.last = target.position();
+            }
+            if (family == Family.ZOMBIE) {
+                // Behind a shut door they are not forgotten: see pursue.rs.
+                if (!pursue(level, z, brain, target, now)) {
+                    order(brain, brain.last != null ? brain.last : target.position(), now + 200);
+                    z.setTarget(null);
+                    brain.pursuing = false;
+                    brain.bashes = 0;
+                    return brain.order;
+                }
+                brain.order = null;
+                // Unseen and unheard, it goes to where it saw them last; a sound or a scent leads it on to them.
+                return sees || brain.sensed == now || brain.last == null ? target.position() : brain.last;
+            }
+            if (sees) brain.seen = now;
             else if (now - brain.seen > (family == Family.EVOKER ? 3 * FORGETS : FORGETS)) {
                 order(brain, target.position(), now + 200);
                 z.setTarget(null);
@@ -882,6 +934,7 @@ public final class RustAi {
         if (brain.order == null && z.getRandom().nextInt(120) == 0 && !z.isInWater() && z instanceof net.minecraft.world.entity.PathfinderMob walker && family != Family.VEX) {
             var to = z instanceof IronGolem golem ? patrol(level, golem) : LandRandomPos.getPos(walker, 10, 7);
             if (to != null) order(brain, to, now + 200);
+            brain.rushing = false;
         }
         return brain.order;
     }
@@ -931,28 +984,12 @@ public final class RustAi {
         return LandRandomPos.getPos(golem, 10, 7);
     }
 
-    /** Whom a golem goes for unasked: who a village of its holds against, who it is angry at, and monsters. */
-    private static LivingEntity guarded(ServerLevel level, IronGolem golem, double range) {
-        if (!golem.isPlayerCreated()) {
-            var box = golem.getBoundingBox().inflate(10, 8, 10);
-            for (var villager : level.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, box)) {
-                for (var player : level.getEntitiesOfClass(Player.class, box)) {
-                    if (villager.getPlayerReputation(player) <= -100 && golem.canAttack(player)) return player;
-                }
-            }
-        }
-        var sight = TargetingConditions.forCombat().range(range).ignoreLineOfSight();
-        LivingEntity angry = level.getNearestPlayer(TargetingConditions.forCombat().range(range).selector(golem::isAngryAt), golem, golem.getX(), golem.getEyeY(), golem.getZ());
-        if (angry != null && golem.canAttackType(EntityType.PLAYER)) return angry;
-        return level.getNearestEntity(level.getEntitiesOfClass(Mob.class, golem.getBoundingBox().inflate(range, 4, range),
-                e -> e instanceof Enemy && !(e instanceof Creeper)), sight, golem, golem.getX(), golem.getEyeY(), golem.getZ());
-    }
-
     /** As the game's own: a player in sight first, then villagers, golems and hatchlings. */
     private static LivingEntity look(ServerLevel level, Mob z, double range, boolean any) {
         var sight = TargetingConditions.forCombat().range(range);
         var family = family(z.getType());
-        if (z instanceof IronGolem golem) return any ? guarded(level, golem, range) : null;
+        // Its targets are guard()'s.
+        if (z instanceof IronGolem) return null;
         if (z instanceof ZombifiedPiglin angry) return any ? level.getNearestPlayer(sight.selector(angry::isAngryAt), z, z.getX(), z.getEyeY(), z.getZ()) : null;
         if (z instanceof SnowGolem) {
             return any ? level.getNearestEntity(level.getEntitiesOfClass(Mob.class, z.getBoundingBox().inflate(range, 4, range), e -> e instanceof Enemy), sight, z, z.getX(), z.getEyeY(), z.getZ()) : null;
@@ -1022,7 +1059,7 @@ public final class RustAi {
         if (brain.state != AT_DOOR && brain.door != null) {
             level.destroyBlockProgress(z.getId(), brain.door, -1);
             brain.door = null;
-            brain.breaking = 0;
+            brain.doorWork = 0;
         }
         // A rope or a hand may be leading it by the game's own navigation.
         if (restrained(z)) {
@@ -1081,7 +1118,7 @@ public final class RustAi {
             // The game climbs whatever is bumped into; only a way that goes up is meant to be climbed.
             if (z instanceof Spider spider && !brain.climb) spider.setClimbing(false);
             double dx = brain.aim.x - z.getX(), dz = brain.aim.z - z.getZ();
-            if (dx * dx + dz * dz > 1e-5) z.getMoveControl().setWantedPosition(brain.aim.x, brain.aim.y, brain.aim.z, brain.speed * (target == null && (z instanceof AbstractIllager || z instanceof IronGolem) ? 0.6 : 1));
+            if (dx * dx + dz * dz > 1e-5) z.getMoveControl().setWantedPosition(brain.aim.x, brain.aim.y, brain.aim.z, brain.speed * (target == null && !brain.rushing && (z instanceof AbstractIllager || z instanceof IronGolem) ? 0.6 : 1));
             if (brain.jump) z.getJumpControl().jump();
         } else if (brain.state == AT_DOOR) {
             var door = BlockPos.containing(brain.aim);
@@ -1260,23 +1297,143 @@ public final class RustAi {
         return true;
     }
 
-    /** The game's rule for breaking doors: on hard, wooden ones, twelve seconds of banging. */
+    /**
+     * Banging at a shut door until it gives way. How fast is pursue.rs's: twelve seconds for one zombie at a wooden door
+     * on hard, longer on easier ones and far longer for iron, faster with others at it. One not after anybody keeps the
+     * game's rule: wooden doors, twelve seconds.
+     */
     private static void knock(ServerLevel level, Mob z, Brain brain, BlockPos at) {
         var door = level.getBlockState(at);
         if (!(door.getBlock() instanceof DoorBlock) || door.getValue(DoorBlock.OPEN)) return;
+        boolean iron = !door.is(BlockTags.WOODEN_DOORS);
+        if (!at.equals(brain.door)) brain.doorWork = 0;
         brain.door = at;
         z.getLookControl().setLookAt(Vec3.atCenterOf(at));
         if (z.getRandom().nextInt(20) == 0) {
-            level.levelEvent(1019, at, 0);
+            level.levelEvent(iron ? 1020 : 1019, at, 0);
             z.swing(InteractionHand.MAIN_HAND);
         }
-        level.destroyBlockProgress(z.getId(), at, ++brain.breaking * 10 / BREAKING);
-        if (brain.breaking >= BREAKING && net.neoforged.neoforge.common.CommonHooks.canEntityDestroy(level, at, z)) {
+        double rate = brain.doorRate > 0 ? brain.doorRate : iron ? 0 : 1.0 / BREAKING;
+        brain.doorWork += rate;
+        level.destroyBlockProgress(z.getId(), at, Math.min(9, (int) (brain.doorWork * 10)));
+        if (brain.doorWork >= 1 && net.neoforged.neoforge.common.CommonHooks.canEntityDestroy(level, at, z)) {
             level.removeBlock(at, false);
             level.levelEvent(1021, at, 0);
             level.levelEvent(2001, at, Block.getId(door));
-            brain.breaking = 0;
+            brain.doorWork = 0;
         }
+    }
+
+    /** Whether a zombie keeps after someone it may not see; false when it gives up. See pursue.rs. */
+    private static boolean pursue(ServerLevel level, Mob z, Brain brain, LivingEntity target, long now) {
+        float bleeds = 0;
+        for (var e : Injuries.of(target).entrySet()) if (e.getKey().endsWith(".bleed")) bleeds += e.getValue();
+        double moved = brain.heardAt == null ? 0 : target.position().distanceTo(brain.heardAt);
+        brain.heardAt = target.position();
+        float loud = target.isSprinting() || target.swinging ? 1 : moved > 0.05 ? Undead.loudness(target) : 0;
+        int lying = target.isSleeping() ? 3 : Prone.flat(target) ? 2 : target.isShiftKeyDown() ? 1 : 0;
+        int door = 0;
+        if (brain.door != null) {
+            var state = level.getBlockState(brain.door);
+            door = !(state.getBlock() instanceof DoorBlock) ? 0 : state.is(BlockTags.WOODEN_DOORS) ? 1 : 2;
+        }
+        int others = brain.door == null ? 0 : Math.max(0, KNOCKING.getOrDefault(brain.door, 1) - 1);
+        boolean griefs = net.neoforged.neoforge.event.EventHooks.canEntityGrief(level, z);
+        var f = PURSUE_IN.asFloatBuffer();
+        f.put(now - brain.seen).put(now - brain.sensed).put(z.distanceTo(target)).put(loud).put(Math.min(1, bleeds)).put(lying)
+                .put(door).put(others).put(level.getDifficulty().getId()).put(griefs ? 1 : 0);
+        int written = NativeEngine.mindPursue(PURSUE_IN, PURSUER, PURSUE_ANSWER, PURSUE_OUT);
+        if (written != PURSUE_OUT) {
+            Engine.Part.MIND.failed(written);
+            // Resting: it keeps to what it was at for as long as before.
+            return now - brain.seen <= FORGETS;
+        }
+        var o = PURSUE_ANSWER.asFloatBuffer();
+        boolean keep = o.get(0) > 0;
+        if (o.get(1) > 0) brain.sensed = now;
+        brain.bashes = keep ? (int) o.get(2) : 0;
+        brain.doorRate = o.get(3);
+        brain.switchWithin = o.get(4);
+        brain.pursuing = keep;
+        return keep;
+    }
+
+    /** Whether a zombie after someone else may turn to this one: only someone close while it can't see its prey. */
+    static boolean mayTurnTo(Mob z, LivingEntity other) {
+        var brain = BRAINS.get(z);
+        var now = z.getTarget();
+        return brain == null || now == null || now == other || !brain.pursuing || z.distanceTo(other) <= brain.switchWithin;
+    }
+
+    /** Whom a golem goes for, and where it runs when a villager is hurt: see guard.rs. */
+    private static void guard(ServerLevel level, IronGolem golem, Brain brain, long now) {
+        var box = golem.getBoundingBox().inflate(32, 8, 32);
+        List<LivingEntity> foes = new ArrayList<>();
+        List<Boolean> afterVillagers = new ArrayList<>(), villains = new ArrayList<>();
+        var current = golem.getTarget();
+        // Villagers hurt lately: their cries, and who hurt them.
+        List<float[]> cries = new ArrayList<>();
+        Set<LivingEntity> attackers = new HashSet<>();
+        for (var villager : level.getEntitiesOfClass(AbstractVillager.class, golem.getBoundingBox().inflate(48, 12, 48), v -> v.isAlive() && v.getLastHurtByMob() != null)) {
+            int ago = villager.tickCount - villager.getLastHurtByMobTimestamp();
+            if (ago < 0 || ago >= 200 || cries.size() >= MOST_CRIES) continue;
+            cries.add(new float[] {(float) villager.getX(), (float) villager.getY(), (float) villager.getZ(), ago});
+            var by = villager.getLastHurtByMob();
+            if (!(by instanceof Player) && by != golem && by.isAlive() && golem.canAttack(by)) attackers.add(by);
+        }
+        for (var mob : level.getEntitiesOfClass(Mob.class, box, e -> e.isAlive() && (e instanceof Enemy && !(e instanceof Creeper) || attackers.contains(e)) && golem.canAttack(e))) {
+            if (foes.size() >= MOST_FOES) break;
+            foes.add(mob);
+            afterVillagers.add(attackers.contains(mob) || mob.getTarget() instanceof AbstractVillager || mob.getTarget() instanceof IronGolem);
+            villains.add(false);
+        }
+        // Who the village holds against, and who angered it: players it may fight.
+        if (golem.canAttackType(EntityType.PLAYER)) {
+            for (var player : level.getEntitiesOfClass(Player.class, box, p -> p.isAlive() && golem.canAttack(p))) {
+                boolean villain = golem.isAngryAt(player);
+                if (!villain && !golem.isPlayerCreated()) {
+                    for (var villager : level.getEntitiesOfClass(net.minecraft.world.entity.npc.Villager.class, golem.getBoundingBox().inflate(10, 8, 10))) {
+                        if (villager.getPlayerReputation(player) <= -100) villain = true;
+                    }
+                }
+                if (!villain && player != current || foes.size() >= MOST_FOES) continue;
+                foes.add(player);
+                afterVillagers.add(false);
+                villains.add(villain);
+            }
+        }
+        if (current != null && current.isAlive() && !foes.contains(current) && foes.size() < MOST_FOES) {
+            foes.add(current);
+            afterVillagers.add(false);
+            villains.add(false);
+        }
+        var f = GUARD_IN.asFloatBuffer();
+        f.put((float) golem.getX()).put((float) golem.getY()).put((float) golem.getZ()).put(foes.size()).put(cries.size());
+        for (int i = 0; i < foes.size(); i++) {
+            var foe = foes.get(i);
+            f.put((float) foe.getX()).put((float) foe.getY()).put((float) foe.getZ()).put(afterVillagers.get(i) ? 1 : 0).put(villains.get(i) ? 1 : 0).put(foe == current ? 1 : 0);
+        }
+        for (var cry : cries) f.put(cry);
+        int used = GUARD_HEAD + foes.size() * GUARD_FOE + cries.size() * GUARD_CRY;
+        int written = NativeEngine.mindGuard(GUARD_IN, used, GUARD_ANSWER, GUARD_OUT);
+        if (written != GUARD_OUT) {
+            Engine.Part.MIND.failed(written);
+            return;
+        }
+        var o = GUARD_ANSWER.asFloatBuffer();
+        int pick = (int) o.get(0);
+        if (pick >= 0 && pick < foes.size()) {
+            var foe = foes.get(pick);
+            if (foe != current) {
+                golem.setTarget(foe);
+                brain.watched = foe;
+                brain.seen = brain.sensed = now;
+            }
+            brain.rushing = true;
+        } else if (o.get(1) > 0) {
+            order(brain, new Vec3(o.get(2), o.get(3), o.get(4)), now + 100);
+            brain.rushing = true;
+        } else if (current == null) brain.rushing = false;
     }
 
     private static void stomp(ServerLevel level, Mob z, Brain brain) {

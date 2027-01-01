@@ -261,7 +261,7 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
     let (own_bed, bed, seat) = (point(6), point(7), point(8));
     let (strength, steps, was, since, targets) = (row[36], row[37], ALL.get(row[38] as usize).copied().unwrap_or(Doing::Nothing), row[39], row[40] as u32);
     let wide = wide(width);
-    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: true, breaks: false, wide, climbs: false, dry: false, flies: kind == PARROT, dives: false, water: false, lava: false };
+    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: true, breaks: false, bashes: false, wide, climbs: false, dry: false, flies: kind == PARROT, dives: false, water: false, lava: false };
     let ground = Ground::new(&drive.world, walker);
     let mut seed = now.wrapping_mul(0x1_0000_0001).wrapping_add(id as u64);
     let seed = &mut seed;
@@ -708,7 +708,7 @@ mod tests {
                 world.set(0, [x, -1, z], GRASS);
             }
         }
-        let walker = Walker { level: 0, height: 0.85, safe_fall: 3, swims: true, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, water: false, lava: false };
+        let walker = Walker { level: 0, height: 0.85, safe_fall: 3, swims: true, breaks: false, bashes: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, water: false, lava: false };
         let ground = Ground::new(&world, walker);
         let mut seed = 1;
         for _ in 0..50 {

@@ -94,7 +94,7 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
     let (from, to) = ([row[9], row[10], row[11]], [row[12], row[13], row[14]]);
     let (steps, was) = (row[15], row[16]);
     let wide = wide(width);
-    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: true, breaks: false, wide, climbs: false, dry: false, flies: false, dives: true, water: true, lava: false };
+    let walker = Walker { level: row[2] as i32, height, safe_fall: 3, swims: true, breaks: false, bashes: false, wide, climbs: false, dry: false, flies: false, dives: true, water: true, lava: false };
     let ground = Ground::new(&drive.world, walker);
     let mut seed = now.wrapping_mul(0x1_0000_0001).wrapping_add(id as u64);
     let seed = &mut seed;

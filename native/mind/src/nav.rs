@@ -120,6 +120,8 @@ pub struct Walker {
     pub safe_fall: i32,
     pub swims: bool,
     pub breaks: bool,
+    /// Also goes at a door only a key or redstone opens, as one that knows who is behind it.
+    pub bashes: bool,
     /// Blocks its body covers each way; a cell is then the low corner of that square.
     pub wide: i32,
     /// Goes up and down walls.
@@ -201,6 +203,7 @@ impl<'a> Ground<'a> {
         match kind(self.class(at)) {
             PASS | OPEN | CLIMB | WATER => true,
             DOOR => self.who.breaks,
+            LOCKED => self.who.bashes,
             _ => false,
         }
     }
@@ -395,6 +398,10 @@ impl<'a> Ground<'a> {
             if here == DOOR || kind(self.class(up(to.cell, 1))) == DOOR {
                 *cost += 80;
             }
+            // Iron takes so long to beat down that any other way round is better.
+            if here == LOCKED || kind(self.class(up(to.cell, 1))) == LOCKED {
+                *cost += 300;
+            }
             // Hanging on a wall is slower going than walking.
             if self.who.climbs && !matches!(kind(self.class(up(to.cell, -1))), SOLID | STAIR | TALL) {
                 *cost += 10;
@@ -489,7 +496,7 @@ pub(crate) mod tests {
     }
 
     fn walker() -> Walker {
-        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, lava: false, water: false }
+        Walker { level: 0, height: 1.95, safe_fall: 3, swims: false, breaks: false, bashes: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, lava: false, water: false }
     }
 
     fn line(world: &mut World, x: i32, y: i32, z: std::ops::RangeInclusive<i32>, class: u8) {
@@ -570,6 +577,15 @@ pub(crate) mod tests {
         let shut = go(&world, walker());
         assert!(!shut.reached && shut.way.last().is_some_and(|n| n.cell[0] == 3), "{:?}", shut.way);
         assert!(go(&world, Walker { breaks: true, ..walker() }).reached);
+        // Iron only gives way to who bashes, and only when there is no other way round.
+        line(&mut world, 4, 0, -16..=15, LOCKED << 4 | 8);
+        line(&mut world, 4, 1, -16..=15, LOCKED << 4 | 8);
+        assert!(!go(&world, Walker { breaks: true, ..walker() }).reached);
+        assert!(go(&world, Walker { breaks: true, bashes: true, ..walker() }).reached);
+        world.set(0, [4, 0, 3], 0);
+        world.set(0, [4, 1, 3], 0);
+        let round = go(&world, Walker { breaks: true, bashes: true, ..walker() });
+        assert!(round.reached && round.way.iter().all(|n| n.cell[0] != 4 || n.cell[2] == 3), "{:?}", round.way);
     }
 
     #[test]

@@ -607,7 +607,8 @@ public final class Undead {
         }
         if (hold != null) hold.victim = null;
         // Seen, or given away by noise or blood; otherwise it only walks to where it last was.
-        if (act == CHASE && (z.getSensing().hasLineOfSight(target) || target.isSprinting())) z.setTarget(target);
+        // One after somebody behind a door turns only to someone close; see pursue.rs.
+        if (act == CHASE && (z.getSensing().hasLineOfSight(target) || target.isSprinting()) && RustAi.mayTurnTo(z, target)) z.setTarget(target);
         else if (act != WANDER && z.getTarget() == null) Paths.walk(z, goal);
         if (act == EAT) eat(z, goal, dead);
     }
