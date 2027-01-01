@@ -44,7 +44,7 @@ Keenamnya sekarang dijalankan Rust dan **menyala sebagai bawaan**.
 Sapi, mooshroom, babi, domba, dan ayam dijalankan Rust. Waktu itu bawaannya vanilla karena tidak lebih ringan; sejak irisan 8 **menyala sebagai bawaan**.
 
 - **Sama seperti vanilla:** mengambang, panik (ke air kalau terbakar), kawin, tergoda makanan (babi juga wortel pancing; 5 detik tidak tergoda lagi sesudah makanan disimpan), anak mengikuti induk, domba makan rumput, jalan santai yang menghindari air, menoleh ke pemain dan ke sekitar. Bertelur, melayang, menunggang babi, petir pada mooshroom tetap milik entitinya (tidak diubah dan tidak dites khusus).
-- **Tempat:** keputusan di `RustAiFarm.java`, jalur dan langkah di Rust. Mengambang, makan rumput, dan menoleh memakai goal milik game sebagai "tangan". Hewan yang diam tidak dikirim ke Rust; yang jauh dari pemain memutuskan lebih jarang dengan peluang yang disesuaikan.
+- **Tempat (waktu itu; sejak irisan 15 keputusan di `land.rs`):** keputusan di `RustAiFarm.java`, jalur dan langkah di Rust. Mengambang, makan rumput, dan menoleh memakai goal milik game sebagai "tangan". Hewan yang diam tidak dikirim ke Rust; yang jauh dari pemain memutuskan lebih jarang dengan peluang yang disesuaikan.
 - **Tetap vanilla:** hewan yang diberi goal oleh mod lain (dari awal atau belakangan). Ayam yang ditunggangi (chicken jockey) waktu itu juga; sejak irisan 9 jalannya di Rust.
 - **Waktu tick:** angka terbaru ada di irisan 8.
 - **Perbaikan yang ketahuan lewat tes:** badan selebar 0,625 sampai 1 (sapi, domba, babi) tidak lagi nyangkut di gerbang pagar terbuka atau memotong sudut ke api; target yang dipasang dari luar saat tidak terlihat (pemilik vex, perintah) tidak lagi langsung dibuang; vex yang serangannya berhenti tanpa kena tidak lagi menggantung di atas lawan.
@@ -96,7 +96,7 @@ Di semua jenis, jalur dan langkah dihitung Rust. Memilih target dilakukan Java (
 | warden, breeze | Java untuk memilih lawan dan berjalan; pose dan serangan memakai behavior game |
 | piglin, kambing, unta, armadillo, sniffer, allay | **behavior game** semuanya (barter, mengagumi emas, marah, berburu, kabur, joget, menunggang, menyeruduk, menggali, mengambil barang). Hanya jalan (`MoveToTargetSink`) yang diganti Rust |
 | zombified piglin, golem salju, beruang kutub | Java; marah universal dan mengambang beruang memakai goal game |
-| sapi, mooshroom, babi, domba, ayam | Java (`RustAiFarm`); mengambang, makan rumput, menoleh memakai goal game |
+| sapi, mooshroom, babi, domba, ayam | sejak irisan 15 **Rust** (`land.rs`): lihat "Irisan 15" |
 | penyu, lebah, panda, katak, strider, chicken jockey | **goal dan behavior game semuanya**, termasuk memilih target. Hanya jalur dan langkah yang Rust |
 | serigala, kucing, ocelot, beo | sejak irisan 13 **Rust** (`land.rs`): lihat "Irisan 13" untuk yang tetap di game dan sebabnya |
 | rubah, kelinci, kuda, keledai, bagal, kuda tengkorak, kuda zombie, llama, trader llama | sejak irisan 14 **Rust** (`land.rs`): lihat "Irisan 14" |
@@ -289,7 +289,7 @@ Rubah, juga bagian dari kelompok ini, **belum**: masih goal game, hanya jalannya
 
 ## Irisan 14: rubah, kelinci, kuda, llama diputuskan di Rust
 
-Hewan ternak, beruang kutub, golem salju, dan zombified piglin **belum** dipindah: keputusannya masih di Java mod (`RustAiFarm`, `RustAi`).
+Hewan ternak (dipindah di irisan 15), beruang kutub, golem salju, dan zombified piglin **belum** dipindah waktu itu: keputusannya masih di Java mod.
 
 **Siapa yang memutuskan** (`land.rs` dan `RustAiLand.java`, cara yang sama dengan irisan 13):
 
@@ -304,6 +304,25 @@ Hewan ternak, beruang kutub, golem salju, dan zombified piglin **belum** dipinda
 **Tes, Rust dan vanilla, baru:** llama meludah balik, llama ikut karavan, rubah memetik beri. Tes lama untuk jenis ini lulus. Rust saja: rubah mengintai, menerkam, dan menggigit ayam dengan pemain di belakangnya. Tes unit Rust: rubah mengintai, menerkam (lengkungnya jatuh di mangsa), dan tidur; llama.
 
 **Belum dites di game:** rubah tidur (dunia tes selalu malam), berteduh, membela yang dipercaya, anak rubah, terkaman sampai tersungkur di salju, kelinci pembunuh, llama pedagang membela, llama dan serigala, panik kuda, anak kuda ikut induk, pindah AI di tengah aksi, luka dan ragdoll khusus. Waktu tick tidak diukur.
+
+## Irisan 15: sapi, mooshroom, babi, domba, ayam diputuskan di Rust
+
+Beruang kutub, golem salju, dan zombified piglin **belum** dipindah. `RustAiFarm.java` dihapus.
+
+**Siapa yang memutuskan** (`land.rs` dan `RustAiLand.java`, cara yang sama dengan irisan 13):
+
+- **Rust:** panik (ke air kalau terbakar), kawin, tergoda makanan (babi juga wortel pancing), anak ikut induk, domba makan rumput (peluang seperti game: anak domba dua puluh kali lebih sering), dan jalan santai, dengan peringkat dan kecepatan goal vanilla.
+- **Goal game sebagai tangan:** semua goal dicabut; mengambang, menoleh ke pemain, dan melihat sekitar dijalankan Java tiap tick, tidak selagi hewan tergoda, kawin, atau makan.
+- `EatBlockGoal` disimpan sebagai tangan (rumput hilang, wol tumbuh, animasi kepala); Rust yang memutuskan kapan.
+- Hewan yang dikirim atau kabur karena luka hanya bisa dipotong oleh panik (diputuskan di `land.rs`).
+- Jalan santai memilih rumput dari sepuluh tempat, seperti vanilla; blok rumput ditandai di dunia yang dikenal Rust.
+- Hewan yang diberi goal mod lain tetap vanilla.
+
+**Beda dari vanilla:** jalan santai tidak menimbang terang tempat, hanya rumput.
+
+**Tes:** tes ternak lama dipakai lagi tanpa dilonggarkan. Tes unit Rust untuk ternak.
+
+**Waktu tick** (kawanan ternak 100 / 300 / 500, rata-rata tiga jalan, satu server tes): `RustAi.tick` sebelumnya 1,1 / 2,4 / 2,1 ms, sekarang 1,2 / 2,5 / 2,4 ms; tick seluruhnya 8,4 / 9,8 / 10,8 ms menjadi 8,1 / 9,8 / 10,7 ms. Sekitar ternak kini diperiksa tiap 2 detik saja.
 
 ## Pembagian kerja
 

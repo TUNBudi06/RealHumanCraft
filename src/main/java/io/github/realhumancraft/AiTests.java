@@ -1671,9 +1671,9 @@ public final class AiTests {
         return beast;
     }
 
-    private static RustAiFarm.Doing doing(Mob z) {
+    private static int doing(Mob z) {
         var brain = RustAi.BRAINS.get(z);
-        return brain == null ? null : brain.farm.doing;
+        return brain == null ? -1 : brain.land.doing();
     }
 
     @GameTest(template = "empty", batch = "anidlecowstrollsandlooks", timeoutTicks = 3200)
@@ -1723,7 +1723,7 @@ public final class AiTests {
             }
             // A moment later the food is out again: it is not to be had at once.
             if (at[0] > 0 && tick == at[0] + 20) player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
-            if (at[0] > 0 && tick > at[0] + 20 && doing(cow) == RustAiFarm.Doing.TEMPT) at[1] = tick;
+            if (at[0] > 0 && tick > at[0] + 20 && doing(cow) == RustAiLand.TEMPT) at[1] = tick;
             if (at[1] > 0) gone(arena, player);
             return at[1] > 0;
         }, () -> {
@@ -1761,7 +1761,7 @@ public final class AiTests {
                 return false;
             }
             var baby = young[0];
-            followed[0] |= doing(baby) == RustAiFarm.Doing.FOLLOW;
+            followed[0] |= doing(baby) == RustAiLand.PARENT;
             return followed[0] && Math.min(baby.distanceTo(one), baby.distanceTo(two)) < 3.5;
         }, () -> "young " + young[0] + " followed " + followed[0] + (young[0] == null ? "" : ServerTests.where(young[0])) + " love " + one.isInLove() + two.isInLove());
     }
@@ -1776,7 +1776,7 @@ public final class AiTests {
         boolean[] ate = {false};
         arena.until(test, 2000, tick -> {
             onlyRust(test, sheep);
-            ate[0] |= doing(sheep) == RustAiFarm.Doing.EAT;
+            ate[0] |= doing(sheep) == RustAiLand.EAT;
             return ate[0] && !sheep.isSheared() && BlockPos.betweenClosedStream(arena.from.offset(-1, -1, -3), arena.from.offset(11, -1, 3))
                     .anyMatch(at -> arena.level.getBlockState(at).is(Blocks.DIRT));
         }, () -> "ate " + ate[0] + ", sheared " + sheep.isSheared() + ServerTests.where(sheep));
@@ -1790,7 +1790,7 @@ public final class AiTests {
         boolean[] ran = {false};
         arena.until(test, 400, tick -> {
             if (tick % 100 == 3) hen.hurt(arena.level.damageSources().magic(), 0.5f);
-            ran[0] |= doing(hen) == RustAiFarm.Doing.PANIC;
+            ran[0] |= doing(hen) == RustAiLand.PANIC;
             return ran[0] && hen.position().distanceTo(start) > 1.5;
         }, () -> "panicked " + ran[0] + " " + doing(hen) + ServerTests.where(hen));
     }

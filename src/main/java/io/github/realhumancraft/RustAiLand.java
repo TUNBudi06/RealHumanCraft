@@ -19,7 +19,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.EatBlockGoal;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.ai.goal.target.ResetUniversalAngerTargetGoal;
@@ -27,9 +30,11 @@ import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Fox;
 import net.minecraft.world.entity.animal.Ocelot;
 import net.minecraft.world.entity.animal.Parrot;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Rabbit;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.Turtle;
@@ -53,7 +58,7 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Wolves, cats, ocelots, parrots, foxes, rabbits, horses and llamas: what they do and whom they go for is decided in Rust (land.rs), from what is
+ * Wolves, cats, ocelots, parrots, foxes, rabbits, horses, llamas and farm animals: what they do and whom they go for is decided in Rust (land.rs), from what is
  * gathered here, and their ways are Rust's through their own navigation (mixin/NavigationMixin). The goals taken over
  * are removed; floating, looking and other mods' goals stay and go first.
  */
@@ -65,10 +70,18 @@ final class RustAiLand {
     private static final int OWNERS_FOE = 1, OWNERS_PREY = 2, STRIKER = 4, HATED = 8, PREY = 16, TURTLE = 32, SKELETON = 64;
     private static final int GO = 1, HALT = 2;
     private static final int LEAP = 1, BITE = 2, TELEPORT = 4, SIT_DOWN = 8, BREED_NOW = 16, CURL = 32, LIE = 64, GIFT = 128, PERCH = 256, BEG = 512, CROUCH = 1024, SLEEP = 2048, PICK = 4096, SPRING = 8192;
-    private static final int SIT = 2, TEMPT = 9, RELAX = 10, BED = 11, SEAT = 12, SLEEPING = 17, PERCHING = 21, CARAVAN = 22, CROUCHING = 24, SPRINGING = 25;
+    static final int PANIC = 1, BREED = 7, TEMPT = 9, PARENT = 18, EAT = 26, SENT = 27;
+    /** Kinds from here on are the farm's. */
+    private static final int COW = 9, PIG = 10, SHEEP = 11, CHICKEN = 12;
+    private static final int SIT = 2, RELAX = 10, BED = 11, SEAT = 12, SLEEPING = 17, PERCHING = 21, CARAVAN = 22, CROUCHING = 24, SPRINGING = 25;
 
     static final class Land {
         private int doing;
+        /** Whether it is a farm animal's. */
+        boolean farm;
+        int doing() {
+            return doing;
+        }
         long asked() {
             return asked;
         }
@@ -77,7 +90,12 @@ final class RustAiLand {
         private LivingEntity trusted;
         private Llama head;
         private LivingEntity[] candidates;
-        private Animal mate;
+        private Animal mate, parent;
+        private Player tempter;
+        /** A farm animal's goals of the game's, as its hands: floating, looking, and a sheep's eating. */
+        private Goal floats, look, around, looking;
+        private EatBlockGoal graze;
+        private int steps;
         private BlockPos bed, seat;
         private Vec3 tempterAt;
         private float tempterTurn;
@@ -112,6 +130,18 @@ final class RustAiLand {
     }
 
     static void strip(Mob z, Brain brain) {
+        // All of a farm animal's are taken; those still wanted are run from here.
+        if (brain.land.farm = RustAi.family(z.getType()) == RustAi.Family.FARM) {
+            for (var g : z.goalSelector.getAvailableGoals()) {
+                if (g.getGoal() instanceof FloatGoal f) brain.land.floats = f;
+                else if (g.getGoal() instanceof LookAtPlayerGoal l) brain.land.look = l;
+                else if (g.getGoal() instanceof RandomLookAroundGoal r) brain.land.around = r;
+                else if (g.getGoal() instanceof TemptGoal t) brain.land.tempt = t;
+                else if (g.getGoal() instanceof EatBlockGoal e) brain.land.graze = e;
+            }
+            RustAi.strip(z, brain);
+            return;
+        }
         for (var selector : List.of(z.goalSelector, z.targetSelector)) {
             var taken = selector.getAvailableGoals().stream().filter(g -> ours(g.getGoal())).toList();
             if (taken.isEmpty()) continue;
@@ -133,6 +163,16 @@ final class RustAiLand {
         leave(z, brain.land, brain.land.doing);
         if (z instanceof Wolf wolf) wolf.setIsInterested(false);
         z.setAggressive(false);
+        glance(brain.land, null);
+    }
+
+    /** Breaks off whatever it was about. */
+    static void drop(Mob z, Brain brain) {
+        if (brain.land.doing == 0) return;
+        leave(z, brain.land, brain.land.doing);
+        glance(brain.land, null);
+        z.getNavigation().stop();
+        brain.land.doing = 0;
     }
 
     /** As a goal's stop(): what the pose of it was is undone. */
@@ -162,6 +202,7 @@ final class RustAiLand {
         if (was == CARAVAN && z instanceof Llama llama && llama.inCaravan()) llama.leaveCaravan();
         if (was == TEMPT && land.tempt != null && land.tempt.isRunning()) land.tempt.stop();
         if (was == TEMPT) land.calm = z.level().getGameTime() + 100;
+        if (was == EAT && land.graze != null) land.graze.stop();
     }
 
     /** Gathers, asks and carries out for those whose turn it is; false if Rust failed. */
@@ -231,7 +272,7 @@ final class RustAiLand {
         var land = brain.land;
         var pet = z instanceof TamableAnimal t ? t : null;
         boolean tame = pet != null ? pet.isTame() : z instanceof Ocelot o && o.isTrusting();
-        int kind = z instanceof Wolf ? 0 : z instanceof Cat ? 1 : z instanceof Ocelot ? 2 : z instanceof Fox ? 4 : z instanceof Rabbit ? 5
+        int kind = z instanceof Cow ? COW : z instanceof Pig ? PIG : z instanceof Sheep ? SHEEP : z instanceof Chicken ? CHICKEN : z instanceof Wolf ? 0 : z instanceof Cat ? 1 : z instanceof Ocelot ? 2 : z instanceof Fox ? 4 : z instanceof Rabbit ? 5
                 : z instanceof net.minecraft.world.entity.animal.horse.TraderLlama ? 8 : z instanceof Llama ? 7 : z instanceof AbstractHorse ? 6 : 3;
         var hurt = z.getLastDamageSource();
         int flags = flag(z.isInWater(), WET) | flag(z.isOnFire(), FIRE) | flag(tame, TAME) | flag(pet != null && pet.isOrderedToSit(), ORDERED)
@@ -278,35 +319,47 @@ final class RustAiLand {
             case 5 -> holding(z, 10, s -> s.is(ItemTags.RABBIT_FOOD));
             case 6 -> z.getType() == EntityType.SKELETON_HORSE || z.getType() == EntityType.ZOMBIE_HORSE ? null : holding(z, 10, s -> s.is(ItemTags.HORSE_TEMPT_ITEMS));
             case 7, 8 -> holding(z, 10, s -> s.is(ItemTags.LLAMA_TEMPT_ITEMS));
+            case COW, PIG, SHEEP, CHICKEN -> holding(z, 10, s -> ((Animal) z).isFood(s) || z instanceof Pig && s.is(Items.CARROT_ON_A_STICK));
             default -> null;
         };
         if (z instanceof Fox fox) flags |= fox(fox, land, row, now);
-        if (z instanceof AbstractHorse young && young.isBaby()) {
-            var parent = level.getEntitiesOfClass(young.getClass(), young.getBoundingBox().inflate(8, 4, 8), h -> !h.isBaby()).stream()
-                    .min(java.util.Comparator.comparingDouble(young::distanceToSqr)).orElse(null);
-            if (parent != null) flags |= DAWN | point(row, 5, parent.position());
+        // A lamb also grazes more often with no parent in sight.
+        flags |= flag(kind >= COW && ((Animal) z).isBaby(), DAWN);
+        if (z instanceof Animal young && young.isBaby() && (z instanceof AbstractHorse || kind >= COW)) {
+            // Looked for anew only while not following, as the game's goal.
+            if (land.doing != PARENT || land.parent == null || !land.parent.isAlive()) {
+                land.parent = level.getEntitiesOfClass(young.getClass(), young.getBoundingBox().inflate(8, 4, 8), a -> !a.isBaby()).stream()
+                        .min(java.util.Comparator.comparingDouble(young::distanceToSqr)).orElse(null);
+            }
+            if (land.parent != null) flags |= DAWN | point(row, 5, land.parent.position());
+        } else land.parent = null;
+        if (z instanceof Sheep && land.graze != null) {
+            var at = z.blockPosition();
+            flags |= flag(land.doing == EAT ? land.graze.canContinueToUse()
+                    : level.getBlockState(at).is(Blocks.SHORT_GRASS) || level.getBlockState(at.below()).is(Blocks.GRASS_BLOCK), PERCHABLE);
         }
         if (z instanceof Llama llama) {
             land.head = llama.inCaravan() ? llama.getCaravanHead() : llama.isLeashed() ? null : ahead(llama);
             if (land.head != null && (!land.head.isAlive() || llama.distanceToSqr(land.head) > 676 || llama.inCaravan() && !leashedAhead(llama, 0))) land.head = null;
             if (land.head != null) flags |= point(row, 6, land.head.position());
         }
+        land.tempter = tempter;
         if (tempter != null) {
             flags |= point(row, 3, tempter.position());
             // As TemptGoal's: a sudden move close by scares one that does not trust yet.
-            flags |= flag(land.doing == TEMPT && !tame && land.tempterAt != null && z.distanceToSqr(tempter) < 36
+            flags |= flag(land.doing == TEMPT && kind < COW && !tame && land.tempterAt != null && z.distanceToSqr(tempter) < 36
                     && (tempter.distanceToSqr(land.tempterAt) > 0.01 || Math.abs(tempter.getXRot() - land.tempterTurn) > 5), STARTLED);
             land.tempterAt = tempter.position();
             land.tempterTurn = tempter.getXRot();
         }
 
         if (z instanceof Animal a && a.isInLove()) {
-            if (land.mate == null || !land.mate.isAlive() || !land.mate.isInLove()) {
+            if (land.mate == null || !land.mate.isAlive() || !land.mate.isInLove() || panicking(land.mate)) {
                 land.mate = null;
                 // Horses and donkeys cross.
                 Class<? extends Animal> with = a instanceof AbstractHorse && !(a instanceof Llama) ? AbstractHorse.class : a.getClass();
                 for (var other : level.getNearbyEntities(with, TargetingConditions.forNonCombat().range(8).ignoreLineOfSight(), a, a.getBoundingBox().inflate(8))) {
-                    if (a.canMate(other) && !other.isPanicking() && (land.mate == null || a.distanceToSqr(other) < a.distanceToSqr(land.mate))) land.mate = other;
+                    if (a.canMate(other) && !panicking(other) && (land.mate == null || a.distanceToSqr(other) < a.distanceToSqr(land.mate))) land.mate = other;
                 }
             }
             if (land.mate != null) flags |= point(row, 4, land.mate.position());
@@ -339,7 +392,14 @@ final class RustAiLand {
             if (land.seat != null) flags |= point(row, 8, Vec3.atBottomCenterOf(land.seat.above()));
         }
 
+        // Where it was sent, until it is there or too late; in the owner's place, which it has none of.
+        if (land.farm && brain.order != null) {
+            if (now >= brain.orderUntil || land.doing == SENT && now - land.began > 10 && z.getNavigation().isDone()) brain.order = null;
+            else flags |= ORDERED | flag(now < brain.flees, ATTACKED) | point(row, 0, brain.order);
+        }
+
         int steps = land.asked == 0 ? 2 : (int) Math.clamp(now - land.asked, 1, 400);
+        land.steps = steps;
         row[0] = kind;
         row[1] = z.getId();
         row[2] = RustAi.level(level);
@@ -352,8 +412,15 @@ final class RustAiLand {
         row[37] = steps;
         row[38] = land.doing;
         row[39] = now - land.began;
-        row[40] = candidates(z, brain, owner, target, range, steps);
+        // A farm animal goes for nobody.
+        row[40] = kind >= COW ? 0 : candidates(z, brain, owner, target, range, steps);
         land.asked = now;
+    }
+
+    /** One of Rust's has no panic goal to ask. */
+    private static boolean panicking(Animal other) {
+        var brain = RustAi.BRAINS.get(other);
+        return brain == null || brain.land == null ? other.isPanicking() : brain.land.doing == PANIC;
     }
 
     /** What only a fox has, in the places land.rs reads for one. */
@@ -563,10 +630,13 @@ final class RustAiLand {
         if (doing == TEMPT && land.tempt != null && !land.tempt.isRunning() && land.tempt.canUse()) land.tempt.start();
         if (doing == CARAVAN && z instanceof Llama llama && !llama.inCaravan() && land.head != null && !land.head.hasCaravanTail()) llama.joinCaravan(land.head);
         var navigation = z.getNavigation();
-        if (mode == GO) navigation.moveTo(to.x, to.y, to.z, speed);
+        if (mode == GO && land.farm) RustAi.send(z, brain, to, speed);
+        else if (mode == GO) navigation.moveTo(to.x, to.y, to.z, speed);
         else if (mode == HALT) navigation.stop();
         else if (speed > 0) navigation.setSpeedModifier(speed);
         z.setAggressive((deed & BITE) != 0);
+
+        if (doing == EAT && land.graze != null) graze(land, was);
 
         if (z instanceof Wolf wolf) {
             wolf.setIsInterested((deed & BEG) != 0);
@@ -648,6 +718,35 @@ final class RustAiLand {
             if ((deed & GIFT) != 0) gift(cat);
         }
         if ((deed & PERCH) != 0 && z instanceof Parrot parrot && owner instanceof ServerPlayer p) parrot.setEntityOnShoulder(p);
+    }
+
+    private static void graze(Land land, int was) {
+        if (was != EAT) land.graze.start();
+        // Its ticks come every other tick of the world's.
+        else for (int i = Math.clamp(land.steps / 2, 1, 10); i > 0; i--) land.graze.tick();
+    }
+
+    /** A farm animal's, each tick: floating and the head. */
+    static void hands(Mob z, Brain brain) {
+        var land = brain.land;
+        if (land.floats != null && land.floats.canUse()) land.floats.tick();
+        if (land.doing == TEMPT && land.tempter != null) z.getLookControl().setLookAt(land.tempter, z.getMaxHeadYRot() + 20, z.getMaxHeadXRot());
+        if (land.doing == BREED && land.mate != null) z.getLookControl().setLookAt(land.mate, 10, z.getMaxHeadXRot());
+        boolean turn = (z.tickCount + z.getId()) % 2 == 0;
+        boolean free = land.doing != BREED && land.doing != TEMPT && land.doing != EAT;
+        boolean walks = !z.getNavigation().isDone();
+        // Glancing about holds its legs still in the game, so it gives way to any walk.
+        if (land.looking != null && (!free || land.looking == land.around && walks || turn && !land.looking.canContinueToUse())) glance(land, null);
+        if (turn && free && land.looking != land.look && land.look != null && land.look.canUse()) glance(land, land.look);
+        else if (turn && free && land.looking == null && !walks && land.around != null && land.around.canUse()) glance(land, land.around);
+        // Only the glancing about wants every tick.
+        if (land.looking != null && (turn || land.looking == land.around)) land.looking.tick();
+    }
+
+    private static void glance(Land land, Goal next) {
+        if (land.looking != null) land.looking.stop();
+        land.looking = next;
+        if (next != null) next.start();
     }
 
     /** The game's pounce, but with the velocity Rust worked out: {@code off} at takeoff, null after. */

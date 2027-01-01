@@ -23,6 +23,8 @@ pub const HURT: u8 = 9;
 pub const STAIR: u8 = 10;
 /// Nothing was told of it.
 pub const UNKNOWN: u8 = 15;
+/// A full block like any other, marked for the animals that would rather stand on it.
+pub const GRASS: u8 = SOLID << 4 | 9;
 
 pub const SECTION: usize = 4096;
 /// More than Java ever keeps, so that a mistake there cannot eat all memory.
@@ -164,7 +166,7 @@ fn kind(class: u8) -> u8 {
 }
 
 fn top(class: u8) -> f64 {
-    f64::from(class & 15) / 8.0
+    f64::from((class & 15).min(8)) / 8.0
 }
 
 fn up([x, y, z]: Cell, by: i32) -> Cell {

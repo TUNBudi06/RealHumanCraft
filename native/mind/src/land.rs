@@ -1,4 +1,4 @@
-//! What wolves, cats, ocelots, parrots, foxes, rabbits, horses and llamas do. Java tells what is around and carries out; the rules of the game's goals are
+//! What wolves, cats, ocelots, parrots, foxes, rabbits, horses, llamas and farm animals do. Java tells what is around and carries out; the rules of the game's goals are
 //! here, each written once with the kind's own numbers. Nothing is kept: chance comes from the tick and the mob's id, and
 //! what it was doing, and since when, goes to and fro.
 
@@ -23,6 +23,11 @@ const HORSE: usize = 6;
 const LLAMA: usize = 7;
 /// A trader llama; and of a llama, the point of its own bed is whom it follows in the caravan.
 const TRADER: usize = 8;
+/// And the mooshroom.
+const COW: usize = 9;
+const PIG: usize = 10;
+const SHEEP: usize = 11;
+const CHICKEN: usize = 12;
 
 const WET: u32 = 1;
 const HURT: u32 = 2;
@@ -59,6 +64,11 @@ const ASLEEP: u32 = LYING;
 const STALKABLE: u32 = TOUCHING;
 /// Nothing in the way of a pounce.
 const CLEAR: u32 = PERCHABLE;
+/// Of a sheep: grass to eat where it stands, or a mouthful not yet over.
+const GRAZES: u32 = PERCHABLE;
+/// Of a farm animal: sent somewhere (the point of the owner), and fleeing there for its wounds.
+const SENT: u32 = ORDERED;
+const FLEES: u32 = ATTACKED;
 /// Which of the points are given, from here up in their order.
 const OWNER: u32 = 1 << 16;
 const FOE: u32 = 1 << 17;
@@ -131,9 +141,11 @@ enum Doing {
     Spit,
     Crouch,
     Spring,
+    Eat,
+    Sent,
 }
 
-const ALL: [Doing; 26] = [Doing::Nothing, Doing::Panic, Doing::Sit, Doing::Avoid, Doing::Leap, Doing::Melee, Doing::Owner, Doing::Breed, Doing::Stroll, Doing::Tempt, Doing::Relax, Doing::Bed, Doing::Seat, Doing::Pounce, Doing::Tag, Doing::Stalk, Doing::Shelter, Doing::Sleep, Doing::Parent, Doing::Berries, Doing::Search, Doing::Perch, Doing::Caravan, Doing::Spit, Doing::Crouch, Doing::Spring];
+const ALL: [Doing; 28] = [Doing::Nothing, Doing::Panic, Doing::Sit, Doing::Avoid, Doing::Leap, Doing::Melee, Doing::Owner, Doing::Breed, Doing::Stroll, Doing::Tempt, Doing::Relax, Doing::Bed, Doing::Seat, Doing::Pounce, Doing::Tag, Doing::Stalk, Doing::Shelter, Doing::Sleep, Doing::Parent, Doing::Berries, Doing::Search, Doing::Perch, Doing::Caravan, Doing::Spit, Doing::Crouch, Doing::Spring, Doing::Eat, Doing::Sent];
 
 /// A kind's goals, as the game ranks them: the rank, what, and how fast. A running one gives way only to a lower rank.
 fn table(kind: usize) -> &'static [(u8, Doing, f64)] {
@@ -149,6 +161,10 @@ fn table(kind: usize) -> &'static [(u8, Doing, f64)] {
         HORSE => &[(1, Panic, 1.2), (2, Breed, 1.0), (3, Tempt, 1.25), (4, Parent, 1.0), (6, Stroll, 0.7)],
         LLAMA => &[(2, Caravan, 2.1), (3, Spit, 1.25), (3, Panic, 1.2), (4, Breed, 1.0), (5, Tempt, 1.25), (6, Parent, 1.0), (7, Stroll, 0.7)],
         TRADER => &[(1, Panic, 2.0), (2, Caravan, 2.1), (3, Spit, 1.25), (4, Breed, 1.0), (5, Tempt, 1.25), (6, Parent, 1.0), (7, Stroll, 0.7)],
+        COW => &[(0, Panic, 2.0), (1, Sent, 1.0), (2, Breed, 1.0), (3, Tempt, 1.25), (4, Parent, 1.25), (5, Stroll, 1.0)],
+        PIG => &[(0, Panic, 1.25), (1, Sent, 1.0), (3, Breed, 1.0), (4, Tempt, 1.2), (5, Parent, 1.1), (6, Stroll, 1.0)],
+        SHEEP => &[(0, Panic, 1.25), (1, Sent, 1.0), (2, Breed, 1.0), (3, Tempt, 1.1), (4, Parent, 1.1), (5, Eat, 0.0), (6, Stroll, 1.0)],
+        CHICKEN => &[(0, Panic, 1.4), (1, Sent, 1.0), (2, Breed, 1.0), (3, Tempt, 1.0), (4, Parent, 1.1), (5, Stroll, 1.0)],
         _ => &[(0, Panic, 1.25), (2, Sit, 0.0), (2, Owner, 1.0), (2, Stroll, 1.0), (3, Tag, 1.0)],
     }
 }
@@ -199,16 +215,30 @@ fn roll(state: &mut u64) -> f64 {
 }
 
 /// A place within so many blocks where it can be, dry, that `fits`.
-fn spot(ground: &Ground, at: P, wide: i32, (across, up): (f64, f64), seed: &mut u64, fits: impl Fn(P) -> bool) -> Option<P> {
+fn spot(ground: &Ground, at: P, wide: i32, (across, up): (f64, f64), seed: &mut u64, grazer: bool, fits: impl Fn(P) -> bool) -> Option<P> {
+    // As the game's animals: of ten places, one on grass if there is any. Light is not weighed.
+    let (mut other, mut seen) = (None, 0);
     (0..20).find_map(|_| {
+        if seen == 10 {
+            return None;
+        }
         let mut off = |reach: f64| (roll(seed) * (2.0 * reach + 1.0)).floor() - reach;
         let p = [at[0] + off(across), at[1] + off(up), at[2] + off(across)];
         let cell = corner(p, wide);
         let half = f64::from(wide) * 0.5;
         let floor = ground.floor(cell).filter(|_| ground.class(cell) >> 4 != WATER)?;
         let to = [f64::from(cell[0]) + half, floor, f64::from(cell[2]) + half];
-        fits(to).then_some(to)
+        if !fits(to) {
+            return None;
+        }
+        if grazer && ground.class([cell[0], cell[1] - 1, cell[2]]) != GRASS {
+            other.get_or_insert(to);
+            seen += 1;
+            return None;
+        }
+        Some(to)
     })
+    .or(other)
 }
 
 /// The nearest water within 5 blocks, one up or down.
@@ -295,6 +325,9 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         Doing::Perch => !has(FOE) && !has(ALERT) && !has(GOING) && !has(CROUCHED | ASLEEP) && chance(seed, 100.0),
         Doing::Caravan => has(OWN_BED),
         Doing::Spit => has(FOE),
+        // The game draws one in 1000, a lamb one in 50, every other tick.
+        Doing::Eat => has(GRAZES) && chance(seed, if has(BABY) { 100.0 } else { 2000.0 }),
+        Doing::Sent => has(SENT),
         Doing::Nothing => false,
     };
     let goes_on = |doing: Doing| match doing {
@@ -325,6 +358,8 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
         Doing::Perch => !has(FOE) && since < looks,
         Doing::Caravan => has(OWN_BED),
         Doing::Spit => has(FOE),
+        Doing::Eat => has(GRAZES),
+        Doing::Sent => has(SENT),
         Doing::Nothing => false,
     };
 
@@ -350,12 +385,14 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
             let reach = match (doing, kind) {
                 (Doing::Panic, _) => (5.0, 4.0),
                 (_, PARROT) => (8.0, 7.0),
+                // Wet, the game looks farther for dry land.
+                (_, COW..) if has(WET) => (15.0, 7.0),
                 _ => (10.0, 7.0),
             };
             if first {
                 // Burning, it makes for the nearest water; else anywhere.
                 let water = if doing == Doing::Panic && has(FIRE) { water(&ground, at) } else { None };
-                if let Some(p) = water.or_else(|| spot(&ground, at, wide, reach, seed, |_| true)) {
+                if let Some(p) = water.or_else(|| spot(&ground, at, wide, reach, seed, doing == Doing::Stroll && kind >= COW, |_| true)) {
                     go(p);
                 }
             }
@@ -371,7 +408,7 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
             }
             if first {
                 let here = dist2(at, threat);
-                if let Some(p) = spot(&ground, at, wide, (16.0, 7.0), seed, |p| dist2(p, threat) > here) {
+                if let Some(p) = spot(&ground, at, wide, (16.0, 7.0), seed, false, |p| dist2(p, threat) > here) {
                     go(p);
                 }
             }
@@ -505,6 +542,13 @@ fn one(drive: &Drive, now: u64, row: &[f64], out: &mut [f64]) {
                 deed |= BITE;
             }
         }
+        Doing::Eat => halt = true,
+        Doing::Sent => {
+            if has(FLEES) {
+                speed = 1.3;
+            }
+            go(owner);
+        }
         Doing::Nothing => {}
     }
     if halt {
@@ -627,6 +671,49 @@ mod tests {
         assert_eq!(does(&ask(TRADER, FOE | HURT, 8.0, Doing::Nothing, 0.0, 0)).0, Doing::Panic);
         assert_eq!(does(&ask(LLAMA, FOE | HURT, 8.0, Doing::Nothing, 0.0, 0)), (Doing::Spit, BITE, 0));
         assert_eq!(does(&ask(RABBIT, THREAT, 5.0, Doing::Nothing, 0.0, 0)).0, Doing::Avoid);
+    }
+
+    #[test]
+    fn farm_animals_panic_breed_follow_and_graze() {
+        let drawn = |kind, flags, off| (0..400).map(|i| ask(kind, flags, off, Doing::Nothing, f64::from(i), 0)).collect::<Vec<_>>();
+        assert_eq!(does(&ask(COW, HURT | TEMPTER | MATE, 5.0, Doing::Nothing, 0.0, 0)).0, Doing::Panic);
+        assert_eq!(ask(CHICKEN, HURT, 5.0, Doing::Nothing, 0.0, 0)[5], 1.4);
+        assert_eq!(does(&ask(PIG, TEMPTER | MATE, 5.0, Doing::Tempt, 5.0, 0)).0, Doing::Breed);
+        assert_eq!(does(&ask(PIG, MATE, 2.0, Doing::Breed, 60.0, 0)), (Doing::Breed, BREED_NOW, 0));
+        assert_eq!(ask(SHEEP, TEMPTER, 2.0, Doing::Nothing, 0.0, 0)[1], HALT);
+        assert_eq!(does(&ask(COW, BABY | FRIEND, 5.0, Doing::Nothing, 0.0, 0)).0, Doing::Parent);
+        assert_ne!(does(&ask(COW, BABY | FRIEND, 2.0, Doing::Parent, 5.0, 0)).0, Doing::Parent);
+        // A mouthful is finished, and broken off for food in a hand. Only sheep graze.
+        assert_eq!(does(&ask(SHEEP, GRAZES, 5.0, Doing::Eat, 5.0, 0)).0, Doing::Eat);
+        assert_eq!(does(&ask(SHEEP, GRAZES | TEMPTER, 5.0, Doing::Eat, 5.0, 0)).0, Doing::Tempt);
+        // `ask` stands for 5 ticks at one time of the world, so only the chance is the same for all of these.
+        assert!(drawn(COW, GRAZES, 1.0).iter().all(|o| does(o).0 != Doing::Eat));
+    }
+
+    #[test]
+    fn a_sent_farm_animal_lets_only_panic_in() {
+        let sent = SENT | OWNER | TEMPTER | MATE | BABY | FRIEND;
+        for (kind, was) in [(COW, Doing::Breed), (PIG, Doing::Tempt), (SHEEP, Doing::Parent), (CHICKEN, Doing::Nothing)] {
+            assert_eq!(does(&ask(kind, sent, 5.0, was, 5.0, 0)).0, Doing::Sent);
+            assert_eq!(does(&ask(kind, sent | HURT, 5.0, Doing::Sent, 5.0, 0)).0, Doing::Panic);
+        }
+        assert_eq!(ask(COW, sent | FLEES, 5.0, Doing::Sent, 5.0, 0)[5], 1.3);
+    }
+
+    #[test]
+    fn a_stroll_makes_for_grass() {
+        let mut world = ground();
+        for x in 1..=10 {
+            for z in -10..=10 {
+                world.set(0, [x, -1, z], GRASS);
+            }
+        }
+        let walker = Walker { level: 0, height: 0.85, safe_fall: 3, swims: true, breaks: false, wide: 1, climbs: false, dry: false, flies: false, dives: false, water: false, lava: false };
+        let ground = Ground::new(&world, walker);
+        let mut seed = 1;
+        for _ in 0..50 {
+            assert!(spot(&ground, [0.5, 0.0, 0.5], 1, (10.0, 0.0), &mut seed, true, |_| true).unwrap()[0] > 1.0);
+        }
     }
 
     #[test]

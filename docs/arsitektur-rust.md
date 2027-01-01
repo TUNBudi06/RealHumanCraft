@@ -68,7 +68,7 @@ Java adalah jembatan ke game: entity, event, jaringan, simpan, render, input, co
 
 - Jenis serangan dari sumber kerusakan, akibat sesudah Rust menjawab (armor, gigitan menularkan, tubuh terbelah berarti mati), dan kapan tubuh berarti mati bagi Minecraft.
 - Syarat mulai dan batalnya tindakan, pegangan, gendong, lempar, dan tali.
-- AI: hewan darat dan air yang hanya jalannya di Rust (irisan 6, 9, 10: perilakunya goal dan brain game), villager, fase ender dragon, mob yang diberi goal oleh mod lain, dan mob yang kamu pindah ke vanilla lewat perintah atau `rustAiVanillaKinds`.
+- AI: hewan darat dan air yang hanya jalannya di Rust (irisan 9, 10: perilakunya goal dan brain game), villager, fase ender dragon, mob yang diberi goal oleh mod lain, dan mob yang kamu pindah ke vanilla lewat perintah atau `rustAiVanillaKinds`.
 - `Paths`: kalau Rust tidak menemukan jalan yang lebih dekat, pencarian game yang dipakai.
 - Nyawa makhluk tanpa anatomi: angka Minecraft biasa.
 

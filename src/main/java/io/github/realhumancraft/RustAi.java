@@ -43,6 +43,14 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.goal.PanicGoal;
+import net.minecraft.world.entity.ai.goal.BreedGoal;
+import net.minecraft.world.entity.ai.goal.TemptGoal;
+import net.minecraft.world.entity.ai.goal.FollowParentGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.EatBlockGoal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.animal.Cat;
 import net.minecraft.world.entity.ai.goal.target.ResetUniversalAngerTargetGoal;
@@ -153,8 +161,6 @@ public final class RustAi {
         /** A pet's or hunter's; see RustAiLand. Led like a water mob. */
         RustAiLand.Land land;
 
-        /** A farm animal's; see RustAiFarm. */
-        RustAiFarm.Farm farm;
         /** Its target at the last decision. */
         LivingEntity watched;
         /** When a hoglin's young comes. */
@@ -260,7 +266,12 @@ public final class RustAi {
         var brain = BRAINS.get(z);
         var to = Vec3.atBottomCenterOf(path.getTarget());
         double dx = to.x - z.getX(), dz = to.z - z.getZ(), near = Math.max(0.5, z.getBbWidth() / 2);
-        if (dx * dx + dz * dz < near * near && Math.abs(to.y - z.getY()) < 1.5) return false;
+        if (dx * dx + dz * dz < near * near && Math.abs(to.y - z.getY()) < 1.5) {
+            // A wide one stands on the rim of water a block down: on to the middle of it, until it drops in.
+            if (brain.land == null || !brain.land.farm || to.y > z.getY() - 0.5 || z.isInWater() || !z.level().getFluidState(path.getTarget()).is(net.minecraft.tags.FluidTags.WATER)) return false;
+            z.getMoveControl().setWantedPosition(to.x, to.y, to.z, speed);
+            return true;
+        }
         // While Rust rests the walk waits.
         if (!Engine.Part.MIND.ready()) return true;
         // What Rust says is only about this walk once it has been asked about it.
@@ -308,8 +319,14 @@ public final class RustAi {
     /** Goals of another mod on a farm animal, from the start or added since it was taken over. */
     private static boolean foreign(Mob z) {
         var brain = BRAINS.get(z);
-        if (brain == null || brain.paths) return RustAiFarm.foreign(z);
-        return !z.goalSelector.getAvailableGoals().isEmpty() || !z.targetSelector.getAvailableGoals().isEmpty();
+        // Taken over, it has none left.
+        if (brain != null && !brain.paths) return z.goalSelector.getAvailableGoals().stream().anyMatch(g -> !Clever.ours(g.getGoal())) || !z.targetSelector.getAvailableGoals().isEmpty();
+        if (!z.targetSelector.getAvailableGoals().isEmpty()) return true;
+        var left = new ArrayList<Class<?>>(List.of(FloatGoal.class, PanicGoal.class, BreedGoal.class, TemptGoal.class, FollowParentGoal.class,
+                WaterAvoidingRandomStrollGoal.class, LookAtPlayerGoal.class, RandomLookAroundGoal.class));
+        if (z instanceof net.minecraft.world.entity.animal.Pig) left.add(TemptGoal.class);
+        if (z instanceof net.minecraft.world.entity.animal.Sheep) left.add(EatBlockGoal.class);
+        return z.goalSelector.getAvailableGoals().stream().anyMatch(g -> !left.remove(g.getGoal().getClass()));
     }
 
     /** Raids, patrols and Johnny live in the game's own goals: such a one keeps them until it is over. */
@@ -361,7 +378,7 @@ public final class RustAi {
             ((Led) z.getNavigation()).rhc$again();
             return;
         }
-        if (family(z.getType()) == Family.LAND) {
+        if (family(z.getType()) == Family.LAND || family(z.getType()) == Family.FARM) {
             brain.land = new RustAiLand.Land();
             BRAINS.put(z, brain);
             RustAiLand.strip(z, brain);
@@ -379,12 +396,11 @@ public final class RustAi {
         BRAINS.put(z, brain);
         strip(z, brain);
         if (RustAiBrutes.is(z)) RustAiBrutes.hush(z);
-        if (family(z.getType()) == Family.FARM) brain.farm = new RustAiFarm.Farm(brain.goals, z.level().getGameTime());
         z.getNavigation().stop();
     }
 
     /** Also what another mod adds later. */
-    private static void strip(Mob z, Brain brain) {
+    static void strip(Mob z, Brain brain) {
         take(z.goalSelector, brain.goals);
         take(z.targetSelector, brain.targets);
     }
@@ -428,7 +444,6 @@ public final class RustAi {
             return;
         }
         idle(brain);
-        if (brain.farm != null) RustAiFarm.stop(brain);
         brain.goals.forEach(g -> z.goalSelector.addGoal(g.getPriority(), g.getGoal()));
         brain.targets.forEach(g -> z.targetSelector.addGoal(g.getPriority(), g.getGoal()));
         if (brain.door != null) z.level().destroyBlockProgress(z.getId(), brain.door, -1);
@@ -488,9 +503,25 @@ public final class RustAi {
     /** Sent there unless it has someone to chase; false if it is not Rust's to send. */
     static boolean go(Entity mob, Vec3 to) {
         var brain = BRAINS.get(mob);
-        if (brain == null || brain.led()) return false;
+        if (brain == null || !takesOrders(brain)) return false;
         order(brain, to, mob.level().getGameTime() + 200);
         return true;
+    }
+
+    /** A led mob walks by its navigation, but a farm animal's orders are told to Rust; see RustAiLand. */
+    private static boolean takesOrders(Brain brain) {
+        return !brain.led() || brain.land != null && brain.land.farm;
+    }
+
+    /** Walks a led mob somewhere by its own navigation. */
+    static void send(Mob z, Brain brain, Vec3 to, double speed) {
+        var navigation = z.getNavigation();
+        // A finished way to the same place would be kept, and never walked again.
+        if (navigation.isDone()) {
+            navigation.stop();
+            brain.lastGoal = null;
+        }
+        navigation.moveTo(to.x, to.y, to.z, speed);
     }
 
     private static void order(Brain brain, Vec3 to, long until) {
@@ -502,7 +533,7 @@ public final class RustAi {
     /** Runs off and looks for nobody for a while; false if it is not Rust's. */
     static boolean flee(Mob mob, Vec3 to) {
         var brain = BRAINS.get(mob);
-        if (brain == null || brain.led()) return false;
+        if (brain == null || !takesOrders(brain)) return false;
         brain.flees = mob.level().getGameTime() + 100;
         order(brain, to, brain.flees);
         return true;
@@ -537,11 +568,7 @@ public final class RustAi {
             // Short of time, the far wait longer first.
             int every = far <= NEAR * NEAR ? (tired >= 3 ? 2 : 1) : far <= MIDDLE * MIDDLE ? 3 + tired : 20 << tired;
             boolean turn = (now + z.getId()) % every == 0;
-            if (brain.farm != null) {
-                // Decided here, in Java; Rust only hears of one that walks, so that an idle one costs next to nothing.
-                if (turn && !restrained(z)) RustAiFarm.think((net.minecraft.world.entity.animal.Animal) z, brain, now);
-                if (brain.farm.to != null ? turn || !brain.farm.told : brain.farm.told) due.add(new Due(z, brain, far));
-            } else if (brain.led()) {
+            if (brain.led()) {
                 if (brain.sea != null && (turn || brain.asked == 0) && !restrained(z)) {
                     swimmers.add(z);
                     see((ServerLevel) z.level(), z.position().add(-10, 0, -10), z.position().add(10, 0, 10), budget);
@@ -549,9 +576,15 @@ public final class RustAi {
                 // Every other tick, as the game's goals.
                 if (brain.land != null && (brain.land.asked() == 0 || turn && now - brain.land.asked() >= 2) && !restrained(z)) {
                     pets.add(z);
-                    see((ServerLevel) z.level(), z.position().add(-10, 0, -10), z.position().add(10, 0, 10), budget);
+                    // Herds are large and slow: their surroundings are looked at every two seconds only.
+                    if (!brain.land.farm || now - brain.seen >= 40) {
+                        brain.seen = now;
+                        see((ServerLevel) z.level(), z.position().add(-10, 0, -10), z.position().add(10, 0, 10), budget);
+                    }
                 }
-                // As the farm's: Rust only hears of one that walks.
+                // A held farm animal stops once; whatever leads it after that is left to.
+                if (brain.land != null && brain.land.farm && restrained(z)) RustAiLand.drop(z, brain);
+                // Rust only hears of one that walks, so that an idle one costs next to nothing.
                 if (!z.getNavigation().isDone() ? turn || !brain.told : brain.told) due.add(new Due(z, brain, far));
             } else if (turn || brain.asked == 0) due.add(new Due(z, brain, far));
         });
@@ -593,14 +626,13 @@ public final class RustAi {
             Vec3 goal = goals[i];
             d.brain.lastGoal = goal;
             d.brain.asked++;
-            if (d.brain.farm != null) d.brain.farm.told = goal != null;
             d.brain.told = goal != null;
             var level = (ServerLevel) z.level();
             boolean breaks = z instanceof Zombie zombie && zombie.canBreakDoors() && level.getDifficulty() == Difficulty.HARD && level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)
                     // Piglins open them; see act().
                     || z instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin;
             f.put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ()).put(z.getBbWidth()).put(z.getBbHeight())
-                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z instanceof SnowGolem || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast || z instanceof net.minecraft.world.entity.animal.allay.Allay || z instanceof net.minecraft.world.entity.animal.Parrot || z instanceof net.minecraft.world.entity.animal.Bee || z instanceof net.minecraft.world.entity.boss.wither.WitherBoss ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned || z instanceof net.minecraft.world.entity.animal.Turtle || z instanceof net.minecraft.world.entity.animal.frog.Frog ? DIVES : 0) | (z instanceof net.minecraft.world.entity.monster.Strider ? LAVAWALKS : 0) | (d.brain.sea != null ? DIVES | WATERONLY | SWIMS : 0) | (z instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ? DIVES : 0) | (d.brain.farm != null || d.brain.paths || d.brain.land != null || z instanceof PolarBear || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0))
+                    .put((z.isInWater() ? WET : 0) | (z.horizontalCollision ? BLOCKED : 0) | (breaks ? BREAKS : 0) | (family(z.getType()) == Family.SPIDER ? CLIMBS : 0) | (z instanceof EnderMan || z instanceof SnowGolem || z.getType() == EntityType.BLAZE ? DRY : 0) | (z instanceof net.minecraft.world.entity.monster.Ghast || z instanceof net.minecraft.world.entity.animal.allay.Allay || z instanceof net.minecraft.world.entity.animal.Parrot || z instanceof net.minecraft.world.entity.animal.Bee || z instanceof net.minecraft.world.entity.boss.wither.WitherBoss ? FLIES : 0) | (z instanceof net.minecraft.world.entity.monster.Drowned || z instanceof net.minecraft.world.entity.animal.Turtle || z instanceof net.minecraft.world.entity.animal.frog.Frog ? DIVES : 0) | (z instanceof net.minecraft.world.entity.monster.Strider ? LAVAWALKS : 0) | (d.brain.sea != null ? DIVES | WATERONLY | SWIMS : 0) | (z instanceof net.minecraft.world.entity.animal.axolotl.Axolotl ? DIVES : 0) | (d.brain.paths || d.brain.land != null || z instanceof PolarBear || z instanceof net.minecraft.world.entity.monster.warden.Warden ? SWIMS : 0))
                     .put(goal == null ? 0 : 1).put(goal == null ? 0 : goal.x).put(goal == null ? 0 : goal.y).put(goal == null ? 0 : goal.z);
         }
         int written = NativeEngine.aiTick(in, room, out, due.size() * OUT);
@@ -750,7 +782,6 @@ public final class RustAi {
     /** Where it wants to go, after looking around: someone to chase, where it was sent, or a whim. */
     private static Vec3 decide(Mob z, Brain brain, long now) {
         if (restrained(z)) return null;
-        if (brain.farm != null) return brain.farm.to;
         if (brain.led()) return destination(z, brain, now);
         var level = (ServerLevel) z.level();
         if (RustAiBrutes.is(z)) return RustAiBrutes.decide(level, z, brain, now);
@@ -983,7 +1014,10 @@ public final class RustAi {
 
     private static void act(Mob z, Brain brain, long now) {
         // A led mob's own navigation moves it.
-        if (brain.led()) return;
+        if (brain.led()) {
+            if (brain.land != null && brain.land.farm && !restrained(z)) RustAiLand.hands(z, brain);
+            return;
+        }
         var level = (ServerLevel) z.level();
         if (brain.state != AT_DOOR && brain.door != null) {
             level.destroyBlockProgress(z.getId(), brain.door, -1);
@@ -1004,11 +1038,6 @@ public final class RustAi {
             else if (z instanceof net.minecraft.world.entity.monster.Phantom p) ((io.github.realhumancraft.mixin.PhantomAccessor) p).rhc$flyTo(p.position());
             brain.starer = null;
             idle(brain);
-            if (brain.farm != null) RustAiFarm.stop(brain);
-            return;
-        }
-        if (brain.farm != null) {
-            RustAiFarm.act(z, brain);
             return;
         }
         if (z instanceof PolarBear) for (var g : brain.goals) if (g.getGoal() instanceof FloatGoal f && f.canUse()) f.tick();
@@ -1342,6 +1371,8 @@ public final class RustAi {
         if (shape.isEmpty()) return of(state.getFluidState().is(FluidTags.WATER) ? WATER : PASS, 0);
         double top = shape.max(net.minecraft.core.Direction.Axis.Y);
         if (top > 1) return of(TALL, 12);
+        // Nine eighths marks grass, see nav.rs: as high as eight.
+        if (state.is(Blocks.GRASS_BLOCK)) return of(SOLID, 9);
         return of(state.getBlock() instanceof StairBlock ? STAIR : SOLID, (int) Math.ceil(top * 8));
     }
 
