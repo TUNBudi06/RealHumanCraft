@@ -212,7 +212,10 @@ public final class RealHumanCraft {
                 Clever.tick(e.getServer());
             });
             timed(Cost.VITALS, () -> Vitals.tick(e.getServer()));
-            timed(Cost.MIND, () -> Undead.tick(e.getServer()));
+            timed(Cost.MIND, () -> {
+                Undead.tick(e.getServer());
+                Feast.tick(e.getServer());
+            });
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
                 Ghost.tick();

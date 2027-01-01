@@ -2,6 +2,7 @@
 
 mod boss;
 mod drive;
+mod feast;
 mod group;
 mod guard;
 mod land;
@@ -16,6 +17,7 @@ mod zombie;
 
 pub use boss::ask as boss;
 pub use drive::{Drive, AI_HEAD, AI_IN, AI_OUT};
+pub use feast::{feast, FEASTER, FEAST_HEAD, FEAST_OUT, FEAST_TOP};
 pub use group::{horde, mood, Mood};
 pub use guard::{guard, GUARD_CRY, GUARD_FOE, GUARD_HEAD, GUARD_OUT};
 pub use melee::{melee, FIGHTER, FIGHTER_OUT};

@@ -100,6 +100,8 @@ Tetesan dan noda dihitung Rust (`native/blood`) dari darah yang benar-benar kelu
 | Jatuh dari ladder atau terjungkal di tangga | 3D ragdoll | Lepas pegangan, tersandung anak tangga | sampai diam | ya | 7 | ditulis, belum dicek di game |
 | Cabut paksa anggota tubuh (tarik dua tangan, badan condong ke belakang) | FPP + TPP | Shift + G sambil memegang orang | 0.75 per tarikan | ya | 7 | ditulis, belum dicek di game |
 | Korban meronta saat ditarik | TPP | Tiap tarikan | 0.4 | ya | 7 | memakai reaksi hit_left_arm/hit_right_arm |
+| Zombie berlutut mengerumuni dan menggigit tubuh yang jatuh | TPP | Orang jatuh di antara zombie (feast.rs) | loop selama masih ada | ya | 7 | ditulis, belum dicek di game |
+| Tubuh meronta lalu meringkuk lalu lemas saat dimakan | 3D ragdoll | Sedang dimakan hidup-hidup | sampai lepas atau mati | ya | 7 | ditulis, belum dicek di game |
 | Serang dan mining satu lengan | FPP + TPP | Klik kiri, satu lengan hilang | 0.5 | ya | 7 | dites |
 | Tendang | FPP + TPP | Klik kiri, kedua lengan hilang | 0.6 | tidak | 7 | dites |
 | Dorong pakai badan | FPP + TPP | Klik kanan, kedua lengan hilang | 0.6 | tidak | 7 | dites |

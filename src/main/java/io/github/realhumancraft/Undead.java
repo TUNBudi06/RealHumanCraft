@@ -187,7 +187,11 @@ public final class Undead {
         });
     }
 
+    /** Where the next bite goes, when the one biting has chosen it (see Feast). */
+    static String aimedBite;
+
     static String bitePlace(LivingEntity victim) {
+        if (aimedBite != null) return aimedBite;
         // In bed the teeth go where the zombie bends to.
         return victim.isSleeping() ? "neck" : BITTEN[victim.getRandom().nextInt(BITTEN.length)];
     }
@@ -576,6 +580,8 @@ public final class Undead {
     }
 
     private static void carry(Zombie z, int act, Vec3 goal, float speed, LivingEntity target, List<LivingEntity> dead, long now) {
+        // Over someone down, see Feast.
+        if (Feast.feeding(z)) return;
         pace(z, act == WANDER ? 1 : speed);
         Paths.HEADING.remove(z);
         var hold = HOLDS.get(z);
@@ -631,6 +637,17 @@ public final class Undead {
         Injuries.hit(target, new Injuries.Blow(Injuries.Kind.BLUNT, 0.5f * target.getMaxHealth() / 20, arm, z.getEyePosition(), null, null, true));
         z.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         if (target instanceof Player p) p.displayClientMessage(net.minecraft.network.chat.Component.translatable("realhumancraft.grabbed"), true);
+    }
+
+    /** A bite into one part of someone; see Feast. */
+    static void biteAt(Zombie z, LivingEntity target, String region) {
+        aimedBite = region;
+        try {
+            bite(z, target);
+        } finally {
+            aimedBite = null;
+        }
+        Net.tell(z, new Seizes(z.getId(), target.getId(), true));
     }
 
     private static void bite(Zombie z, LivingEntity target) {

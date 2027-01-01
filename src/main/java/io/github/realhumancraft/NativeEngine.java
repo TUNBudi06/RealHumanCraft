@@ -174,6 +174,9 @@ final class NativeEngine {
     /** One iron golem: see native/mind/src/guard.rs. Returns the floats written. */
     static native int mindGuard(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    /** Zombies over someone who is down: see native/mind/src/feast.rs. Returns the floats written. */
+    static native int mindFeast(ByteBuffer input, int used, ByteBuffer output, int room);
+
     static native int mindStep(ByteBuffer floors, int side, int start, int goal, float x, float z);
 
     static native int mindHorde(float blood, float noises, float dead, boolean rare, float roll);

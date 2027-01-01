@@ -230,6 +230,22 @@ final class Fallen {
         return (float) Math.toDegrees(Math.atan2(places[head * 7] - places[chest * 7], places[chest * 7 + 2] - places[head * 7 + 2]));
     }
 
+    /** What the body does from now on while it lies there, as a new order for the ragdoll. */
+    void act(Orders.Act act, float strength, float seconds) {
+        if (how == null) return;
+        how = how.acting(how.manner(), act, how.wound(), strength, seconds);
+        acting = 0;
+    }
+
+    /** How the body lies: 0 on its back, 1 on its belly, 2 on a side; on its back while there is no ragdoll yet. */
+    int lies() {
+        int chest = bodyOf("chest");
+        if (id < 0 || chest < 0 || places.length < chest * 7 + 7) return 0;
+        // The front of the chest, turned as the ragdoll has it.
+        var front = new org.joml.Vector3f(0, 0, 1).rotate(quat(places, chest * 7));
+        return front.y > 0.5f ? 0 : front.y < -0.5f ? 1 : 2;
+    }
+
     /** Laid down on its back at a place: the ragdoll is made again there, the way the body is turned. */
     void lieAt(Vec3 at) {
         drop();
@@ -358,6 +374,7 @@ final class Fallen {
         Carry.clear(false);
         Tumbles.clear();
         Slips.clear();
+        Feast.clear();
     }
 
     /** Someone who comes back into the world as a corpse already lies there. */
@@ -622,7 +639,7 @@ final class Fallen {
 
     private void rise(Vec3 way) {
         calm = asleep || way.length() * 20 < 0.5 ? calm + 1 : 0;
-        if (stuck() || Carry.of(body) != null || calm < BREATHER * (1 + 2 * Vitals.get(body, "vital.pain")) && age < LONGEST) return;
+        if (stuck() || Feast.pinned(body) || Carry.of(body) != null || calm < BREATHER * (1 + 2 * Vitals.get(body, "vital.pain")) && age < LONGEST) return;
         stepOut(body);
         mark(body, Vitals.TUMBLE, 0);
         if (body instanceof ServerPlayer p) Vitals.react(p, "wake", 1.6f * Vitals.pace(p));

@@ -599,6 +599,22 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindPursue(
     })
 }
 
+/// Zombies over someone who is down: rhc_mind::feast. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindFeast(
+    env: JNIEnv,
+    _: JClass,
+    input: JByteBuffer,
+    used: jint,
+    output: JByteBuffer,
+    room: jint,
+) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::feast(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 /// Whom an iron golem goes for and where it runs: rhc_mind::guard. Returns the floats written.
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindGuard(

@@ -130,6 +130,30 @@ public final class GrappleTests {
         });
     }
 
+    /** Down among zombies: they kneel round the body and bite, it is held down; driven off in time, it gets up alive. */
+    @GameTest(template = "empty", batch = "eatenalive", timeoutTicks = 800)
+    public static void someoneDownAmongZombiesIsEatenAndCanBeSaved(GameTestHelper test) {
+        ServerTests.alive(test, () -> {
+            ServerTests.floor(test, 0);
+            var villager = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 2);
+            test.assertTrue(Fallen.tumble(villager, DeathPayload.quiet(villager, DeathPayload.Manner.LIMP)), "did not go down");
+            var husks = new java.util.ArrayList<Mob>();
+            for (int[] at : new int[][] {{1, 2}, {3, 2}}) husks.add(test.spawn(EntityType.HUSK, at[0], 1, at[1]));
+            boolean[] seen = {false, false};
+            test.onEachTick(() -> {
+                seen[0] |= Feast.kneeling() >= 2;
+                seen[1] |= Injuries.of(villager).getOrDefault("vital.bites", 0f) > 0 || Injuries.of(villager).keySet().stream().anyMatch(k -> k.endsWith(".bite"));
+            });
+            test.startSequence().thenWaitUntil(() -> test.assertTrue(seen[0] && seen[1] && Feast.pinned(villager), "kneeling " + seen[0] + ", bitten " + seen[1] + ", held " + Feast.pinned(villager) + ": " + Injuries.of(villager)))
+                    .thenExecute(() -> husks.forEach(net.minecraft.world.entity.Entity::discard))
+                    .thenWaitUntil(() -> test.assertTrue(!Feast.pinned(villager), "still held down"))
+                    .thenExecute(() -> {
+                        test.assertTrue(villager.isAlive(), "not saved");
+                        villager.discard();
+                    }).thenSucceed();
+        });
+    }
+
     /** Pulled at with both hands, a forearm comes off in a few pulls and stays in the hands, with its bones. */
     @GameTest(template = "empty", batch = "tearlimb", timeoutTicks = 400)
     public static void aForearmIsTornOffInAFewPulls(GameTestHelper test) {
