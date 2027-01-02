@@ -52,6 +52,8 @@ public final class FightingView {
         long struck = -STAYS;
         boolean threatened;
         net.minecraft.world.item.Item held;
+        /** What was in the hand before, and what is being put away while that goes on. */
+        net.minecraft.world.item.ItemStack lastHeld = net.minecraft.world.item.ItemStack.EMPTY, away = net.minecraft.world.item.ItemStack.EMPTY;
         /** What was drawn last, and how much of it shows. */
         float[] out;
         float weight;
@@ -177,7 +179,11 @@ public final class FightingView {
             pressed = false;
             send(Fighting.LET_GO);
         }
-        while (STANCE.consumeClick()) raised = !raised;
+        while (STANCE.consumeClick()) {
+            raised = !raised;
+            // Others see it too: the server tells whoever sees this body.
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new Fighting.Stance(mc.player.getId(), ClientConfig.STANCE.get() == ClientConfig.Guard.MANUAL ? raised ? 1 : 0 : -1));
+        }
         boolean guard = GUARD.isDown() && mc.screen == null && Fighting.enabled();
         if (guard != guarding) {
             var walks = mc.options;
@@ -228,6 +234,8 @@ public final class FightingView {
         var arm = Fighting.Arm.of(stack);
         if (view.held != stack.getItem()) {
             view.held = stack.getItem();
+            var before = view.lastHeld;
+            var gone = Fighting.Arm.of(before);
             // A blade that stayed behind, or one just hauled out: the arm goes on as it was.
             boolean goesOn = stack.isEmpty() || view.blow != null && view.blow.numbers[Fighting.MOVE] == Fighting.HEAVE;
             if (!goesOn) {
@@ -238,8 +246,17 @@ public final class FightingView {
                 var numbers = numbers(body, arm, Fighting.DRAW);
                 numbers[Fighting.SPEED] = 20f / Math.max(arm.draw, 8);
                 view.blow = new Fighting.Blow(numbers, true, 0);
+                view.away = net.minecraft.world.item.ItemStack.EMPTY;
+            } else if (!goesOn && stack.isEmpty() && gone.draw > 0 && gone != Fighting.Arm.BOW && gone != Fighting.Arm.IMPROVISED) {
+                // A blade put away, not dropped: back to the hip or over the shoulder, still in the hand until there.
+                var numbers = numbers(body, gone, Fighting.SHEATHE);
+                numbers[Fighting.SPEED] = 20f / Math.max(gone.draw, 8);
+                view.blow = new Fighting.Blow(numbers, true, 0);
+                view.away = before;
             }
-        }
+            view.lastHeld = stack.copy();
+        } else if (view.lastHeld.isEmpty() && !stack.isEmpty()) view.lastHeld = stack.copy();
+        if (view.blow == null || view.blow.numbers[Fighting.MOVE] != Fighting.SHEATHE) view.away = net.minecraft.world.item.ItemStack.EMPTY;
         var blow = view.blow;
         if (blow != null) {
             if (body == mc.player) {
@@ -251,7 +268,7 @@ public final class FightingView {
             view.stopped = stop > 0;
             blow.numbers[Fighting.TIME] = Mth.lerp(stop, blow.next(), blow.time());
             if (blow.time() >= blow.end()) view.blow = null;
-            else if (blow.numbers[Fighting.MOVE] != Fighting.DRAW) {
+            else if (blow.numbers[Fighting.MOVE] != Fighting.DRAW && blow.numbers[Fighting.MOVE] != Fighting.SHEATHE) {
                 // The body faces where the blow goes.
                 body.yBodyRot = body.yHeadRot;
                 if (body == mc.player) body.yBodyRot = body.yHeadRot = body.getYRot();
@@ -299,10 +316,26 @@ public final class FightingView {
         return !mc.level.getEntitiesOfClass(Mob.class, around, m -> m.isAlive() && (m instanceof Enemy && !(m instanceof net.minecraft.world.entity.monster.EnderMan) || m.isAggressive())).isEmpty();
     }
 
+    private static final java.util.Map<Integer, Integer> SEEN_STANCE = new java.util.HashMap<>();
+
+    /** What is being put away in that hand right now, shown in it until it is gone; empty otherwise. */
+    public static net.minecraft.world.item.ItemStack away(LivingEntity body, net.minecraft.world.entity.HumanoidArm arm) {
+        var view = VIEWS.get(body);
+        if (view == null || view.away.isEmpty() || arm != body.getMainArm()) return net.minecraft.world.item.ItemStack.EMPTY;
+        return view.away;
+    }
+
+    static void seen(Fighting.Stance said) {
+        if (SEEN_STANCE.size() > 256) SEEN_STANCE.clear();
+        SEEN_STANCE.put(said.body(), said.raised());
+    }
+
     private static boolean guards(Minecraft mc, LivingEntity body, View view, Fighting.Arm arm) {
         // Zombies have no stance of their own.
         if (body instanceof Zombie || arm == Fighting.Arm.BOW || body.isUsingItem() || body.isSprinting() || body.isSleeping() || body.isPassenger()
                 || body.isVisuallySwimming() || body.getPose() == Pose.FALL_FLYING || Vitals.down(body)) return false;
+        // Someone else who keeps their stance by hand: as they set it, as their game told this one.
+        if (body != mc.player && SEEN_STANCE.get(body.getId()) instanceof Integer theirs && theirs >= 0) return theirs == 1;
         var mode = body == mc.player ? ClientConfig.STANCE.get() : ClientConfig.Guard.AUTOMATIC;
         if (ClientConfig.STANCE.get() == ClientConfig.Guard.OFF || ClientConfig.NO_STANCE.get().contains(BuiltInRegistries.ITEM.getKey(body.getMainHandItem().getItem()).toString())) return false;
         if (mode == ClientConfig.Guard.MANUAL) return raised;

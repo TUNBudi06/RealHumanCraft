@@ -58,6 +58,8 @@ const HEADBUTT: i32 = 16;
 const AIM: i32 = 17;
 /// A weapon for both hands carried about while nothing threatens: below 0 like the stance.
 const CARRY: i32 = -2;
+/// Putting the weapon away: from the guard back to the hip, or over the shoulder, the draw the other way round.
+const SHEATHE: i32 = -3;
 
 #[path = "hold.rs"]
 mod hold;
@@ -711,6 +713,14 @@ pub fn strike(input: &[f32], out: &mut [f32]) -> Option<usize> {
     let plan = Plan::new(class, if m >= ELBOW { m.min(HEADBUTT) } else { m.clamp(0, LOW) }, speed, clumsy, charge, pitch, dist.clamp(4.0, 90.0), seed);
     let mut key = if m == CARRY {
         carry(plan.class, t, seed, charge)
+    } else if m == SHEATHE {
+        let mut sheath = plan.guard;
+        let back = matches!(class, AXE | SPEAR | GREAT | MACE);
+        sheath.hand = if back { v(5.0, 25.0, -5.0) } else { v(-4.0, 13.0, 1.0) };
+        sheath.blade = if back { v(-0.3, -0.8, -0.3) } else { v(-0.2, -0.6, -0.8) };
+        sheath.twist = if back { 0.45 } else { -0.45 };
+        let [w, s, f, r] = plan.lengths;
+        Key::mix(&plan.guard, &sheath, smooth(t / ((w + s + f + r) * 0.6)))
     } else if m < 0 {
         let mut g = plan.guard;
         // Weight goes from foot to foot, and the point is never quite still.

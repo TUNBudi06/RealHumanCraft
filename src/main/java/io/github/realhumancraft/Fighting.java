@@ -65,6 +65,24 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * A client only says that it pressed and released.
  */
 public final class Fighting {
+    /** A player's stance by hand, up (1) or down (0), or left to the game (-1); from them to the server and on to who sees them. */
+    record Stance(int body, int raised) implements net.minecraft.network.protocol.common.custom.CustomPacketPayload {
+        static final Type<Stance> TYPE = new Type<>(Injuries.id("stance"));
+        static final net.minecraft.network.codec.StreamCodec<io.netty.buffer.ByteBuf, Stance> CODEC = net.minecraft.network.codec.StreamCodec.composite(
+                net.minecraft.network.codec.ByteBufCodecs.VAR_INT, Stance::body, net.minecraft.network.codec.ByteBufCodecs.VAR_INT, Stance::raised, Stance::new);
+
+        @Override
+        public Type<Stance> type() {
+            return TYPE;
+        }
+    }
+
+    /** On the server: passed on to everyone who sees the player, never for someone else's body. */
+    static void stance(net.minecraft.server.level.ServerPlayer from, Stance said) {
+        PacketDistributor.sendToPlayersTrackingEntity(from, new Stance(from.getId(), Math.clamp(said.raised(), -1, 1)));
+    }
+
+
     /** A set of moves; the order is that of the classes in strike.rs. */
     enum Arm {
         SWORD(3.0, 14, 0.012f, 7), AXE(2.8, 12, 0.02f, 10), KNIFE(2.0, 8, 0.006f, 4), SPEAR(3.8, 22, 0.015f, 10), MACE(2.8, 12, 0.022f, 9),
@@ -121,6 +139,8 @@ public final class Fighting {
     static final int GUARD = 9, RECOIL = 10, RIPOSTE = 11, BACK = 12, HEAVE = 15, HEADBUTT = 16;
     /** A weapon for both hands carried about while nothing threatens, both hands on its haft: see strike.rs. */
     static final int CARRY = -2;
+    /** Putting the weapon away, the draw the other way round (strike.rs). */
+    static final int SHEATHE = -3;
     /** Where the numbers of a blow are in what strike.rs reads. */
     static final int CLASS = 0, MOVE = 1, SPEED = 2, CLUMSY = 3, PITCH = 4, DIST = 5, SIDE = 6, SEED = 7, CHARGE = 8, TIME = 9, STOP = 10, BEFORE = 11, WAS = 12;
     static final int IN = 13, OUT = 52;

@@ -49,8 +49,8 @@ Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); 
 - 7c: melempar, gulat, cekik, pukulan penghabisan (`Fighting.press`).
 - 7d: jongkok, tiarap, duduk, panjat.
 - 7e: item 3D. Irisan pertama (senjata dan alat vanilla) ada di bagian 7e di bawah.
-- Menyarungkan senjata belum ada, hanya mencabut.
-- Kuda-kuda manual hanya terlihat di layar sendiri; orang lain melihat yang otomatis.
+- **Menyarungkan senjata (2 Januari 2027):** ganti ke tangan kosong dari senjata jarak dekat membuat tangan kembali ke pinggul, atau ke punggung untuk kapak, tombak, senjata besar, dan gada. Gerakannya kebalikan dari mencabut (`strike.rs`, gerak `SHEATHE`), dan senjatanya tetap terlihat di tangan sampai tersimpan.
+- **Kuda-kuda manual (2 Januari 2027):** sekarang dikirim lewat server, jadi pemain lain melihat kuda-kuda yang sama.
 - Serangan vanilla pemain ke makhluk bertubuh hanya lewat bilah. Mod yang memanggil `Player.attack` sendiri akan ditolak, kecuali fake player.
 - Tusukan ke lengan yang jauh dari tangan pemegang senjata bisa kena dada dulu, karena jalur bilahnya melintang.
 - Tendangan singkat dan kaku; gerak kaki saat memutari lawan masih langkah biasa.

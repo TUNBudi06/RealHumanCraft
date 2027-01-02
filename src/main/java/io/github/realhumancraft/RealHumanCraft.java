@@ -105,6 +105,10 @@ public final class RealHumanCraft {
                 .playToServer(Prone.Ask.TYPE, Prone.Ask.CODEC, (p, c) -> Prone.ask((ServerPlayer) c.player(), p.side()))
                 .playToServer(Perch.Ask.TYPE, Perch.Ask.CODEC, (p, c) -> Perch.ask((ServerPlayer) c.player(), p.what()))
                 .playToServer(Pickup.Take.TYPE, Pickup.Take.CODEC, (p, c) -> Pickup.take((ServerPlayer) c.player(), p))
+                .playBidirectional(Fighting.Stance.TYPE, Fighting.Stance.CODEC, (p, c) -> {
+                    if (c.player() instanceof ServerPlayer from) Fighting.stance(from, p);
+                    else FightingView.seen(p);
+                })
                 .playToServer(Pickup.Auto.TYPE, Pickup.Auto.CODEC, (p, c) -> Pickup.auto((ServerPlayer) c.player(), !Pickup.auto(c.player())))
                 .playToClient(Pickup.Seen.TYPE, Pickup.Seen.CODEC, (p, c) -> PickView.receive(p))
                 .playToServer(Vitals.LieDown.TYPE, Vitals.LieDown.CODEC, (p, c) -> Vitals.lieDown((ServerPlayer) c.player(), p.down()))

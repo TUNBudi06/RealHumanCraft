@@ -22,7 +22,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 5 | AI mob di Rust, zombie, dan medis zombie | Bab 8 | selesai (kecuali klinik di tahap 9), lihat `tahap-5-zombie.md` |
 | K1 | Koreksi kecil: tersandung, shader pack, jalur jalan Rust, VRAM, anggaran tick | L5 b.708-720, b.329, L6 b.384-385 | selesai |
 | H | HUD petunjuk tombol yang berubah otomatis menurut item yang dipegang atau dipakai (pedang, buku, perban, jam tangan) dan keadaan saat itu; datanya per item atau tag item, jadi item mod lain ikut. Dengan tombol yang diatur pemain di Controls dan `KEYBINDS.md` untuk aksi yang sudah ada. Didahulukan atas permintaanmu | L5-33, L5-32 | selesai, tombolnya menunggu persetujuanmu di `KEYBINDS.md` |
-| 6 | Medis: pengobatan per bagian tubuh (mulai dari layar tubuh interaktif), item sisanya, bius, transplantasi, racun | Bab 9, L5-1 sampai L5-7 bagian medis | **sedang dikerjakan**, lihat `tahap-6-medis.md` |
+| 6 | Medis: pengobatan per bagian tubuh (mulai dari layar tubuh interaktif), item sisanya, bius, transplantasi, racun | Bab 9, L5-1 sampai L5-7 bagian medis | selesai 2 Januari 2027, kecuali yang menunggu dokter (tahap 9), senjata api (tahap 12), dan tes dua pemain; lihat `tahap-6-medis.md` |
 | K2 | Koreksi besar: tanpa HP untuk semua makhluk, satu jalur data tubuh, versi save, pilihan GPU per sistem dan `realhumancraft-perf.log`, satu render untuk FPP dan TPP | L6 b.223-237, b.407-421, b.325-331, b.399-405, L5 b.373-411 | selesai |
 | 7 | Pertarungan dan mode bertarung otomatis, gerakan per senjata, lempar, item 3D, lalu jongkok, tiarap, lompat, panjat, duduk | Bab 10, L3-7.146 sampai L3-7.175, L5-13 sampai L5-20, L5-24, L5-25, L5-30, L5-31, L5-34 sampai L5-36, L6 b.239-323 | sedang dikerjakan |
 | K3 | AI **semua** mob di Rust, bawaan menyala untuk semua jenis walau tidak lebih ringan (keputusan 1 Jan 2027); vanilla hanya pilihan per jenis dan cadangan kalau Rust gagal. Urutan: piglin dan hewan darat, mob air, ender dragon dan wither, lalu keputusan yang masih di game/Java (warden, breeze, hoglin, zoglin, brute). Villager dan pedagang keliling di tahap 8 | L6 b.370-397 | sedang dikerjakan, lihat `tahap-k3.md` |
@@ -116,6 +116,8 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2518 | Ramuan kura-kura: badan berat dan kaku, susah lari, tapi tulang lebih tahan patah | 14 | |
 | 2519 | Ramuan lemah: otot lengan lemas, ayunan pelan, dan senjata gampang jatuh | 14 | |
 | 2520 | Beacon dan conduit: di dekatnya luka sembuh sedikit lebih cepat, tanpa menambah nyawa | 14 | |
+| 2532 | Bola api dari blaze, ghast, atau dispenser: luka bakar di titik yang kena, baju bisa terbakar, bola api besar membuat ragdoll terpental | 7 | Dicek 2 Januari 2027, sudah jalan lewat sistem yang ada. Bola api kecil adalah proyektil api, jadi luka bakarnya jatuh di titik kena. Luka di bagian berbaju melubangi bajunya. Bola api ghast meledak, dan ledakan adalah satu-satunya yang boleh melempar badan. Panah dari sumber mana pun sudah menancap |
+| 2533 | Wither rose: yang menghitam hanya bagian tubuh yang menyentuh bunga (biasanya kaki atau tangan), lalu menyebar pelan kalau dibiarkan | 14 | Memakai daging mati (`wither`) per bagian yang sudah ada dan menjalar ke arah badan |
 
 ## Kalau bertabrakan
 
