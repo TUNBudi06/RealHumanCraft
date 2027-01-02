@@ -3729,6 +3729,11 @@ public final class ServerTests {
         test.assertTrue(FolkSync.bandage(one, other) == null, "a bandage out of nothing");
         one.getInventory().addItem(new net.minecraft.world.item.ItemStack(Things.BANDAGE));
         test.assertTrue(region.equals(FolkSync.bandage(one, other)) && Vitals.get(other, region + ".bandage") > 0.3f && !one.getInventory().hasAnyOf(java.util.Set.of(Things.BANDAGE)), "not wrapped: " + Injuries.of(other));
+        // What the dead one carried goes to its partner.
+        var heir = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 2);
+        Kin.born(heir, other, test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1));
+        other.getInventory().addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 3));
+        test.assertTrue(Kin.inherit(other) == 1 && heir.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 3 && other.getInventory().isEmpty(), "nothing inherited");
         var killer = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 0);
         other.setLastHurtByMob(killer);
         Health.end(other, test.getLevel().damageSources().generic());

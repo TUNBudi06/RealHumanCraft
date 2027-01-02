@@ -31,6 +31,33 @@ public record Kin(String partner, List<String> parents, List<String> children) {
         }
     }
 
+    /**
+     * What a dead villager carried goes to its family (2745): its partner first, then its children, then its
+     * parents, the first of them alive within 64 blocks. How many stacks were passed on.
+     */
+    static int inherit(AbstractVillager dead) {
+        if (!(dead instanceof net.minecraft.world.entity.npc.Villager v) || !dead.hasData(KIN) || !(dead.level() instanceof net.minecraft.server.level.ServerLevel level)) return 0;
+        var kin = dead.getData(KIN);
+        var heirs = new ArrayList<String>();
+        if (!kin.partner.isEmpty()) heirs.add(kin.partner);
+        heirs.addAll(kin.children);
+        heirs.addAll(kin.parents);
+        for (var id : heirs) {
+            if (!(level.getEntity(java.util.UUID.fromString(id)) instanceof net.minecraft.world.entity.npc.Villager heir) || !heir.isAlive() || heir.distanceTo(dead) > 64) continue;
+            int passed = 0;
+            var pockets = v.getInventory();
+            for (int i = 0; i < pockets.getContainerSize(); i++) {
+                var stack = pockets.getItem(i);
+                if (stack.isEmpty()) continue;
+                var left = heir.getInventory().addItem(stack.copy());
+                pockets.setItem(i, left);
+                if (left.getCount() < stack.getCount()) passed++;
+            }
+            return passed;
+        }
+        return 0;
+    }
+
     /** Whether the one is the other's partner, parent or child. */
     static boolean family(LivingEntity one, LivingEntity other) {
         if (!one.hasData(KIN)) return false;

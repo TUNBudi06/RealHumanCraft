@@ -208,6 +208,10 @@ public final class RealHumanCraft {
                     if (!p.server.isSingleplayerOwner(p.getGameProfile()) && Net.listens(p, Anatomy.Files.TYPE)) PacketDistributor.sendToPlayer(p, new Anatomy.Files(Anatomy.FILES.pages()));
                 }));
         // Last, so a mod that prevents the death has had its say.
+        // What a villager carried goes to its family.
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
+            if (!e.isCanceled() && e.getEntity() instanceof net.minecraft.world.entity.npc.AbstractVillager v && !v.level().isClientSide) Kin.inherit(v);
+        });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.isCanceled()) Undead.rise(e.getEntity(), e.getSource());
             if (!e.getEntity().level().isClientSide) {
