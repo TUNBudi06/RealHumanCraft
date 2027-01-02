@@ -3715,6 +3715,10 @@ public final class ServerTests {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");
             float dead = Identity.live(one, 0.02f, 0).get(5);
             test.assertTrue(dead > bled + 0.1f, "a body frightens it by " + dead + ", blood by " + bled);
+            // Hiding, it walks away from the body.
+            FolkSync.follow(one, 6);
+            var to = one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+            test.assertTrue(to.isPresent() && to.get().getTarget().currentPosition().distanceTo(other.position()) > one.position().distanceTo(other.position()), "it does not get away: " + to);
             test.succeed();
         });
     }

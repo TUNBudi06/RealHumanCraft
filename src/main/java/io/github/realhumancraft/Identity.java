@@ -98,6 +98,8 @@ record Identity(String name, int age, List<Integer> traits, String like) {
     }
 
     /** What it last saw that frightened it, for the watch: "a body", "blood", or none. Not saved. */
+    /** Where the body it saw lies, to get away from. Not saved. */
+    static final java.util.Map<AbstractVillager, net.minecraft.world.phys.Vec3> BODY_AT = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     static final java.util.Map<AbstractVillager, String> SAW = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     /**
@@ -108,9 +110,13 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         int saw = 0;
         for (var other : villager.level().getEntitiesOfClass(LivingEntity.class, villager.getBoundingBox().inflate(12, 4, 12), o -> o != villager && (o instanceof AbstractVillager || o instanceof net.minecraft.world.entity.player.Player))) {
             if (!villager.hasLineOfSight(other)) continue;
-            if (other.isDeadOrDying()) saw = 8;
+            if (other.isDeadOrDying()) {
+                saw = 8;
+                BODY_AT.put(villager, other.position());
+            }
             else if (saw == 0 && Vitals.get(other, "vital.blood") > 0.1f) saw = 16;
         }
+        if (saw != 8) BODY_AT.remove(villager);
         if (saw == 0) SAW.remove(villager);
         else SAW.put(villager, saw == 8 ? "a body" : "blood");
         return saw;

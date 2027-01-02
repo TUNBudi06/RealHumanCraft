@@ -72,4 +72,6 @@ Villager yang melihat villager atau pemain tergeletak mati dalam 12 blok, tanpa 
 
 Keberanian ikut menentukan: yang paling penakut hampir setengah lagi lebih takut, yang paling berani sekitar separuhnya (`folk.rs`, masukan kesebelas `needs`).
 
-Berikutnya: sifat penolong menolong orang berdarah, lari menjauhi mayat, lalu memanggil penjaga (2710).
+Villager yang memilih sembunyi sesudah melihat mayat berjalan menjauh sekitar 12 blok darinya (`FolkSync.follow`, `Identity.BODY_AT`).
+
+Berikutnya: sifat penolong menolong orang berdarah, lalu memanggil penjaga (2710).

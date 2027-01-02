@@ -202,6 +202,14 @@ public final class FolkSync {
         }
         // Resting, eating or washing: off work and away from the meeting for now.
         if ((choice == 1 || choice == 4 || choice == 5) && !v.getBrain().isActive(Activity.IDLE)) v.getBrain().setActiveActivityIfPossible(Activity.IDLE);
+        // Hiding from a body it saw: it gets away from it, a dozen blocks or so.
+        var body = Identity.BODY_AT.get(v);
+        if (choice == 6 && body != null && v.position().distanceTo(body) < 12) {
+            var away = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(v, 12, 4, body);
+            // Where nowhere can be found, straight away from it all the same.
+            if (away == null) away = v.position().add(v.position().subtract(body).multiply(1, 0, 1).normalize().scale(12));
+            v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(away, 0.6f, 1));
+        }
         // Resting: it stops where it is for this second.
         if (choice == 4) {
             v.getNavigation().stop();
