@@ -251,7 +251,17 @@ public final class FolkSync {
         if ((choice == 1 || choice == 4 || choice == 5) && !v.getBrain().isActive(Activity.IDLE)) v.getBrain().setActiveActivityIfPossible(Activity.IDLE);
         // Hiding from a body it saw: it gets away from it, a dozen blocks or so.
         var body = Identity.BODY_AT.get(v);
-        if (choice == 6 && body != null && v.position().distanceTo(body) < 12) {
+        // One of its family: it goes to them and stays, kneeling by them, and does not run (2742).
+        var mourned = Identity.MOURNS.get(v);
+        if (mourned != null) {
+            if (v.position().distanceTo(mourned) > 1.8) v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(mourned, 0.5f, 1));
+            else {
+                v.getNavigation().stop();
+                v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+                v.setPose(net.minecraft.world.entity.Pose.CROUCHING);
+            }
+        } else if (v.getPose() == net.minecraft.world.entity.Pose.CROUCHING) v.setPose(net.minecraft.world.entity.Pose.STANDING);
+        if (mourned == null && choice == 6 && body != null && v.position().distanceTo(body) < 12) {
             var away = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(v, 12, 4, body);
             // Where nowhere can be found, straight away from it all the same.
             if (away == null) away = v.position().add(v.position().subtract(body).multiply(1, 0, 1).normalize().scale(12));

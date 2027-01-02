@@ -86,4 +86,8 @@ Kabar menyebar (2741): tiap 10 detik villager memberi tahu warga dalam 4 blok si
 
 Trauma (2750): villager yang melihat mayat terguncang selama 3 hari game (attachment `shaken`). Saat tidur, tiap detik ada peluang 1 banding 120 mimpi buruk yang membangunkannya (`FolkSync.nightmare`).
 
-Keluarga berduka (2742) menunggu data keluarga villager (pasangan, anak, orang tua), yang belum ada. Berikutnya: data keluarga, lalu 2742.
+Keluarga (`Kin.java`, attachment `kin`): saat dua villager punya anak (`VillagerBreedMixin`), anak itu tercatat sebagai anak mereka dan keduanya jadi pasangan. Tersimpan dan tetap ada sesudah mati. Villager yang sudah ada sebelumnya belum punya keluarga.
+
+Keluarga berduka (2742): villager yang melihat mayat pasangan, anak, atau orang tuanya tidak lari, tapi mendatanginya lalu berlutut di sampingnya.
+
+Berikutnya: warisan (2745) dari data keluarga, dan menangis (suara dan partikel).

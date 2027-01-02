@@ -100,6 +100,8 @@ record Identity(String name, int age, List<Integer> traits, String like) {
     /** What it last saw that frightened it, for the watch: "a body", "blood", or none. Not saved. */
     /** Where the body it saw lies, to get away from. Not saved. */
     static final java.util.Map<AbstractVillager, net.minecraft.world.phys.Vec3> BODY_AT = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    /** Where the body of one of its family lies, whom it will not leave (2742). Not saved. */
+    static final java.util.Map<AbstractVillager, net.minecraft.world.phys.Vec3> MOURNS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     /** Who it saw bleeding, to go to if it is kind. Not saved. */
     static final java.util.Map<AbstractVillager, LivingEntity> BLEEDING = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     static final java.util.Map<AbstractVillager, String> SAW = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -115,6 +117,7 @@ record Identity(String name, int age, List<Integer> traits, String like) {
             if (other.isDeadOrDying()) {
                 saw = 8;
                 BODY_AT.put(villager, other.position());
+                if (Kin.family(villager, other)) MOURNS.put(villager, other.position());
                 villager.setData(FolkSync.SHAKEN, villager.level().getGameTime() + FolkSync.SHAKEN_FOR);
                 // Who did it, if it can tell (2749).
                 var culprit = Injuries.woundedBy(other);
@@ -126,7 +129,10 @@ record Identity(String name, int age, List<Integer> traits, String like) {
                 BLEEDING.put(villager, other);
             }
         }
-        if (saw != 8) BODY_AT.remove(villager);
+        if (saw != 8) {
+            BODY_AT.remove(villager);
+            MOURNS.remove(villager);
+        }
         if (saw != 16) BLEEDING.remove(villager);
         if (saw == 0) SAW.remove(villager);
         else SAW.put(villager, saw == 8 ? "a body" : "blood");

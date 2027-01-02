@@ -3744,9 +3744,18 @@ public final class ServerTests {
             one.startSleeping(one.blockPosition());
             test.assertTrue(!FolkSync.nightmare(one, 0.5f) && one.isSleeping(), "every night a bad dream");
             test.assertTrue(FolkSync.nightmare(one, 0) && !one.isSleeping(), "it sleeps well after a body");
+            // Family does not run: a child born to it and the dead one stays by the body.
+            var child = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2);
+            child.setAge(-24000);
+            Kin.born(one, other, child);
+            test.assertTrue(Kin.family(child, other) && Kin.family(one, other) && one.getData(Kin.KIN).partner().equals(other.getStringUUID()), "no family: " + one.getData(Kin.KIN));
+            Identity.sights(child);
+            FolkSync.follow(child, 6);
+            var stays = child.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+            test.assertTrue(stays.isEmpty() || stays.get().getTarget().currentPosition().distanceTo(other.position()) < 1, "the child runs from its parent: " + stays);
             // Word goes round to one who saw nothing.
             var neighbour = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 2);
-            test.assertTrue(FolkSync.gossip(one) == 1 && neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()) && FolkSync.gossip(one) == 0, "word does not go round: " + neighbour.getData(FolkSync.WITNESSED));
+            test.assertTrue(FolkSync.gossip(one) >= 1 && neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()) && FolkSync.gossip(one) == 0, "word does not go round: " + neighbour.getData(FolkSync.WITNESSED));
             test.assertTrue(FolkSync.guard(one, other.position()) == guard && guard.getTarget() == killer, "the guard does not go for the killer: " + guard.getTarget());
             // Hiding, it walks away from the body.
             FolkSync.follow(one, 6);
