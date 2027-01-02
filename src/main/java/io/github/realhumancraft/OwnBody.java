@@ -164,6 +164,11 @@ public final class OwnBody {
         // Bent right over someone, the chest would be all you see.
         // On a wall the chest is against the eyes, and sitting it hides the legs.
         if (PerchView.holds(player) && (!Perch.sitting(player) || player.getViewXRot(partial) > 30) || FightingView.kicks(player) || Posture.move(player) >= Posture.TYING || Works.over(player) && !Works.hides(player)) for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
+        // Digging down, the chest, and at your feet the legs, would be over the block you mine; they make way for it.
+        if (digsDown(player, partial)) {
+            for (var part : new ModelPart[] {m.body, m.jacket}) part.xScale = part.yScale = part.zScale = 0;
+            if (player.getViewXRot(partial) > 70) for (var part : new ModelPart[] {m.rightLeg, m.leftLeg, m.rightPants, m.leftPants}) part.xScale = part.yScale = part.zScale = 0;
+        }
         hold(player, m, pose, partial);
         for (var pair : new ModelPart[][] {{m.rightSleeve, m.rightArm}, {m.leftSleeve, m.leftArm}}) {
             pair[0].copyFrom(pair[1]);
@@ -173,11 +178,19 @@ public final class OwnBody {
 
     private static float trunk = Float.NaN;
 
+    /** Looking steeply down at a block no higher than your feet, as when mining down. */
+    static boolean digsDown(net.minecraft.world.entity.player.Player player, float partial) {
+        if (player.getViewXRot(partial) < 50 || player.isSleeping() || player.isVisuallySwimming() || Motion.crawling(player, partial) > 0.5f) return false;
+        var hit = net.minecraft.client.Minecraft.getInstance().hitResult;
+        return hit instanceof net.minecraft.world.phys.BlockHitResult block && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && block.getBlockPos().getY() < player.getY() + 0.5;
+    }
+
     /** All players share the model, so the head comes back at once. */
     public static void done(Object model) {
         if (headless && model instanceof PlayerModel<?> m) {
             size(m, 1);
             m.body.xScale = m.body.yScale = m.body.zScale = m.jacket.xScale = m.jacket.yScale = m.jacket.zScale = 1;
+            for (var part : new ModelPart[] {m.rightLeg, m.leftLeg, m.rightPants, m.leftPants}) part.xScale = part.yScale = part.zScale = 1;
         }
         if (!Float.isNaN(trunk) && model instanceof PlayerModel<?> m) m.jacket.z = m.body.z = trunk;
         trunk = Float.NaN;
