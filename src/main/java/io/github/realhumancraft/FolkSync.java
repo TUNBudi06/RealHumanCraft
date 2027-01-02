@@ -61,6 +61,21 @@ public final class FolkSync {
             .serialize(net.minecraft.core.UUIDUtil.CODEC.listOf()).build();
     private static final int WITNESSED_MOST = 8;
 
+    /** Tells those close enough to talk to who it saw kill, and they remember it as if they had seen it; how many it told. */
+    static int gossip(AbstractVillager v) {
+        var seen = v.getData(WITNESSED);
+        if (seen.isEmpty()) return 0;
+        var level = (net.minecraft.server.level.ServerLevel) v.level();
+        int told = 0;
+        for (var other : level.getEntitiesOfClass(AbstractVillager.class, v.getBoundingBox().inflate(4, 2, 4), o -> o != v && o.isAlive())) {
+            for (var id : seen) if (!other.getData(WITNESSED).contains(id) && level.getEntity(id) instanceof net.minecraft.world.entity.LivingEntity culprit) {
+                witness(other, culprit);
+                told++;
+            }
+        }
+        return told;
+    }
+
     /** Remembers who it saw kill someone. */
     static void witness(AbstractVillager v, net.minecraft.world.entity.LivingEntity culprit) {
         var was = v.getData(WITNESSED);
@@ -147,7 +162,11 @@ public final class FolkSync {
         // What it would rather be doing; for now only told by /bodysim folk, the game's own brain still leads it.
         int choice = Identity.choose(v);
         // Its village's record, a little at a time: once every ten seconds.
-        if ((v.tickCount / EVERY) % 10 == 0) Villages.seen(v);
+        if ((v.tickCount / EVERY) % 10 == 0) {
+            Villages.seen(v);
+            // Word of a killing goes round (2741): what one saw, those it talks to know.
+            gossip(v);
+        }
         if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
     }
 
@@ -248,7 +267,10 @@ public final class FolkSync {
         if (golem == null) return null;
         // One the villager saw kill, still about, is who the guard goes for (2748); else it goes to see.
         var level = (net.minecraft.server.level.ServerLevel) v.level();
-        var culprit = v.getData(WITNESSED).reversed().stream().map(level::getEntity).filter(e -> e instanceof net.minecraft.world.entity.LivingEntity l && l.isAlive() && l.distanceTo(golem) < 32)
+        // The guard asks around: what the villagers near it saw or heard counts as well.
+        var known = new java.util.ArrayList<>(v.getData(WITNESSED));
+        for (var other : level.getEntitiesOfClass(AbstractVillager.class, golem.getBoundingBox().inflate(16), AbstractVillager::isAlive)) for (var id : other.getData(WITNESSED)) if (!known.contains(id)) known.addFirst(id);
+        var culprit = known.reversed().stream().map(level::getEntity).filter(e -> e instanceof net.minecraft.world.entity.LivingEntity l && l.isAlive() && l.distanceTo(golem) < 32)
                 .map(e -> (net.minecraft.world.entity.LivingEntity) e).findFirst();
         if (culprit.isPresent() && !(culprit.get() instanceof net.minecraft.world.entity.player.Player p && (p.isCreative() || p.isSpectator()))) {
             golem.setTarget(culprit.get());

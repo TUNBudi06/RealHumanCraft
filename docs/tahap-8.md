@@ -82,4 +82,6 @@ Villager baik hati yang sudah di samping orang berdarah memasang perban di bagia
 
 Saksi dan penyelidikan (2748, 2749): villager yang melihat mayat dan bisa melihat pelakunya mengingatnya (attachment `witnessed`, 8 terakhir, ikut tersimpan). Penjaga yang dipanggil menyerang pelaku yang diingat saksi kalau masih dalam 32 blok, termasuk pemain survival; kalau tidak ada, ia hanya datang melihat mayat.
 
-Berikutnya: kabar dari saksi menyebar lewat obrolan, dan penjaga bertanya ke warga.
+Kabar menyebar (2741): tiap 10 detik villager memberi tahu warga dalam 4 blok siapa pembunuh yang ia ingat (`FolkSync.gossip`). Penjaga juga bertanya ke warga dalam 16 blok darinya, jadi yang hanya mendengar kabar ikut dihitung.
+
+Berikutnya: keluarga berduka di dekat mayat (2742), lalu trauma dan mimpi buruk (2750).

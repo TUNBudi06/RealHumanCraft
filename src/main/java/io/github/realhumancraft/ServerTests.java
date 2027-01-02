@@ -3740,6 +3740,9 @@ public final class ServerTests {
             var guard = test.spawn(EntityType.IRON_GOLEM, 2, 1, 2);
             guard.teleportTo(guard.getX() + 8, guard.getY(), guard.getZ());
             test.assertTrue(one.getData(FolkSync.WITNESSED).contains(killer.getUUID()), "the killer was not seen: " + one.getData(FolkSync.WITNESSED));
+            // Word goes round to one who saw nothing.
+            var neighbour = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 2);
+            test.assertTrue(FolkSync.gossip(one) == 1 && neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()) && FolkSync.gossip(one) == 0, "word does not go round: " + neighbour.getData(FolkSync.WITNESSED));
             test.assertTrue(FolkSync.guard(one, other.position()) == guard && guard.getTarget() == killer, "the guard does not go for the killer: " + guard.getTarget());
             // Hiding, it walks away from the body.
             FolkSync.follow(one, 6);
