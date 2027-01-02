@@ -68,13 +68,17 @@ final class ToolView {
         if (!Engine.Part.MOTION.ready() || !body.isUsingItem() || FightingView.holds(body) || Prone.flat(body) || body.isVisuallySwimming() || body.isFallFlying()) return;
         var use = body.getUseItem().getUseAnimation();
         int kind = use == net.minecraft.world.item.UseAnim.BOW ? 1 : use == net.minecraft.world.item.UseAnim.BLOCK ? 2
-                : use == net.minecraft.world.item.UseAnim.EAT ? 3 : use == net.minecraft.world.item.UseAnim.DRINK ? 4 : 0;
+                : use == net.minecraft.world.item.UseAnim.EAT ? 3 : use == net.minecraft.world.item.UseAnim.DRINK ? 4
+                : use == net.minecraft.world.item.UseAnim.CROSSBOW && !body.isPassenger() ? 5 : 0;
         if (kind == 0) return;
         // Someone hurt eats or drinks by a keyframe of their own.
         if (kind >= 3 && (body.isPassenger() || body instanceof net.minecraft.client.player.AbstractClientPlayer p && !Reactions.playing(p).isEmpty())) return;
         boolean right = body.getMainArm() == HumanoidArm.RIGHT == (body.getUsedItemHand() == InteractionHand.MAIN_HAND);
         var buffer = AIMS.get();
-        buffer.asFloatBuffer().put(new float[] {kind, body.getTicksUsingItem() + partial, (float) Math.toRadians(body.getViewXRot(partial)), right ? 1 : -1}, 0, 4);
+        float t = body.getTicksUsingItem() + partial;
+        // A crossbow is spanned in its own time, given as CRANKED (25) ticks.
+        if (kind == 5) t *= 25f / Math.max(1, net.minecraft.world.item.CrossbowItem.getChargeDuration(body.getUseItem(), body));
+        buffer.asFloatBuffer().put(new float[] {kind, t, (float) Math.toRadians(body.getViewXRot(partial)), right ? 1 : -1}, 0, 4);
         int written = NativeEngine.motionAim(buffer);
         if (written != 8) {
             Engine.Part.MOTION.failed(written);
@@ -92,6 +96,13 @@ final class ToolView {
             arm.yRot = Mth.lerp(w, arm.yRot, o[i * 4 + 1]);
             arm.zRot = Mth.lerp(w, arm.zRot, o[i * 4 + 2]);
             PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[i * 4 + 3]));
+        }
+        if (kind == 5 && body.walkAnimation.speed(partial) < 0.15f && body.onGround()) {
+            // Standing still, a foot in the stirrup, forward and bent.
+            var leg = right ? m.rightLeg : m.leftLeg;
+            leg.xRot = Mth.lerp(w, leg.xRot, -0.55f);
+            leg.zRot = Mth.lerp(w, leg.zRot, 0);
+            PartPoser.bend(leg, Mth.lerp(w, PartPoser.bendOf(leg), 0.7f));
         }
     }
 

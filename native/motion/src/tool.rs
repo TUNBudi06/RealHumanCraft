@@ -102,6 +102,9 @@ pub const BOW: i32 = 1;
 pub const SHIELD: i32 = 2;
 pub const EAT: i32 = 3;
 pub const DRINK: i32 = 4;
+/// `t` is the draw out of CRANKED ticks.
+pub const CROSSBOW: i32 = 5;
+pub const CRANKED: f32 = 25.0;
 
 /// The mouth with the head level, and the neck the head turns on.
 const MOUTH: V3 = v(0.0, 25.0, 4.0);
@@ -169,6 +172,16 @@ pub fn aim(input: &[f32], out: &mut [f32]) -> Option<usize> {
             let at = holds + (at - holds).unit_or(look) * (at - holds).len().min(REACHES - 0.1);
             (arm(mix(low, at, up), holds, s), arm(v(-REST.x * s, REST.y, REST.z), other, -s))
         }
+        CROSSBOW => {
+            // Nose down with a foot in the stirrup: the holding hand keeps the stock low and ahead, the other pulls
+            // the string up from it to the chest, slower as it gets harder.
+            let down = smooth((t / 4.0).min(1.0));
+            let stock = mix(v(REST.x * s, REST.y, REST.z), v(3.0 * s, 15.0, 4.0), down);
+            let pulled = ((t - 4.0) / (CRANKED - 4.0)).clamp(0.0, 1.0).sqrt();
+            let string = mix(v(-2.0 * s, 15.0, 4.5), v(-1.0 * s, 20.0, 5.0), pulled);
+            let string = mix(v(-REST.x * s, REST.y, REST.z), string, down);
+            (arm(stock, holds, s), arm(string, other, -s))
+        }
         _ => return None,
     };
     out[..4].copy_from_slice(&a);
@@ -224,6 +237,25 @@ mod tests {
         // Each bite comes in closer than the hand waits.
         let bite = |t: f32| (hand(&aimed(EAT, t, 0.0)) - MOUTH).len();
         assert!(bite(10.0) + 0.8 < bite(8.0));
+    }
+
+    #[test]
+    fn a_crossbow_is_spanned_with_the_string_pulled_up_to_the_chest() {
+        let other = |o: &[f32; AIM_OUT]| {
+            let mut a = [0.0; 4];
+            a.copy_from_slice(&o[4..]);
+            // The other arm is the mirror of a right one.
+            let p = hand(&[a[0], -a[1], -a[2], a[3]]);
+            v(-p.x, p.y, p.z)
+        };
+        let (start, end) = (other(&aimed(CROSSBOW, 4.0, 0.0)), other(&aimed(CROSSBOW, CRANKED, 0.0)));
+        assert!(end.y > start.y + 4.0, "the string goes up: {start:?} to {end:?}");
+        let stock = hand(&aimed(CROSSBOW, 10.0, 0.0));
+        assert!(stock.y < 16.0, "the stock stays low: {stock:?}");
+        for t in 0..60 {
+            let (a, b) = (other(&aimed(CROSSBOW, t as f32 * 0.5, 0.0)), other(&aimed(CROSSBOW, (t + 1) as f32 * 0.5, 0.0)));
+            assert!((a - b).len() < 2.5, "jumps at {t}");
+        }
     }
 
     #[test]

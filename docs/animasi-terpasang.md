@@ -224,7 +224,7 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 - **Tameng (IK):** tameng naik ke depan dada dan wajah dalam 4 tick, ikut naik atau turun dengan pandangan, dan tangan lain siap di samping.
 - **Makan dan minum (IK, 2 Januari 2027):** tangan yang memegang makanan naik ke mulut dalam 5 tick lewat IK dua tulang, dan mulutnya ikut miring dengan kepala saat mendongak atau menunduk. Tiap 4 tick tangan mendekat untuk menggigit lalu mundur sedikit; minum ditahan di bibir dengan goyang kecil. Tangan lain tidak diubah. Orang yang terluka tetap memakai keyframe `eat_hurt`, `eat_one_hand`, dan sejenisnya. Tes `food_goes_to_the_mouth_and_follows_the_head`.
 - **Tidur dan duduk:** masih pose (`PerchView` dan keyframe), belum IK.
-- Belum: isi ulang crossbow dengan kaki di sanggurdi.
+- **Isi ulang crossbow (IK, 2 Januari 2027):** crossbow diturunkan ke depan dengan moncong ke bawah, tangan lain menarik tali dari crossbow ke dada sepanjang waktu isi, makin lambat di akhir. Saat berdiri diam, kaki di sisi tangan pemegang maju dan menekuk seperti menginjak sanggurdi. Tes `a_crossbow_is_spanned_with_the_string_pulled_up_to_the_chest`. Badan belum ikut membungkuk.
 
 ## Mengambil barang dari tanah (`pick.rs`, `PickView`)
 
