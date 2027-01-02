@@ -139,6 +139,16 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2560 | Mayat tetap dalam pose terakhirnya, misalnya masih memegang senjata atau lukanya | 3 (tambahan) | Baru. Pose terakhir ragdoll dibekukan saat mati, lalu ikut mayat kaku (2551) |
 | 2564 | Alat bantu dengar untuk pendengaran yang rusak karena ledakan atau telinga putus | 9 | Memakai pendengaran dan telinga yang sudah ada. Dibuat atau dipasang oleh dokter desa |
 | 2570 | Cek kontrol: dokter meminta pasien kembali beberapa hari kemudian untuk melihat perkembangan luka | 9 | Digabung dengan `L3-7.143` (pemeriksaan ulang di rumah): pasien bisa datang ke klinik atau didatangi |
+| 2571 | Otopsi: dokter membedah mayat untuk tahu penyebab mati, hasilnya dicatat di surat kematian | 9 | Memakai sebab kematian dari Rust (`death.rs`) dan perkiraan stetoskop pada mayat yang sudah ada |
+| 2572 | Donor organ dari mayat yang masih segar untuk transplantasi, dengan izin keluarga | 9 | Digabung dengan transplantasi tahap 6 dan ambil anggota dari mayat. Izin keluarga butuh hubungan villager dari tahap 8 |
+| 2573 | Alat bedah direbus dulu; yang kotor membuat infeksi | 9 | Digabung dengan `L3-7.134` (alat medis kotor) dan `L4-100` |
+| 2574 | Dokter yang belum berpengalaman kadang salah menebak penyakit | 9 | Baru. Peluangnya dari keahlian dokter, seperti keahlian medis pemain di tahap 6 |
+| 2575 | Obat kedaluwarsa kurang manjur dan kadang membuat mual | 9 | Baru. Umur obat dicatat di itemnya |
+| 2576 | Warga muda ikut membantu dokter dan lama-lama bisa jadi dokter | 9 | Memakai pendidikan dan pekerjaan villager dari tahap 8 |
+| 2577 | Pasien yang takut operasi bisa lari dari klinik | 9 | Baru. Takutnya dari sifat villager |
+| 2578 | Darah di lantai dan meja ruang operasi menaikkan risiko infeksi kalau tidak dibersihkan | 9 | Digabung dengan `L3-7.133` (ruang operasi steril) dan noda darah yang sudah ada |
+| 2579 | Saat banyak korban, dokter menangani yang paling parah dulu | 9 | Digabung dengan `L1-38` dan `L3-7.127` (triase) |
+| 2580 | Catatan pasien: riwayat sakit, alergi, dan operasi tiap warga yang bisa dibaca dokter | 9 | Digabung dengan rekam medis klinik yang sudah direncanakan. Disimpan bersama data tubuh di disk, bukan di jatah 24 KB ingatan villager. Ringkas (kode penyakit, tanggal, bagian tubuh), dan entri lama diringkas |
 
 ## Kalau bertabrakan
 
@@ -165,6 +175,7 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | VRAM | L1-7 minta 512 MB | Bawaan sekitar 2 GB di dGPU (L5 b.715) |
 | Voice chat | L3 memberi opsi Simple Voice Chat | Voice chat sendiri saja, setelah fisika suara stabil (L5 b.491) |
 | Ingatan dan hubungan villager | L5 menyebut 50-100 dan 500 ingatan, 250 hubungan. L9 minta 256 ingatan dan 128 hubungan | 256 dan 128, dalam jatah 24 KB per villager (L9 b.414). Bisa diatur |
+| Ukuran data dunia di disk | L5 b.335 minta batas 5 GB per dunia | Keputusan 2 Januari 2027: tanpa batas ukuran di disk, tetap disimpan ringkas. Gantinya peringatan: saat membuat dunia baru dan saat pertama membuka dunia lama dengan mod ini, tampil pemberitahuan bahwa data dunia makin besar seiring waktu, dengan perkiraan pertumbuhannya. Ukuran data mod dunia itu sekarang terlihat di layar config dan `/bodysim data`. RAM dan VRAM tetap ikut batas yang berlaku. Dikerjakan bersama tahap 8 (data villager pertama) |
 | Jarak tingkat AI | L5 memakai 96 dan 192 blok, L9 48 dan 128 blok | T1 sampai 48, T2 sampai 128, T3 lebih jauh, T4 tidak dimuat (L9 b.404) |
 | Kelistrikan | L8 b.129 sederhana, L8 b.153 lengkap | Lengkap; yang sederhana jadi lapisan dasarnya |
 | "Dikerjakan sekarang" di listrik dan air | Judul L8 b.153 dan b.285, tapi L8 b.346 menaruhnya di tahap 22-28 | Tahap 22 sampai 28 |

@@ -739,7 +739,7 @@ public final class RustAi {
             if (family == Family.BLAZE || family == Family.GHAST) interval = (int) z.getAttributeValue(Attributes.FOLLOW_RANGE);
             if (family == Family.PHANTOM || family == Family.VEX) from = RustAiMore.anchor(z, brain);
             if (crossbow) interval = 20 + z.getRandom().nextInt(20);
-            f.put(switch (family) { case SKELETON -> 0; case CREEPER -> 1; case PILLAGER -> 3; case VINDICATOR -> 4; case WITCH -> 5; case DROWNED -> 6; case PHANTOM -> 7; case BLAZE -> 8; case GHAST -> 9; case VEX -> 10; case EVOKER -> 11; default -> 2; }).put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ())
+            f.put(switch (family) { case SKELETON -> 0; case CREEPER -> 1; case PILLAGER -> 3; case VINDICATOR -> 4; case WITCH -> 5; case DROWNED -> 6; case PHANTOM -> 7; case BLAZE -> 8; case GHAST -> 9; case VEX -> 10; case EVOKER -> 11; case SNOWMAN -> 12; default -> 2; }).put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ())
                     .put(z.getBbWidth()).put(z.getBbHeight()).put(at.x).put(at.y).put(at.z).put(foe == null ? 0 : foe.getYHeadRot()).put(flags)
                     .put(from.x).put(from.y).put(from.z).put(z.isUsingItem() || z instanceof Witch w && w.isDrinkingPotion() ? z.getTicksUsingItem() : -1).put(interval).put(brain.memory);
         }
@@ -786,7 +786,7 @@ public final class RustAi {
     }
 
     private static boolean fights(Family family) {
-        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, PIGLIN, ZOMBIFIED, SNOWMAN, BEAR, GRAZER, PATHS, SEA, FARM, LAND -> false; default -> true; };
+        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, PIGLIN, ZOMBIFIED, BEAR, GRAZER, PATHS, SEA, FARM, LAND -> false; default -> true; };
     }
 
     private static boolean loaded(Mob z) {
@@ -909,11 +909,8 @@ public final class RustAi {
                 return brain.order;
             }
             brain.order = null;
-            if (family == Family.SNOWMAN) {
-                // Near enough to throw: it stands.
-                brain.speed = 1.25;
-                if (z.distanceToSqr(target) <= 100 && z.getSensing().hasLineOfSight(target)) return null;
-            } else if (family == Family.BEAR) brain.speed = 1.25;
+            // A snow golem's coming on and standing to throw are tactics.rs's.
+            if (family == Family.BEAR) brain.speed = 1.25;
             return target.position();
         }
         if (family == Family.SNOWMAN || family == Family.BEAR) brain.speed = 1;
@@ -1139,13 +1136,8 @@ public final class RustAi {
         if (z instanceof PolarBear bear && target == null) bear.setStanding(false);
         if (target == null || RustAiHands.is(z)) return;
         z.getLookControl().setLookAt(target, 30, 30);
-        if (z instanceof SnowGolem golem) {
-            if (now >= brain.attacks && z.distanceToSqr(target) <= 100 && z.getSensing().hasLineOfSight(target)) {
-                brain.attacks = now + 20;
-                golem.performRangedAttack(target, Mth.clamp(z.distanceTo(target) / 10, 0.1f, 1));
-            }
-            return;
-        }
+        // When it throws is tactics.rs's; see deed().
+        if (z instanceof SnowGolem) return;
         if (z instanceof PolarBear bear) {
             // Up on its hind legs just before the paw comes down, as the game's own goal.
             boolean rears = brain.attacks - now <= 10 && z.distanceToSqr(target) < (target.getBbWidth() + 3) * (target.getBbWidth() + 3);
@@ -1193,6 +1185,12 @@ public final class RustAi {
                 p.setChargingCrossbow(false);
                 brain.memory[0] = p.level().getGameTime() + 20;
             } else if (brain.deed == SHOOT && target != null && loaded(p) && p.hasLineOfSight(target)) p.performRangedAttack(target, 1);
+        } else if (z instanceof SnowGolem golem) {
+            if (brain.deed == SHOOT && target != null && z.getSensing().hasLineOfSight(target)) {
+                golem.performRangedAttack(target, Mth.clamp(z.distanceTo(target) / 10, 0.1f, 1));
+                // One throw for each word from Rust, however long until the next.
+                brain.deed = 0;
+            }
         } else if (z instanceof Witch w) {
             if (brain.deed == SHOOT && target != null && !w.isDrinkingPotion()) w.performRangedAttack(target, 1);
         } else if (z instanceof Creeper c) {

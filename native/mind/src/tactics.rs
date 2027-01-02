@@ -1,4 +1,4 @@
-//! How skeletons, creepers, spiders, illagers, witches, the drowned and the fliers go about a fight: where to stand, when to draw, swell or leap. What a mob has to
+//! How skeletons, creepers, spiders, illagers, witches, the drowned, snow golems and the fliers go about a fight: where to stand, when to draw, swell or leap. What a mob has to
 //! remember goes to Java and comes back with the next call, so nothing is kept here.
 
 use crate::drive::{corner, wide, Drive};
@@ -22,6 +22,7 @@ const BLAZE: f64 = 8.0;
 const GHAST: f64 = 9.0;
 const VEX: f64 = 10.0;
 const EVOKER: f64 = 11.0;
+const SNOWMAN: f64 = 12.0;
 
 const TARGET: u32 = 1;
 const SEES: u32 = 2;
@@ -286,6 +287,23 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
             }
             return;
         }
+        SNOWMAN => {
+            // Within ten blocks and in sight it stands and throws, once a second; otherwise it comes on, a little
+            // quicker than it strolls. Memory: when it may throw next.
+            if flags & TARGET == 0 {
+                return;
+            }
+            if sees && dist <= 10.0 {
+                set(out, STAND, at, 1.0);
+                if now >= memory[0] {
+                    out[5] = SHOOT;
+                    out[6] = now + 20.0;
+                }
+            } else {
+                set(out, WALK, foe, 1.25);
+            }
+            return;
+        }
         EVOKER => {
             // It never comes on: it stands to cast, and gets away from a player who is near.
             let flee = (flags & THREAT != 0).then(|| who.step(away(threat), &[0.0, 45.0, -45.0, 90.0, -90.0])).flatten();
@@ -536,6 +554,18 @@ mod tests {
         let mut out = [0.0; TAC_OUT];
         assert_eq!(drive.tactics(&input, &mut out), Some(TAC_OUT));
         out
+    }
+
+    #[test]
+    fn a_snow_golem_stands_to_throw_once_a_second_and_comes_on_otherwise() {
+        let drive = Drive { world: ground(), ..Drive::default() };
+        let near = ask(&drive, SNOWMAN, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET | SEES, -1.0);
+        assert!(near[0] == STAND && near[5] == SHOOT && near[6] == 120.0, "{near:?}");
+        let far = ask(&drive, SNOWMAN, [0.5, 0.0, 0.5], [14.5, 0.0, 0.5], 90.0, TARGET | SEES, -1.0);
+        assert!(far[0] == WALK && far[1] == 14.5 && far[4] == 1.25 && far[5] == 0.0, "{far:?}");
+        let hidden = ask(&drive, SNOWMAN, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET, -1.0);
+        assert!(hidden[0] == WALK && hidden[5] == 0.0, "{hidden:?}");
+        assert_eq!(ask(&drive, SNOWMAN, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, 0, -1.0)[0], PASSIVE);
     }
 
     #[test]
