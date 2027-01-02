@@ -303,6 +303,14 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2788 | Warga yang rumahnya hancur menumpang di rumah tetangga atau balai desa | 8 | Bersama 2746 |
 | 2789 | Desa tetangga mengirim makanan dan tukang kalau hubungannya baik | 8 | Bersama hubungan antar desa |
 | 2790 | Desa yang pernah kebanjiran membangun rumah baru di tempat lebih tinggi | 8 | Bersama simpanan per desa (Villages) |
+| 2793 | Sekolah desa: anak belajar di rumah guru pagi hari, yang bolos dicari orang tuanya | 8 | Bersama jadwal |
+| 2794 | Anak yang lebih besar membantu orang tua di sawah, kandang, atau bengkel | 8 | Bersama langkah kerja |
+| 2795 | Anak iseng mencuri buah atau mengganggu hewan, dimarahi kalau ketahuan | 8 | |
+| 2796 | Anak tidak mau keluar malam dan menempel orang tua saat badai | 8 | Bersama takut (needs) |
+| 2797 | Tinggi badan, suara, dan kekuatan berubah pelan seiring umur | 28a | Bersama umur di Identity dan 2701 |
+| 2798 | Anak meniru gerakan profesi orang tuanya saat bermain | 28a | Bersama animasi kerja villager |
+| 2799 | Warga dewasa melindungi anak kalau ada bahaya di dekatnya | 8 | Bersama sifat berani |
+| 2800 | Anak yatim diasuh kerabat atau tetangga | 8 | Sama dengan 2699 |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
