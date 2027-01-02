@@ -3710,6 +3710,18 @@ public final class ServerTests {
         test.assertTrue(Identity.sights(one) == 16, "the bleeding go unseen");
         float bled = Identity.live(one, 0.02f, 0).get(5);
         test.assertTrue(bled > 0.15f && bled < 0.5f, "blood frightens it by " + bled);
+        // A kind one goes to them, one who is not stays away.
+        var was = Identity.of(one);
+        var traits = new java.util.ArrayList<>(was.traits());
+        traits.set(1, 100);
+        one.setData(Identity.IDENTITY, new Identity(was.name(), was.age(), traits, was.like()));
+        FolkSync.follow(one, 0);
+        test.assertTrue(one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).isPresent(), "the kind pass by the bleeding");
+        one.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        traits.set(1, 0);
+        one.setData(Identity.IDENTITY, new Identity(was.name(), was.age(), traits, was.like()));
+        FolkSync.follow(one, 0);
+        test.assertFalse(one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).isPresent(), "the unkind go to the bleeding");
         Health.end(other, test.getLevel().damageSources().generic());
         test.runAfterDelay(2, () -> {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");

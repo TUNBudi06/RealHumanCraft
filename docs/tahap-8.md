@@ -74,4 +74,6 @@ Keberanian ikut menentukan: yang paling penakut hampir setengah lagi lebih takut
 
 Villager yang memilih sembunyi sesudah melihat mayat berjalan menjauh sekitar 12 blok darinya (`FolkSync.follow`, `Identity.BODY_AT`).
 
-Berikutnya: sifat penolong menolong orang berdarah, lalu memanggil penjaga (2710).
+Villager yang baik hati (sifat kind 60 ke atas) mendatangi orang berdarah yang dilihatnya dan menatapnya, kecuali sedang sembunyi. Untuk sekarang ia hanya menemani, belum merawat.
+
+Berikutnya: merawat orang berdarah dengan perban, lalu memanggil penjaga (2710).

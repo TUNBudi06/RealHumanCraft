@@ -215,7 +215,17 @@ public final class FolkSync {
             v.getNavigation().stop();
             v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         }
+        // The kind go to someone they see bleeding, unless they are hiding; for now they only stay by them.
+        var hurt = Identity.BLEEDING.get(v);
+        var who = Identity.of(v);
+        if (choice != 6 && hurt != null && hurt.isAlive() && who != null && who.traits().get(1) >= KIND_ENOUGH) {
+            v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(hurt, 0.6f, 1));
+            v.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.EntityTracker(hurt, true));
+        }
     }
+
+    /** How kind a villager must be (0 to 100) to go to someone it sees bleeding, whatever else it would rather do. */
+    static final int KIND_ENOUGH = 60;
 
     private FolkSync() {}
 }
