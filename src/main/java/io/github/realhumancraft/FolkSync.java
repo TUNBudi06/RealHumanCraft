@@ -117,7 +117,7 @@ public final class FolkSync {
         // Between, the game's timetable leaves what Rust chose alone (BrainMixin).
         if ((v.tickCount + v.getId()) % EVERY != 0) return;
         if (v.isSleeping()) {
-            Identity.live(v, EVERY / 1000f, 2);
+            Identity.live(v, hours(v), 2);
             return;
         }
         // Who it is, drawn once.
@@ -129,12 +129,17 @@ public final class FolkSync {
         if (act == WORK && v.getNavigation().isDone()) brain.getMemory(MemoryModuleType.JOB_SITE)
                 .ifPresent(at -> brain.setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.BlockPosTracker(at.pos())));
         if (act != IDLE) Net.tell(v, new Told(v.getId(), 0, act));
-        Identity.live(v, EVERY / 1000f, act == PANIC ? 3 : act == WORK ? 1 : 0);
+        Identity.live(v, hours(v), act == PANIC ? 3 : act == WORK ? 1 : 0);
         // What it would rather be doing; for now only told by /bodysim folk, the game's own brain still leads it.
         int choice = Identity.choose(v);
         // Its village's record, a little at a time: once every ten seconds.
         if ((v.tickCount / EVERY) % 10 == 0) Villages.seen(v);
         if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
+    }
+
+    /** Game hours in a second, as fast as the clock goes now. */
+    private static float hours(Villager v) {
+        return (float) (EVERY * Clock.rate((net.minecraft.server.level.ServerLevel) v.level()) / 1000);
     }
 
     /** True while a villager is at work or meeting because Rust chose it, so the game's timetable leaves it there. */

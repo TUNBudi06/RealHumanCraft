@@ -9,7 +9,7 @@ final class ServerConfig {
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS, PATROL_WINS, GUARD_SHARE;
     static final ModConfigSpec.BooleanValue VILLAGE_GUARDS, SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, SUN_BURNS, SUN_BLINDS, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
     static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA, RUST_AI_FARM;
-    static final ModConfigSpec.IntValue ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
+    static final ModConfigSpec.IntValue DAY_MINUTES, NIGHT_MINUTES, ZOMBIE_BITES, ZOMBIES_NEAR, ZOMBIE_MINUTES, BANDWIDTH, BODY_MEMORY, PIECES, PIECE_MINUTES, CORPSE_MINUTES, CORPSES, GHOST_MINUTES;
 
     static {
         var b = new ModConfigSpec.Builder();
@@ -25,6 +25,10 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.beeAllergyPercent");
         BEE_ALLERGY = b.comment("Percent of players who are allergic to bee stings; 0 for nobody").defineInRange("beeAllergyPercent", 5.0, 0, 100);
         b.translation("realhumancraft.configuration.zombieMinutes");
+        b.translation("realhumancraft.configuration.dayMinutes");
+        DAY_MINUTES = b.comment("Real minutes that a day lasts; 10 as in Minecraft").defineInRange("dayMinutes", 60, 10, 600);
+        b.translation("realhumancraft.configuration.nightMinutes");
+        NIGHT_MINUTES = b.comment("Real minutes that a night lasts; 10 as in Minecraft").defineInRange("nightMinutes", 30, 10, 600);
         ZOMBIE_MINUTES = b.comment("Minutes from zombie infection to death").defineInRange("zombieMinutes", 40, 1, 1000);
         b.translation("realhumancraft.configuration.bandwidth");
         BANDWIDTH = b.comment("Most kilobytes per second sent to each player about other bodies; near ones go first").defineInRange("bandwidth", 32, 1, 10000);

@@ -3809,6 +3809,31 @@ public final class ServerTests {
         }
     }
 
+    @GameTest(template = "empty", batch = "clock")
+    public static void theDayLastsAnHourAndTheNightHalfOfOne(GameTestHelper test) {
+        var level = test.getLevel();
+        boolean cycle = level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DAYLIGHT);
+        long was = level.getDayTime();
+        try {
+            level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(true, level.getServer());
+            level.setDayTime(1000);
+            test.assertTrue(Math.abs(Clock.rate(level) - 1 / 6.0) < 1e-6, "a day tick goes " + Clock.rate(level));
+            level.setDayTime(13000);
+            test.assertTrue(Math.abs(Clock.rate(level) - 1 / 3.0) < 1e-6, "a night tick goes " + Clock.rate(level));
+            // Six ticks of day, each after the game has moved it on by one, come to one.
+            level.setDayTime(1000);
+            for (int i = 0; i < 6; i++) {
+                level.setDayTime(level.getDayTime() + 1);
+                Clock.tick(level);
+            }
+            test.assertTrue(level.getDayTime() == 1001, "six day ticks went " + (level.getDayTime() - 1000));
+            test.succeed();
+        } finally {
+            level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(cycle, level.getServer());
+            level.setDayTime(was);
+        }
+    }
+
     @GameTest(template = "empty", batch = "graft2")
     public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
         var healer = person(test);

@@ -216,6 +216,9 @@ public final class RealHumanCraft {
         });
         PerfLog.start(FMLPaths.GAMEDIR.get());
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> BodySimCommand.register(e.getDispatcher(), e.getBuildContext()));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.LevelTickEvent.Post e) -> {
+            if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l && l.dimension() == net.minecraft.world.level.Level.OVERWORLD) Clock.tick(l);
+        });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             long start = System.nanoTime();
             BodyBatch.SERVER.begin();

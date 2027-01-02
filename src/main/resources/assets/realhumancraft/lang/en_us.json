@@ -986,5 +986,7 @@
   "realhumancraft.choice.wash": "wash",
   "realhumancraft.choice.hide": "hide",
   "realhumancraft.folk.wants": "Would rather: %s (the game's own brain still leads them for now)",
-  "realhumancraft.configuration.villagerDays": "Villagers' own days (unfinished)"
+  "realhumancraft.configuration.villagerDays": "Villagers' own days (unfinished)",
+  "realhumancraft.configuration.dayMinutes": "Length of the day (minutes)",
+  "realhumancraft.configuration.nightMinutes": "Length of the night (minutes)"
 }

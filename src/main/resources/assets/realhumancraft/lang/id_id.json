@@ -986,5 +986,7 @@
   "realhumancraft.choice.wash": "mandi",
   "realhumancraft.choice.hide": "bersembunyi",
   "realhumancraft.folk.wants": "Lebih ingin: %s (untuk sekarang masih dijalankan otak bawaan game)",
-  "realhumancraft.configuration.villagerDays": "Hari villager sendiri (belum selesai)"
+  "realhumancraft.configuration.villagerDays": "Hari villager sendiri (belum selesai)",
+  "realhumancraft.configuration.dayMinutes": "Lama siang (menit)",
+  "realhumancraft.configuration.nightMinutes": "Lama malam (menit)"
 }
