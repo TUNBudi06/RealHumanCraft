@@ -100,4 +100,6 @@ Kuburan desa (2744): saat villager bernama mati, papan nisan kayu dengan nama da
 
 Mayat dipanggul ke kuburan (2743): villager dewasa yang bebas dalam 16 blok mendatangi mayat yang menunggu kuburnya, memanggulnya di bahu (pegangan bahu yang sama dengan pemain, `Carry.bear`), membawanya ke nisannya, lalu membaringkannya ke tanah (`Graves.bear`). Satu mayat satu pemanggul. Yang menunggu tidak tersimpan: sesudah server dimulai ulang, mayat tetap di tempatnya.
 
-Berikutnya: dua pemanggul untuk satu mayat, dan orang dewasa yang menggali lubang dulu.
+Menggali lubang: villager bebas lain mendatangi nisan yang menunggu dan menggali 5 detik (ayunan, tanah terlempar, suara sekop). Pemanggul menunggu di nisan sampai lubangnya jadi, atau ikut menggali kalau tidak ada yang lain. Mayat sendiri memang tidak bertahan sesudah server dimulai ulang, jadi antrean kubur tidak perlu disimpan.
+
+Berikutnya: satu mayat dipanggul dua orang (dengan tandu yang sudah ada).

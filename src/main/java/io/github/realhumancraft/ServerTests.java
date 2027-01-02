@@ -3718,8 +3718,14 @@ public final class ServerTests {
         test.runAfterDelay(2, () -> {
             var own = Graves.WAITING.get(dead);
             test.assertTrue(own != null, "no grave waits for the dead");
+            // One digs the grave first, and the one who bears the body waits for it.
+            var digger = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 0);
+            digger.teleportTo(own.getX() + 0.5, own.getY(), own.getZ() + 1.5);
+            test.assertTrue(Graves.bear(digger) && Graves.DUG.getOrDefault(own, 0) == 1, "no one digs");
             test.assertTrue(Graves.bear(bearer) && Carry.by(bearer) != null, "no one bears the body");
             bearer.teleportTo(own.getX() + 0.5, own.getY(), own.getZ() + 1.5);
+            test.assertTrue(Graves.bear(bearer) && !dead.isRemoved(), "laid in before the hole is dug");
+            for (int i = 0; i < Graves.DIG_SECONDS; i++) Graves.bear(digger);
             test.assertTrue(!Graves.bear(bearer) && dead.isRemoved() && Carry.by(bearer) == null && !Graves.WAITING.containsKey(dead), "the body is not laid in");
             test.succeed();
         });

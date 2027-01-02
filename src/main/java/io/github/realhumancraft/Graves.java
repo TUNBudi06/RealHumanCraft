@@ -43,6 +43,23 @@ final class Graves {
         return null;
     }
 
+    /** Seconds of digging a grave takes, and how many each waiting grave has had. */
+    static final int DIG_SECONDS = 5;
+    static final java.util.Map<BlockPos, Integer> DUG = new java.util.HashMap<>();
+    private static final java.util.Map<BlockPos, Villager> DIGGER = new java.util.HashMap<>();
+
+    /** A second of digging at the grave: a swing, earth thrown up and a spade's sound. */
+    static void dig(Villager v, BlockPos grave) {
+        v.getNavigation().stop();
+        v.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.BlockPosTracker(grave));
+        v.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        DUG.merge(grave, 1, Integer::sum);
+        if (v.level() instanceof ServerLevel level) {
+            level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, Blocks.DIRT.defaultBlockState()), grave.getX() + 0.5, grave.getY(), grave.getZ() + 1.5, 12, 0.3, 0.1, 0.3, 0.1);
+            level.playSound(null, grave, net.minecraft.sounds.SoundEvents.SHOVEL_FLATTEN, net.minecraft.sounds.SoundSource.NEUTRAL, 0.6f, 0.9f);
+        }
+    }
+
     /** The dead waiting to be carried to their grave, and where it is. Not saved: after a restart they stay where they lie. */
     static final java.util.Map<net.minecraft.world.entity.LivingEntity, BlockPos> WAITING = new java.util.WeakHashMap<>();
     /** Who is bearing whom, so that one body has one bearer. */
@@ -65,8 +82,14 @@ final class Graves {
                 v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(grave, 0.45f, 1));
                 return true;
             }
+            // It waits with the body until the hole is dug, digging itself if no one else does.
+            if (DUG.getOrDefault(grave, 0) < DIG_SECONDS) {
+                dig(v, grave);
+                return true;
+            }
             // Laid in: the body goes into the ground beside its sign.
             var body = held.body();
+            DUG.remove(grave);
             Carry.bear(v, body, Carry.Mode.NONE);
             WAITING.remove(body);
             BEARER.remove(body);
@@ -74,9 +97,21 @@ final class Graves {
             body.discard();
             return false;
         }
+        // A grave that waits and is not yet dug: it goes to dig it, if no one else is digging.
+        for (var grave : java.util.List.copyOf(WAITING.values())) {
+            if (DUG.getOrDefault(grave, 0) >= DIG_SECONDS || v.position().distanceTo(grave.getCenter()) > 16) continue;
+            var digger = DIGGER.get(grave);
+            if (digger != null && digger != v && digger.isAlive() && digger.position().distanceTo(grave.getCenter()) < 24) continue;
+            DIGGER.put(grave, v);
+            if (v.position().distanceTo(grave.getCenter()) > 2.2) v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(grave, 0.5f, 1));
+            else dig(v, grave);
+            return true;
+        }
         for (var e : java.util.List.copyOf(WAITING.entrySet())) {
             var body = e.getKey();
             if (body.isRemoved() || body.level() != v.level()) {
+                DUG.remove(e.getValue());
+                DIGGER.remove(e.getValue());
                 WAITING.remove(body);
                 continue;
             }
