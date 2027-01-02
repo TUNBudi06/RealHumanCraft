@@ -269,6 +269,16 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2738 | Kelaparan bertahap: lemas, lalu kurus, lalu pingsan | 11 | Bersama fisiologi di Rust |
 | 2739 | Makan terlalu banyak membuat jalan pelan dan mual | 11 | Bersama 2738 |
 | 2740 | Tukang masak desa membuat sup, roti, dan pai dari bahan yang ada | 8 | Bersama profesi muncul sendiri |
+| 2741 | Kabar duka menyebar: warga terdekat tahu duluan, yang lain lewat obrolan | 8 | Bersama gosip dan ingatan. Tanpa unsur agama, sesuai keputusan desain |
+| 2742 | Keluarga berlutut dan menangis di dekat mayat, tidak mau meninggalkannya | 8 | Bersama takut melihat mayat (bd371d9) dan keluarga |
+| 2743 | Dua warga memanggul ragdoll mayat ke kuburan desa | 8 | Bersama membawa tubuh |
+| 2744 | Kuburan desa: warga menggali lubang dan memasang nisan bertuliskan nama | 8 | Nama dari Identity |
+| 2745 | Barang dan rumah almarhum jatuh ke keluarganya | 8 | Sama dengan 2698 |
+| 2746 | Rumah tanpa ahli waris dibiarkan, lalu diisi pendatang baru | 8 | Bersama 2745 |
+| 2747 | Profesi yang ditinggal diisi warga lain atau murid magangnya | 8 | Bersama profesi muncul sendiri |
+| 2748 | Kalau matinya karena luka, penjaga mencari pelakunya dari saksi | 8 | Bersama WOUNDED_BY dan 2749 |
+| 2749 | Warga yang melihat pembunuhan ingat pelakunya, termasuk pemain | 8 | Bersama ingatan per villager |
+| 2750 | Warga yang melihat mayat mimpi buruk dan susah tidur beberapa malam | 8 | Bersama takut melihat mayat dan 2707 |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
