@@ -103,6 +103,20 @@ Saat tahapnya tiba, fitur ini **disambungkan** ke sistem tahap itu dan tidak dib
 
 Sisa antrean lanjutan 10 yang belum dikoding (sistem bandit, sisa malam 2483-2485 dan 2487-2489, pembagian kerja membangun) juga masuk tahapnya: bandit dan pencuri malam (2488) di 13, sisa malam di 16 dan 28c, dan pembagian kerja di 10.
 
+## Ide baru yang dipilih, menunggu tahapnya (mulai 2 Januari 2027)
+
+Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan langsung dikerjakan, dan ditandai "dikerjakan".
+
+| No | Ide | Tahap | Catatan |
+|---|---|---|---|
+| 2503 | Sepsis: infeksi yang dibiarkan menyebar ke darah, demam tinggi, lemas, lalu organ gagal satu per satu | 6 | dikerjakan 2 Januari 2027, lihat `tahap-6-medis.md` |
+| 2515 | Ramuan napas di air: paru tidak kemasukan air, tapi tetap lelah berenang | 14 | Soal kedinginan tidak dipakai karena belum ada sistem suhu tubuh |
+| 2516 | Ramuan lihat malam: penglihatan gelap seperti kelelawar (arahan pemilik mod), mata lebih sensitif, dan silau lebih parah kalau tiba-tiba kena terang | 14 | Disambungkan ke adaptasi mata 2482 yang sudah ada (`malam.md`) |
+| 2517 | Ramuan jatuh pelan: ragdoll jatuh lambat, dan tidak ada tulang patah karena jatuh | 14 | |
+| 2518 | Ramuan kura-kura: badan berat dan kaku, susah lari, tapi tulang lebih tahan patah | 14 | |
+| 2519 | Ramuan lemah: otot lengan lemas, ayunan pelan, dan senjata gampang jatuh | 14 | |
+| 2520 | Beacon dan conduit: di dekatnya luka sembuh sedikit lebih cepat, tanpa menambah nyawa | 14 | |
+
 ## Kalau bertabrakan
 
 | Hal | Teks yang bertentangan | Yang berlaku |
@@ -133,7 +147,7 @@ Sisa antrean lanjutan 10 yang belum dikoding (sistem bandit, sisa malam 2483-248
 | "Dikerjakan sekarang" di listrik dan air | Judul L8 b.153 dan b.285, tapi L8 b.346 menaruhnya di tahap 22-28 | Tahap 22 sampai 28 |
 | Hitungan listrik dan air | L8 minta 3-5 md | Di thread Rust terpisah. Bagian di server tetap masuk target 8 md, batas keras 20 md |
 | Cadangan CPU kalau GPU gagal | GPU wajib, L7 b.87 dan b.105 | Di client hanya sementara lalu kembali ke GPU. Server tanpa GPU jalan di CPU dengan peringatan |
-| Golden apple | L6 luka hanya sembuh lewat pengobatan, L7 b.34 menyembuhkan semua | Menyembuhkan semua, termasuk anggota tubuh yang putus. Bisa dibuat realistis di config |
+| Golden apple | L6 luka hanya sembuh lewat pengobatan, L7 b.34 menyembuhkan semua | Direvisi 2 Januari 2027: golden apple biasa menyembuhkan seperti ramuan healing saja, tanpa menumbuhkan anggota tubuh. Ramuan healing menumbuhkan satu anggota yang hilang per ramuan. Enchanted golden apple mengembalikan semuanya, termasuk semua anggota yang putus. Bisa dibuat realistis di config |
 | Dagang villager | Menu vanilla, L9 b.354 menyembunyikannya | Menu vanilla dipakai sampai ekonomi perak dan stok nyata jadi, lalu disembunyikan |
 | Bahasa suara | L5: tanpa suara bicara bawaan, L8 b.39 pengumuman Jepang | Hanya pengeras suara desa yang berbahasa Jepang, bisa dimatikan |
 | Lama perpindahan animasi | L9 b.323 150-400 md, b.368 150-300 md | 150-300 md, memenuhi keduanya |

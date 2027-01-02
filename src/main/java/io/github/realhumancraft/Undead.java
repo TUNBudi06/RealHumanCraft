@@ -600,6 +600,9 @@ public final class Undead {
         float come = Vitals.get(body, "vital.zombie");
         reader.displayClientMessage(net.minecraft.network.chat.Component.translatable(come <= 0 ? "realhumancraft.bloodtest.clean" : "realhumancraft.bloodtest.infected",
                 body.getDisplayName(), Math.round(come * 100)), false);
+        // The same test shows germs in the blood (2503).
+        float sepsis = Vitals.get(body, "vital.sepsis");
+        if (sepsis > 0.05f) reader.displayClientMessage(net.minecraft.network.chat.Component.translatable("realhumancraft.bloodtest.sepsis", body.getDisplayName(), Math.round(sepsis * 100)), false);
     }
 
     /** A player's game learns that a zombie has hold of them, or no longer. */

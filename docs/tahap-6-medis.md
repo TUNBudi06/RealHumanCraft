@@ -150,19 +150,34 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
 - Pasien di meja operasi atau tandu yang sedang diangkat dikerjakan sambil berdiri, bukan berlutut.
 - Mengobati paha atau betis sendiri: kepala naik dan mundur sedikit; mati kalau efek kamera (damage tilt) dimatikan.
 
+## Tambahan 2 Januari 2027 (sisa tahap 6)
+
+- **Keahlian medis (L4-135):** setiap tindakan yang dikerjakan dengan tangan (bukan ketuk) menambah keahlian (`vital.medic`), lebih banyak kalau hasilnya bagus. Dari nol sampai paling ahli butuh sekitar 150 tindakan. Orang yang paling ahli gemetarnya tinggal kurang dari separuh. Keahlian tetap ada sesudah respawn.
+- **Dingin membuat gemetar:** tangan gemetar lebih kuat kalau membeku di salju bubuk, atau berada di bioma bersalju pada malam hari jauh dari api.
+- **Auto-injector epinefrin:** satu dosis penuh adrenalin dalam setengah detik ke paha, tanpa langkah dan tanpa keahlian. Resepnya pena epinefrin, butir besi, dan redstone.
+- **Krim anti gatal:** menghentikan gatal sengatan, mengurangi sedikit nyeri, dan mengurangi bengkak. Resepnya botol kaca, rumput laut, gula, dan susu (jadi 2).
+- **Anggota zombie hasil transplantasi:** bonusnya tidak terasa sakit karena mati rasa terus. Kutukannya membusuk pelan (sekitar sepertiga dalam sehari Minecraft) kecuali ditahan dengan serum zombie. Bersama risiko infeksi yang sudah ada, ini jadi bonus dan kutukan anggota zombie.
+- **Sepsis (2503, dipilih pemilik mod 2 Januari 2027), dihitung Rust:**
+  - Luka dengan infeksi di atas 50% yang dibiarkan membuat kuman masuk darah. Paling parah, dalam 20 menit darahnya sudah penuh kuman.
+  - Tandanya demam tinggi dan lemas.
+  - Organ gagal satu per satu: penyaring darah (hati dan ginjal) di 35%, paru di 55%, jantung di 75%, dan otak di 90%.
+  - Kematian karena organ yang rusak sepsis dicatat sebagai infeksi yang menyebar ke darah.
+  - Antibiotik menurunkannya dengan cepat. Kalau lukanya sudah bersih, sepsis turun pelan sendiri.
+  - Tes darah sekarang juga menunjukkan sepsis.
+  - Tesnya di Rust: `an_infection_left_alone_goes_into_the_blood_and_takes_the_organs_one_by_one`.
+
 ## Belum ada
 
-- Keahlian medis dan profesi dokter (L4-135 baru goyangnya), dingin yang membuat gemetar, ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
+- Profesi dokter (tahap 9), ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
 - Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
 - Serpihan atau peluru yang tertinggal di badan (belum ada yang menimbulkannya).
 - Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
-- Sengatan: epinefrin auto-injector khusus (dipakai epinefrin yang ada), krim anti gatal.
 - Tandu dan tas medis belum dicoba dua pemain atau dengan tombol sungguhan. Tes server untuk tandu kadang gagal karena entitas tidak diperbarui di posisi uji acak (tes kursi roda lama juga begitu).
 - Penyangga leher dan pemindahan dua orang (L3-7.141, L3-7.144).
 - Prostetik dan kursi roda belum dicoba dua pemain atau dengan tombol sungguhan (mendorong, berbelok, turunan, anak tangga). Gerak mengikat, ragdoll, mayat, dan layar tubuh dengan prostetik belum difoto. Lengan terlipat villager tidak digambari prostetik.
-- Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Pilihan bonus/kutukan untuk anggota zombie tidak dibuat. Lengan penduduk desa dan kerangka tidak bisa jadi donor. Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
+- Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Lengan penduduk desa dan kerangka tidak bisa jadi donor. Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
 - Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 

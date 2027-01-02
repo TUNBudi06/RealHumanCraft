@@ -2,6 +2,16 @@
 
 /// Seconds per step; longer times are cut up.
 pub(crate) const STEP: f32 = 0.5;
+/// Sepsis (2503): a wound infected past this lets germs into the blood, and at the worst they take this many seconds
+/// to overrun it; antibiotics and a wound gone clean push it back at these rates per second.
+pub(crate) const SEPSIS_FROM: f32 = 0.5;
+pub(crate) const SEPSIS_TAKES: f32 = 1200.0;
+pub(crate) const SEPSIS_CURED: f32 = 0.003;
+pub(crate) const SEPSIS_FADES: f32 = 0.0008;
+/// The organs fail one after the other as it gets worse: what filters the blood, the lungs, the heart, the brain.
+pub(crate) const SEPSIS_ORGANS: [f32; 4] = [0.35, 0.55, 0.75, 0.9];
+/// Damage per second to an organ that sepsis has reached.
+pub(crate) const SEPSIS_HARMS: f32 = 0.004;
 
 /// How fast slime grows back, as a share of the whole per second.
 pub(crate) const SLIME_GROWS: f32 = 0.004;

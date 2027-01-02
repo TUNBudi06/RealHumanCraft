@@ -87,7 +87,7 @@ final class Net {
             "vital.pressure", "vital.bites", "vital.trauma", "vital.zombie",
             "vital.numb", "vital.boost", "vital.saline", "vital.transfused",
             "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
-            "vital.anaesthesia", "vital.inhaled", "vital.immune");
+            "vital.anaesthesia", "vital.inhaled", "vital.immune", "vital.sepsis");
 
     /** What limbs look like that are not whole. */
     private static final List<String> SHAPE = List.of("at", "digits", "hang", "prosthetic");
@@ -299,7 +299,7 @@ final class Net {
 
     private static Key key(String name) {
         NAMES.add(name);
-        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Rot.ROT) || name.equals("vital.zombie") || name.equals(Pieces.PIECE) || SHAPE.contains(name.substring(name.indexOf('.') + 1)) || name.equals(Vitals.REST) || name.equals(Company.KEEPING) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1)) || name.endsWith(".muscle") || name.endsWith(".bone") || name.endsWith(".crooked") || name.endsWith(".dislocated") || name.endsWith(".loose");
+        boolean visible = name.endsWith(".lost") || name.equals("vital.out") || name.equals(Vitals.TUMBLE) || name.equals("vital.rigor") || name.equals(Rot.ROT) || name.equals("vital.zombie") || name.equals(Actions.MEDIC) || name.equals(Pieces.PIECE) || SHAPE.contains(name.substring(name.indexOf('.') + 1)) || name.equals(Vitals.REST) || name.equals(Company.KEEPING) || Marks.KINDS.contains(name.substring(name.indexOf('.') + 1)) || name.endsWith(".muscle") || name.endsWith(".bone") || name.endsWith(".crooked") || name.endsWith(".dislocated") || name.endsWith(".loose");
         return new Key(NAMES.size() - 1, PRIVATE.contains(name), visible, name.startsWith("spine") || name.endsWith(".bone") || name.endsWith(".lost") || name.endsWith(".dislocated") || name.endsWith(".loose") || SHAPE.contains(name.substring(name.indexOf('.') + 1)));
     }
 

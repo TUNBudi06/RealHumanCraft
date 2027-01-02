@@ -10,6 +10,14 @@ use crate::vitals::*;
 impl Body<'_> {
     /// 0 alive, 1 bled out, 2 a vital place gone, 3 no air, 4 blood poisoning, 5 zombie infection.
     pub(crate) fn death(&self) -> u32 {
+        // Organs that sepsis wore out: it was the blood poisoning that killed.
+        match self.cause() {
+            2 | 3 if self.v[SEPSIS] > 0.6 => 4,
+            other => other,
+        }
+    }
+
+    fn cause(&self) -> u32 {
         if self.average(Organ::Brain) >= DEAD_BRAIN {
             return if self.v[OXYGEN] > 0.7 { 3 } else { 2 };
         }

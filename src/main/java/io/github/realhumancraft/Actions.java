@@ -803,7 +803,14 @@ final class Actions {
     }
 
     /** What the whole treatment does, all at once. */
+    /** How practised someone is at treating, 0 to 1 (tahap 6, L4-135): it steadies the hand. */
+    static final String MEDIC = "vital.medic";
+    /** Treatments to go from nothing to as good as it gets, done well. */
+    private static final float PRACTICE = 150;
+
     private static void finish(ServerPlayer player, Running r) {
+        // Each treatment done by hand teaches a little, more when done well; a tap teaches nothing.
+        if (r.quality != FAIR) Fallen.mark(player, MEDIC, Math.min(1, Vitals.get(player, MEDIC) + (0.3f + r.quality) / PRACTICE));
         var body = r.target;
         String region = r.what.region;
         // Its limb came off on the way.

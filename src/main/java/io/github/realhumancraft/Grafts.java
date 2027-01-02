@@ -38,6 +38,9 @@ import net.neoforged.neoforge.attachment.AttachmentType;
  * each region is from then on, and how the body takes it. The sums are in native/physiology/src/transplant.rs.
  */
 final class Grafts {
+    /** Rot a zombie's limb gathers each second on a living body: a third of the way in about a Minecraft day. */
+    static final float UNDEAD_ROTS = 0.00025f;
+
     /** In a piece's persistent data: whose it was. */
     static final String FROM = "rhc_from";
     /** Ticks between two looks at a limb in someone's pockets, and how long it stays sterile. */
@@ -265,6 +268,8 @@ final class Grafts {
             Marks.of(piece).stream().filter(m -> m.region().equals(region)).forEach(marks::add);
             state.put(region + ".graft", 1f);
             if (!own) state.put(region + ".foreign", 1f);
+            // A limb of the dead stays dead: it feels nothing, and it rots unless the serum keeps it back.
+            if (undead) state.put(region + ".undead", 1f);
             if (outcome == Surgery.FLAW) state.put(region + ".flaw", FLAW);
             records.removeIf(g -> g.region.equals(region));
             records.add(new Graft(region, type, donor, owner, region.equals(root) ? seam : -1));
@@ -324,6 +329,10 @@ final class Grafts {
                 state.merge(region + ".cut", 0.05f, Math::max);
                 state.merge(region + ".seam", 0.3f, Math::max);
             }
+            if (state.containsKey(region + ".undead")) {
+                state.put(region + ".numb", 1f);
+                state.merge(region + ".rot", UNDEAD_ROTS * seconds, (a, b) -> Math.min(1, a + b));
+            }
             float old = state.getOrDefault(region + ".reject", 0f), reject = old;
             boolean foreign = state.containsKey(region + ".foreign");
             if (foreign || old > 0) put(state, region + ".reject", reject = Engine.graftReject(old, foreign, immune > 0, seconds));
@@ -349,7 +358,7 @@ final class Grafts {
         for (var graft : grafts) {
             String region = graft.region;
             if (!after.containsKey(region + ".lost")) continue;
-            for (String key : new String[] {".graft", ".flaw", ".foreign", ".reject"}) after.remove(region + key);
+            for (String key : new String[] {".graft", ".flaw", ".foreign", ".reject", ".undead"}) after.remove(region + key);
             if (after.getOrDefault(region + ".at", 0f) == 0) left.remove(graft);
         }
         if (left.size() != grafts.size()) set(body, left);

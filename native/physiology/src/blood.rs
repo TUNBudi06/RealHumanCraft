@@ -4,7 +4,7 @@ use rhc_core::wound::{let_through, BANDAGE, CHANNELS, LOST, NUMBNESS, WITHER};
 
 use crate::body::{Body, Care, Toll};
 use crate::organ::Organ;
-use crate::tuning::{ALLERGY_PRESSURE, DRIPS, HEART_STOPS, NUMBED_SOOTHES, PRESSES, SALINE_LEAVES, STEP};
+use crate::tuning::{ALLERGY_PRESSURE, DRIPS, HEART_STOPS, NUMBED_SOOTHES, PRESSES, SALINE_LEAVES, SEPSIS_HARMS, SEPSIS_ORGANS, STEP};
 use crate::vitals::*;
 
 impl Body<'_> {
@@ -20,6 +20,11 @@ impl Body<'_> {
             // Poison wears out what filters the blood; dead flesh takes its organs along.
             if organ == Organ::Filter {
                 *damage = (*damage + 0.003 * self.v[VENOM] * STEP).min(1.0);
+            }
+            // Sepsis takes the organs one after the other as it gets worse.
+            let order = [Organ::Filter, Organ::Lung, Organ::Heart, Organ::Brain].iter().position(|&o| o == organ);
+            if order.is_some_and(|k| self.v[SEPSIS] >= SEPSIS_ORGANS[k]) {
+                *damage = (*damage + SEPSIS_HARMS * STEP).min(1.0);
             }
             if self.wounds[region * CHANNELS + WITHER] > 0.8 {
                 *damage = (*damage + 0.002 * STEP).min(1.0);

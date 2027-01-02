@@ -1,14 +1,27 @@
 //! Fever and blood poisoning, and the zombie infection and dead flesh that creep through the body.
 
-use rhc_core::wound::{CHANNELS, LOST, ROT, WITHER};
+use rhc_core::wound::{CHANNELS, INFECTION, LOST, ROT, WITHER};
 
 use crate::body::{toward, Body, Care};
-use crate::tuning::{ROT_SHOWS, ROT_WAITS, STEP, WITHER_SPREADS};
+use crate::tuning::{ROT_SHOWS, ROT_WAITS, SEPSIS_CURED, SEPSIS_FADES, SEPSIS_FROM, SEPSIS_TAKES, STEP, WITHER_SPREADS};
 use crate::vitals::*;
 
 impl Body<'_> {
     pub(crate) fn sicken(&mut self, care: &Care, fever: f32) {
+        // A wound left to go bad lets the germs into the blood (2503): sepsis, with a high fever and no strength.
+        let worst = self.wounds.chunks_exact(CHANNELS).map(|own| own[INFECTION]).fold(0.0f32, f32::max);
         let v = &mut *self.v;
+        let into = (worst - SEPSIS_FROM).max(0.0) / (1.0 - SEPSIS_FROM);
+        v[SEPSIS] = if v[ANTIBIOTIC] > 0.0 {
+            v[SEPSIS] - SEPSIS_CURED * STEP
+        } else if into > 0.0 {
+            v[SEPSIS] + into / SEPSIS_TAKES * STEP
+        } else {
+            v[SEPSIS] - SEPSIS_FADES * STEP
+        }
+        .clamp(0.0, 1.0);
+        let fever = if v[SEPSIS] > 0.1 { fever.max(0.4 + 0.6 * v[SEPSIS]) } else { fever };
+        v[WEAK] = v[WEAK].max(0.8 * v[SEPSIS]);
         let illness = v[ZOMBIE] * 0.8;
         toward(&mut v[FEVER], fever.max(illness).min(1.0), 0.02, 0.01);
         // Blood poisoning and strong venom wear the body out until nothing is left.

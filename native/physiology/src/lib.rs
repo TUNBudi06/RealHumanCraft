@@ -471,6 +471,20 @@ mod tests {
     const THIGH: usize = CHANNELS;
 
     #[test]
+    fn an_infection_left_alone_goes_into_the_blood_and_takes_the_organs_one_by_one() {
+        let mut bad = Person::with(&[(1, 1.0), (INFECTION, 1.0), (V + PROTEIN, 1.0), (V + VITAMINS, 1.0)]);
+        let septic = bad.until(|p| p.state[V + SEPSIS] > 0.2);
+        assert!(septic > 60 && bad.state[V + FEVER] > 0.5, "sepsis after {septic} s, fever {}", bad.state[V + FEVER]);
+        assert!(bad.state[V + WEAK] >= 0.1, "not weak: {}", bad.state[V + WEAK]);
+        // Antibiotics push it back.
+        let mut treated = Person::with(&[(1, 1.0), (INFECTION, 1.0)]);
+        treated.state[V + SEPSIS] = 0.5;
+        treated.state[V + ANTIBIOTIC] = 1.0;
+        treated.live(60.0);
+        assert!(treated.state[V + SEPSIS] < 0.45, "antibiotics do nothing: {}", treated.state[V + SEPSIS]);
+    }
+
+    #[test]
     fn dirty_wounds_fester_unless_they_heal() {
         let mut bad = Person::with(&[(1, 1.0), (INFECTION, 0.1), (V + PROTEIN, 1.0), (V + VITAMINS, 1.0)]);
         let ill = bad.until(|p| p.state[V + FEVER] > 0.5);

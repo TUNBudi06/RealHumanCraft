@@ -467,6 +467,12 @@ public final class BodyScreen extends Screen {
         }
         // A hook or an iron hand is no good at fine work.
         if (Prosthetics.grade(Injuries.of(player), Gait.usual(player) == net.minecraft.world.entity.HumanoidArm.LEFT ? "left" : "right", false) > 0) shake += 10 * (1 - Gait.of(player).sure());
+        // Cold hands shake: frozen in powder snow, or out in the cold at night far from a fire.
+        var at = player.blockPosition();
+        boolean chilly = player.level().getBiome(at).value().coldEnoughToSnow(at) && player.level().getBrightness(net.minecraft.world.level.LightLayer.BLOCK, at) < 8 && !player.level().isDay();
+        shake += 6 * Math.max(player.getPercentFrozen(), chilly ? 0.5f : 0);
+        // Practice steadies the hand (tahap 6): a practised one shakes less than half as much.
+        shake *= 1 - 0.55f * Vitals.get(player, Actions.MEDIC);
         return Math.min(14, shake * (subject == player ? 1.3f : 1));
     }
 

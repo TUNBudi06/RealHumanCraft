@@ -110,5 +110,23 @@ final class Stings {
         body.setData(Injuries.STATE, state);
     }
 
+    /** An auto-injector in the thigh: the same adrenaline as the syringe, all at once and with no skill. */
+    static void injected(LivingEntity body) {
+        var state = Injuries.copy(Injuries.of(body));
+        state.put("vital.adrenaline", Math.min(1, state.getOrDefault("vital.adrenaline", 0f) + 1));
+        body.setData(Injuries.STATE, state);
+        Vitals.watch(body);
+        body.level().playSound(null, body.blockPosition(), net.minecraft.sounds.SoundEvents.CROSSBOW_LOADING_END.value(), net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 1.8f);
+    }
+
+    /** Cream on the stings: no more itching, and the swelling of the skin goes down a little. */
+    static void soothe(LivingEntity body) {
+        ITCHES.remove(body);
+        var state = Injuries.copy(Injuries.of(body));
+        state.computeIfPresent("vital.pain", (k, v) -> Math.max(0, v - 0.05f));
+        state.computeIfPresent("vital.throat", (k, v) -> v * 0.8f);
+        body.setData(Injuries.STATE, state);
+    }
+
     private Stings() {}
 }

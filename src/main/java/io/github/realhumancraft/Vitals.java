@@ -44,7 +44,7 @@ final class Vitals {
             "vital.weak", "vital.numb", "vital.adrenaline", "vital.boost", "vital.saline", "vital.transfused",
             "vital.rush", "vital.spent", "vital.fitness", "vital.strength",
             "vital.stinger", "vital.throat", "vital.allergy", "vital.anaphylaxis",
-            "vital.anaesthesia", "vital.inhaled", "vital.reversal", "vital.antibiotic");
+            "vital.anaesthesia", "vital.inhaled", "vital.reversal", "vital.antibiotic", "vital.sepsis");
     /** Rounds between two things that slip from a maimed hand at work, and until a hanging limb tears off on the run. */
     private static final int SLIPS = 60, TEARS = 12;
     /** Set while someone lies on the floor to rest. */
@@ -155,7 +155,7 @@ final class Vitals {
     /** Anything worse than a bruise. */
     static boolean injured(LivingEntity entity) {
         return Injuries.of(entity).entrySet().stream()
-                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && !e.getKey().endsWith(".graft") && !e.getKey().endsWith(".foreign") && !e.getKey().endsWith(Prosthetics.KEY) && e.getValue() > 0.1f);
+                .anyMatch(e -> !e.getKey().startsWith("vital.") && !e.getKey().endsWith(".bruise") && !e.getKey().endsWith(".bandage") && !e.getKey().endsWith(".splint") && !e.getKey().endsWith(".tourniquet") && !e.getKey().endsWith(".iodine") && !e.getKey().endsWith(".cast") && !e.getKey().endsWith(".salve") && !e.getKey().endsWith(".tight") && !e.getKey().endsWith(".slack") && !e.getKey().endsWith(".seam") && !e.getKey().endsWith(".numb") && !e.getKey().endsWith(".graft") && !e.getKey().endsWith(".foreign") && !e.getKey().endsWith(".undead") && !e.getKey().endsWith(Prosthetics.KEY) && e.getValue() > 0.1f);
     }
 
     /** How badly someone wants to vomit and sways, 0 to 1. */
@@ -562,10 +562,10 @@ final class Vitals {
             // A new body has old stumps.
             if (key.endsWith(".lost")) kept.put(key, GROWN_OVER);
             if (key.endsWith(".at") || key.endsWith(".digits")) kept.put(key, value);
-            if (key.endsWith(".crooked") || key.equals(Gait.SKILL)) kept.put(key, value);
+            if (key.endsWith(".crooked") || key.equals(Gait.SKILL) || key.equals(Actions.MEDIC)) kept.put(key, value);
             if (key.endsWith(Prosthetics.KEY) || key.equals(Prosthetics.ADAPT)) kept.put(key, value);
             // A new limb stays what it is, and so does its trouble.
-            if (key.endsWith(".graft") || key.endsWith(".flaw") || key.endsWith(".foreign") || key.endsWith(".reject")) kept.put(key, value);
+            if (key.endsWith(".graft") || key.endsWith(".flaw") || key.endsWith(".foreign") || key.endsWith(".reject") || key.endsWith(".undead")) kept.put(key, value);
             // A damaged brain or heart would kill again at once.
             if (key.endsWith(Anatomy.LASTING) && !key.startsWith("brain") && !key.startsWith("heart")) {
                 kept.put(key, value);

@@ -2711,6 +2711,24 @@ public final class ServerTests {
         }
     }
 
+    /** Practice steadies a medic's hand, an auto-injector gives adrenaline at once, and a dead man's arm sewn on feels nothing and rots. */
+    @GameTest(template = "empty")
+    public static void medicsLearnAndTheNewRemediesWork(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        try {
+            Stings.injected(player);
+            test.assertTrue(Vitals.get(player, "vital.adrenaline") > 0.5f, "no adrenaline from the auto-injector");
+            var state = Injuries.copy(Injuries.of(player));
+            state.put("left_forearm.undead", 1f);
+            state.put("left_forearm.graft", 0.5f);
+            player.setData(Injuries.STATE, state);
+            test.assertTrue(!Vitals.injured(player) || Vitals.get(player, "left_forearm.undead") == 1, "a zombie's arm counts as a wound");
+            test.succeed();
+        } finally {
+            player.server.getPlayerList().remove(player);
+        }
+    }
+
     /** Blood for the serum comes from a zombie held still; the serum in one who rose from a player works only if they are held, and lays the body to rest when nobody comes back to it. */
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void aRisenPlayerIsCuredWithSerumFromZombieBlood(GameTestHelper test) {

@@ -48,11 +48,17 @@ final class Things {
     private static class Medicine extends Thing {
         private final UseAnim how;
         private final Consumer<LivingEntity> effect;
+        private final int ticks;
 
         Medicine(UseAnim how, Consumer<LivingEntity> effect) {
+            this(how, effect, 32);
+        }
+
+        Medicine(UseAnim how, Consumer<LivingEntity> effect, int ticks) {
             super(new Properties().stacksTo(16));
             this.how = how;
             this.effect = effect;
+            this.ticks = ticks;
         }
 
         @Override
@@ -62,7 +68,7 @@ final class Things {
 
         @Override
         public int getUseDuration(ItemStack stack, LivingEntity user) {
-            return 32;
+            return ticks;
         }
 
         @Override
@@ -130,6 +136,10 @@ final class Things {
             return net.minecraft.world.InteractionResult.sidedSuccess(player.level().isClientSide);
         }
     }, WOUND_SERUM = new Medicine(UseAnim.BOW, Undead::woundSerum);
+    /** Pressed against the thigh, through clothes: a full dose of adrenaline in half a second, for whoever swells up after a sting. */
+    static final Item AUTO_INJECTOR = new Medicine(UseAnim.BOW, Stings::injected, 10);
+    /** Rubbed on a sting: the itch stops and the swelling eases. */
+    static final Item ITCH_CREAM = new Medicine(UseAnim.BRUSH, Stings::soothe, 40);
     /** Dark blood drawn from a zombie into a bottle: what the zombie serum is made from. */
     static final Item ZOMBIE_SAMPLE = new Thing(new Item.Properties().stacksTo(16));
     /** Tells whether someone carries the infection. */
@@ -310,6 +320,8 @@ final class Things {
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);
         use.accept("zombie_sample", ZOMBIE_SAMPLE);
+        use.accept("auto_injector", AUTO_INJECTOR);
+        use.accept("itch_cream", ITCH_CREAM);
         use.accept("wound_serum", WOUND_SERUM);
         use.accept("blood_test", BLOOD_TEST);
         use.accept("watch", WATCH);

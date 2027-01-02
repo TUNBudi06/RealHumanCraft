@@ -937,5 +937,8 @@
   "realhumancraft.cure.not_risen": "%s was never a player: the serum cannot bring anyone back",
   "realhumancraft.cure.hold_still": "%s has to be held, tied or down for the needle",
   "realhumancraft.cure.already": "The serum is already working in %s",
-  "realhumancraft.cure.started": "The serum goes into %s: hold on"
+  "realhumancraft.cure.started": "The serum goes into %s: hold on",
+  "item.realhumancraft.auto_injector": "Epinephrine Auto-injector",
+  "item.realhumancraft.itch_cream": "Anti-itch Cream",
+  "realhumancraft.bloodtest.sepsis": "%s has an infection in the blood (%s%%): antibiotics now, and clean the wound"
 }

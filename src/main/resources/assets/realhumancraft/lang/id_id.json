@@ -937,5 +937,8 @@
   "realhumancraft.cure.not_risen": "%s bukan bekas pemain, jadi serum tidak bisa menghidupkan siapa-siapa",
   "realhumancraft.cure.hold_still": "%s harus dipegang, diikat, atau tumbang dulu supaya bisa disuntik",
   "realhumancraft.cure.already": "Serum sedang bekerja di %s",
-  "realhumancraft.cure.started": "Serum masuk ke %s: tunggu"
+  "realhumancraft.cure.started": "Serum masuk ke %s: tunggu",
+  "item.realhumancraft.auto_injector": "Auto-injector Epinefrin",
+  "item.realhumancraft.itch_cream": "Krim Anti Gatal",
+  "realhumancraft.bloodtest.sepsis": "%s kena infeksi di darah (%s%%): beri antibiotik sekarang dan bersihkan lukanya"
 }
