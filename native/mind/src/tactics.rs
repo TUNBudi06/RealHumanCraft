@@ -23,6 +23,8 @@ const GHAST: f64 = 9.0;
 const VEX: f64 = 10.0;
 const EVOKER: f64 = 11.0;
 const SNOWMAN: f64 = 12.0;
+/// For a bear `interval` is the ticks until its paw may come down again.
+const BEAR: f64 = 13.0;
 
 const TARGET: u32 = 1;
 const SEES: u32 = 2;
@@ -56,6 +58,8 @@ const SWELL: f64 = 4.0;
 const SHRINK: f64 = 5.0;
 const LEAP: f64 = 6.0;
 const CHARGE: f64 = 7.0;
+/// A bear up on its hind legs.
+const REAR: f64 = 8.0;
 
 /// Closer than this an archer backs off, farther than the other it comes on.
 const TOO_NEAR: f64 = 6.0;
@@ -301,6 +305,17 @@ fn one(drive: &Drive, now: f64, row: &[f64], out: &mut [f64]) {
                 }
             } else {
                 set(out, WALK, foe, 1.25);
+            }
+            return;
+        }
+        BEAR => {
+            // It comes on, and rears up on its hind legs when close, just before its paw may come down.
+            if flags & TARGET == 0 {
+                return;
+            }
+            set(out, WALK, foe, 1.25);
+            if interval <= 10.0 && dist < 3.6 {
+                out[5] = REAR;
             }
             return;
         }
@@ -566,6 +581,21 @@ mod tests {
         let hidden = ask(&drive, SNOWMAN, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, TARGET, -1.0);
         assert!(hidden[0] == WALK && hidden[5] == 0.0, "{hidden:?}");
         assert_eq!(ask(&drive, SNOWMAN, [0.5, 0.0, 0.5], [6.5, 0.0, 0.5], 90.0, 0, -1.0)[0], PASSIVE);
+    }
+
+    #[test]
+    fn a_bear_rears_up_only_when_close_and_about_to_strike() {
+        let drive = Drive { world: ground(), ..Drive::default() };
+        let input = |foe: f64, wait: f64| {
+            let mut row = vec![100.0, 1.0, BEAR, 5.0, 0.0, 0.5, 0.0, 0.5, 1.4, 1.4, foe, 0.0, 0.5, 90.0, f64::from(TARGET | SEES), 0.0, 0.0, 0.0, -1.0, wait];
+            row.extend([0.0; 5]);
+            let mut out = [0.0; TAC_OUT];
+            assert_eq!(drive.tactics(&row, &mut out), Some(TAC_OUT));
+            out
+        };
+        assert!(input(2.5, 5.0)[5] == REAR && input(2.5, 5.0)[0] == WALK);
+        assert_eq!(input(2.5, 30.0)[5], 0.0, "not yet");
+        assert_eq!(input(8.5, 5.0)[5], 0.0, "too far");
     }
 
     #[test]

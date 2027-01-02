@@ -104,7 +104,7 @@ public final class RustAi {
     private static final int TAC_IN = 23, TAC_OUT = 11;
     private static final int FOE = 1, SEES = 2, BOW = 4, FRIEND = 8, BURNS = 16, THREAT = 32, SWELLING = 64, GROUND = 128, HURT_ARM = 256, LOADED = 512, CROWDED = 1024, ENGAGED = 2048;
     static final int PASSIVE = 0, WALK = 1, STEP_TO = 2, STAND = 3, FLY = 4;
-    static final int DRAW = 1, SHOOT = 2, LOWER = 3, SWELL = 4, SHRINK = 5, LEAP = 6, CHARGE = 7;
+    static final int DRAW = 1, SHOOT = 2, LOWER = 3, SWELL = 4, SHRINK = 5, LEAP = 6, CHARGE = 7, REAR = 8;
     static final int IDLE = 0, FOLLOW = 1, AT_DOOR = 2, ARRIVED = 3, FAILED = 4, NO_WAY = 5;
     private static final int PASS = 0, SOLID = 1, TALL = 2, DOOR = 3, LOCKED = 4, OPEN = 5, CLIMB = 6, WATER = 7, LAVA = 8, HURT = 9, STAIR = 10;
 
@@ -735,11 +735,13 @@ public final class RustAi {
                         && z.distanceToSqr(foe) > 4) flags |= ENGAGED;
             }
             if (family == Family.WITCH) interval = 60;
+            // Of a bear: how long until its paw may come down.
+            if (family == Family.BEAR) interval = (int) Math.max(0, brain.attacks - now);
             if (z instanceof net.minecraft.world.entity.monster.Drowned && z.isHolding(Items.TRIDENT)) flags |= BOW;
             if (family == Family.BLAZE || family == Family.GHAST) interval = (int) z.getAttributeValue(Attributes.FOLLOW_RANGE);
             if (family == Family.PHANTOM || family == Family.VEX) from = RustAiMore.anchor(z, brain);
             if (crossbow) interval = 20 + z.getRandom().nextInt(20);
-            f.put(switch (family) { case SKELETON -> 0; case CREEPER -> 1; case PILLAGER -> 3; case VINDICATOR -> 4; case WITCH -> 5; case DROWNED -> 6; case PHANTOM -> 7; case BLAZE -> 8; case GHAST -> 9; case VEX -> 10; case EVOKER -> 11; case SNOWMAN -> 12; default -> 2; }).put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ())
+            f.put(switch (family) { case SKELETON -> 0; case CREEPER -> 1; case PILLAGER -> 3; case VINDICATOR -> 4; case WITCH -> 5; case DROWNED -> 6; case PHANTOM -> 7; case BLAZE -> 8; case GHAST -> 9; case VEX -> 10; case EVOKER -> 11; case SNOWMAN -> 12; case BEAR -> 13; default -> 2; }).put(z.getId()).put(level(level)).put(z.getX()).put(z.getY()).put(z.getZ())
                     .put(z.getBbWidth()).put(z.getBbHeight()).put(at.x).put(at.y).put(at.z).put(foe == null ? 0 : foe.getYHeadRot()).put(flags)
                     .put(from.x).put(from.y).put(from.z).put(z.isUsingItem() || z instanceof Witch w && w.isDrinkingPotion() ? z.getTicksUsingItem() : -1).put(interval).put(brain.memory);
         }
@@ -786,7 +788,7 @@ public final class RustAi {
     }
 
     private static boolean fights(Family family) {
-        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, PIGLIN, ZOMBIFIED, BEAR, GRAZER, PATHS, SEA, FARM, LAND -> false; default -> true; };
+        return switch (family) { case ZOMBIE, ENDERMAN, GOLEM, SLIME, SILVERFISH, ENDERMITE, RAVAGER, SHULKER, ZOGLIN, HOGLIN, BRUTE, WARDEN, BREEZE, PIGLIN, ZOMBIFIED, GRAZER, PATHS, SEA, FARM, LAND -> false; default -> true; };
     }
 
     private static boolean loaded(Mob z) {
@@ -1140,7 +1142,8 @@ public final class RustAi {
         if (z instanceof SnowGolem) return;
         if (z instanceof PolarBear bear) {
             // Up on its hind legs just before the paw comes down, as the game's own goal.
-            boolean rears = brain.attacks - now <= 10 && z.distanceToSqr(target) < (target.getBbWidth() + 3) * (target.getBbWidth() + 3);
+            // When is tactics.rs's.
+            boolean rears = brain.deed == REAR;
             if (rears && !bear.isStanding()) z.playSound(net.minecraft.sounds.SoundEvents.POLAR_BEAR_WARNING);
             bear.setStanding(rears && !(now >= brain.attacks && z.isWithinMeleeAttackRange(target)));
         }

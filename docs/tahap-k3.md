@@ -325,12 +325,14 @@ Beruang kutub, golem salju, dan zombified piglin **belum** dipindah. `RustAiFarm
 
 **Waktu tick** (kawanan ternak 100 / 300 / 500, rata-rata tiga jalan, satu server tes): `RustAi.tick` sebelumnya 1,1 / 2,4 / 2,1 ms, sekarang 1,2 / 2,5 / 2,4 ms; tick seluruhnya 8,4 / 9,8 / 10,8 ms menjadi 8,1 / 9,8 / 10,7 ms. Sekitar ternak kini diperiksa tiap 2 detik saja.
 
-## Irisan 16 (bagian pertama): golem salju diputuskan di Rust
+## Irisan 16: golem salju dan beruang kutub diputuskan di Rust
 
 - Kapan golem salju diam untuk melempar, kapan maju ke sasaran (1,25), dan jeda lemparan sedetik sekarang di `tactics.rs` (jenis `SNOWMAN`), seperti pemanah. Java hanya melempar bola salju saat Rust bilang, dan sekali saja tiap perintah.
 - Memilih sasaran (mob musuh dalam jangkauan) masih di `RustAi.look`, seperti pemilihan sasaran jenis lain.
 - Tes unit `a_snow_golem_stands_to_throw_once_a_second_and_comes_on_otherwise`; tes game golem salju yang lama tetap lulus.
-- Beruang kutub dan zombified piglin masih diputuskan di Java.
+- **Beruang kutub:** maju ke sasaran dan kapan berdiri di kaki belakang (dekat, dan cakarnya sebentar lagi boleh turun) sekarang juga di `tactics.rs` (jenis `BEAR`, perintah `REAR`). Pukulannya tetap pukulan jarak dekat umum di Java, seperti jenis lain. Tes unit `a_bear_rears_up_only_when_close_and_about_to_strike`; tes game beruang yang lama tetap lulus.
+- **Zombified piglin:** jalan dan pengejarannya sudah Rust. Marahnya yang menular ke sesama dibiarkan milik entitinya sendiri, karena itu aturan game untuk mob netral, bukan keputusan AI. Pemilihan sasaran (siapa yang membuatnya marah) ada di `RustAi.look` seperti jenis lain.
+- Dengan ini K3 selesai, kecuali yang tertulis di "Yang belum ada".
 
 ## Pembagian kerja
 
