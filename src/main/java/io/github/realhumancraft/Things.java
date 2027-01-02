@@ -140,6 +140,34 @@ final class Things {
     static final Item AUTO_INJECTOR = new Medicine(UseAnim.BOW, Stings::injected, 10);
     /** Rubbed on a sting: the itch stops and the swelling eases. */
     static final Item ITCH_CREAM = new Medicine(UseAnim.BRUSH, Stings::soothe, 40);
+    /** Put round a broken neck so the body can be moved without harm; put on again to take it off. */
+    static final Item NECK_BRACE = new Thing(new Item.Properties().stacksTo(4)) {
+        @Override
+        public net.minecraft.world.InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity other, InteractionHand hand) {
+            if (!player.level().isClientSide) brace(player, other, stack);
+            return net.minecraft.world.InteractionResult.sidedSuccess(player.level().isClientSide);
+        }
+
+        @Override
+        public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            if (!level.isClientSide) brace(player, player, player.getItemInHand(hand));
+            return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide);
+        }
+    };
+
+    private static void brace(Player player, LivingEntity body, ItemStack stack) {
+        var state = Injuries.copy(Injuries.of(body));
+        if (state.remove(Carry.BRACE) != null) {
+            if (!player.getAbilities().instabuild) player.getInventory().placeItemBackInInventory(new ItemStack(NECK_BRACE));
+        } else {
+            state.put(Carry.BRACE, 1f);
+            stack.consume(1, player);
+        }
+        body.setData(Injuries.STATE, state);
+        Vitals.watch(body);
+        body.level().playSound(null, body.blockPosition(), net.minecraft.sounds.SoundEvents.ARMOR_EQUIP_LEATHER.value(), net.minecraft.sounds.SoundSource.PLAYERS, 0.7f, 1.1f);
+    }
+
     /** Dark blood drawn from a zombie into a bottle: what the zombie serum is made from. */
     static final Item ZOMBIE_SAMPLE = new Thing(new Item.Properties().stacksTo(16));
     /** Tells whether someone carries the infection. */
@@ -322,6 +350,7 @@ final class Things {
         use.accept("zombie_sample", ZOMBIE_SAMPLE);
         use.accept("auto_injector", AUTO_INJECTOR);
         use.accept("itch_cream", ITCH_CREAM);
+        use.accept("neck_brace", NECK_BRACE);
         use.accept("wound_serum", WOUND_SERUM);
         use.accept("blood_test", BLOOD_TEST);
         use.accept("watch", WATCH);

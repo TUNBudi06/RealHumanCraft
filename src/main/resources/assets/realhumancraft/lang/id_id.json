@@ -940,5 +940,7 @@
   "realhumancraft.cure.started": "Serum masuk ke %s: tunggu",
   "item.realhumancraft.auto_injector": "Auto-injector Epinefrin",
   "item.realhumancraft.itch_cream": "Krim Anti Gatal",
-  "realhumancraft.bloodtest.sepsis": "%s kena infeksi di darah (%s%%): beri antibiotik sekarang dan bersihkan lukanya"
+  "realhumancraft.bloodtest.sepsis": "%s kena infeksi di darah (%s%%): beri antibiotik sekarang dan bersihkan lukanya",
+  "item.realhumancraft.neck_brace": "Penyangga Leher",
+  "realhumancraft.stuck.leave_it": "Tertancap dalam di %s: kalau dicabut lukanya berdarah hebat. Biarkan sampai dokter atau operasi mencabutnya, atau cabut lagi kalau tetap mau"
 }

@@ -197,8 +197,25 @@ final class Carry {
         return Pieces.is(body) ? Pieces.mass(body, whole) : whole;
     }
 
+    /** A brace round the neck (tahap 6, L3-7.141); without it a broken neck is hurt worse when the body is moved. */
+    static final String BRACE = "neck.brace";
+
+    /** Moving one whose neck is broken without a brace harms the spine there, once a second. */
+    private static void jolts(LivingEntity body, Mode mode) {
+        if (mode == Mode.NONE || body.level().getGameTime() % 20 != 0) return;
+        var state = Injuries.of(body);
+        if (state.containsKey(BRACE) || state.getOrDefault("neck.bone", 0f) < 0.3f) return;
+        var after = Injuries.copy(state);
+        float shaken = mode == Mode.SHOULDER || mode == Mode.TOSS ? 0.04f : 0.015f;
+        after.merge("spine_neck", shaken, (a, b) -> Math.min(1, a + b));
+        after.merge("vital.pain", 0.05f, (a, b) -> Math.min(1, a + b));
+        body.setData(Injuries.STATE, after);
+        Vitals.watch(body);
+    }
+
     static void tick() {
         for (var h : List.copyOf(SERVER.values())) {
+            jolts(h.body, h.mode);
             var carrier = (ServerPlayer) h.carrier;
             long passed = h.body.level().getGameTime() - h.since;
             boolean over = h.mode == Mode.TOSS && passed > SWING || h.mode == Mode.CATCH && passed > LOWER;

@@ -165,19 +165,23 @@ Setelah bagian dipilih di layar tubuh, layar mendekat ke bagian itu dan ada lang
   - Antibiotik menurunkannya dengan cepat. Kalau lukanya sudah bersih, sepsis turun pelan sendiri.
   - Tes darah sekarang juga menunjukkan sepsis.
   - Tesnya di Rust: `an_infection_left_alone_goes_into_the_blood_and_takes_the_organs_one_by_one`.
+- **Penyangga leher (L3-7.141):**
+  - Dipasang dengan klik kanan ke orang lain atau ke diri sendiri, dan dilepas dengan cara yang sama (barangnya kembali). Bentuknya kerah putih dengan tali biru di antara dagu dan bahu.
+  - Memanggul atau menyeret orang yang lehernya patah (tulang leher 30% ke atas) tanpa penyangga merusak saraf leher setiap detik, lebih parah kalau dipanggul, dan menambah sakit. Dengan penyangga tidak terjadi apa-apa.
+  - Resepnya kulit, wol, kulit di atas, dan benang di bawah. Memindahkan dengan dua orang sudah bisa lewat tandu.
+- **Anjuran membiarkan yang menancap dalam (L4-140):** benda yang tertancap lebih dalam dari separuh tidak langsung dicabut. Pesan menjelaskan bahwa lukanya akan berdarah hebat, dan cabut lagi dalam 5 detik kalau tetap mau. Pisau, kapak, dan pedang yang menancap di badan sudah ada sejak tahap 7 (`Wedged`).
 
 ## Belum ada
 
 - Profesi dokter (tahap 9), ketelitian 28 titik potong (yang dipakai bagian tubuh yang sudah ada).
 - Langkah belum pernah dimainkan dengan tetikus sungguhan; angka kesulitannya perkiraan.
 - Serpihan atau peluru yang tertinggal di badan (belum ada yang menimbulkannya).
-- Pisau, serpihan, dan senjata menancap (L4-140 baru panah dan trisula), dan anjuran membiarkan yang menancap dalam.
+- Serpihan dan peluru yang menancap menunggu senjata api (tahap 12).
 - Membidik badan sendiri di dunia (L4-133 bagian diri): dari mata sendiri hanya garis tengah badan yang bisa dibidik, jadi untuk diri sendiri ketuk tetap otomatis; pakai layar tubuh.
 - Tes dua klien multiplayer (L4-147).
 - Tandu dan tas medis belum dicoba dua pemain atau dengan tombol sungguhan. Tes server untuk tandu kadang gagal karena entitas tidak diperbarui di posisi uji acak (tes kursi roda lama juga begitu).
-- Penyangga leher dan pemindahan dua orang (L3-7.141, L3-7.144).
 - Prostetik dan kursi roda belum dicoba dua pemain atau dengan tombol sungguhan (mendorong, berbelok, turunan, anak tangga). Gerak mengikat, ragdoll, mayat, dan layar tubuh dengan prostetik belum difoto. Lengan terlipat villager tidak digambari prostetik.
-- Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Lengan penduduk desa dan kerangka tidak bisa jadi donor. Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
+- Transplantasi: belum dicoba dengan tetikus sungguhan atau dua pemain. Kulit donor hanya digambar di tubuh pemain dan mayatnya (pasien mob tidak berubah warna). Lengan penduduk desa dan kerangka belum bisa jadi donor (menunggu model villager lengkap dan tahap 9). Kaki sendiri tidak tampak dari sudut pandang orang pertama saat diam, jadi belum difoto di sana.
 - Bius dan operasi belum dicoba dengan tetikus sungguhan atau dua pemain; layar pasien yang menggelap dan bangun buram belum difoto.
 - Lilitan, bilah, dan jahitan di mayat serta ragdoll memakai jalur gambar yang sama, tetapi belum difoto. Lengan ramping juga belum dilihat.
 

@@ -345,11 +345,34 @@ final class Actions {
         return !Vitals.out(player) && !(Vitals.armLost(player, HumanoidArm.LEFT) && Vitals.armLost(player, HumanoidArm.RIGHT));
     }
 
+    /** Depth past which what is stuck had better stay in until a doctor takes it out, and when someone was told so. */
+    static final float DEEP = 0.5f;
+    private static final Map<ServerPlayer, Long> WARNED = new java.util.WeakHashMap<>();
+
+    /**
+     * One who reaches for something stuck deep is told first to leave it in: out, the wound bleeds freely (tahap 6,
+     * L4-140). A second try within five seconds pulls it anyway. True while it waits for that.
+     */
+    static boolean warned(ServerPlayer player, Stuck stuck) {
+        if (stuck.depth() < DEEP || stuck.sting()) return false;
+        long now = player.level().getGameTime();
+        Long at = WARNED.get(player);
+        if (at != null && now - at < 100) {
+            WARNED.remove(player);
+            return false;
+        }
+        WARNED.put(player, now);
+        player.displayClientMessage(Component.translatable("realhumancraft.stuck.leave_it", Injuries.name(stuck.region())), true);
+        return true;
+    }
+
     static void grab(ServerPlayer player, boolean snap) {
         // A weapon someone looks at comes before what is in their own body.
         if (Wedged.grab(player)) return;
         var all = Stuck.of(player);
         if (all.isEmpty()) return;
+        var first = next(player, ItemStack.EMPTY);
+        if (first != null && !snap && warned(player, first)) return;
         if (all.stream().noneMatch(Stuck::whole)) player.displayClientMessage(Component.translatable("realhumancraft.needsTool"), true);
         // A stinger has no shaft to break.
         else if (next(player, ItemStack.EMPTY).weapon()) start(player, player, Kind.PULL, InteractionHand.MAIN_HAND);

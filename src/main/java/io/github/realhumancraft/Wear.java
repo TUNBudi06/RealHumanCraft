@@ -75,6 +75,19 @@ final class Wear {
             if (splinted) splint(bone, out, light, limb, o + (tied ? 0.1f : 0), splinting);
             pose.popPose();
         }
+        // A neck brace: a stiff collar between the chin and the shoulders (L3-7.141).
+        if (state.containsKey(Carry.BRACE)) {
+            for (var f : parts) {
+                var head = cube(f, "head");
+                if (head == null) continue;
+                if (out == null) out = buffers.getBuffer(RenderType.entityCutoutNoCull(PICTURE));
+                var collar = pose(pose, new Limb(f, head.minX, head.maxX, head.minZ, head.maxZ, head.maxY - 1, head.maxY + 1));
+                box(collar, out, light, head.minX - 0.5f, head.maxY - 1.8f, head.minZ - 0.5f, head.maxX + 0.5f, head.maxY + 0.7f, head.maxZ + 0.5f, WHITE, 0xFFD9D2C2);
+                box(collar, out, light, head.minX - 0.55f, head.maxY - 0.9f, head.minZ - 0.55f, head.maxX + 0.55f, head.maxY - 0.5f, head.maxZ + 0.55f, WHITE, 0xFF3A4A70);
+                pose.popPose();
+                break;
+            }
+        }
         // Below a bandage pulled far too tight the limb turns blue.
         for (String region : anatomy.regions()) {
             float tight = state.getOrDefault(region + ".tight", 0f);

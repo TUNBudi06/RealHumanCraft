@@ -940,5 +940,7 @@
   "realhumancraft.cure.started": "The serum goes into %s: hold on",
   "item.realhumancraft.auto_injector": "Epinephrine Auto-injector",
   "item.realhumancraft.itch_cream": "Anti-itch Cream",
-  "realhumancraft.bloodtest.sepsis": "%s has an infection in the blood (%s%%): antibiotics now, and clean the wound"
+  "realhumancraft.bloodtest.sepsis": "%s has an infection in the blood (%s%%): antibiotics now, and clean the wound",
+  "item.realhumancraft.neck_brace": "Neck Brace",
+  "realhumancraft.stuck.leave_it": "It is in deep in the %s: pulled out, the wound bleeds freely. Leave it in until a doctor or surgery takes it out, or pull again to do it anyway"
 }
