@@ -839,6 +839,24 @@ public final class Undead {
     }
 
     /** Whether a zombie is dazzled blind: it sees nobody, whatever the game's own eyes say. */
+    /**
+     * Whether a mob's own eyes let it see the other: not with both eyes ruined or under Blindness, and with one
+     * eye only within six tenths of how far it would follow. Any mob with eyes: golems, guards, the hostile, animals.
+     */
+    public static boolean unseen(net.minecraft.world.entity.Mob mob, net.minecraft.world.entity.Entity other) {
+        int eyes = Identity.eyes(mob);
+        if (eyes == 2) return false;
+        if (eyes == 0) return true;
+        return mob.distanceTo(other) > mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE) * 0.6;
+    }
+
+    /** Once a second: a mob that can no longer see what it fights loses it, unless close enough to feel it. */
+    public static void grope(net.minecraft.world.entity.Mob mob) {
+        var target = mob.getTarget();
+        if (target == null || mob.level().isClientSide || (mob.tickCount + mob.getId()) % 20 != 0) return;
+        if (Identity.eyes(mob) == 0 && mob.distanceTo(target) > 2.5f) mob.setTarget(null);
+    }
+
     public static boolean blind(net.minecraft.world.entity.Mob mob) {
         return mob instanceof Zombie z && GLARE.getOrDefault(z, 0f) > BLIND;
     }

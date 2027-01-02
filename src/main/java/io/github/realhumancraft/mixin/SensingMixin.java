@@ -20,6 +20,6 @@ abstract class SensingMixin {
 
     @Inject(method = "hasLineOfSight", at = @At("HEAD"), cancellable = true)
     private void rhc$dazzled(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-        if (Undead.blind(mob)) cir.setReturnValue(false);
+        if (Undead.blind(mob) || Undead.unseen(mob, entity)) cir.setReturnValue(false);
     }
 }

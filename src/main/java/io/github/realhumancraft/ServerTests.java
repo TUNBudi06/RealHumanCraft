@@ -3816,6 +3816,17 @@ public final class ServerTests {
             var neighbour = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 2);
             test.assertTrue(FolkSync.gossip(one) >= 1 && neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()) && FolkSync.gossip(one) == 0, "word does not go round: " + neighbour.getData(FolkSync.WITNESSED));
             test.assertTrue(FolkSync.guard(one, other.position()) == guard && guard.getTarget() == killer, "the guard does not go for the killer: " + guard.getTarget());
+            // A guard with its eyes ruined sees no one, and loses the killer it cannot reach.
+            var guardSees = Injuries.copy(Injuries.of(guard));
+            var guardBlind = Injuries.copy(guardSees);
+            guardBlind.put("eye_left", 1f);
+            guardBlind.put("eye_right", 1f);
+            guard.setData(Injuries.STATE, guardBlind);
+            test.assertFalse(guard.getSensing().hasLineOfSight(killer), "a blind guard sees");
+            guard.tickCount = -guard.getId();
+            Undead.grope(guard);
+            test.assertTrue(guard.getTarget() == null, "a blind guard keeps after the killer");
+            guard.setData(Injuries.STATE, guardSees);
             // Hiding, it walks away from the body.
             FolkSync.follow(one, 6);
             var to = one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
