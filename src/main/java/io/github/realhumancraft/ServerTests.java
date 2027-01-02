@@ -3699,6 +3699,22 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty", batch = "folk")
+    public static void aNamedVillagerGetsAGraveOffTheMeetingPlace(GameTestHelper test) {
+        var dead = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        var who = Identity.of(dead);
+        test.assertTrue(Graves.bury(dead) == null, "a grave with no village");
+        dead.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.MEETING_POINT,
+                net.minecraft.core.GlobalPos.of(test.getLevel().dimension(), test.absolutePos(new net.minecraft.core.BlockPos(-Graves.OFF, 1, -Graves.OFF))));
+        var grave = Graves.bury(dead);
+        test.assertTrue(grave != null && test.getLevel().getBlockEntity(grave) instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign
+                && sign.getFrontText().getMessage(0, false).getString().equals(who.name()), "no grave with its name at " + grave + " for " + who + ", meeting " + dead.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.MEETING_POINT)
+                + ", column " + java.util.stream.IntStream.rangeClosed(-2, 4).mapToObj(y -> test.getBlockState(new net.minecraft.core.BlockPos(0, y, 0)).getBlock().toString()).toList());
+        var next = Graves.bury(dead);
+        test.assertTrue(next != null && !next.equals(grave), "two in one grave");
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "folk", timeoutTicks = 100)
     public static void aVillagerIsFrightenedByABodyMoreThanByBlood(GameTestHelper test) {
         var one = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 1);

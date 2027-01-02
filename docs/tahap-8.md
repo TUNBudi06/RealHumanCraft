@@ -96,4 +96,6 @@ Rumah ikut diwariskan: kasur almarhum (tanda rumah villager di game) pindah ke a
 
 Menangis: villager yang berlutut di samping keluarganya terisak pelan tiap 3 detik, dengan air mata jatuh (`FolkSync.cry`, suara villager dipelankan dan partikel air).
 
-Berikutnya: kuburan desa (2744), mayat dipanggul ke sana (2743).
+Kuburan desa (2744): saat villager bernama mati, papan nisan kayu dengan nama dan umurnya dipasang berjajar mulai 6 blok dari tempat kumpul desa, paling banyak 25 nisan (`Graves.java`). Villager yang tidak tahu tempat kumpul desanya tidak dapat nisan. Mayatnya belum dibawa ke sana.
+
+Berikutnya: mayat dipanggul ke kuburan (2743).

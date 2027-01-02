@@ -370,6 +370,16 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2878 | Dua warga yang berselisih soal tanah atau utang diadili kepala desa | 8 | Bersama 2807 |
 | 2880 | Warga yang tidak suka pemimpinnya pindah ke desa lain | 8 | Bersama 2746 |
 | Tukang jalan dan bahan jalan | Villager tukang jalan merawat dan memperbaiki jalan desa. Bahan jalan beragam, tidak selalu jalan tanah kuning bawaan: tanah liat, kerikil, batu, cobblestone, dan lainnya sesuai biome dan kekayaan desa | 8 | Idemu 2 Januari 2027. Bersama 2810 |
+| 2881 | Kaki yang lama cedera membuat warga berjalan dengan tongkat, pelan dan pincang | 28a | Bersama cacat setelah dihidupkan lagi dan kruk yang sudah ada di rencana |
+| 2882 | Warga buta hafal jalan desanya, meraba dinding, dan mudah tersesat di tempat baru | 8 | Bersama mata hilang di luka |
+| 2883 | Warga buta dituntun anjing peliharaannya | 8 | Bersama 2821 |
+| 2884 | Warga yang tidak bisa bicara memakai isyarat tangan, gelembung obrolannya jadi ikon | 8 |  |
+| 2885 | Warga yang kehilangan kaki pindah ke kerja duduk, seperti penjahit atau juru tulis | 8 | Bersama profesi muncul sendiri |
+| 2886 | Keluarga membuat tanjakan atau memindahkan kasur ke lantai bawah | 8 | Bersama 2855 dan keluarga (Kin) |
+| 2887 | Anak atau pasangan membantu makan, mandi, dan berjalan | 8 | Bersama keluarga (Kin) |
+| 2888 | Warga cacat pelan-pelan mahir memakai tangan yang tersisa atau alat bantu | 8 |  |
+| 2889 | Sebagian warga kasihan, sebagian mengejek, tergantung sifatnya | 8 | Bersama sifat (Identity) |
+| 2890 | Pemain yang kehilangan tangan atau mata harus menyesuaikan cara main dan alatnya | 6 | Sebagian sudah ada (satu tangan, prostetik); sisanya digabung di sana |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |

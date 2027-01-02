@@ -210,7 +210,10 @@ public final class RealHumanCraft {
         // Last, so a mod that prevents the death has had its say.
         // What a villager carried goes to its family.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
-            if (!e.isCanceled() && e.getEntity() instanceof net.minecraft.world.entity.npc.AbstractVillager v && !v.level().isClientSide) Kin.inherit(v);
+            if (!e.isCanceled() && e.getEntity() instanceof net.minecraft.world.entity.npc.AbstractVillager v && !v.level().isClientSide) {
+                Kin.inherit(v);
+                if (v instanceof net.minecraft.world.entity.npc.Villager named) Graves.bury(named);
+            }
         });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.isCanceled()) Undead.rise(e.getEntity(), e.getSource());
