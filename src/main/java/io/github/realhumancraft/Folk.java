@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
@@ -350,7 +351,11 @@ public final class Folk {
         arm(main, ease(s.offer), -0.75f, 0, -0.08f * side, -0.9f);
         // A reaching, patting hand, and the eyes on it.
         float work = ease(s.work), beat = Mth.sin(time * 0.45f + phase);
-        arm(main, work, -0.95f + 0.25f * beat, -0.15f * side, 0, -0.6f - 0.35f * beat);
+        // On the block they work at where it can be seen, else a hand in the air before them.
+        var site = work > 0 ? site(body) : null;
+        if (site == null || !(m instanceof HumanoidModel<?> hm) || !ToolView.reach(body, hm, site, 0.42f + 0.08f * beat, right, work, partial)) {
+            arm(main, work, -0.95f + 0.25f * beat, -0.15f * side, 0, -0.6f - 0.35f * beat);
+        }
         m.head.xRot += work * 0.25f;
         float cheer = ease(s.cheer), wave = Mth.sin(time * 0.6f + phase);
         arm(m.rightArm, cheer, -2.6f, 0, -0.55f + 0.2f * wave, -0.2f - 0.2f * wave);
@@ -362,6 +367,30 @@ public final class Folk {
             arm(main, up, -1.35f + 0.08f * Mth.sin(time * 1.6f), -0.5f * side, 0, -1.5f);
         }
         dress(m);
+    }
+
+    private static final Map<LivingEntity, Object[]> SITES = new WeakHashMap<>();
+
+    /** The nearest point of the block of its trade within reach, looked for once a second; null if none. */
+    private static Vec3 site(LivingEntity body) {
+        if (!(body instanceof net.minecraft.world.entity.npc.Villager v)) return null;
+        var known = SITES.get(body);
+        long now = body.level().getGameTime();
+        if (known != null && now - (long) known[0] < 20) return (Vec3) known[1];
+        var job = v.getVillagerData().getProfession();
+        var chest = body.position().add(0, body.getBbHeight() * 0.6, 0);
+        Vec3 best = null;
+        for (var at : net.minecraft.core.BlockPos.betweenClosed(body.blockPosition().offset(-2, -1, -2), body.blockPosition().offset(2, 1, 2))) {
+            var state = body.level().getBlockState(at);
+            var poi = net.minecraft.world.entity.ai.village.poi.PoiTypes.forState(state);
+            if (poi.isEmpty() || !job.heldJobSite().test(poi.get())) continue;
+            var shape = state.getShape(body.level(), at);
+            var box = (shape.isEmpty() ? net.minecraft.world.phys.shapes.Shapes.block() : shape).bounds().move(at);
+            var near = new Vec3(Mth.clamp(chest.x, box.minX, box.maxX), Mth.clamp(chest.y, box.minY, box.maxY), Mth.clamp(chest.z, box.minZ, box.maxZ));
+            if (best == null || near.distanceToSqr(chest) < best.distanceToSqr(chest)) best = near;
+        }
+        SITES.put(body, new Object[] {now, best});
+        return best;
     }
 
     private static float ease(float x) {

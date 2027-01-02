@@ -16,7 +16,7 @@ Entity-nya tetap Villager, WanderingTrader, dan ZombieVillager vanilla. Yang dig
 - Tampilan vanilla (`humanVillagers` mati) sudah dicoba: tidak crash, tetapi pose tangan hilang.
 - **Lengan dan kaki villager dan pedagang keliling sekarang bisa jadi donor cangkok (2 Januari 2027).** Kulit yang tercangkok diambil dari wajah dan kulit orang itu sendiri (dari angka UUID-nya). Lengan bajunya memakai baju polos, bukan baju profesinya, karena profesinya tidak ikut tersimpan. Villager yang pernah jadi zombie lalu disembuhkan bisa tampak beda warna kulit di bagian cangkok. Kalau `humanVillagers` dimatikan, kulit cangkokan villager tidak digambar.
 - Menggeleng, makan, minum, armor, mayat di layar tubuh, dan ekspresi marah belum difoto khusus.
-- Bekerja hanya gerak tangan umum, belum menyentuh blok kerjanya.
+- **Bekerja menyentuh bloknya (2 Januari 2027):** villager yang bekerja mencari blok profesinya dalam jangkauan (sekali sedetik), lalu tangannya diantar ke titik terdekat blok itu lewat IK dua tulang dan menepuk-nepuk di sana. Kalau bloknya tidak ketemu, gerak tangan lama di udara dipakai. Adegan `fight_folk_site` ditulis, belum difoto.
 - Biaya per frame untuk 50 villager belum diukur.
 - Makhluk tanpa AI (NoAI) dianggap melayang oleh permainan, jadi sikunya terangkat. Ini sudah begitu untuk semua makhluk berbadan orang.
 - Sudah dilihat dengan AI menyala (`fight_folk_live`): mengambil pekerjaan sendiri, bekerja menghadap bloknya, lari ketakutan dari zombie. Kadang mereka masih naik ke atas blok kerjanya; itu jalan vanilla dan dibereskan di tahap 8.

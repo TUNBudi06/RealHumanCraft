@@ -180,6 +180,8 @@ final class GoreScenes {
             folk("walk", 90, "~ ~0.4 ~0.2|0f,8f", "goto w w w w w w w w w", villager(3.2, 3, 90, "farmer", "plains", ",NoAI:0b"), villager(4.6, 3.8, 90, "librarian", "desert", ",NoAI:0b")),
             folk("cycle", 250, "~ ~0.5 ~0.6|0f,6f", "w " + ("work w w cheer w w idle w " + GIVE + " w w " + TAKE + " w /data+merge+entity+@e[tag=d,limit=1]+{VillagerData:{profession:\"minecraft:mason\"}} work w w idle w ").repeat(3),
                     villager(0, 2.6, 160, "toolsmith", "plains", STAYS)),
+            // The hand on the block of the trade, not in the air.
+            folk("site", 60, "~1.6 ~0.8 ~1.8|60f,8f", "w work w w w w", "setblock ~0 ~ ~1.8 minecraft:smithing_table", villager(0, 2.9, 180, "toolsmith", "plains", STAYS)),
             folk("hurt", 110, "~ ~0.4 ~0.2|0f,8f", "/bodysim+hit+left_shin+blunt+8+@e[tag=d,limit=1] w w goto w w w w w w w w w w", villager(3.2, 3, 90, "shepherd", "taiga", ",NoAI:0b")),
             folk("cut", 80, "~ ~0.5 ~0.6|0f,8f", "w /bodysim+amputate+left_forearm+@e[tag=d,limit=1] w w w w w w w w w", villager(0, 2.6, 180, "butcher", "snow", STAYS)),
             folk("die", 80, "~ ~0.6 ~0.3|0f,14f", "w /damage+@e[tag=d,limit=1]+1000+minecraft:generic w w w w w w w w", villager(0, 2.8, 150, "cartographer", "savanna", ",NoAI:0b,NoGravity:0b")),

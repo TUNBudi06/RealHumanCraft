@@ -169,6 +169,16 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2598 | Pendengaran lansia turun, harus dipanggil keras atau didekati | 8 | Memakai pendengaran yang sudah ada, diturunkan oleh umur |
 | 2599 | Cucu menuntun kakek atau nenek berjalan dan membawakan barangnya | 8 | Baru. Memakai hubungan keluarga dan pegangan tangan (`Grapple`) |
 | 2600 | Anak demam jadi rewel dan lemas, lalu orang tuanya membawanya ke dokter desa | 8, 9 | Demam sudah ada di fisiologi. Dibawa ke dokter di tahap 9 |
+| 2611 | Serigala menggigit kaki atau lengan lalu menarik badan korban ke belakang | 28a (tambahan) | Keputusan serigala sudah di Rust (K3 irisan 13). Menarik badan memakai menyeret tubuh yang sudah ada |
+| 2612 | Kawanan serigala mengepung: satu dari depan, yang lain dari samping dan belakang | 28a (tambahan) | Digabung dengan kawanan serigala Rust dan memutar ke belakang (2469) |
+| 2613 | Beruang kutub menindih korban yang jatuh, tulang rusuk bisa patah | 28a (tambahan) | Keputusan beruang sudah di Rust (K3 irisan 16). Tindihan memakai gulat di tanah (`Posture`) dan luka rusuk |
+| 2614 | Tendangan kaki belakang kuda membuat korban terpental dan tulang patah | 28a (tambahan) | Baru. Kuda sudah di Rust; terpental memakai ragdoll |
+| 2615 | Kambing menyeruduk sampai korban jatuh dari tebing | 28a (tambahan) | Serudukan kambing vanilla diberi luka tumpul dan ragdoll. Satu-satunya dorongan hewan yang boleh melempar badan, seperti ledakan |
+| 2616 | Sapi atau hoglin yang marah menusuk perut atau paha dengan tanduk | 28a (tambahan) | Baru. Luka tusuk dari tanduk lewat jalur luka yang ada |
+| 2617 | Korban yang kena jaring laba-laba dibungkus dan susah bergerak | 28a (tambahan) | Baru. Memakai ikatan badan (`Prisoners`, tali) sebagai dasar |
+| 2618 | Menyelam ke air membuat lebah berhenti menyengat | 28a (tambahan) | Baru. Lebah sudah di Rust |
+| 2619 | Anjing peliharaan sendiri bisa menggigit kalau kaget atau sedang sakit | 28a (tambahan) | Baru. Memakai rasa sakit dan kaget dari tubuh serigala |
+| 2620 | Korban yang diam total membuat beberapa hewan berhenti menyerang | 28a (tambahan) | Baru. Beruang dan serigala menilai gerak korban |
 
 ## Kalau bertabrakan
 

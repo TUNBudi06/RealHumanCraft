@@ -63,6 +63,34 @@ final class ToolView {
         PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[3]));
     }
 
+    /**
+     * A hand taken to a spot in the world by the arm's two bones, as a block is put down: {@code t} from 0 (at rest)
+     * through 0.5 (on the spot). False if Rust could not say.
+     */
+    static boolean reach(LivingEntity body, HumanoidModel<?> m, Vec3 spot, float t, boolean rightHand, float weight, float partial) {
+        if (!Engine.Part.MOTION.ready() || weight <= 0) return false;
+        double yaw = Math.toRadians(Mth.rotLerp(partial, body.yBodyRotO, body.yBodyRot));
+        var d = spot.subtract(body.getPosition(partial));
+        double scale = 16 / body.getScale();
+        float right = (float) ((-Math.cos(yaw) * d.x - Math.sin(yaw) * d.z) * scale), ahead = (float) ((-Math.sin(yaw) * d.x + Math.cos(yaw) * d.z) * scale), up = (float) (d.y * scale);
+        var buffer = BUFFER.get();
+        buffer.asFloatBuffer().put(new float[] {PLACE, t, right, up, ahead, rightHand ? 1 : -1}, 0, IN);
+        int written = NativeEngine.motionTool(buffer);
+        if (written != OUT) {
+            Engine.Part.MOTION.failed(written);
+            return false;
+        }
+        var o = new float[OUT];
+        buffer.asFloatBuffer().get(o);
+        var arm = rightHand ? m.rightArm : m.leftArm;
+        float w = weight;
+        arm.xRot = Mth.lerp(w, arm.xRot, o[0]);
+        arm.yRot = Mth.lerp(w, arm.yRot, o[1]);
+        arm.zRot = Mth.lerp(w, arm.zRot, o[2]);
+        PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[3]));
+        return true;
+    }
+
     /** A bow drawn to the cheek where one looks, a shield raised before the face, or food and drink brought to the mouth. */
     static void aim(LivingEntity body, HumanoidModel<?> m, float partial) {
         if (!Engine.Part.MOTION.ready() || !body.isUsingItem() || FightingView.holds(body) || Prone.flat(body) || body.isVisuallySwimming() || body.isFallFlying()) return;
