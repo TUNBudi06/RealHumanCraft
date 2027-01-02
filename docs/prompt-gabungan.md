@@ -343,6 +343,33 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2838 | Reputasi jatuh bisa dipulihkan pelan dengan kerja untuk desa atau membayar denda | 8 | |
 | 2839 | Warga yang percaya menitipkan barang atau surat untuk dikirim ke desa lain | 8 | |
 | 2840 | Anak-anak meniru pemain saat bermain kalau ia terkenal di desa itu | 8 | Bersama 2798 |
+| 2841 | Warga menyalakan lilin atau lentera saat gelap dan mematikannya sebelum tidur | 8 | Bersama cahaya dinamis tahap 16 |
+| 2842 | Warga mengunci pintu di malam hari, pemain harus mengetuk dan menunggu dibukakan | 8 |  |
+| 2843 | Warga yang punya pekerjaan penting atau sedang sedih begadang di dapur atau teras | 8 | Bersama berduka (2742) |
+| 2844 | Suara mendengkur terdengar dari luar rumah, ada yang mengigau memanggil nama | 8 | Nama dari Identity |
+| 2845 | Ledakan, teriakan, atau gonggongan membangunkan warga, lalu mereka mengintip dari jendela | 8 | Bersama mimpi buruk (8aa9b30) |
+| 2846 | Ronda malam: warga bergantian jaga pos dengan kentongan | 8 | Bersama 2751 dan 2755 |
+| 2847 | Bandit menyelinap ke rumah yang pintunya tidak dikunci | 8 | Bersama 2842 |
+| 2848 | Pengembara atau warga miskin tidur di emperan atau di atas jerami | 8 | Bersama 2866 |
+| 2849 | Warga bangun bertahap: ada yang langsung kerja, ada yang bermalas-malasan | 8 | Bersama sifat rajin (Identity) |
+| 2850 | Warga yang tidurnya terganggu berjalan lebih pelan dan mudah marah besoknya | 8 | Bersama kebutuhan lelah |
+| 2851 | Rumah dibangun bertahap: fondasi, dinding, atap, lalu pintu dan jendela, tiap tahap terlihat | 8 | Bersama pembangun (Builders) |
+| 2852 | Villager tukang kayu dan batu membangun dan memperbaiki rumah warga | 8 | Bersama profesi muncul sendiri |
+| 2853 | Warga mengumpulkan kayu dan batu dulu, pembangunan berhenti kalau bahan habis | 8 |  |
+| 2854 | Rumah tua pelan-pelan rusak: bocor, pintu macet, perlu diperbaiki | 8 |  |
+| 2855 | Keluarga yang makin besar menambah kamar atau lantai | 8 | Bersama keluarga (Kin) |
+| 2856 | Tukang bisa jatuh dari atap atau kejatuhan balok | 8 | Bersama luka dan ragdoll |
+| 2857 | Warga membayar tukang dengan uang atau barang, pemain juga bisa menyewa | 8 | Bersama bank |
+| 2858 | Gaya rumah ikut biome: gurun, salju, dan hutan punya bentuk sendiri | 8 | Bersama model rumah beragam |
+| 2859 | Warga bergotong royong membangun balai desa, sumur, dan gudang bersama | 8 | Bersama 2787 |
+| 2860 | Rumah yang lama kosong ditumbuhi tanaman dan jadi sarang mob | 8 | Bersama 2746 |
+| Model rumah beragam | Rumah villager punya banyak model dan desain, dari 1 sampai paling tinggi 5 lantai, juga menara dan bentuk bangunan lain | 8 | Idemu 2 Januari 2027. Bersama 2851, 2855, dan 2858 |
+| 2866 | Warga kaya berbaju rapi dan berwarna, yang miskin lusuh dan bertambal | 28a | Bersama model villager manusia (28a-1) |
+| 2874 | Pelanggar aturan desa didenda uang atau kerja bakti | 8 | Bersama aturan desa di rencana lama |
+| 2875 | Kepala desa korup menaikkan pajak, lama-lama warga protes | 8 | Sama dengan 2690. Pemain tetap tidak bisa jadi kepala desa |
+| 2878 | Dua warga yang berselisih soal tanah atau utang diadili kepala desa | 8 | Bersama 2807 |
+| 2880 | Warga yang tidak suka pemimpinnya pindah ke desa lain | 8 | Bersama 2746 |
+| Tukang jalan dan bahan jalan | Villager tukang jalan merawat dan memperbaiki jalan desa. Bahan jalan beragam, tidak selalu jalan tanah kuning bawaan: tanah liat, kerikil, batu, cobblestone, dan lainnya sesuai biome dan kekayaan desa | 8 | Idemu 2 Januari 2027. Bersama 2810 |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
