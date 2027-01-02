@@ -238,9 +238,31 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2698 | Rumah dan barang orang yang meninggal turun ke anak atau pasangannya | 10 | Bersama daftar warga (2671) |
 | 2699 | Anak yatim diasuh kerabat atau tetangga | 10 | Bersama 2698 |
 | 2700 | Silsilah keluarga beberapa generasi bisa dilihat di balai desa | 10 | Bersama daftar warga (2671) dan sejarah desa (2678) |
+| Mob mati tidak langsung menjatuhkan barang | Barang tetap di mayat. Mayat orang atau monster diperiksa dulu (tahan periksa tubuh) lalu barangnya muncul di panel sekitar ala PUBG. Hewan harus dipotong dulu, sederhana saja: kaki, badan, dan kepala masing-masing memberi sekian daging, kepala bisa dibuang atau jadi makanan babi. Config untuk kembali ke jatuh biasa | 11 | Permintaanmu 2 Januari 2027: "kayak asli tapi simple". Bersama jagal hewan di tahap 11 dan ambil barang ala PUBG |
+| 2701 | Jatuh dan diangkat sesuai berat badan dan kekuatan: anak lebih ringan, orang gemuk lebih berat. Ramuan Strength membuat lebih kuat: mengangkat dan memanggul orang berat lebih mudah, pukulan lebih keras, bangun lebih cepat | 28a | Direvisi olehmu 2 Januari 2027. Angkanya diatur di Rust: Strength I menambah kekuatan angkat sekitar 30 persen, Strength II sekitar 60 persen |
+| 2702 | Baju profesi ikut ragdoll: celemek, jubah, dan topi berkibar atau copot saat jatuh | 28a | Bersama model villager manusia (28a-1) |
+| 2703 | Alat kerja di tangan villager terlempar saat ia ambruk | 28a | Bersama 2702 |
+| 2704 | Villager yang sadar melindungi kepala dengan tangan sebelum menyentuh tanah | 28a | Refleks jatuh yang sudah ada untuk pemain dipakai juga |
+| 2705 | Bangun pelan: mendorong badan dengan tangan dulu lalu berdiri, sambil meringis | 28a | Bersama 2704 |
+| 2706 | Warga di dekatnya bisa menangkap orang yang pingsan sebelum jatuh | 8 | Bersama sifat penolong (Identity) |
+| 2707 | Villager yang tidur gelisah bisa jatuh dari kasur | 8 | Bersama langkah istirahat dan mimpi buruk |
+| 2708 | Pintu yang dibuka keras bisa membuat villager di baliknya terhuyung | 28a | |
+| 2709 | Villager yang terlalu capek ambruk di tempat kerja, warga lain datang menolong | 8 | Bersama kebutuhan (needs) dan 2706 |
+| 2710 | Mayat villager di jalan membuat warga berhenti, kaget, lalu memanggil penjaga | 8 | Bersama duka dan penjaga desa |
+| 2721 | Sapi, kelinci, dan domba dikuliti dulu untuk kulit atau wol, baru dipotong | 11 | Bersama mob tidak langsung drop |
+| 2722 | Darah hewan yang dipotong ditampung ember, bisa dibuang atau jadi pupuk | 11 | |
+| 2723 | Sisa tulang jadi tepung tulang | 11 | |
+| 2724 | Jeroan (hati, usus, jantung) bisa dimasak atau jadi makanan anjing | 11 | Bersama gizi makanan |
+| 2725 | Bangkai yang lama dibiarkan dagingnya busuk, hanya untuk babi atau zombie | 11 | Bersama kesegaran item |
+| 2726 | Pisau jagal lebih cepat dan memberi daging lebih banyak daripada pedang atau kapak | 11 | |
+| 2727 | Villager tukang jagal memotong ternak warga dan menjual dagingnya | 11 | Bersama profesi muncul sendiri |
+| 2728 | Dari mayat bandit atau zombie bisa ditemukan barang, surat, atau kunci | 11 | Bersama mob tidak langsung drop |
+| 2729 | Sebagian barang tersembunyi di saku atau sepatu, butuh periksa lebih lama | 11 | |
+| 2730 | Mayat yang sudah digeledah diberi tanda | 11 | |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
+| Tombol berganti per adegan, dengan roda kalau masih ganda | Kalau satu tekanan di satu adegan masih punya lebih dari satu arti untuk yang dibidik, tahan tombolnya untuk membuka roda pilihan kecil seperti roda pegangan G; HUD selalu menunjukkan arti tombol saat itu | H (lanjutan) | Permintaanmu 2 Januari 2027. Bentrok yang ada sudah direkap dan dibetulkan di `tombol.md` |
 
 ## Kalau bertabrakan
 

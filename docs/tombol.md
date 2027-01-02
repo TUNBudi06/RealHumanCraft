@@ -240,3 +240,16 @@ Yang berubah:
 2. Klik tombol di sebelah nama aksi, tekan tombol baru. Untuk aksi dengan Shift (misalnya Shift + Z duduk), yang di-remap adalah tombol utamanya (Z). Shift mengikuti tombol Sneak Minecraft, jadi ikut berubah kalau tombol itu di-remap.
 3. Kalau tombol baru sudah dipakai Minecraft atau mod lain, menu mewarnai merah. Pilih tombol lain supaya keduanya tidak jalan bersamaan.
 4. Petunjuk di HUD selalu menulis tombol yang sedang terpasang, jadi langsung ikut setelah remap.
+
+## Rekap bentrok (2 Januari 2027)
+
+Dicek dari daftar tombol di `KeyPlan.java` (yang diuji `KeyTests`) dan dari kode yang benar-benar menangkap tombolnya.
+
+| Tekanan | Yang bentrok | Sekarang |
+|---|---|---|
+| Shift + klik kanan tangan kosong ke orang | periksa tubuh (6) dan, pada tahanan, lepas karung (1), buka ikatan (4), ikat ke pagar (5) | **Dibetulkan.** Dulu periksa tubuh menang di sisi pemain sebelum server sempat membuka ikatan, jadi ikatan dan karung tidak bisa dilepas dengan tangan kosong. Sekarang orang yang terikat atau berkarung diurus tahanan dulu, sesuai urutan di daftar. Periksa tubuh tetap untuk orang yang tidak terikat, dan untuk diri sendiri (bidik udara) |
+| Shift + klik kanan tangan kosong ke obor, lentera, api unggun | padamkan atau nyalakan (8) dan periksa tubuh (6) | Tidak bentrok: periksa tubuh hanya saat bidikan kena orang atau udara, lampu hanya saat kena blok |
+| Shift + G | patahkan panah di badan sendiri, geledah tahanan, lepaskan tubuh yang dibawa | Tidak bentrok: tiap arti hanya ada di adegannya sendiri (bebas, mengikat, membawa), dan tiap adegan hanya punya satu |
+| X | ambil barang (mod) dan "muat hotbar" vanilla | Bentrok **hanya di mode kreatif**, karena muat hotbar vanilla hanya jalan di kreatif. Di survival X hanya milik mod. Kalau mengganggu, ubah salah satunya di Controls |
+
+**Permintaanmu: tombol berganti per adegan.** Sudah begitu sebagian: satu tombol punya arti berbeda tiap adegan (bebas, memegang orang, mengikat, membawa, gulat), dan HUD petunjuk tombol (tahap H) menunjukkan arti tombol saat itu. Yang belum, dicatat di rencana: kalau dalam satu adegan satu tekanan masih punya lebih dari satu arti yang mungkin untuk yang dibidik, tahan tombolnya untuk membuka roda pilihan kecil seperti roda pegangan G.

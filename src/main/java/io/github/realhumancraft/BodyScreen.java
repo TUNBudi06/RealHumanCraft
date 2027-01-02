@@ -129,6 +129,8 @@ public final class BodyScreen extends Screen {
         // Bare hands examine: sneaking, at a body, or at nothing for your own.
         boolean bare = kind == null && e.getHand() == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getMainHandItem().isEmpty()
                 && player.getOffhandItem().isEmpty() && hit != null && (hit instanceof EntityHitResult || hit.getType() == HitResult.Type.MISS);
+        // Someone tied or hooded is untied, unhooded or made fast by the same press: that comes first (docs/tombol.md).
+        if (bare && hit instanceof EntityHitResult tiedUp && tiedUp.getEntity() instanceof LivingEntity prisoner && (prisoner.hasData(Grapple.BOUND) || Prisoners.hooded(prisoner))) return;
         if (kind == null && !bare) return;
         LivingEntity target = player;
         if (hit instanceof EntityHitResult entity) {
