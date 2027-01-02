@@ -92,7 +92,7 @@ final class ServerConfig {
         b.translation("realhumancraft.configuration.villageBuilds");
         VILLAGE_BUILDS = b.comment("A village with no bed to spare builds a house: one villager fells trees for the wood and puts the house up block by block").define("villageBuilds", true);
         b.translation("realhumancraft.configuration.villagerDays");
-        VILLAGER_DAYS = b.comment("Unfinished, for trying out: villagers follow what Rust says they would rather do, where it differs from the game's own day. For now only a tired one stops to rest").define("villagerDays", false);
+        VILLAGER_DAYS = b.comment("Villagers follow what Rust says they would rather do where it differs from the game's own day: they rest when worn out, work as long as their diligence says, meet at the bell when lonely and go to water to drink and wash").define("villagerDays", true);
         b.translation("realhumancraft.configuration.tiePlayers");
         TIE_PLAYERS = b.comment("Whether players who are knocked out or held can have their hands tied").define("tiePlayers", true);
         b.translation("realhumancraft.configuration.cleverMobs");

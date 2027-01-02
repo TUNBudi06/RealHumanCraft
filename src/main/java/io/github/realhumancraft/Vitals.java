@@ -453,7 +453,8 @@ final class Vitals {
         // Without a body of its own it keeps its health points.
         if (death > 0 && Health.hasBody(body)) {
             if (body == settling) lethal = true;
-            else Health.end(body, body.damageSources().source(ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id(CAUSES[death - 1]))));
+            // Whoever gave it the wounds is named, if that was lately.
+            else Health.end(body, body.damageSources().source(ResourceKey.create(Registries.DAMAGE_TYPE, Injuries.id(CAUSES[death - 1])), Injuries.woundedBy(body)));
             return;
         }
         if (!person) Bodies.live(body, after, slow);

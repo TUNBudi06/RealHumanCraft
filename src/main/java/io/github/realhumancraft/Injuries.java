@@ -162,6 +162,7 @@ final class Injuries {
             if (body) e.setNewDamage(absorbed);
             return;
         }
+        if (source.getEntity() instanceof LivingEntity by && by != victim) WOUNDED_BY.put(victim, new Wounder(by, victim.level().getGameTime()));
         var met = Fighting.landing != null && Fighting.landing.victim() == victim && source.getDirectEntity() == Fighting.landing.attacker() ? Fighting.landing : null;
         Kind kind = met != null ? met.kind() : Undead.biting != null && source.getDirectEntity() == Undead.biting ? Kind.BITE : kind(source);
         if (kind != null) {
@@ -322,10 +323,35 @@ final class Injuries {
         return result;
     }
 
+    /** Who last wounded each creature, and when: named when it dies of the wounds later. */
+    record Wounder(LivingEntity who, long when) {}
+
+    static final java.util.Map<LivingEntity, Wounder> WOUNDED_BY = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    /** Ten minutes of game time. */
+    private static final long REMEMBERED = 12000;
+
+    /** Who wounded it in the last ten minutes, still there, or null. */
+    static LivingEntity woundedBy(LivingEntity victim) {
+        var w = WOUNDED_BY.get(victim);
+        return w == null || w.who.isRemoved() || victim.level().getGameTime() - w.when > REMEMBERED ? null : w.who;
+    }
+
     /** Blows Rust could not be asked about yet; true once landed. shortcut: lost if the world is closed first. */
     private static final Deque<BooleanSupplier> OWED = new ArrayDeque<>();
     /** Whether the last {@link #land} got no answer. */
     private static boolean unanswered;
+
+    /** Says all that went into a blow Rust would not take, so that its cause can be found. */
+    private static void refused(LivingEntity victim, Anatomy anatomy, Blow blow, it.unimi.dsi.fastutil.floats.FloatArrayList input, Map<String, Float> state) {
+        var bad = new StringBuilder();
+        for (int i = 0; i < input.size(); i++) if (!Float.isFinite(input.getFloat(i))) bad.append(i).append(' ');
+        long lost = anatomy.regions().stream().filter(r -> state.getOrDefault(r + ".lost", 0f) > 0).count();
+        var by = woundedBy(victim);
+        RealHumanCraft.LOG.warn("Rust refused a blow: {} on {} (alive {}, posture {}, {} of {} parts gone), by {} with {}, damage {}, aimed {}, from {}, way {}, {} numbers{}; first numbers {}",
+                blow.kind, net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(victim.getType()), victim.isAlive(), input.getFloat(2), lost, anatomy.regions().size(),
+                by == null ? "nobody known" : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()), weapon == null ? "nothing" : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(weapon.getItem()),
+                blow.damage, blow.aimed, blow.origin, blow.direction, input.size(), bad.isEmpty() ? "" : ", not numbers at " + bad, input.subList(0, Math.min(28, input.size())));
+    }
 
     private static boolean gone(LivingEntity victim) {
         return victim.isRemoved() || !victim.isAlive();
@@ -365,6 +391,7 @@ final class Injuries {
         for (int i = 0; i < size; i++) in.putFloat((used - size + i) * 4, Prosthetics.hides(pegs, anatomy.keys().get(i)) ? 0 : state.getOrDefault(anatomy.keys().get(i), 0f));
 
         int answer = Engine.hit(in, used, out, RESULT + size);
+        if (answer < 0) refused(victim, anatomy, blow, input, state);
         if (answer <= 0) {
             // A refused blow hits no part, and only its harm to the whole body counts.
             unanswered = answer == 0;

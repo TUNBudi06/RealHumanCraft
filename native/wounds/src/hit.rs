@@ -280,7 +280,8 @@ impl Input<'_> {
         let (region_data, rest) = rest.split_at_checked(regions.checked_mul(REGION)?)?;
         let (organ_data, rest) = rest.split_at_checked(organs.checked_mul(ORGAN)?)?;
         let (shells, rest) = rest.split_at_checked(regions.checked_mul(SHELL)?)?;
-        let given = if posture == stance::LIMP { regions * POSE } else { 0 };
+        // A fallen body brings where each part lies; one that got up meanwhile brings none, and stands as it is.
+        let given = if posture == stance::LIMP && rest.len() != regions * CHANNELS + 2 * organs { regions * POSE } else { 0 };
         let (given, state) = rest.split_at_checked(given)?;
         if regions == 0 || state.len() != regions * CHANNELS + 2 * organs {
             return None;
@@ -495,9 +496,25 @@ pub fn hit(input: &[f32], output: &mut [f32]) -> Option<usize> {
                 path = crossed(&body, dir);
             }
             if let Some(aimed) = aimed {
-                path = path.split_off(path.iter().position(|p| p.1 == aimed)?);
+                match path.iter().position(|p| p.1 == aimed) {
+                    Some(at) => path = path.split_off(at),
+                    None => {
+                        // The way it came does not cross the part it was aimed at, as when that part is low and the
+                        // blow high: it goes in at that part all the same, straight at its middle.
+                        dir = (body.regions[aimed].middle() - from).unit_or(dir);
+                        path = crossed(&body, dir);
+                        path = match path.iter().position(|p| p.1 == aimed) {
+                            Some(at) => path.split_off(at),
+                            None => vec![(0.0, aimed)],
+                        };
+                    }
+                }
             }
-            first = path.first()?.1;
+            // Nothing met on the way at all: the nearest part that is left takes it.
+            if path.is_empty() {
+                path = vec![(0.0, any)];
+            }
+            first = path[0].1;
             let own = body.regions[first].pose;
             way = own.back_way(dir);
             spot = body.regions[first].bounds.share(own.back(from) + way * path[0].0);
@@ -667,6 +684,16 @@ mod tests {
         assert_eq!(through(PIERCE, [2.0, 5.0, 0.0], 2.0, front)[16], 0.0, "diamond is not enough");
         assert_eq!(through(CUT, [2.0, 6.0, 0.0], 2.0, front)[16], 0.0, "it has to be driven in");
         assert_eq!(through(PIERCE, [3.0, 6.0, 0.0], 2.0, front)[16], 0.0, "with a sword");
+    }
+
+    #[test]
+    fn a_blow_aimed_at_a_part_it_would_not_cross_still_lands_there() {
+        // From over the head, aimed at the shin.
+        let low = Blow { damage: 4.0, aimed: LEFT_SHIN as i32, from: v(0.0, 1.3, 5.0), dir: v(0.0, 0.0, -1.0), ..Default::default() }.once();
+        assert_eq!(low[0] as usize, LEFT_SHIN, "{:?}", &low[..RESULT]);
+        // Going past everything, with nothing aimed at.
+        let past = Blow { damage: 4.0, from: v(3.0, 3.0, 5.0), dir: v(0.0, 1.0, 0.0), ..Default::default() }.once();
+        assert!((past[0] as usize) < 4);
     }
 
     #[test]

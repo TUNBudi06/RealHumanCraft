@@ -115,7 +115,7 @@
   "realhumancraft.configuration.section.realhumancraft.server.toml": "Aturan dunia",
   "realhumancraft.configuration.section.realhumancraft.server.toml.title": "Aturan dunia RealHumanCraft",
   "death.attack.realhumancraft.bled_out": "%1$s kehabisan darah",
-  "death.attack.realhumancraft.bled_out.player": "%1$s kehabisan darah",
+  "death.attack.realhumancraft.bled_out.player": "%1$s kehabisan darah setelah dilukai %2$s",
   "death.attack.realhumancraft.organ_failure": "%1$s mati karena organ vitalnya rusak",
   "death.attack.realhumancraft.organ_failure.player": "%1$s mati karena organ vitalnya rusak",
   "death.attack.realhumancraft.suffocated": "%1$s mati karena kehabisan napas",

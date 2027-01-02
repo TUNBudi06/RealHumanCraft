@@ -207,6 +207,8 @@ public final class Blood {
 
     // --- Time ----------------------------------------------------------------------
 
+    private static boolean toldBad;
+
     static void tick(Minecraft mc) {
         long start = System.nanoTime();
         float much = ClientConfig.BLOOD.get() / 100f;
@@ -243,8 +245,15 @@ public final class Blood {
         }
         input.addAll(HITS);
         input.set(5, weather(mc.level, input));
+        // One number that is none would make Rust refuse the whole tick: it is told, and made nothing.
+        for (int i = 0; i < input.size(); i++) if (!Float.isFinite(input.getFloat(i))) {
+            if (!toldBad) RealHumanCraft.LOG.warn("Blood was to be given something that is no number, at {} of {} ({} wounds, {} splashes, {} hits); it is taken as 0", i, input.size(), wounds, SPLASHES.size(), HITS.size() / 5);
+            toldBad = true;
+            input.set(i, 0);
+        }
         if (in.capacity() < input.size() * 4) in = Engine.buffer(input.size() * 2);
         in.asFloatBuffer().put(input.elements(), 0, input.size());
+        PerfLog.doing(Engine.Part.BLOOD, "a tick with " + wounds + " wounds, " + SPLASHES.size() + " splashes and " + HITS.size() / 5 + " drops landing, " + input.size() + " numbers", null);
         int written = NativeEngine.bloodTick(in, input.size(), OUT, ROOM);
         if (written < 0) {
             Engine.Part.BLOOD.failed(written);

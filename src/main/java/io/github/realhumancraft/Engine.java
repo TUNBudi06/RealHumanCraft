@@ -119,7 +119,7 @@ final class Engine {
             Part.HITS.failed(result);
             return 0;
         }
-        RealHumanCraft.LOG.warn("Rust refused a blow ({})", result);
+        // What went into it is told by Injuries.refused.
         return -1;
     }
 

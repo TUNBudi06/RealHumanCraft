@@ -115,7 +115,7 @@
   "realhumancraft.configuration.section.realhumancraft.server.toml": "World rules",
   "realhumancraft.configuration.section.realhumancraft.server.toml.title": "RealHumanCraft world rules",
   "death.attack.realhumancraft.bled_out": "%1$s bled to death",
-  "death.attack.realhumancraft.bled_out.player": "%1$s bled to death",
+  "death.attack.realhumancraft.bled_out.player": "%1$s bled to death after being wounded by %2$s",
   "death.attack.realhumancraft.organ_failure": "%1$s died of organ failure",
   "death.attack.realhumancraft.organ_failure.player": "%1$s died of organ failure",
   "death.attack.realhumancraft.suffocated": "%1$s ran out of breath",
