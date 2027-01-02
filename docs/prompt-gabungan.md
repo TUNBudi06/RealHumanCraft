@@ -333,6 +333,16 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2828 | Anjing galak atau serigala menggigit, luka gigitan perlu dibersihkan | 6 | Bersama luka dan infeksi |
 | 2829 | Ternak dijual di hari pasar, harganya ikut umur dan gemuknya | 8 | Bersama hari pasar (2801) |
 | 2830 | Anak hewan mengikuti induknya dan tumbuh pelan-pelan | 28a | Bersama jenis kelamin hewan |
+| 2831 | Reputasi pemain per desa: membantu warga menaikkannya, mencuri atau menyakiti menurunkannya | 8 | Bersama saksi (9fa0579) dan simpanan per desa |
+| 2832 | Desa tetangga sudah mendengar soal pemain sebelum ia datang | 8 | Bersama kabar menyebar (98625a7) |
+| 2833 | Reputasi baik: warga menyapa duluan, memberi makanan, atau mengajak mampir | 8 | |
+| 2834 | Reputasi jelek: pintu ditutup, pedagang menolak, penjaga mengawasi | 8 | |
+| 2835 | Warga yang pernah ditolong membalas, misalnya menolong pemain yang terluka | 8 | Bersama perban oleh villager (d0470dc) |
+| 2836 | Satu dua warga bisa jadi sahabat: obrolan lebih panjang dan info rahasia | 8 | |
+| 2837 | Warga yang keluarganya disakiti pemain menaruh dendam dan bisa menyerang diam-diam | 8 | Bersama keluarga (Kin) |
+| 2838 | Reputasi jatuh bisa dipulihkan pelan dengan kerja untuk desa atau membayar denda | 8 | |
+| 2839 | Warga yang percaya menitipkan barang atau surat untuk dikirim ke desa lain | 8 | |
+| 2840 | Anak-anak meniru pemain saat bermain kalau ia terkenal di desa itu | 8 | Bersama 2798 |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
