@@ -44,6 +44,7 @@ public record Kin(String partner, List<String> parents, List<String> children) {
         heirs.addAll(kin.parents);
         for (var id : heirs) {
             if (!(level.getEntity(java.util.UUID.fromString(id)) instanceof net.minecraft.world.entity.npc.Villager heir) || !heir.isAlive() || heir.distanceTo(dead) > 64) continue;
+            house(v, heir);
             int passed = 0;
             var pockets = v.getInventory();
             for (int i = 0; i < pockets.getContainerSize(); i++) {
@@ -56,6 +57,24 @@ public record Kin(String partner, List<String> parents, List<String> children) {
             return passed;
         }
         return 0;
+    }
+
+    /**
+     * The dead one's bed goes to the heir, if the heir has none (2745): the game's claim on it is moved, and taken
+     * off the dead one so that its death does not free it. True if it moved.
+     */
+    static boolean house(net.minecraft.world.entity.npc.Villager dead, net.minecraft.world.entity.npc.Villager heir) {
+        var home = net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME;
+        var at = dead.getBrain().getMemory(home);
+        if (at.isEmpty() || heir.getBrain().hasMemoryValue(home) || !(dead.level() instanceof net.minecraft.server.level.ServerLevel level) || at.get().dimension() != level.dimension()) return false;
+        var pos = at.get().pos();
+        var poi = level.getPoiManager();
+        if (!poi.existsAtPosition(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME, pos)) return false;
+        poi.release(pos);
+        dead.getBrain().eraseMemory(home);
+        var taken = poi.take(h -> h.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME), (h, p) -> p.equals(pos), pos, 1);
+        taken.ifPresent(p -> heir.getBrain().setMemory(home, net.minecraft.core.GlobalPos.of(level.dimension(), p)));
+        return taken.isPresent();
     }
 
     /** Whether the one is the other's partner, parent or child. */

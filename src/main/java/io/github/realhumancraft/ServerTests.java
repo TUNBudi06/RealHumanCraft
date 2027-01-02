@@ -3733,7 +3733,14 @@ public final class ServerTests {
         var heir = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 2);
         Kin.born(heir, other, test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1));
         other.getInventory().addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 3));
-        test.assertTrue(Kin.inherit(other) == 1 && heir.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 3 && other.getInventory().isEmpty(), "nothing inherited");
+        // And its bed.
+        var bed = test.absolutePos(new net.minecraft.core.BlockPos(2, 1, 0));
+        test.getLevel().setBlockAndUpdate(bed, net.minecraft.world.level.block.Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        var poi = test.getLevel().getPoiManager();
+        poi.take(h -> h.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.HOME), (h, p) -> p.equals(bed), bed, 1);
+        other.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME, net.minecraft.core.GlobalPos.of(test.getLevel().dimension(), bed));
+        test.assertTrue(Kin.inherit(other) == 1 && heir.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME).map(g -> g.pos().equals(bed)).orElse(false), "the bed was not inherited");
+        test.assertTrue(heir.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 3 && other.getInventory().isEmpty(), "nothing inherited");
         var killer = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 0);
         other.setLastHurtByMob(killer);
         Health.end(other, test.getLevel().damageSources().generic());

@@ -90,6 +90,8 @@ Keluarga (`Kin.java`, attachment `kin`): saat dua villager punya anak (`Villager
 
 Keluarga berduka (2742): villager yang melihat mayat pasangan, anak, atau orang tuanya tidak lari, tapi mendatanginya lalu berlutut di sampingnya.
 
-Warisan (2745): saat villager mati, isi sakunya pindah ke pasangannya, lalu anak, lalu orang tua, yang pertama masih hidup dalam 64 blok (`Kin.inherit`). Rumah belum ikut diwariskan.
+Warisan (2745): saat villager mati, isi sakunya pindah ke pasangannya, lalu anak, lalu orang tua, yang pertama masih hidup dalam 64 blok (`Kin.inherit`). Rumahnya ikut, lihat di bawah.
 
-Berikutnya: rumah ikut diwariskan, lalu menangis (suara dan partikel).
+Rumah ikut diwariskan: kasur almarhum (tanda rumah villager di game) pindah ke ahli waris yang belum punya kasur (`Kin.house`).
+
+Berikutnya: menangis (suara dan partikel), lalu kuburan desa (2744).
