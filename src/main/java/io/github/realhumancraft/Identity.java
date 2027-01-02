@@ -37,7 +37,9 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         if (!Engine.Part.MIND.ready()) return villager.getData(NEED);
         var level = villager.level();
         boolean company = !level.getEntitiesOfClass(AbstractVillager.class, villager.getBoundingBox().inflate(4, 2, 4), o -> o != villager && o.isAlive()).isEmpty();
-        int flags = (company ? 1 : 0) | (villager.isInWaterRainOrBubble() ? 2 : 0) | (doing == 3 ? 4 : 0);
+        // Beside water it drinks and washes as well as in it.
+        boolean wet = villager.isInWaterRainOrBubble() || water(level, villager.blockPosition(), 1) != null;
+        int flags = (company ? 1 : 0) | (wet ? 2 : 0) | (doing == 3 ? 4 : 0);
         float unwell = Math.clamp(Math.max(Vitals.get(villager, "vital.pain"), Math.max(Vitals.get(villager, "vital.blood") * 2, Vitals.get(villager, "vital.fever"))), 0, 1);
         var was = villager.getData(NEED);
         var f = NEEDS_BUFFER.asFloatBuffer().put(hours).put(doing).put(flags);
@@ -99,6 +101,15 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         var id = Injuries.id("needs_pace");
         if (Math.abs(by) < 0.02f) speed.removeModifier(id);
         else speed.addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(id, by, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    /** The nearest water on the ground within so many blocks, or null. */
+    static net.minecraft.core.BlockPos water(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos at, int within) {
+        net.minecraft.core.BlockPos best = null;
+        for (var p : net.minecraft.core.BlockPos.betweenClosed(at.offset(-within, -1, -within), at.offset(within, 0, within))) {
+            if (level.getFluidState(p).is(net.minecraft.tags.FluidTags.WATER) && (best == null || p.distSqr(at) < best.distSqr(at))) best = p.immutable();
+        }
+        return best;
     }
 
     private static final int IN = 5, OUT = 10;

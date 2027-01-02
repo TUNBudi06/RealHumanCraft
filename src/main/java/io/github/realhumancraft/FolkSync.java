@@ -149,6 +149,13 @@ final class FolkSync {
         if (choice == 3 && !v.getBrain().isActive(Activity.MEET) && v.getBrain().hasMemoryValue(MemoryModuleType.MEETING_POINT)) {
             v.getBrain().setActiveActivityIfPossible(Activity.MEET);
         }
+        // Dirty or thirsty, to the nearest water in sight of home, looked for once a second.
+        var needs = v.getData(Identity.NEED);
+        boolean drinks = choice == 1 && needs.get(1) > needs.get(0);
+        if ((choice == 5 || drinks) && (v.tickCount + v.getId()) % EVERY == 0 && !v.getBrain().hasMemoryValue(MemoryModuleType.WALK_TARGET)) {
+            var water = Identity.water(v.level(), v.blockPosition(), 12);
+            if (water != null) v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(water, 0.5f, 1));
+        }
         // Resting: it stops where it is for this second.
         if (choice == 4) {
             v.getNavigation().stop();

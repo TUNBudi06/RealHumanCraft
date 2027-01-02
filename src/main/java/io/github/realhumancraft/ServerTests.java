@@ -3741,6 +3741,17 @@ public final class ServerTests {
         one.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.MEETING_POINT, net.minecraft.core.GlobalPos.of(test.getLevel().dimension(), bell));
         FolkSync.follow(one, 3);
         test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.MEET), "lonely but not going to meet anyone");
+        // Dirty, it walks to the water and is clean beside it.
+        var pond = test.absolutePos(new net.minecraft.core.BlockPos(4, 0, 1));
+        test.getLevel().setBlock(pond, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState(), 3);
+        one.getBrain().eraseMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
+        one.tickCount = 20 - one.getId() % 20;
+        FolkSync.follow(one, 5);
+        test.assertTrue(one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).map(w -> w.getTarget().currentBlockPosition().equals(pond)).orElse(false), "dirty but not going to the water");
+        one.moveTo(pond.getX() + 1.5, pond.getY() + 1, pond.getZ() + 0.5);
+        one.setData(Identity.NEED, List.of(0f, 0.8f, 0f, 0.8f, 0f, 0f, 0f));
+        var washed = Identity.live(one, 0.1f, 0);
+        test.assertTrue(washed.get(1) == 0 && washed.get(3) < 0.7f, "beside the water, still thirsty or dirty: " + washed);
         // Worn out, a lazy one sits the work out: it stops walking.
         one.setData(Identity.NEED, List.of(0f, 0f, 0.9f, 0f, 0f, 0f, 0f));
         if (Identity.choose(one) == 4) {
