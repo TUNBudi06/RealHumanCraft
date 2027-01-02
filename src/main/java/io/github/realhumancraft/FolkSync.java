@@ -137,6 +137,34 @@ public final class FolkSync {
         if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
     }
 
+    /** Players watching what the nearest villager thinks. */
+    private static final java.util.Set<java.util.UUID> WATCHING = new java.util.HashSet<>();
+
+    /** Turns the watch on or off for this player; true if it is now on. */
+    static boolean watch(ServerPlayer player) {
+        if (WATCHING.remove(player.getUUID())) return false;
+        WATCHING.add(player.getUUID());
+        return true;
+    }
+
+    /** Once a second for each watching player: who the nearest villager is, what it would rather do, and its two worst needs. */
+    static void watched(net.minecraft.server.MinecraftServer server) {
+        for (var id : WATCHING) {
+            var player = server.getPlayerList().getPlayer(id);
+            if (player == null) continue;
+            var near = player.level().getEntitiesOfClass(Villager.class, player.getBoundingBox().inflate(16), Villager::isAlive);
+            var v = near.stream().min(java.util.Comparator.comparingDouble(o -> o.distanceToSqr(player))).orElse(null);
+            var who = v == null ? null : Identity.of(v);
+            var wants = v == null ? null : Identity.WANTS.get(v);
+            if (who == null || wants == null) continue;
+            var needs = v.getData(Identity.NEED);
+            var worst = java.util.stream.IntStream.range(0, needs.size()).boxed().sorted((a, b) -> Float.compare(needs.get(b), needs.get(a))).limit(2).toList();
+            var text = net.minecraft.network.chat.Component.literal(who.name() + ": ").append(net.minecraft.network.chat.Component.translatable("realhumancraft.choice." + Identity.CHOICES.get((int) wants[0])));
+            for (int i : worst) text.append(", ").append(net.minecraft.network.chat.Component.translatable("realhumancraft.need." + Identity.NEEDS.get(i))).append(" " + Math.round(needs.get(i) * 100) + "%");
+            player.displayClientMessage(text, true);
+        }
+    }
+
     /** Game hours in a second, as fast as the clock goes now. */
     private static float hours(Villager v) {
         return (float) (EVERY * Clock.rate((net.minecraft.server.level.ServerLevel) v.level()) / 1000);

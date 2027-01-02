@@ -139,7 +139,12 @@ final class BodySimCommand {
                         .executes(c -> infect(c))))
                 .then(literal("clean").executes(c -> clean(c.getSource())))
                 .then(literal("net").executes(c -> net(c.getSource())))
-                .then(literal("folk").executes(c -> folk(c.getSource())))
+                .then(literal("folk").executes(c -> folk(c.getSource())).then(literal("watch").executes(c -> {
+                    var player = c.getSource().getPlayerOrException();
+                    boolean on = FolkSync.watch(player);
+                    say(c.getSource(), on ? "folk.watch.on" : "folk.watch.off");
+                    return 1;
+                })))
                 .then(literal("data").executes(c -> data(c.getSource())).then(literal("clean").executes(c -> cleanData(c.getSource()))))
                 .then(literal("memory").executes(c -> memory(c.getSource())))
                 .then(literal("panic").executes(c -> panic(c, "vitals")).then(argument("part", StringArgumentType.word())

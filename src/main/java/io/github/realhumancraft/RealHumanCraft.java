@@ -220,6 +220,7 @@ public final class RealHumanCraft {
             if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l && l.dimension() == net.minecraft.world.level.Level.OVERWORLD) Clock.tick(l);
         });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
+            if (e.getServer().getTickCount() % 20 == 0) FolkSync.watched(e.getServer());
             long start = System.nanoTime();
             BodyBatch.SERVER.begin();
             for (ServerLevel level : e.getServer().getAllLevels()) BodyBatch.SERVER.add(level.getAllEntities());
