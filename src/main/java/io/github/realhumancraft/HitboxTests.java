@@ -38,6 +38,8 @@ public final class HitboxTests {
         return body;
     }
 
+    // Given 400 ticks: the chunks of a test can take more than the usual 100 to start ticking on a busy server.
+
     /** Lets it come to rest, then shoots through the air it would stand in, and down onto one part. */
     private static void check(GameTestHelper test, Setup setup) {
         ServerTests.alive(test, () -> {
@@ -84,17 +86,17 @@ public final class HitboxTests {
         return ProjectileUtil.getEntityHitResult(test.getLevel(), EntityType.MARKER.create(test.getLevel()), from, to, new net.minecraft.world.phys.AABB(from, to).inflate(1), e -> e == body, 0.3f);
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void anUnconsciousVillagerIsMetOnTheGround(GameTestHelper test) {
         check(test, t -> out(mob(t, EntityType.VILLAGER)));
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void aCorpseIsMetOnTheGround(GameTestHelper test) {
         check(test, t -> dead(mob(t, EntityType.VILLAGER)));
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void aRestingVillagerIsMetOnItsBack(GameTestHelper test) {
         check(test, t -> {
             var villager = mob(t, EntityType.VILLAGER);
@@ -103,7 +105,7 @@ public final class HitboxTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void whoKneelsIsMetLower(GameTestHelper test) {
         check(test, t -> {
             var villager = mob(t, EntityType.VILLAGER);
@@ -113,7 +115,7 @@ public final class HitboxTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void whoSitsIsMetLower(GameTestHelper test) {
         check(test, t -> {
             var player = ServerTests.person(t);
@@ -128,12 +130,12 @@ public final class HitboxTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void anUnconsciousCowIsMetOnItsSide(GameTestHelper test) {
         check(test, t -> out(mob(t, EntityType.COW)));
     }
 
-    @GameTest(template = "empty", batch = "hitbox")
+    @GameTest(template = "empty", batch = "hitbox", timeoutTicks = 400)
     public static void aDeadCowIsMetOnItsSide(GameTestHelper test) {
         check(test, t -> dead(mob(t, EntityType.COW)));
     }
