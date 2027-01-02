@@ -3722,6 +3722,11 @@ public final class ServerTests {
             var digger = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 0);
             digger.teleportTo(own.getX() + 0.5, own.getY(), own.getZ() + 1.5);
             test.assertTrue(Graves.bear(digger) && Graves.DUG.getOrDefault(own, 0) == 1, "no one digs");
+            // A stranger set out for it, but its child takes it over.
+            var stranger = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 0);
+            stranger.teleportTo(stranger.getX() + 6, stranger.getY(), stranger.getZ());
+            test.assertTrue(Graves.bear(stranger), "the stranger does not go");
+            Kin.born(dead, bearer, test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 2));
             test.assertTrue(Graves.bear(bearer) && Carry.by(bearer) != null, "no one bears the body");
             bearer.teleportTo(own.getX() + 0.5, own.getY(), own.getZ() + 1.5);
             test.assertTrue(Graves.bear(bearer) && !dead.isRemoved(), "laid in before the hole is dug");
@@ -3778,6 +3783,15 @@ public final class ServerTests {
         Health.end(other, test.getLevel().damageSources().generic());
         test.runAfterDelay(2, () -> {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");
+            // The blind see no body.
+            var seeing = Injuries.copy(Injuries.of(one));
+            var blind = Injuries.copy(seeing);
+            blind.put("eye_left", 1f);
+            blind.put("eye_right", 1f);
+            one.setData(Injuries.STATE, blind);
+            test.assertTrue(Identity.eyes(one) == 0 && Identity.sights(one) == 0, "the blind see the dead");
+            one.setData(Injuries.STATE, seeing);
+            Identity.sights(one);
             float dead = Identity.live(one, 0.02f, 0).get(5);
             test.assertTrue(dead > bled + 0.1f, "a body frightens it by " + dead + ", blood by " + bled);
             // And calls the guard, who comes to it.

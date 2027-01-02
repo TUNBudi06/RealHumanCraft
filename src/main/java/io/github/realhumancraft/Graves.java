@@ -116,7 +116,9 @@ final class Graves {
                 continue;
             }
             var bearer = BEARER.get(body);
-            if (bearer != null && bearer != v && bearer.isAlive() && bearer.distanceTo(body) < 24) continue;
+            // Family bears its own dead: one of them takes it over from anyone else not yet carrying it.
+            boolean own = Kin.family(v, body), theirs = bearer != null && Kin.family(bearer, body);
+            if (bearer != null && bearer != v && bearer.isAlive() && bearer.distanceTo(body) < 24 && (!own || theirs || Carry.of(body) != null)) continue;
             if (v.distanceTo(body) > 16 || Carry.of(body) != null) continue;
             BEARER.put(body, v);
             if (v.distanceTo(body) > 1.8) v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(body, 0.5f, 1));

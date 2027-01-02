@@ -111,9 +111,11 @@ record Identity(String name, int age, List<Integer> traits, String like) {
      * (folk.rs SAW_BODY and SAW_BLOOD).
      */
     static int sights(AbstractVillager villager) {
-        int saw = 0;
-        for (var other : villager.level().getEntitiesOfClass(LivingEntity.class, villager.getBoundingBox().inflate(12, 4, 12), o -> o != villager && (o instanceof AbstractVillager || o instanceof net.minecraft.world.entity.player.Player))) {
-            if (!villager.hasLineOfSight(other)) continue;
+        int saw = 0, eyes = eyes(villager);
+        // The blind see nothing; with one eye it sees less far. Word of a killing still reaches them by ear.
+        double far = eyes == 2 ? 12 : eyes == 1 ? 7 : 0;
+        for (var other : eyes == 0 ? List.<LivingEntity>of() : villager.level().getEntitiesOfClass(LivingEntity.class, villager.getBoundingBox().inflate(far, 4, far), o -> o != villager && (o instanceof AbstractVillager || o instanceof net.minecraft.world.entity.player.Player))) {
+            if (!villager.hasLineOfSight(other) || villager.distanceTo(other) > far + 1) continue;
             if (other.isDeadOrDying()) {
                 saw = 8;
                 BODY_AT.put(villager, other.position());
@@ -137,6 +139,14 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         if (saw == 0) SAW.remove(villager);
         else SAW.put(villager, saw == 8 ? "a body" : "blood");
         return saw;
+    }
+
+    /** How many of its eyes still see: none under Blindness, and an eye hurt past 0.7 sees nothing, as for players. */
+    static int eyes(LivingEntity body) {
+        if (body.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)) return 0;
+        int eyes = 0;
+        for (var eye : new String[] {"eye_left", "eye_right"}) if (Vitals.get(body, eye) < 0.7f) eyes++;
+        return eyes;
     }
 
     /** The tired and the unwell walk slower, the frightened faster; at most a third either way. */
