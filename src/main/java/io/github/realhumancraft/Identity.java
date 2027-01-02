@@ -115,6 +115,10 @@ record Identity(String name, int age, List<Integer> traits, String like) {
             if (other.isDeadOrDying()) {
                 saw = 8;
                 BODY_AT.put(villager, other.position());
+                // Who did it, if it can tell (2749).
+                var culprit = Injuries.woundedBy(other);
+                if (culprit == null) culprit = other.getLastHurtByMob();
+                if (culprit != null && villager.hasLineOfSight(culprit)) FolkSync.witness(villager, culprit);
             }
             else if (saw == 0 && Vitals.get(other, "vital.blood") > 0.1f) {
                 saw = 16;

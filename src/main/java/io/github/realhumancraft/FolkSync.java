@@ -56,6 +56,20 @@ public final class FolkSync {
     static final AttachmentType<java.util.List<java.util.UUID>> KNOWN = AttachmentType.<java.util.List<java.util.UUID>>builder(() -> java.util.List.of())
             .serialize(net.minecraft.core.UUIDUtil.CODEC.listOf()).copyOnDeath().build();
     private static final int KNOWN_MOST = 64;
+    /** Who it saw kill someone, remembered, newest last (2749). */
+    static final AttachmentType<java.util.List<java.util.UUID>> WITNESSED = AttachmentType.<java.util.List<java.util.UUID>>builder(() -> java.util.List.of())
+            .serialize(net.minecraft.core.UUIDUtil.CODEC.listOf()).build();
+    private static final int WITNESSED_MOST = 8;
+
+    /** Remembers who it saw kill someone. */
+    static void witness(AbstractVillager v, net.minecraft.world.entity.LivingEntity culprit) {
+        var was = v.getData(WITNESSED);
+        if (culprit == v || was.contains(culprit.getUUID())) return;
+        var now = new java.util.ArrayList<>(was);
+        now.add(culprit.getUUID());
+        while (now.size() > WITNESSED_MOST) now.removeFirst();
+        v.setData(WITNESSED, now);
+    }
     /** Names known on the player's side, by entity id. */
     static final Map<Integer, String> NAMES = new HashMap<>();
 
@@ -231,7 +245,16 @@ public final class FolkSync {
     static net.minecraft.world.entity.animal.IronGolem guard(Villager v, net.minecraft.world.phys.Vec3 body) {
         var golem = v.level().getEntitiesOfClass(net.minecraft.world.entity.animal.IronGolem.class, v.getBoundingBox().inflate(24), net.minecraft.world.entity.LivingEntity::isAlive)
                 .stream().min(java.util.Comparator.comparingDouble(g -> g.distanceToSqr(body))).filter(g -> g.position().distanceTo(body) > 3).orElse(null);
-        if (golem != null) golem.getNavigation().moveTo(body.x, body.y, body.z, 0.8);
+        if (golem == null) return null;
+        // One the villager saw kill, still about, is who the guard goes for (2748); else it goes to see.
+        var level = (net.minecraft.server.level.ServerLevel) v.level();
+        var culprit = v.getData(WITNESSED).reversed().stream().map(level::getEntity).filter(e -> e instanceof net.minecraft.world.entity.LivingEntity l && l.isAlive() && l.distanceTo(golem) < 32)
+                .map(e -> (net.minecraft.world.entity.LivingEntity) e).findFirst();
+        if (culprit.isPresent() && !(culprit.get() instanceof net.minecraft.world.entity.player.Player p && (p.isCreative() || p.isSpectator()))) {
+            golem.setTarget(culprit.get());
+            golem.setPersistentAngerTarget(culprit.get().getUUID());
+            golem.startPersistentAngerTimer();
+        } else golem.getNavigation().moveTo(body.x, body.y, body.z, 0.8);
         return golem;
     }
 

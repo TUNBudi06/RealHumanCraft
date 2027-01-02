@@ -85,6 +85,7 @@ public final class RealHumanCraft {
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("identity"), () -> Identity.IDENTITY));
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("needs"), () -> Identity.NEED));
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("known_by"), () -> FolkSync.KNOWN));
+        modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("witnessed"), () -> FolkSync.WITNESSED));
         NeoForge.EVENT_BUS.addListener(FolkSync::met);
         NeoForge.EVENT_BUS.addListener(FolkSync::converted);
         NeoForge.EVENT_BUS.addListener(Pickup::walkedOver);

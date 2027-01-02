@@ -3729,6 +3729,8 @@ public final class ServerTests {
         test.assertTrue(FolkSync.bandage(one, other) == null, "a bandage out of nothing");
         one.getInventory().addItem(new net.minecraft.world.item.ItemStack(Things.BANDAGE));
         test.assertTrue(region.equals(FolkSync.bandage(one, other)) && Vitals.get(other, region + ".bandage") > 0.3f && !one.getInventory().hasAnyOf(java.util.Set.of(Things.BANDAGE)), "not wrapped: " + Injuries.of(other));
+        var killer = test.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 1, 0);
+        other.setLastHurtByMob(killer);
         Health.end(other, test.getLevel().damageSources().generic());
         test.runAfterDelay(2, () -> {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");
@@ -3737,7 +3739,8 @@ public final class ServerTests {
             // And calls the guard, who comes to it.
             var guard = test.spawn(EntityType.IRON_GOLEM, 2, 1, 2);
             guard.teleportTo(guard.getX() + 8, guard.getY(), guard.getZ());
-            test.assertTrue(FolkSync.guard(one, other.position()) == guard, "no guard was called");
+            test.assertTrue(one.getData(FolkSync.WITNESSED).contains(killer.getUUID()), "the killer was not seen: " + one.getData(FolkSync.WITNESSED));
+            test.assertTrue(FolkSync.guard(one, other.position()) == guard && guard.getTarget() == killer, "the guard does not go for the killer: " + guard.getTarget());
             // Hiding, it walks away from the body.
             FolkSync.follow(one, 6);
             var to = one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);
