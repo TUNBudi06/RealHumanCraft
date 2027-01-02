@@ -3835,7 +3835,12 @@ public final class ServerTests {
             guard.tickCount = -guard.getId();
             Undead.grope(guard);
             test.assertTrue(guard.getTarget() == null, "a blind guard keeps after the killer");
+            // Yet it hears the killer's step and goes that way.
+            test.assertTrue(Undead.heard(guard, killer.position(), killer), "a blind guard does not hear the killer");
+            guard.setTarget(null);
+            guard.getNavigation().stop();
             guard.setData(Injuries.STATE, guardSees);
+            test.assertFalse(Undead.heard(guard, killer.position(), killer), "a seeing guard goes by ear");
             // Hiding, it walks away from the body.
             FolkSync.follow(one, 6);
             var to = one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);

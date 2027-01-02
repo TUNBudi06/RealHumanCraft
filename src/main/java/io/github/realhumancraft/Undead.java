@@ -850,11 +850,39 @@ public final class Undead {
         return mob.distanceTo(other) > mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE) * 0.6;
     }
 
+    /**
+     * A blind mob hears a step or a blow and goes towards it (2941); within reach it strikes at whoever made it,
+     * blindly (2943). Only the hostile after people and guards after the hostile. True if it went.
+     */
+    public static boolean heard(net.minecraft.world.entity.Mob mob, net.minecraft.world.phys.Vec3 at, net.minecraft.world.entity.Entity source) {
+        if (!mob.isAlive() || Identity.eyes(mob) > 0 || !Identity.hears(mob) || !(source instanceof net.minecraft.world.entity.LivingEntity noisy) || noisy == mob || !noisy.isAlive()) return false;
+        boolean foe = mob instanceof net.minecraft.world.entity.monster.Enemy
+                ? noisy instanceof net.minecraft.world.entity.player.Player p && !p.isCreative() && !p.isSpectator() || noisy instanceof net.minecraft.world.entity.npc.AbstractVillager || noisy instanceof net.minecraft.world.entity.animal.IronGolem
+                : mob instanceof net.minecraft.world.entity.animal.IronGolem && noisy instanceof net.minecraft.world.entity.monster.Enemy;
+        if (!foe || mob.position().distanceTo(at) > 16) return false;
+        if (mob.distanceTo(noisy) < 2.5f) mob.setTarget(noisy);
+        else mob.getNavigation().moveTo(at.x, at.y, at.z, 1);
+        return true;
+    }
+
     /** Once a second: a mob that can no longer see what it fights loses it, unless close enough to feel it. */
     public static void grope(net.minecraft.world.entity.Mob mob) {
+        if (mob.level().isClientSide || (mob.tickCount + mob.getId()) % 20 != 0) return;
+        boolean blind = Identity.eyes(mob) == 0;
+        // Only the blind listen for steps, so only they are looked through when one is heard.
+        if (blind && mob.isAlive()) SIGHTLESS.add(mob);
+        else SIGHTLESS.remove(mob);
         var target = mob.getTarget();
-        if (target == null || mob.level().isClientSide || (mob.tickCount + mob.getId()) % 20 != 0) return;
-        if (Identity.eyes(mob) == 0 && mob.distanceTo(target) > 2.5f) mob.setTarget(null);
+        if (target != null && blind && mob.distanceTo(target) > 2.5f) mob.setTarget(null);
+    }
+
+    /** Mobs that are blind now, as of their last second. */
+    static final java.util.Set<net.minecraft.world.entity.Mob> SIGHTLESS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /** A step or a blow somewhere: the blind within sixteen blocks that fight no one yet hear it. */
+    public static void noise(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 at, net.minecraft.world.entity.Entity source) {
+        if (SIGHTLESS.isEmpty()) return;
+        for (var mob : java.util.List.copyOf(SIGHTLESS)) if (mob.level() == level && mob.getTarget() == null && mob.position().distanceToSqr(at) < 256) heard(mob, at, source);
     }
 
     public static boolean blind(net.minecraft.world.entity.Mob mob) {

@@ -212,6 +212,13 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.EntityTickEvent.Post e) -> {
             if (e.getEntity() instanceof net.minecraft.world.entity.Mob mob) Undead.grope(mob);
         });
+        // Steps and blows are heard by the blind, who go towards them.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.VanillaGameEvent e) -> {
+            var what = e.getVanillaEvent();
+            if (Undead.SIGHTLESS.isEmpty() || e.getLevel().isClientSide || e.getCause() == null || !(what.is(net.minecraft.world.level.gameevent.GameEvent.STEP) || what.is(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DAMAGE)
+                    || what.is(net.minecraft.world.level.gameevent.GameEvent.HIT_GROUND))) return;
+            Undead.noise(e.getLevel(), e.getEventPosition(), e.getCause());
+        });
         // What a villager carried goes to its family.
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (LivingDeathEvent e) -> {
             if (!e.isCanceled() && e.getEntity() instanceof net.minecraft.world.entity.npc.AbstractVillager v && !v.level().isClientSide) {
