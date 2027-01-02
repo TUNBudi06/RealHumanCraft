@@ -83,6 +83,7 @@ public final class RealHumanCraft {
         modBus.addListener(Watches::register);
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("identity"), () -> Identity.IDENTITY));
+        modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("needs"), () -> Identity.NEED));
         NeoForge.EVENT_BUS.addListener(FolkSync::converted);
         NeoForge.EVENT_BUS.addListener(Pickup::walkedOver);
         // Under a sack a shout is only a muffled sound, and a mob's voice is hardly heard.

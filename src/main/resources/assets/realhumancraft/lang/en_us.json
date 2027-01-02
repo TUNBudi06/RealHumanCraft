@@ -969,5 +969,13 @@
   "realhumancraft.like.baking": "baking",
   "realhumancraft.like.carving_wood": "carving wood",
   "realhumancraft.like.the_stars": "the stars",
-  "realhumancraft.like.tea": "tea"
+  "realhumancraft.like.tea": "tea",
+  "realhumancraft.need.hunger": "hunger",
+  "realhumancraft.need.thirst": "thirst",
+  "realhumancraft.need.tired": "tiredness",
+  "realhumancraft.need.dirty": "dirt",
+  "realhumancraft.need.lonely": "loneliness",
+  "realhumancraft.need.afraid": "fear",
+  "realhumancraft.need.unwell": "unwell",
+  "realhumancraft.folk.needs": "Needs: %s"
 }

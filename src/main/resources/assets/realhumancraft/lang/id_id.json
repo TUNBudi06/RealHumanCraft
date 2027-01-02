@@ -969,5 +969,13 @@
   "realhumancraft.like.baking": "membuat kue",
   "realhumancraft.like.carving_wood": "mengukir kayu",
   "realhumancraft.like.the_stars": "bintang",
-  "realhumancraft.like.tea": "teh"
+  "realhumancraft.like.tea": "teh",
+  "realhumancraft.need.hunger": "lapar",
+  "realhumancraft.need.thirst": "haus",
+  "realhumancraft.need.tired": "capek",
+  "realhumancraft.need.dirty": "kotor",
+  "realhumancraft.need.lonely": "kesepian",
+  "realhumancraft.need.afraid": "takut",
+  "realhumancraft.need.unwell": "sakit",
+  "realhumancraft.folk.needs": "Kebutuhan: %s"
 }

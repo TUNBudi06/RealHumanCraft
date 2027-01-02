@@ -75,7 +75,11 @@ final class FolkSync {
 
     /** The game only tells players that a villager moves, not that it works or cheers. */
     static void tick(EntityTickEvent.Post e) {
-        if (!(e.getEntity() instanceof Villager v) || v.level().isClientSide || (v.tickCount + v.getId()) % EVERY != 0 || v.isSleeping()) return;
+        if (!(e.getEntity() instanceof Villager v) || v.level().isClientSide || (v.tickCount + v.getId()) % EVERY != 0) return;
+        if (v.isSleeping()) {
+            Identity.live(v, EVERY / 1000f, 2);
+            return;
+        }
         // Who it is, drawn once.
         Identity.of(v);
         var brain = v.getBrain();
@@ -85,6 +89,7 @@ final class FolkSync {
         if (act == WORK && v.getNavigation().isDone()) brain.getMemory(MemoryModuleType.JOB_SITE)
                 .ifPresent(at -> brain.setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.BlockPosTracker(at.pos())));
         if (act != IDLE) Net.tell(v, new Told(v.getId(), 0, act));
+        Identity.live(v, EVERY / 1000f, act == PANIC ? 3 : act == WORK ? 1 : 0);
     }
 
     private FolkSync() {}

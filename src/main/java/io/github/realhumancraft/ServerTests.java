@@ -3706,6 +3706,14 @@ public final class ServerTests {
         test.assertTrue(Identity.of(child).age() < 18, "a child is grown: " + Identity.of(child));
         child.setAge(0);
         test.assertTrue(Identity.of(child).age() == 18, "grown, still a child: " + Identity.of(child));
+        // A long day at work on an empty stomach, then bread in the pockets.
+        var worn = Identity.live(one, 14, 1);
+        test.assertTrue(worn.get(0) > 0.6f && worn.get(2) > 0.9f, "a day did nothing: " + worn);
+        one.getInventory().addItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 2));
+        var fed = Identity.live(one, 0.01f, 0);
+        test.assertTrue(fed.get(0) < worn.get(0) - 0.3f && one.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 1, "did not eat: " + fed);
+        var rested = Identity.live(one, 10, 2);
+        test.assertTrue(rested.get(2) == 0, "a night did not rest it: " + rested);
         test.succeed();
     }
 

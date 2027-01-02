@@ -251,6 +251,13 @@ final class BodySimCommand {
             traits.append(net.minecraft.network.chat.Component.translatable("realhumancraft.trait." + Identity.TRAITS.get(i))).append(" " + who.traits().get(i));
         }
         say(source, "folk", who.name(), who.age(), traits, net.minecraft.network.chat.Component.translatable("realhumancraft.like." + who.like().replace(' ', '_')));
+        var needs = net.minecraft.network.chat.Component.empty();
+        var now = villager.getData(Identity.NEED);
+        for (int i = 0; i < Identity.NEEDS.size() && i < now.size(); i++) {
+            if (i > 0) needs.append(", ");
+            needs.append(net.minecraft.network.chat.Component.translatable("realhumancraft.need." + Identity.NEEDS.get(i))).append(" " + Math.round(now.get(i) * 100) + "%");
+        }
+        say(source, "folk.needs", needs);
         return 1;
     }
 

@@ -12,4 +12,11 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 - `/bodysim folk` menunjukkan siapa villager terdekat dalam 8 blok.
 - Tes: unit Rust `the_same_number_is_the_same_person_and_people_differ`, GameTest `aVillagerIsSomeoneAndStaysThem`.
 
-**Belum:** sifat belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), nama belum tampil di atas kepala, pedagang keliling belum diberi identitas, nama belum lewat datapack.
+## Irisan 1, potongan 2: kebutuhan (2 Januari 2027)
+
+- Tujuh kebutuhan, 0 (baik) sampai 1 (mendesak): lapar, haus, capek, kotor, kesepian, takut, sakit. Dihitung Rust (`needs` di `folk.rs`, `mindNeeds`) tiap detik dari apa yang sedang dikerjakan: bekerja lebih cepat lapar, capek, dan kotor; tidur memulihkan capek dan memperlambat lapar; hujan atau air menghapus haus dan kotor; ada villager lain dalam 4 blok menghapus kesepian; bahaya (panik) membuat takut, yang reda dalam beberapa jam game. Sakit diambil langsung dari tubuh (nyeri, darah hilang, demam).
+- Villager yang lapar dan punya makanan di sakunya memakan satu (roti, wortel, kentang, bit dari pekerjaan vanilla).
+- Disimpan sebagai attachment `realhumancraft:needs`. `/bodysim folk` menunjukkannya.
+- Tes: unit Rust `a_day_makes_them_hungry_and_tired_and_a_night_rests_them`, dan GameTest `aVillagerIsSomeoneAndStaysThem` sekarang juga memeriksa hari kerja, makan roti, dan tidur.
+
+**Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), nama belum tampil di atas kepala, pedagang keliling belum diberi identitas, nama belum lewat datapack.

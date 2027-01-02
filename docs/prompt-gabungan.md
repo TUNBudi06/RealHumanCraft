@@ -179,6 +179,14 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2618 | Menyelam ke air membuat lebah berhenti menyengat | 28a (tambahan) | Baru. Lebah sudah di Rust |
 | 2619 | Anjing peliharaan sendiri bisa menggigit kalau kaget atau sedang sakit | 28a (tambahan) | Baru. Memakai rasa sakit dan kaget dari tubuh serigala |
 | 2620 | Korban yang diam total membuat beberapa hewan berhenti menyerang | 28a (tambahan) | Baru. Beruang dan serigala menilai gerak korban |
+| 2621 | Yang tidak bisa berenang panik di air dalam: meronta, kepala timbul tenggelam | 3 (tambahan) | Digabung dengan tenggelam meronta lalu melemas yang sudah ada. Bisa berenang atau tidak dari keahlian orangnya (tahap 8 untuk villager) |
+| 2622 | Menyelamatkan orang tenggelam dari belakang sambil menjaga kepalanya di atas air | 3 (tambahan) | Digabung dengan `L3-7.8` (ditarik dari air) |
+| 2623 | Korban yang panik bisa menyeret penolongnya ikut ke bawah | 3 (tambahan) | Baru. Bagian dari `L3-7.8`; peluang dari kekuatan dan stamina, seperti lepas dari pegangan |
+| 2625 | Arus sungai menyeret badan dan bisa menabrakkannya ke batu | 3 (tambahan) | Digabung dengan `L3-7.3` (terbawa arus). Tabrakan memberi luka tumpul |
+| 2626 | Lompat ke air dangkal: kepala kena dasar, leher bisa patah | 3 (tambahan) | Baru. Memakai patah leher dan saraf yang sudah ada |
+| 2628 | Armor dan tas penuh membuat cepat tenggelam | 3 (tambahan) | Digabung dengan `L3-7.3` (mengapung atau tenggelam sesuai pakaian) |
+| 2629 | Mayat di sungai hanyut ke hilir | 3 (tambahan) | Digabung dengan `L3-7.3` dan 2555 |
+| 2630 | Tubuh yang masuk lava langsung hilang, tanpa simulasi terbakar habis, supaya ringan | 3 (tambahan) | Diubah atas pesanmu 2 Januari 2027. Ragdoll dan mayat yang menyentuh lava dihapus saat itu juga. Barang bawaannya hilang seperti barang vanilla di lava |
 
 ## Kalau bertabrakan
 

@@ -23,6 +23,48 @@ record Identity(String name, int age, List<Integer> traits, String like) {
             Codec.INT.listOf().fieldOf("traits").forGetter(Identity::traits), Codec.STRING.fieldOf("like").forGetter(Identity::like)).apply(i, Identity::new));
     static final AttachmentType<Identity> IDENTITY = AttachmentType.<Identity>builder(() -> null).serialize(CODEC).copyOnDeath().build();
 
+    /** Hunger, thirst, tiredness, dirt, loneliness, fear and how unwell, each from 0 (fine) to 1 (urgent). */
+    static final List<String> NEEDS = List.of("hunger", "thirst", "tired", "dirty", "lonely", "afraid", "unwell");
+    static final AttachmentType<List<Float>> NEED = AttachmentType.<List<Float>>builder(() -> List.of(0f, 0f, 0f, 0f, 0f, 0f, 0f)).serialize(Codec.FLOAT.listOf()).copyOnDeath().build();
+    private static final int NEEDS_IN = 10;
+    private static final ByteBuffer NEEDS_BUFFER = Engine.buffer(NEEDS_IN), NEEDS_OUT = Engine.buffer(7);
+
+    /**
+     * Its needs after so many game hours of doing this (0 idle, 1 work, 2 sleep, 3 panic), by Rust. A hungry villager
+     * with food in its pockets eats some of it. Server only.
+     */
+    static synchronized List<Float> live(AbstractVillager villager, float hours, int doing) {
+        if (!Engine.Part.MIND.ready()) return villager.getData(NEED);
+        var level = villager.level();
+        boolean company = !level.getEntitiesOfClass(AbstractVillager.class, villager.getBoundingBox().inflate(4, 2, 4), o -> o != villager && o.isAlive()).isEmpty();
+        int flags = (company ? 1 : 0) | (villager.isInWaterRainOrBubble() ? 2 : 0) | (doing == 3 ? 4 : 0);
+        float unwell = Math.clamp(Math.max(Vitals.get(villager, "vital.pain"), Math.max(Vitals.get(villager, "vital.blood") * 2, Vitals.get(villager, "vital.fever"))), 0, 1);
+        var was = villager.getData(NEED);
+        var f = NEEDS_BUFFER.asFloatBuffer().put(hours).put(doing).put(flags);
+        for (int i = 0; i < 6; i++) f.put(was.size() > i ? was.get(i) : 0);
+        f.put(unwell);
+        int written = NativeEngine.mindNeeds(NEEDS_BUFFER, NEEDS_IN, NEEDS_OUT, 7);
+        if (written != 7) {
+            Engine.Part.MIND.failed(written);
+            return was;
+        }
+        var o = new Float[7];
+        for (int i = 0; i < 7; i++) o[i] = NEEDS_OUT.asFloatBuffer().get(i);
+        if (o[0] > 0.5f && doing != 2 && villager instanceof net.minecraft.world.entity.npc.Villager v) {
+            var pockets = v.getInventory();
+            for (int i = 0; i < pockets.getContainerSize(); i++) {
+                var food = pockets.getItem(i).getFoodProperties(v);
+                if (food == null) continue;
+                pockets.removeItem(i, 1);
+                o[0] = Math.max(0, o[0] - food.nutrition() / 10f);
+                break;
+            }
+        }
+        var now = List.of(o);
+        villager.setData(NEED, now);
+        return now;
+    }
+
     private static final int IN = 5, OUT = 10;
     private static final ByteBuffer IN_BUFFER = Engine.buffer(IN), OUT_BUFFER = Engine.buffer(OUT);
     private static List<String> men, women, likes;
