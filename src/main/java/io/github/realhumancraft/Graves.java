@@ -36,10 +36,59 @@ final class Graves {
                     sign.setText(text, true);
                     sign.setWaxed(true);
                 }
+                WAITING.put(dead, at.immutable());
                 return at;
             }
         }
         return null;
+    }
+
+    /** The dead waiting to be carried to their grave, and where it is. Not saved: after a restart they stay where they lie. */
+    static final java.util.Map<net.minecraft.world.entity.LivingEntity, BlockPos> WAITING = new java.util.WeakHashMap<>();
+    /** Who is bearing whom, so that one body has one bearer. */
+    private static final java.util.Map<net.minecraft.world.entity.LivingEntity, Villager> BEARER = new java.util.WeakHashMap<>();
+
+    /**
+     * Once a second for a villager that is free: it goes to a body waiting within 16 blocks that no one else is
+     * bearing, shoulders it, takes it to its grave and lays it in (2743). True while it is bearing one.
+     */
+    static boolean bear(Villager v) {
+        if (v.isBaby() || !v.isAlive()) return false;
+        var held = Carry.by(v);
+        if (held != null) {
+            var grave = WAITING.get(held.body());
+            if (grave == null) {
+                Carry.bear(v, held.body(), Carry.Mode.NONE);
+                return false;
+            }
+            if (v.position().distanceTo(grave.getCenter()) > 2.2) {
+                v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(grave, 0.45f, 1));
+                return true;
+            }
+            // Laid in: the body goes into the ground beside its sign.
+            var body = held.body();
+            Carry.bear(v, body, Carry.Mode.NONE);
+            WAITING.remove(body);
+            BEARER.remove(body);
+            if (v.level() instanceof ServerLevel level) level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, Blocks.DIRT.defaultBlockState()), grave.getX() + 0.5, grave.getY(), grave.getZ() + 0.5, 30, 0.5, 0.1, 0.5, 0.1);
+            body.discard();
+            return false;
+        }
+        for (var e : java.util.List.copyOf(WAITING.entrySet())) {
+            var body = e.getKey();
+            if (body.isRemoved() || body.level() != v.level()) {
+                WAITING.remove(body);
+                continue;
+            }
+            var bearer = BEARER.get(body);
+            if (bearer != null && bearer != v && bearer.isAlive() && bearer.distanceTo(body) < 24) continue;
+            if (v.distanceTo(body) > 16 || Carry.of(body) != null) continue;
+            BEARER.put(body, v);
+            if (v.distanceTo(body) > 1.8) v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(body, 0.5f, 1));
+            else Carry.bear(v, body, Carry.Mode.SHOULDER);
+            return true;
+        }
+        return false;
     }
 
     private Graves() {}

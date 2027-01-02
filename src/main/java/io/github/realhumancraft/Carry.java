@@ -213,10 +213,21 @@ final class Carry {
         Vitals.watch(body);
     }
 
+    /** A villager shoulders a body, or puts it down with NONE (2743). */
+    static void bear(LivingEntity carrier, LivingEntity body, Mode mode) {
+        if (mode == Mode.NONE) SERVER.remove(body);
+        else SERVER.put(body, new Hold(carrier, body, mode, mass(body), body.level().getGameTime()));
+        Net.tell(carrier, new Told(carrier.getId(), body.getId(), mode.ordinal(), mass(body)));
+        body.level().playSound(null, body.blockPosition(), SoundEvents.ARMOR_EQUIP_LEATHER.value(), carrier.getSoundSource(), 0.7f, mode == Mode.NONE ? 0.7f : 0.9f);
+    }
+
     static void tick() {
         for (var h : List.copyOf(SERVER.values())) {
             jolts(h.body, h.mode);
-            var carrier = (ServerPlayer) h.carrier;
+            if (!(h.carrier instanceof ServerPlayer carrier)) {
+                if (!h.carrier.isAlive() || h.body.isRemoved() || Fallen.of(h.body) == null || h.body.level() != h.carrier.level() || h.body.distanceTo(h.carrier) > SLIPS) bear(h.carrier, h.body, Mode.NONE);
+                continue;
+            }
             long passed = h.body.level().getGameTime() - h.since;
             boolean over = h.mode == Mode.TOSS && passed > SWING || h.mode == Mode.CATCH && passed > LOWER;
             if (over || !canHold(carrier) || h.body.isRemoved() || Fallen.of(h.body) == null || h.body.level() != carrier.level() || h.body.distanceTo(carrier) > SLIPS) set(carrier, h.body, Mode.NONE);
@@ -225,12 +236,15 @@ final class Carry {
     }
 
     static void release(LivingEntity body) {
-        if (SERVER.get(body) instanceof Hold h) set((ServerPlayer) h.carrier, body, Mode.NONE);
+        if (SERVER.get(body) instanceof Hold h) {
+            if (h.carrier instanceof ServerPlayer p) set(p, body, Mode.NONE);
+            else bear(h.carrier, body, Mode.NONE);
+        }
     }
 
     /** Someone new sees a carrier. */
     static void onSeen(ServerPlayer player, LivingEntity carrier) {
-        if (carrier instanceof ServerPlayer && by(carrier) instanceof Hold h) PacketDistributor.sendToPlayer(player, new Told(carrier.getId(), h.body.getId(), h.mode.ordinal(), h.mass));
+        if (by(carrier) instanceof Hold h) PacketDistributor.sendToPlayer(player, new Told(carrier.getId(), h.body.getId(), h.mode.ordinal(), h.mass));
     }
 
     static void clear(boolean client) {

@@ -98,4 +98,6 @@ Menangis: villager yang berlutut di samping keluarganya terisak pelan tiap 3 det
 
 Kuburan desa (2744): saat villager bernama mati, papan nisan kayu dengan nama dan umurnya dipasang berjajar mulai 6 blok dari tempat kumpul desa, paling banyak 25 nisan (`Graves.java`). Villager yang tidak tahu tempat kumpul desanya tidak dapat nisan. Mayatnya belum dibawa ke sana.
 
-Berikutnya: mayat dipanggul ke kuburan (2743).
+Mayat dipanggul ke kuburan (2743): villager dewasa yang bebas dalam 16 blok mendatangi mayat yang menunggu kuburnya, memanggulnya di bahu (pegangan bahu yang sama dengan pemain, `Carry.bear`), membawanya ke nisannya, lalu membaringkannya ke tanah (`Graves.bear`). Satu mayat satu pemanggul. Yang menunggu tidak tersimpan: sesudah server dimulai ulang, mayat tetap di tempatnya.
+
+Berikutnya: dua pemanggul untuk satu mayat, dan orang dewasa yang menggali lubang dulu.

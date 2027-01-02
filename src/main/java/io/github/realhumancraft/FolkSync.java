@@ -189,7 +189,7 @@ public final class FolkSync {
             // Word of a killing goes round (2741): what one saw, those it talks to know.
             gossip(v);
         }
-        if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
+        if (act != PANIC && ServerConfig.VILLAGER_DAYS.get() && !Graves.bear(v)) follow(v, choice);
     }
 
     /** Players watching what the nearest villager thinks. */

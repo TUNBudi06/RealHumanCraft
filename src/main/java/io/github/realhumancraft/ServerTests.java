@@ -3699,7 +3699,7 @@ public final class ServerTests {
         test.succeed();
     }
 
-    @GameTest(template = "empty", batch = "folk")
+    @GameTest(template = "empty", batch = "folk", timeoutTicks = 100)
     public static void aNamedVillagerGetsAGraveOffTheMeetingPlace(GameTestHelper test) {
         var dead = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
         var who = Identity.of(dead);
@@ -3712,7 +3712,17 @@ public final class ServerTests {
                 + ", column " + java.util.stream.IntStream.rangeClosed(-2, 4).mapToObj(y -> test.getBlockState(new net.minecraft.core.BlockPos(0, y, 0)).getBlock().toString()).toList());
         var next = Graves.bury(dead);
         test.assertTrue(next != null && !next.equals(grave), "two in one grave");
-        test.succeed();
+        // Dead, it is carried to its own grave and laid in.
+        var bearer = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 1);
+        Health.end(dead, test.getLevel().damageSources().generic());
+        test.runAfterDelay(2, () -> {
+            var own = Graves.WAITING.get(dead);
+            test.assertTrue(own != null, "no grave waits for the dead");
+            test.assertTrue(Graves.bear(bearer) && Carry.by(bearer) != null, "no one bears the body");
+            bearer.teleportTo(own.getX() + 0.5, own.getY(), own.getZ() + 1.5);
+            test.assertTrue(!Graves.bear(bearer) && dead.isRemoved() && Carry.by(bearer) == null && !Graves.WAITING.containsKey(dead), "the body is not laid in");
+            test.succeed();
+        });
     }
 
     @GameTest(template = "empty", batch = "folk", timeoutTicks = 100)
