@@ -57,7 +57,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 28g | Pertarungan, hewan, ekonomi yang terlihat: kelompok H, I, J | L9 b.109-140 | belum |
 | 28h | Transisi halus untuk semua kelompok (M), uji beban, laporan | L9 b.162-168, b.495-499 | belum |
 | 29 | Tambang yang lebih hidup, paling akhir | L8 b.118-126 | belum |
-| L10 | PRIORITAS SEKARANG lanjutan 10: ragdoll, medis, zombie, tombol | `prompt-lanjutan-10.md` | sedang dikerjakan, lihat `status-lanjutan-10.md` |
+| L10 | PRIORITAS SEKARANG lanjutan 10: ragdoll, medis, zombie, tombol | `prompt-lanjutan-10.md` | dihentikan 2 Januari 2027; yang sudah dikoding dicatat di "Jadi duluan, disambungkan nanti" di bawah, sisanya masuk tahapnya masing-masing |
 | Terpisah | Add-on renderer cahaya, bukan bagian mod utama. Dikerjakan setelah mod stabil | L7 b.58-62 | nanti |
 
 **Yang kuubah dari urutan aslimu, dan alasannya**
@@ -71,6 +71,37 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 - **Pose orang yang diikat** (L8 b.367) adalah koreksi hasil yang sudah ada, jadi masuk sisa tahap 7.
 - **Sisa tahap B sampai F** dari lanjutan 1 dibagi ke tahap 3 sampai 12, jadi tidak ada yang hilang.
 - Bab 1, bab 2, aturan animasi di bab 4, dan batas komputasi (`L3-10`) berlaku di semua tahap. Bab 16 hanya disimpan sebagai arsip.
+
+## Jadi duluan, disambungkan nanti (dicatat 2 Januari 2027)
+
+Fitur di bawah ini sudah dikoding lebih awal dari tahapnya, saat antrean lanjutan 10 dikerjakan. Kamu memutuskan fitur ini tidak dibongkar, karena semuanya lolos build dan GameTest.
+
+Saat tahapnya tiba, fitur ini **disambungkan** ke sistem tahap itu dan tidak dibuat ulang. Kolom terakhir menyebut apa yang perlu disambungkan.
+
+**Aturan mulai 2 Januari 2027:** ide baru hanya dicatat di rencana ini, dan tidak dikoding sebelum tahapnya tiba.
+
+| Fitur (dokumen) | Tahap seharusnya | Yang perlu disambungkan saat tahapnya tiba |
+|---|---|---|
+| Jatuh dari tangga untuk yang bukan manusia (`jatuh-dari-tangga.md`) | 7 | Memakai sistem panjat tahap 7 yang lengkap |
+| Cabut paksa anggota tubuh saat grab, roda G, IK penuh (`cabut-paksa-anggota.md`) | 7 (gore dari 4) | Ikut mode bertarung tahap 7 |
+| Dimakan hidup-hidup (`dimakan-hidup-hidup.md`) | 5 | Sudah di tahapnya. Tinggal karantina dan dokter di tahap 9 |
+| Audit tombol dan tombol per adegan (`tombol.md`) | H / 14 | Digabung dengan layar pengaturan tambahan tahap 14 |
+| Penawar bius dan antibiotik (`penawar-bius.md`) | 6 | Sudah di tahapnya. Dokter yang memakainya menunggu tahap 9 |
+| Indra zombie dan obor api biru, senter UV (`indra-zombie.md`, `cahaya-zombie.md`) | 5 dan 16 | Cahaya api biru diikutkan ke cahaya dinamis sendiri tahap 16 |
+| Respawn memberi tubuh sehat, gentayangan lengkap: peluang hidup, defibrilator, dunia abu-abu, menjarah mayat (`respawn-dan-gentayangan.md`) | 3 (gentayangan), 6 (defibrilator) | Penolong NPC (dokter, perawat, golem) dan arwah yang mengikuti penolong (2453) di tahap 9. Animasi CPR dan kejutan defibrilator di tahap 7 |
+| Patroli desa, penjaga, peluang menang 76% (`patroli-desa.md`) | 8 dan 10 | Penjaga memakai otak villager tahap 8 (sifat, jadwal, ingatan). Bantuan aliansi dan sisa 2161-2170 di tahap 10 |
+| Senjata dua tangan dengan IK (`animasi-terpasang.md`) | 7 | Sudah di tahapnya. Senjata api di tahap 12 |
+| Rombak animasi dasar pemain dengan IK, kelompok 1 sampai 5 (`animasi-terpasang.md`) | 7, dan 28a untuk mob | Makan, tidur, dan duduk ke IK di tahap 7. Animasi mob di 28a |
+| Rombak tali dan borgol (`tali-dan-borgol.md`) | 7 (pose orang diikat) | Sudah di tahapnya. Mengikat ke kursi menunggu perabot |
+| Tahanan: karung, geledah, kabur, dendam, tobat (`tahanan.md`) | 13 (bandit) dan 28e (hukum) | Sidang, kerja paksa, tukar tawanan, dan dibebaskan teman (2474-2476, 2478) setelah bandit di tahap 13 dan hukum di 28e. Dendam dan tobat disambungkan ke ingatan villager tahap 8 |
+| Malam gelap ikut bulan, mata menyesuaikan, kabut pagi dan embun (`malam.md`) | 16 | Digabung dengan cahaya dinamis dan efek visual dunia tahap 16 |
+| Obor, lentera, dan api unggun dipadamkan dan dinyalakan (`malam.md`) | 16, dan 28c | Warga menyalakan lampu malam dan memadamkannya saat tidur (2483) lewat jadwal villager tahap 8 dan 28c |
+| Warga membangun rumah, tahap pertama (`warga-membangun.md`) | 10 | Memakai otak villager tahap 8, lalu ekonomi, bahan, pembagian kerja, gerobak, perancah, dan kecelakaan kerja di tahap 10 |
+| Pertarungan jarak dekat 2461-2469 (`pertarungan-jarak-dekat.md`) | 7 | Sudah di tahapnya. AI yang memutar ke belakang (2469) di K3 |
+| Mayat membusuk sampai kerangka (`mayat-membusuk.md`) | 5 | Sudah di tahapnya |
+| Ambil barang ala PUBG: tombol X, ambil otomatis, daftar di samping inventori (`ambil-barang.md`) | 14 | Digabung dengan HUD dan pengaturan tambahan tahap 14 |
+
+Sisa antrean lanjutan 10 yang belum dikoding (sistem bandit, sisa malam 2483-2485 dan 2487-2489, pembagian kerja membangun) juga masuk tahapnya: bandit dan pencuri malam (2488) di 13, sisa malam di 16 dan 28c, dan pembagian kerja di 10.
 
 ## Kalau bertabrakan
 
