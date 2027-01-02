@@ -207,6 +207,27 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2648 | Kalau kamu berbohong atau mencuri, warga itu menolak berdagang sementara | 8 irisan 4 | Bersama reaksi ke perbuatan pemain. Dagang tetap vanilla, hanya ditolak |
 | 2649 | Kejadian kecil dilupakan pelan-pelan, yang besar diingat lama | 8 irisan 4 | Sudah di rancangan: ingatan memudar, yang terlemah dipangkas duluan, 512 ingatan per villager |
 | 2650 | Orang tua menceritakan kejadian besar ke anaknya, jadi anak ikut tahu | 8 irisan 4 | Bersama gosip, dari orang tua ke anak |
+| 2670 | Catatan kelahiran dan kematian desa: jumlah lahir, mati, dan penyebabnya, bisa dilihat di balai desa | 10 | Sebab kematian dari Rust (`death.rs`) sudah ada |
+| 2671 | Daftar warga di balai desa: siapa tinggal di rumah mana, profesinya, dan keluarganya | 10 | Identitas villager sudah ada sejak tahap 8 |
+| 2672 | Peta desa di dinding balai yang ikut berubah saat desa menambah rumah atau jalan | 10 | Bersama membangun desa |
+| 2673 | Catatan kejadian desa: serangan zombie, kebakaran, dan bencana dengan tanggal dan korbannya | 10 | Bersama ingatan besar desa |
+| 2674 | Papan orang hilang: warga yang hilang atau diculik, pemain bisa membantu mencari | 10 | Bersama penculikan dan tahanan |
+| 2675 | Catatan panen dan stok: desa tahu berapa makanan yang disimpan dan berapa lama cukup | 10 | Bersama ekonomi |
+| 2676 | Kas desa: pajak masuk, pengeluaran untuk bangunan, gaji penjaga, dan obat | 10 | Bersama uang perak |
+| 2677 | Rapat warga di balai untuk memutuskan hal besar, misalnya membangun tembok atau pindah desa | 10 | Baru |
+| 2678 | Sejarah desa: buku di balai tentang kapan desa berdiri, kepala desa dari masa ke masa, dan kejadian besar | 10 | Bersama 2673 |
+| 2679 | Sensus musiman: tiap awal musim desa menghitung ulang warga yang lahir, pindah, dan mati | 10 | Bersama kalender dunia (tahap 8 irisan 6) |
+| 2680 | Catatan pemain di balai: jasa dan kesalahanmu ke desa, dipakai warga untuk menentukan sikap | 10 | Bersama 2641 dan 2648 |
+| 2681 | Pemilihan kepala desa tiap beberapa tahun; calon yang disukai dan jujur lebih mudah menang. Pemain tidak bisa jadi kepala desa | 10 | Memakai sifat jujur dan hubungan |
+| 2682 | Kepala desa yang korup kadang mengambil kas desa; kalau ketahuan warga marah dan bisa menggantinya | 10 | Bersama 2676 dan 2681 |
+| 2683 | Tiap desa punya aturan sendiri, misalnya larangan membawa senjata di pasar | 10 | Baru |
+| 2684 | Pencuri atau yang berkelahi, pemain atau warga, kena denda atau kerja bakti | 10 | Bersama 2683 dan penjara |
+| 2685 | Kerja bakti: warga gotong royong memperbaiki jalan, pagar, atau rumah | 10 | Bersama membangun desa |
+| 2686 | Ronda malam: warga bergantian berjaga selain penjaga tetap | 8 irisan 5 | Bersama ronda penjaga |
+| 2687 | Kepala desa meminta tolong pemain untuk urusan desa, dibayar atau mendapat kepercayaan | 10 | Baru |
+| 2688 | Perjanjian antar desa: dagang, saling bantu, atau berselisih soal batas | 10 | Bersama karavan |
+| 2689 | Kepala desa meninggal: desa berduka dan langsung memilih pengganti | 10 | Bersama 2645 dan 2681 |
+| 2690 | Warga protes di balai kalau pajak terlalu mahal atau makanan kurang | 10 | Bersama 2675, 2676, dan 2677 |
 
 ## Kalau bertabrakan
 

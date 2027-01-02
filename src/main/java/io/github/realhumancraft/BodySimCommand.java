@@ -258,6 +258,9 @@ final class BodySimCommand {
             needs.append(net.minecraft.network.chat.Component.translatable("realhumancraft.need." + Identity.NEEDS.get(i))).append(" " + Math.round(now.get(i) * 100) + "%");
         }
         say(source, "folk.needs", needs);
+        Identity.choose(villager);
+        var wants = Identity.WANTS.get(villager);
+        if (wants != null) say(source, "folk.wants", net.minecraft.network.chat.Component.translatable("realhumancraft.choice." + Identity.CHOICES.get((int) wants[0])));
         return 1;
     }
 

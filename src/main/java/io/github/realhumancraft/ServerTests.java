@@ -2763,6 +2763,13 @@ public final class ServerTests {
         var project = Builders.house(level, bell, corner, 5, 5, 3);
         test.assertTrue(project != null && project.pieces.size() > 100, "no house planned");
         try {
+            // Someone standing where a wall goes keeps it from being put there.
+            var wall = project.pieces.stream().filter(p -> p.kind() < 4).findFirst().orElseThrow();
+            var standing = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 0, 0);
+            standing.moveTo(wall.at().getX() + 0.5, wall.at().getY(), wall.at().getZ() + 0.5);
+            test.assertTrue(Builders.blocked(level, wall), "a wall would go into a villager");
+            standing.discard();
+            test.assertTrue(!Builders.blocked(level, wall), "nobody is there any more");
             for (var piece : project.pieces) Builders.set(level, project, piece);
             test.assertTrue(level.getBlockState(corner.offset(2, 0, 0)).getBlock() instanceof net.minecraft.world.level.block.DoorBlock, "no door");
             test.assertTrue(level.getBlockState(corner.offset(1, 0, 3)).getBlock() instanceof net.minecraft.world.level.block.BedBlock, "no bed");
@@ -3714,6 +3721,11 @@ public final class ServerTests {
         test.assertTrue(fed.get(0) < worn.get(0) - 0.3f && one.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 1, "did not eat: " + fed);
         var rested = Identity.live(one, 10, 2);
         test.assertTrue(rested.get(2) == 0, "a night did not rest it: " + rested);
+        // At ten in the morning, rested and fed, it would be at work.
+        test.getLevel().setDayTime(4000);
+        one.setData(Identity.NEED, List.of(0f, 0f, 0f, 0f, 0f, 0f, 0f));
+        int choice = Identity.choose(one);
+        test.assertTrue(choice == 2 || who.traits().get(2) < 20, "at ten it would rather " + choice + ": " + who);
         // Spoken to, it is known by that player from then on.
         var player = test.makeMockServerPlayerInLevel();
         player.interactOn(one, net.minecraft.world.InteractionHand.MAIN_HAND);

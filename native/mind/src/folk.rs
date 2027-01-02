@@ -60,6 +60,52 @@ pub fn needs(input: &[f32], out: &mut [f32]) -> Option<usize> {
     Some(NEEDS)
 }
 
+/// The hour of the day (0 to 24, 0 at midnight), 1 for a child, the seven traits (0 to 100) and the seven needs.
+pub const CHOOSE_IN: usize = 16;
+/// What it would do now (below), then how much it wants each of the seven.
+pub const CHOOSE_OUT: usize = 8;
+
+pub const GO_SLEEP: usize = 0;
+pub const GO_EAT: usize = 1;
+pub const GO_WORK: usize = 2;
+pub const GO_MEET: usize = 3;
+pub const GO_REST: usize = 4;
+pub const GO_WASH: usize = 5;
+pub const GO_HIDE: usize = 6;
+
+/// How much a villager wants each thing it could do now, and the one that wins. Traits: brave, kind, diligent,
+/// sociable, curious, calm, honest; needs: hunger, thirst, tired, dirt, lonely, fear, unwell.
+pub fn choose(input: &[f32], out: &mut [f32]) -> Option<usize> {
+    let input: [f32; CHOOSE_IN] = input.get(..CHOOSE_IN)?.try_into().ok()?;
+    let out = out.get_mut(..CHOOSE_OUT)?;
+    if !input.iter().all(|f| f.is_finite()) || !(0.0..=24.0).contains(&input[0]) {
+        return None;
+    }
+    let (hour, child) = (input[0], input[1] > 0.5);
+    let t = |i: usize| (input[2 + i] / 100.0).clamp(0.0, 1.0);
+    let n = |i: usize| input[9 + i].clamp(0.0, 1.0);
+    let (brave, diligent, sociable, calm) = (t(0), t(2), t(3), t(5));
+    let (hunger, thirst, tired, dirt, lonely, fear, unwell) = (n(0), n(1), n(2), n(3), n(4), n(5), n(6));
+    let night = !(6.0..21.0).contains(&hour);
+    let near = |at: f32| (1.0 - (hour - at).abs()).max(0.0);
+    // The diligent stay at it until the evening; the lazy go home early.
+    let work_ends = 16.0 + 2.0 * diligent;
+    let wants = [
+        if night { 0.9 + 0.6 * tired } else { 0.8 * tired - 0.3 } + 0.3 * unwell,
+        hunger.max(thirst) * 1.1 + 0.2 * (near(7.0) + near(12.0) + near(18.0)),
+        if child || night || hour < 8.0 || hour >= work_ends { 0.0 } else { 0.55 + 0.4 * diligent - 0.5 * tired - 0.6 * unwell },
+        0.8 * lonely + 0.3 * sociable + 0.2 * near(16.0) - if night { 0.5 } else { 0.0 },
+        0.6 * tired + 0.25 * (1.0 - diligent) + 0.4 * unwell - if night { 0.3 } else { 0.0 },
+        0.7 * dirt - if night { 0.4 } else { 0.0 },
+        // The brave and the calm hold out longer.
+        1.5 * fear * (1.0 - 0.4 * brave - 0.3 * calm),
+    ];
+    let best = (0..7).max_by(|&a, &b| wants[a].total_cmp(&wants[b]))?;
+    out[0] = best as f32;
+    out[1..].copy_from_slice(&wants);
+    Some(CHOOSE_OUT)
+}
+
 /// A number from 0 to `count - 1` that stays the same for this seed and question.
 fn pick(seed: i64, which: i64, count: i64) -> i64 {
     let mut x = (seed as u64) ^ (which as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -113,6 +159,41 @@ mod tests {
         let mut out = [0.0; NEEDS];
         assert_eq!(needs(&input, &mut out), Some(NEEDS));
         out
+    }
+
+    fn pick_at(hour: f32, traits: [f32; 7], needs: [f32; 7]) -> usize {
+        let mut input = vec![hour, 0.0];
+        input.extend(traits);
+        input.extend(needs);
+        let mut out = [0.0; CHOOSE_OUT];
+        assert_eq!(choose(&input, &mut out), Some(CHOOSE_OUT));
+        out[0] as usize
+    }
+
+    #[test]
+    fn a_day_goes_work_eat_meet_sleep_and_fear_comes_first() {
+        let middling = [50.0; 7];
+        let fine = [0.0; 7];
+        assert_eq!(pick_at(10.0, middling, fine), GO_WORK);
+        assert_eq!(pick_at(23.0, middling, [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0]), GO_SLEEP);
+        assert_eq!(pick_at(12.0, middling, [0.9, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0]), GO_EAT);
+        assert_eq!(pick_at(16.5, middling, [0.0, 0.0, 0.1, 0.0, 0.7, 0.0, 0.0]), GO_MEET);
+        assert_eq!(pick_at(10.0, middling, [0.0, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0]), GO_HIDE);
+        // At five in the afternoon the diligent still work and the lazy have stopped.
+        let mut busy = middling;
+        busy[2] = 95.0;
+        let mut lazy = middling;
+        lazy[2] = 5.0;
+        assert_eq!(pick_at(17.2, busy, fine), GO_WORK);
+        assert_ne!(pick_at(17.2, lazy, fine), GO_WORK);
+        // Worn out at work, the lazy sit down sooner.
+        assert_eq!(pick_at(11.0, lazy, [0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0]), GO_REST);
+        let mut child = vec![10.0, 1.0];
+        child.extend(middling);
+        child.extend(fine);
+        let mut out = [0.0; CHOOSE_OUT];
+        choose(&child, &mut out).unwrap();
+        assert_ne!(out[0] as usize, GO_WORK, "children do not work");
     }
 
     #[test]

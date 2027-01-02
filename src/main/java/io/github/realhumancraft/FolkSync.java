@@ -128,6 +128,8 @@ final class FolkSync {
                 .ifPresent(at -> brain.setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.BlockPosTracker(at.pos())));
         if (act != IDLE) Net.tell(v, new Told(v.getId(), 0, act));
         Identity.live(v, EVERY / 1000f, act == PANIC ? 3 : act == WORK ? 1 : 0);
+        // What it would rather be doing; for now only told by /bodysim folk, the game's own brain still leads it.
+        Identity.choose(v);
     }
 
     private FolkSync() {}

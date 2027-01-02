@@ -26,4 +26,10 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 - Nama dari name tag tetap menang.
 - Tes: GameTest `aVillagerIsSomeoneAndStaysThem` memeriksa pemain jadi kenal sesudah bicara.
 
+## Irisan 1, potongan 4: pilihan kegiatan (2 Januari 2027)
+
+- Rust (`choose` di `folk.rs`, `mindChoose`) menilai tujuh pilihan tiap detik: tidur, makan atau minum, bekerja, berkumpul, duduk istirahat, mandi, bersembunyi, dari jam, sifat, dan kebutuhan. Yang rajin bekerja sampai sekitar jam 6 sore, yang malas berhenti sekitar jam 4 dan lebih cepat duduk kalau capek (2636). Yang pemberani dan tenang lebih lama sebelum bersembunyi. Anak tidak bekerja.
+- Untuk sekarang hanya ditunjukkan `/bodysim folk` ("lebih ingin"); otak bawaan game masih yang menjalankan villager.
+- Tes: unit Rust `a_day_goes_work_eat_meet_sleep_and_fear_comes_first`; GameTest memeriksa villager yang segar pada jam 10 pagi ingin bekerja.
+
 **Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), pedagang keliling belum diberi identitas, nama belum lewat datapack.

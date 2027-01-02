@@ -1174,7 +1174,9 @@ public final class RustAi {
             else if (brain.deed == SHOOT && target != null && s.isUsingItem() && s.getTicksUsingItem() >= 20 && s.getSensing().hasLineOfSight(target)) {
                 float power = BowItem.getPowerForTime(s.getTicksUsingItem());
                 s.stopUsingItem();
-                s.performRangedAttack(target, power);
+                // The game shoots only from a hand with its own bow in it; a bow of another mod, or one let go of
+                // with the arm that held it, would throw.
+                if (!s.getItemInHand(ProjectileUtil.getWeaponHoldingHand(s, Items.BOW)).isEmpty()) s.performRangedAttack(target, power);
             }
         } else if (z instanceof Pillager p) {
             if (!p.isHolding(s -> s.getItem() instanceof CrossbowItem)) return;

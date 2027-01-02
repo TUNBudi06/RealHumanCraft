@@ -260,6 +260,8 @@ final class Builders {
             return;
         }
         project.blows = 0;
+        // Never a block into somebody: whoever stands there is asked to step aside, and the block waits.
+        if (blocked(level, piece)) return;
         project.since = 0;
         if (there.is(BlockTags.LOGS)) project.logs++;
         set(level, project, piece);
@@ -270,6 +272,24 @@ final class Builders {
         }
         project.planks -= needs;
         project.next++;
+    }
+
+    /** True if a creature is where this piece goes; a villager there is sent two blocks off. */
+    static boolean blocked(ServerLevel level, Piece piece) {
+        // A torch on the wall takes no room.
+        if (piece.kind == 7) return false;
+        var room = new net.minecraft.world.phys.AABB(piece.at);
+        if (piece.kind == 5) room = room.expandTowards(0, 1, 0);
+        if (piece.kind == 6) room = room.expandTowards(0, 0, -1);
+        var inWay = level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, room, net.minecraft.world.entity.LivingEntity::isAlive);
+        for (var e : inWay) {
+            if (e instanceof net.minecraft.world.entity.PathfinderMob mob) {
+                var away = e.position().subtract(piece.at.getCenter()).multiply(1, 0, 1);
+                away = away.lengthSqr() < 1e-4 ? new net.minecraft.world.phys.Vec3(1, 0, 0) : away.normalize();
+                mob.getNavigation().moveTo(e.getX() + away.x * 2, e.getY(), e.getZ() + away.z * 2, 0.7);
+            }
+        }
+        return !inWay.isEmpty();
     }
 
     /** Puts one block of the house there. */

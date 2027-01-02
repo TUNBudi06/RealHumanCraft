@@ -744,6 +744,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindNeeds(env:
     })
 }
 
+/// What a villager would do now: rhc_mind::choose. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindChoose(env: JNIEnv, _: JClass, input: JByteBuffer, used: jint, output: JByteBuffer, room: jint) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::choose(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindWatch(
     env: JNIEnv,

@@ -65,6 +65,31 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         return now;
     }
 
+    /** What a villager may want to do, in the order of folk.rs. */
+    static final List<String> CHOICES = List.of("sleep", "eat", "work", "meet", "rest", "wash", "hide");
+    private static final ByteBuffer CHOOSE_IN = Engine.buffer(16), CHOOSE_OUT = Engine.buffer(8);
+    /** The last choice of each villager and how much it wanted it; not saved, since it is made again each second. */
+    static final java.util.Map<AbstractVillager, float[]> WANTS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** What it would do now, by Rust, from the hour, who it is and what it needs; -1 if it can't be said. */
+    static synchronized int choose(AbstractVillager villager) {
+        var who = of(villager);
+        if (who == null || !Engine.Part.MIND.ready()) return -1;
+        float hour = ((villager.level().getDayTime() % 24000) / 1000f + 6) % 24;
+        var f = CHOOSE_IN.asFloatBuffer().put(hour).put(villager.isBaby() ? 1 : 0);
+        for (int t : who.traits) f.put(t);
+        for (float n : villager.getData(NEED)) f.put(n);
+        int written = NativeEngine.mindChoose(CHOOSE_IN, 16, CHOOSE_OUT, 8);
+        if (written != 8) {
+            Engine.Part.MIND.failed(written);
+            return -1;
+        }
+        var o = new float[8];
+        CHOOSE_OUT.asFloatBuffer().get(o);
+        WANTS.put(villager, o);
+        return (int) o[0];
+    }
+
     private static final int IN = 5, OUT = 10;
     private static final ByteBuffer IN_BUFFER = Engine.buffer(IN), OUT_BUFFER = Engine.buffer(OUT);
     private static List<String> men, women, likes;

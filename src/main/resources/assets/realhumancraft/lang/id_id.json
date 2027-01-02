@@ -977,5 +977,13 @@
   "realhumancraft.need.lonely": "kesepian",
   "realhumancraft.need.afraid": "takut",
   "realhumancraft.need.unwell": "sakit",
-  "realhumancraft.folk.needs": "Kebutuhan: %s"
+  "realhumancraft.folk.needs": "Kebutuhan: %s",
+  "realhumancraft.choice.sleep": "tidur",
+  "realhumancraft.choice.eat": "makan atau minum",
+  "realhumancraft.choice.work": "bekerja",
+  "realhumancraft.choice.meet": "berkumpul",
+  "realhumancraft.choice.rest": "duduk istirahat",
+  "realhumancraft.choice.wash": "mandi",
+  "realhumancraft.choice.hide": "bersembunyi",
+  "realhumancraft.folk.wants": "Lebih ingin: %s (untuk sekarang masih dijalankan otak bawaan game)"
 }

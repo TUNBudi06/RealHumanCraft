@@ -199,6 +199,8 @@ final class NativeEngine {
 
     static native int mindNeeds(ByteBuffer input, int used, ByteBuffer output, int room);
 
+    static native int mindChoose(ByteBuffer input, int used, ByteBuffer output, int room);
+
     /** Zombies over someone who is down: see native/mind/src/feast.rs. Returns the floats written. */
     static native int mindFeast(ByteBuffer input, int used, ByteBuffer output, int room);
 
