@@ -3781,6 +3781,34 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty", batch = "folk")
+    public static void aVillageKeepsItsPeopleAndSurvivesADamagedFile(GameTestHelper test) throws Exception {
+        var world = java.nio.file.Files.createTempDirectory("villages");
+        try {
+            Villages.open(world);
+            var one = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+            var bell = net.minecraft.core.GlobalPos.of(test.getLevel().dimension(), test.absolutePos(new net.minecraft.core.BlockPos(3, 1, 3)));
+            one.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.MEETING_POINT, bell);
+            var who = Identity.of(one);
+            Villages.seen(one);
+            Villages.save();
+            // A second save, then the newest file is spoiled: the one before it is read.
+            Villages.seen(one);
+            Villages.save();
+            var village = Villages.name(bell);
+            var file = world.resolve("data/realhumancraft/villages/" + village + ".dat");
+            byte[] bytes = java.nio.file.Files.readAllBytes(file);
+            bytes[bytes.length - 3] ^= 0x55;
+            java.nio.file.Files.write(file, bytes);
+            Villages.open(world);
+            var people = Villages.people(village);
+            test.assertTrue(people.containsKey(one.getUUID()) && people.get(one.getUUID()).getString("name").equals(who.name()), "the village forgot its people: " + people);
+            test.succeed();
+        } finally {
+            Villages.open(test.getLevel().getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).normalize());
+        }
+    }
+
     @GameTest(template = "empty", batch = "graft2")
     public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
         var healer = person(test);

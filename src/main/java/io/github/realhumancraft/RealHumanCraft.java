@@ -268,7 +268,13 @@ public final class RealHumanCraft {
             Cost.VITALS.batch = Vitals.count;
             PerfLog.serverTick(took, e.getServer().getAverageTickTimeNanos() / 1e6);
         });
-        NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> Save.open(e.getServer().getWorldPath(LevelResource.ROOT).normalize()));
+        NeoForge.EVENT_BUS.addListener((ServerAboutToStartEvent e) -> {
+            Save.open(e.getServer().getWorldPath(LevelResource.ROOT).normalize());
+            Villages.open(e.getServer().getWorldPath(LevelResource.ROOT).normalize());
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Save e) -> {
+            if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l && l.dimension() == net.minecraft.world.level.Level.OVERWORLD) Villages.save();
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingFallEvent e) -> UvLight.fell(e.getEntity(), e.getDistance()));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartingEvent e) -> {
             ServerConfig.migrate();
@@ -278,6 +284,7 @@ public final class RealHumanCraft {
         });
         // Lets go of the closed world's entities.
         NeoForge.EVENT_BUS.addListener((ServerStoppedEvent e) -> {
+            Villages.save();
             Undead.clear();
             BodyBatch.SERVER.begin();
             Actions.clear();

@@ -132,6 +132,8 @@ public final class FolkSync {
         Identity.live(v, EVERY / 1000f, act == PANIC ? 3 : act == WORK ? 1 : 0);
         // What it would rather be doing; for now only told by /bodysim folk, the game's own brain still leads it.
         int choice = Identity.choose(v);
+        // Its village's record, a little at a time: once every ten seconds.
+        if ((v.tickCount / EVERY) % 10 == 0) Villages.seen(v);
         if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
     }
 
