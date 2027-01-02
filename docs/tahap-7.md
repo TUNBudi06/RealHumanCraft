@@ -47,7 +47,7 @@ Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); 
 ## Yang tersisa
 
 - 7c, 7d, dan irisan pertama 7e sudah jadi (lihat bagiannya di bawah). Yang tersisa dari ketiganya tertulis di baris "Belum" masing-masing.
-- **Makan dan minum lewat IK (2 Januari 2027):** lihat `animasi-terpasang.md` kelompok 5. Tidur dan duduk belum IK.
+- **Makan, minum, isi ulang crossbow, dan tidur (2 Januari 2027):** lihat `animasi-terpasang.md` kelompok 5.
 - **Menyarungkan senjata (2 Januari 2027):** ganti ke tangan kosong dari senjata jarak dekat membuat tangan kembali ke pinggul, atau ke punggung untuk kapak, tombak, senjata besar, dan gada. Gerakannya kebalikan dari mencabut (`strike.rs`, gerak `SHEATHE`), dan senjatanya tetap terlihat di tangan sampai tersimpan.
 - **Kuda-kuda manual (2 Januari 2027):** sekarang dikirim lewat server, jadi pemain lain melihat kuda-kuda yang sama.
 - Serangan vanilla pemain ke makhluk bertubuh hanya lewat bilah. Mod yang memanggil `Player.attack` sendiri akan ditolak, kecuali fake player.

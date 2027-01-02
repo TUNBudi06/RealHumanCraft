@@ -452,6 +452,7 @@ public final class Motion {
         ToolView.pose(body, m, partial);
         ToolView.aim(body, m, partial);
         PickView.pose(body, m, partial);
+        SleepView.pose(body, m, partial);
         m.hat.copyFrom(m.head);
         if (m instanceof PlayerModel<?> p) {
             p.jacket.copyFrom(p.body);
