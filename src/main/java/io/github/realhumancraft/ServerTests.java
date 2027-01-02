@@ -3692,6 +3692,23 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty", batch = "folk")
+    public static void aVillagerIsSomeoneAndStaysThem(GameTestHelper test) {
+        var one = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
+        var who = Identity.of(one);
+        test.assertTrue(who != null && !who.name().isEmpty() && who.age() >= 18 && who.age() <= 80 && who.traits().size() == 7, "no one: " + who);
+        test.assertTrue(who.traits().stream().allMatch(t -> t >= 0 && t <= 100), "traits out of range: " + who);
+        // Drawn again from nothing, the same number gives the same person.
+        one.removeData(Identity.IDENTITY);
+        test.assertTrue(who.equals(Identity.of(one)), "became someone else: " + who + " then " + Identity.of(one));
+        var child = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 1);
+        child.setAge(-24000);
+        test.assertTrue(Identity.of(child).age() < 18, "a child is grown: " + Identity.of(child));
+        child.setAge(0);
+        test.assertTrue(Identity.of(child).age() == 18, "grown, still a child: " + Identity.of(child));
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "graft2")
     public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
         var healer = person(test);

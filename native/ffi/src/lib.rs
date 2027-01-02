@@ -726,6 +726,15 @@ pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindHouse(env:
     })
 }
 
+/// Who a villager is: rhc_mind::folk. Returns the floats written.
+#[no_mangle]
+pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindFolk(env: JNIEnv, _: JClass, input: JByteBuffer, used: jint, output: JByteBuffer, room: jint) -> jint {
+    guarded(Part::Mind, || {
+        let input = floats(&env, &input, used.try_into().ok()?)?;
+        rhc_mind::folk(input, floats_mut(&env, &output, room.try_into().ok()?)?)?.try_into().ok()
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_io_github_realhumancraft_NativeEngine_mindWatch(
     env: JNIEnv,

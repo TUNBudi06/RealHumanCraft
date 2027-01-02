@@ -76,6 +76,8 @@ final class FolkSync {
     /** The game only tells players that a villager moves, not that it works or cheers. */
     static void tick(EntityTickEvent.Post e) {
         if (!(e.getEntity() instanceof Villager v) || v.level().isClientSide || (v.tickCount + v.getId()) % EVERY != 0 || v.isSleeping()) return;
+        // Who it is, drawn once.
+        Identity.of(v);
         var brain = v.getBrain();
         int act = brain.isActive(Activity.PANIC) ? PANIC : brain.isActive(Activity.CELEBRATE) ? CHEER
                 : brain.isActive(Activity.WORK) && brain.getMemory(MemoryModuleType.JOB_SITE).map(GlobalPos::pos).filter(at -> at.closerToCenterThan(v.position(), 2.2)).isPresent() ? WORK : IDLE;

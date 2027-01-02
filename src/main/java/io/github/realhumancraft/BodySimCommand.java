@@ -139,6 +139,7 @@ final class BodySimCommand {
                         .executes(c -> infect(c))))
                 .then(literal("clean").executes(c -> clean(c.getSource())))
                 .then(literal("net").executes(c -> net(c.getSource())))
+                .then(literal("folk").executes(c -> folk(c.getSource())))
                 .then(literal("data").executes(c -> data(c.getSource())).then(literal("clean").executes(c -> cleanData(c.getSource()))))
                 .then(literal("memory").executes(c -> memory(c.getSource())))
                 .then(literal("panic").executes(c -> panic(c, "vitals")).then(argument("part", StringArgumentType.word())
@@ -232,6 +233,25 @@ final class BodySimCommand {
             if (e instanceof LivingEntity l && Save.TYPES.get().stream().anyMatch(l::hasData)) found.add(l);
         }
         return found;
+    }
+
+    /** Who the nearest villager within eight blocks is. */
+    private static int folk(CommandSourceStack source) {
+        var at = source.getPosition();
+        var near = source.getLevel().getEntitiesOfClass(net.minecraft.world.entity.npc.AbstractVillager.class, new net.minecraft.world.phys.AABB(at, at).inflate(8), v -> v.isAlive());
+        var villager = near.stream().min(java.util.Comparator.comparingDouble(v -> v.distanceToSqr(at))).orElse(null);
+        var who = villager == null ? null : Identity.of(villager);
+        if (who == null) {
+            say(source, "folk.none");
+            return 0;
+        }
+        var traits = net.minecraft.network.chat.Component.empty();
+        for (int i = 0; i < Identity.TRAITS.size(); i++) {
+            if (i > 0) traits.append(", ");
+            traits.append(net.minecraft.network.chat.Component.translatable("realhumancraft.trait." + Identity.TRAITS.get(i))).append(" " + who.traits().get(i));
+        }
+        say(source, "folk", who.name(), who.age(), traits, net.minecraft.network.chat.Component.translatable("realhumancraft.like." + who.like().replace(' ', '_')));
+        return 1;
     }
 
     private static int data(CommandSourceStack source) {

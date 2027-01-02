@@ -1,0 +1,7 @@
+{
+  "men": ["Budi", "Agus", "Slamet", "Joko", "Bambang", "Hendra", "Rudi", "Wahyu", "Dedi", "Eko", "Fajar", "Gilang", "Hadi", "Iwan", "Yusuf", "Rizky", "Arif", "Teguh", "Dimas", "Bayu",
+           "Tom", "Jack", "Ben", "Leo", "Oscar", "Hugo", "Felix", "Noah", "Elias", "Mateo", "Lucas", "Milo", "Arthur", "Theo", "Samuel", "Daniel", "Kenji", "Omar", "Ivan", "Pablo"],
+  "women": ["Siti", "Ani", "Dewi", "Rina", "Sri", "Wulan", "Lestari", "Ayu", "Fitri", "Indah", "Nur", "Ratna", "Sari", "Yuni", "Maya", "Putri", "Intan", "Kartika", "Citra", "Nia",
+            "Anna", "Mia", "Emma", "Lina", "Clara", "Rosa", "Ella", "Nora", "Lucy", "Alice", "Hana", "Yuki", "Sofia", "Laila", "Mira", "Eva", "Ida", "Vera", "Greta", "Olga"],
+  "likes": ["bread", "fish", "flowers", "music", "rain", "sunrise", "stories", "the fields", "the sea", "animals", "quiet evenings", "market days", "baking", "carving wood", "the stars", "tea"]
+}
