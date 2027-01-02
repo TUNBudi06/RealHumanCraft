@@ -129,7 +129,17 @@ final class FolkSync {
         if (act != IDLE) Net.tell(v, new Told(v.getId(), 0, act));
         Identity.live(v, EVERY / 1000f, act == PANIC ? 3 : act == WORK ? 1 : 0);
         // What it would rather be doing; for now only told by /bodysim folk, the game's own brain still leads it.
-        Identity.choose(v);
+        int choice = Identity.choose(v);
+        if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
+    }
+
+    /** What Rust chose, where the game's own day would do otherwise; behind villagerDays. */
+    static void follow(Villager v, int choice) {
+        // Resting: it stops where it is for this second.
+        if (choice == 4) {
+            v.getNavigation().stop();
+            v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        }
     }
 
     private FolkSync() {}

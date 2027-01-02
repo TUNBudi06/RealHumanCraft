@@ -36,4 +36,19 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 
 - Villager yang capek atau sakit berjalan lebih pelan, yang takut lebih cepat, paling banyak sepertiga (`Identity.pace`). Ini kebutuhan pertama yang benar-benar terlihat di game.
 
+## Irisan 1, potongan 6: pilihan mulai menjalankan villager, di balik config (2 Januari 2027)
+
+- Config server `villagerDays`, **bawaan mati**. Kalau dinyalakan, villager yang pilihannya "duduk istirahat" berhenti berjalan selama detik itu (`FolkSync.follow`). Otak bawaan game tetap jalan untuk semua yang lain, jadi menyalakannya tidak merusak desa.
+- Tes: GameTest `aVillagerIsSomeoneAndStaysThem` memeriksa villager yang capek berhenti berjalan.
+
+## Sampai mana, dan langkah berikutnya
+
+Irisan 1 sudah punya identitas, kebutuhan, pilihan, dan satu pilihan yang dijalankan. Berikutnya, masih di balik `villagerDays`:
+
+1. Bekerja sampai jam kerja orangnya (yang rajin lebih lama) lewat `Brain.setActiveActivityIfPossible(Activity.WORK)`, dan pulang lebih awal bagi yang malas.
+2. Berkumpul: berjalan ke titik kumpul desa (bel) saat kesepian.
+3. Mandi dan minum: berjalan ke air terdekat.
+4. Sesudah ketiganya lolos tes dan dilihat di game, otak bawaan didiamkan seperti hoglin (`BrainMixin`) untuk villager, dan config dinyalakan sebagai bawaan.
+5. Simpan dan muat per desa (rancangan bagian Penyimpanan) dan mode observasi.
+
 **Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), pedagang keliling belum diberi identitas, nama belum lewat datapack.

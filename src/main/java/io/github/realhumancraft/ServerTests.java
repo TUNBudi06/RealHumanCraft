@@ -3728,6 +3728,13 @@ public final class ServerTests {
         one.setData(Identity.NEED, List.of(0f, 0f, 0f, 0f, 0f, 0f, 0f));
         int choice = Identity.choose(one);
         test.assertTrue(choice == 2 || who.traits().get(2) < 20, "at ten it would rather " + choice + ": " + who);
+        // Worn out, a lazy one sits the work out: it stops walking.
+        one.setData(Identity.NEED, List.of(0f, 0f, 0.9f, 0f, 0f, 0f, 0f));
+        if (Identity.choose(one) == 4) {
+            one.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(one.position().add(5, 0, 0), 0.5f, 0));
+            FolkSync.follow(one, 4);
+            test.assertTrue(!one.getBrain().hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET), "a resting villager still walks");
+        }
         // Spoken to, it is known by that player from then on.
         var player = test.makeMockServerPlayerInLevel();
         player.interactOn(one, net.minecraft.world.InteractionHand.MAIN_HAND);

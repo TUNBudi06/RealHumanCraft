@@ -5,7 +5,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /** Rules of the world; the server decides them for everyone. */
 final class ServerConfig {
     static final ModConfigSpec SPEC;
-    static final ModConfigSpec.BooleanValue KEEP_DISABILITIES, AUTO_PICKUP, VILLAGE_BUILDS;
+    static final ModConfigSpec.BooleanValue KEEP_DISABILITIES, AUTO_PICKUP, VILLAGE_BUILDS, VILLAGER_DAYS;
     static final ModConfigSpec.DoubleValue BEE_ALLERGY, HEALING_SPEED, DYING_SECONDS, PATROL_WINS, GUARD_SHARE;
     static final ModConfigSpec.BooleanValue VILLAGE_GUARDS, SCARS_FADE, MILK_CURES_POISON, TUMBLES, CUT_PLACES, ZOMBIE_AI, HORDES, SUN_BURNS, SUN_BLINDS, ZOMBIES_RISE, RUST_PATHS, COMBAT, TIE_PLAYERS, CLEVER, RUST_AI;
     static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> RUST_AI_KINDS, RUST_AI_MORE, RUST_AI_VANILLA, RUST_AI_FARM;
@@ -91,6 +91,8 @@ final class ServerConfig {
                 + " each player can still turn it on for themselves with sneak and the pick-up key").define("autoPickup", false);
         b.translation("realhumancraft.configuration.villageBuilds");
         VILLAGE_BUILDS = b.comment("A village with no bed to spare builds a house: one villager fells trees for the wood and puts the house up block by block").define("villageBuilds", true);
+        b.translation("realhumancraft.configuration.villagerDays");
+        VILLAGER_DAYS = b.comment("Unfinished, for trying out: villagers follow what Rust says they would rather do, where it differs from the game's own day. For now only a tired one stops to rest").define("villagerDays", false);
         b.translation("realhumancraft.configuration.tiePlayers");
         TIE_PLAYERS = b.comment("Whether players who are knocked out or held can have their hands tied").define("tiePlayers", true);
         b.translation("realhumancraft.configuration.cleverMobs");
