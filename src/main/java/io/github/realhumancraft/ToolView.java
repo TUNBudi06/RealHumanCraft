@@ -63,12 +63,15 @@ final class ToolView {
         PartPoser.bend(arm, Mth.lerp(w, PartPoser.bendOf(arm), -o[3]));
     }
 
-    /** A bow drawn to the cheek where one looks, or a shield raised before the face. */
+    /** A bow drawn to the cheek where one looks, a shield raised before the face, or food and drink brought to the mouth. */
     static void aim(LivingEntity body, HumanoidModel<?> m, float partial) {
         if (!Engine.Part.MOTION.ready() || !body.isUsingItem() || FightingView.holds(body) || Prone.flat(body) || body.isVisuallySwimming() || body.isFallFlying()) return;
         var use = body.getUseItem().getUseAnimation();
-        int kind = use == net.minecraft.world.item.UseAnim.BOW ? 1 : use == net.minecraft.world.item.UseAnim.BLOCK ? 2 : 0;
+        int kind = use == net.minecraft.world.item.UseAnim.BOW ? 1 : use == net.minecraft.world.item.UseAnim.BLOCK ? 2
+                : use == net.minecraft.world.item.UseAnim.EAT ? 3 : use == net.minecraft.world.item.UseAnim.DRINK ? 4 : 0;
         if (kind == 0) return;
+        // Someone hurt eats or drinks by a keyframe of their own.
+        if (kind >= 3 && (body.isPassenger() || body instanceof net.minecraft.client.player.AbstractClientPlayer p && !Reactions.playing(p).isEmpty())) return;
         boolean right = body.getMainArm() == HumanoidArm.RIGHT == (body.getUsedItemHand() == InteractionHand.MAIN_HAND);
         var buffer = AIMS.get();
         buffer.asFloatBuffer().put(new float[] {kind, body.getTicksUsingItem() + partial, (float) Math.toRadians(body.getViewXRot(partial)), right ? 1 : -1}, 0, 4);
@@ -82,7 +85,8 @@ final class ToolView {
         // In over the first few ticks.
         float w = Mth.clamp((body.getTicksUsingItem() + partial) / 3, 0, 1);
         var arms = right ? new net.minecraft.client.model.geom.ModelPart[] {m.rightArm, m.leftArm} : new net.minecraft.client.model.geom.ModelPart[] {m.leftArm, m.rightArm};
-        for (int i = 0; i < 2; i++) {
+        // Food takes one hand; the other is left as it was.
+        for (int i = 0; i < (kind >= 3 ? 1 : 2); i++) {
             var arm = arms[i];
             arm.xRot = Mth.lerp(w, arm.xRot, o[i * 4]);
             arm.yRot = Mth.lerp(w, arm.yRot, o[i * 4 + 1]);

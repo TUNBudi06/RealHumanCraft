@@ -100,6 +100,12 @@ pub const AIM_OUT: usize = 8;
 
 pub const BOW: i32 = 1;
 pub const SHIELD: i32 = 2;
+pub const EAT: i32 = 3;
+pub const DRINK: i32 = 4;
+
+/// The mouth with the head level, and the neck the head turns on.
+const MOUTH: V3 = v(0.0, 25.0, 4.0);
+const NECK: V3 = v(0.0, 24.0, 0.0);
 
 /// The string hand's place at full draw, against the cheek; the ticks to draw fully, and from when a full arm
 /// trembles.
@@ -144,6 +150,25 @@ pub fn aim(input: &[f32], out: &mut [f32]) -> Option<usize> {
             let low = v(REST.x * s, REST.y, REST.z);
             (arm(mix(low, front, up), holds, s), arm(v(-5.0 * s, 16.5, 5.0), other, -s))
         }
+        EAT | DRINK => {
+            // The hand up to the mouth, which tips with the head. A bite every four ticks brings it in and lets it
+            // back; a drink is tipped up and held there.
+            let tip = |p: V3| {
+                let p = p - NECK;
+                NECK + v(p.x, p.y * pitch.cos() - p.z * pitch.sin(), p.y * pitch.sin() + p.z * pitch.cos())
+            };
+            let up = smooth((t / 5.0).min(1.0));
+            let low = v(REST.x * s, REST.y, REST.z + 2.0);
+            let at = if kind as i32 == EAT {
+                let bite = 0.5 - 0.5 * (t * std::f32::consts::PI / 2.0).cos();
+                tip(MOUTH + v(1.0 * s, -0.5, 2.5 - 1.5 * bite))
+            } else {
+                let sip = 0.3 * (t * 0.7).sin();
+                tip(MOUTH + v(0.8 * s, 1.0 + sip, 2.0))
+            };
+            let at = holds + (at - holds).unit_or(look) * (at - holds).len().min(REACHES - 0.1);
+            (arm(mix(low, at, up), holds, s), arm(v(-REST.x * s, REST.y, REST.z), other, -s))
+        }
         _ => return None,
     };
     out[..4].copy_from_slice(&a);
@@ -171,6 +196,34 @@ mod tests {
         let mut out = [0.0; TOOL_OUT];
         assert_eq!(tool(&[kind as f32, t, spot.x, spot.y, spot.z, 1.0], &mut out), Some(TOOL_OUT));
         out
+    }
+
+    fn aimed(kind: i32, t: f32, pitch: f32) -> [f32; AIM_OUT] {
+        let mut out = [0.0; AIM_OUT];
+        assert_eq!(aim(&[kind as f32, t, pitch, 1.0], &mut out), Some(AIM_OUT));
+        out
+    }
+
+    #[test]
+    fn food_goes_to_the_mouth_and_follows_the_head() {
+        for kind in [EAT, DRINK] {
+            for pitch in [-0.6, 0.0, 0.8] {
+                let p = NECK + {
+                    let m = MOUTH - NECK;
+                    v(m.x, m.y * f32::cos(pitch) - m.z * f32::sin(pitch), m.y * f32::sin(pitch) + m.z * f32::cos(pitch))
+                };
+                let near = (10..40).map(|t| (hand(&aimed(kind, t as f32, pitch)) - p).len()).fold(0.0, f32::max);
+                assert!(near < 4.5, "kind {kind} pitch {pitch}: {near} px from the mouth");
+            }
+            assert!(hand(&aimed(kind, 0.0, 0.0)).y < 17.0, "it starts from the side");
+            for t in 0..60 {
+                let (a, b) = (hand(&aimed(kind, t as f32 * 0.5, 0.2)), hand(&aimed(kind, (t + 1) as f32 * 0.5, 0.2)));
+                assert!((a - b).len() < 2.5, "kind {kind} jumps at {t}");
+            }
+        }
+        // Each bite comes in closer than the hand waits.
+        let bite = |t: f32| (hand(&aimed(EAT, t, 0.0)) - MOUTH).len();
+        assert!(bite(10.0) + 0.8 < bite(8.0));
     }
 
     #[test]

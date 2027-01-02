@@ -222,8 +222,9 @@ Bahan untuk merombak semua animasi supaya lebih realistis (aturan "procedural da
 
 - **Busur (IK):** lengan busur lurus ke arah pandangan, termasuk saat mendongak atau menunduk. Tangan tali bergerak dari busur ke pipi selama satu detik tarikan. Tarikan penuh yang ditahan lebih dari 2 detik makin bergetar. Tes `the_string_comes_back_to_the_cheek_and_a_long_draw_trembles`. Busur saat tiarap tetap memakai pose tiarap yang sudah ada.
 - **Tameng (IK):** tameng naik ke depan dada dan wajah dalam 4 tick, ikut naik atau turun dengan pandangan, dan tangan lain siap di samping.
-- **Makan, minum, tidur, duduk:** sudah ada sebagai keyframe dan pose (lihat bagian keyframe di atas dan `PerchView`). Belum dirombak ke IK.
-- Belum: isi ulang crossbow dengan kaki di sanggurdi, dan tangan yang membawa makanan ke mulut lewat IK.
+- **Makan dan minum (IK, 2 Januari 2027):** tangan yang memegang makanan naik ke mulut dalam 5 tick lewat IK dua tulang, dan mulutnya ikut miring dengan kepala saat mendongak atau menunduk. Tiap 4 tick tangan mendekat untuk menggigit lalu mundur sedikit; minum ditahan di bibir dengan goyang kecil. Tangan lain tidak diubah. Orang yang terluka tetap memakai keyframe `eat_hurt`, `eat_one_hand`, dan sejenisnya. Tes `food_goes_to_the_mouth_and_follows_the_head`.
+- **Tidur dan duduk:** masih pose (`PerchView` dan keyframe), belum IK.
+- Belum: isi ulang crossbow dengan kaki di sanggurdi.
 
 ## Mengambil barang dari tanah (`pick.rs`, `PickView`)
 
