@@ -3814,6 +3814,15 @@ public final class ServerTests {
             test.assertTrue(stays.isEmpty() || stays.get().getTarget().currentPosition().distanceTo(other.position()) < 1, "the child runs from its parent: " + stays);
             // Word goes round to one who saw nothing.
             var neighbour = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 2);
+            // But not to the deaf.
+            var hearing = Injuries.copy(Injuries.of(neighbour));
+            var deaf = Injuries.copy(hearing);
+            deaf.put("ear_left", 1f);
+            deaf.put("ear_right", 1f);
+            neighbour.setData(Injuries.STATE, deaf);
+            FolkSync.gossip(one);
+            test.assertFalse(neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()), "the deaf hear the word");
+            neighbour.setData(Injuries.STATE, hearing);
             test.assertTrue(FolkSync.gossip(one) >= 1 && neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()) && FolkSync.gossip(one) == 0, "word does not go round: " + neighbour.getData(FolkSync.WITNESSED));
             test.assertTrue(FolkSync.guard(one, other.position()) == guard && guard.getTarget() == killer, "the guard does not go for the killer: " + guard.getTarget());
             // A guard with its eyes ruined sees no one, and loses the killer it cannot reach.

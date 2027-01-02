@@ -102,4 +102,6 @@ Mayat dipanggul ke kuburan (2743): villager dewasa yang bebas dalam 16 blok mend
 
 Menggali lubang: villager bebas lain mendatangi nisan yang menunggu dan menggali 5 detik (ayunan, tanah terlempar, suara sekop). Pemanggul menunggu di nisan sampai lubangnya jadi, atau ikut menggali kalau tidak ada yang lain. Mayat sendiri memang tidak bertahan sesudah server dimulai ulang, jadi antrean kubur tidak perlu disimpan.
 
-Berikutnya: satu mayat dipanggul dua orang (dengan tandu yang sudah ada).
+Indra (2 Januari 2027): semua yang dilihat villager (mayat, darah, pelaku) butuh mata yang masih berfungsi (`Identity.eyes`: buta total tidak melihat, buta sebelah sampai 7 blok). Kabar pembunuhan sampai lewat telinga, jadi villager tuli (kedua telinga rusak lewat 0,7) tidak mendengarnya (`Identity.hears`, 2944). Mob lain dengan mata rusak juga tidak bisa melihat targetnya (`Undead.unseen`, `SensingMixin`).
+
+Berikutnya, potongan pertama sesudah reset: satu mayat dipanggul dua orang, dengan tandu yang sudah ada (tandu sekarang hanya digerakkan pemain, jadi perlu diubah).

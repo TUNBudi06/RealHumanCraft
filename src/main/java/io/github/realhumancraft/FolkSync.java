@@ -88,7 +88,8 @@ public final class FolkSync {
         if (seen.isEmpty()) return 0;
         var level = (net.minecraft.server.level.ServerLevel) v.level();
         int told = 0;
-        for (var other : level.getEntitiesOfClass(AbstractVillager.class, v.getBoundingBox().inflate(4, 2, 4), o -> o != v && o.isAlive())) {
+        // The deaf hear no word of it, though they still see for themselves.
+        for (var other : level.getEntitiesOfClass(AbstractVillager.class, v.getBoundingBox().inflate(4, 2, 4), o -> o != v && o.isAlive() && Identity.hears(o))) {
             for (var id : seen) if (!other.getData(WITNESSED).contains(id) && level.getEntity(id) instanceof net.minecraft.world.entity.LivingEntity culprit) {
                 witness(other, culprit);
                 told++;

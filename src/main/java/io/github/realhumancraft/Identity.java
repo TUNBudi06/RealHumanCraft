@@ -149,6 +149,11 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         return eyes;
     }
 
+    /** Whether it still hears: not with both ears ruined past 0.7 (2944). */
+    static boolean hears(LivingEntity body) {
+        return Vitals.get(body, "ear_left") < 0.7f || Vitals.get(body, "ear_right") < 0.7f;
+    }
+
     /** The tired and the unwell walk slower, the frightened faster; at most a third either way. */
     static void pace(AbstractVillager villager, List<Float> needs) {
         var speed = villager.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
