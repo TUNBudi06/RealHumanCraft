@@ -62,6 +62,7 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         }
         var now = List.of(o);
         villager.setData(NEED, now);
+        pace(villager, now);
         return now;
     }
 
@@ -88,6 +89,16 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         CHOOSE_OUT.asFloatBuffer().get(o);
         WANTS.put(villager, o);
         return (int) o[0];
+    }
+
+    /** The tired and the unwell walk slower, the frightened faster; at most a third either way. */
+    static void pace(AbstractVillager villager, List<Float> needs) {
+        var speed = villager.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        if (speed == null) return;
+        float by = Math.clamp(-0.25f * needs.get(2) - 0.15f * needs.get(6) + 0.15f * needs.get(5), -0.33f, 0.33f);
+        var id = Injuries.id("needs_pace");
+        if (Math.abs(by) < 0.02f) speed.removeModifier(id);
+        else speed.addOrUpdateTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(id, by, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     private static final int IN = 5, OUT = 10;

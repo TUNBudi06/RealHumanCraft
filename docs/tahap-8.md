@@ -32,4 +32,8 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 - Untuk sekarang hanya ditunjukkan `/bodysim folk` ("lebih ingin"); otak bawaan game masih yang menjalankan villager.
 - Tes: unit Rust `a_day_goes_work_eat_meet_sleep_and_fear_comes_first`; GameTest memeriksa villager yang segar pada jam 10 pagi ingin bekerja.
 
+## Irisan 1, potongan 5: langkah ikut kebutuhan (2 Januari 2027)
+
+- Villager yang capek atau sakit berjalan lebih pelan, yang takut lebih cepat, paling banyak sepertiga (`Identity.pace`). Ini kebutuhan pertama yang benar-benar terlihat di game.
+
 **Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), pedagang keliling belum diberi identitas, nama belum lewat datapack.

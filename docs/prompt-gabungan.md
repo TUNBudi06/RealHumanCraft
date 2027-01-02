@@ -228,6 +228,17 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2688 | Perjanjian antar desa: dagang, saling bantu, atau berselisih soal batas | 10 | Bersama karavan |
 | 2689 | Kepala desa meninggal: desa berduka dan langsung memilih pengganti | 10 | Bersama 2645 dan 2681 |
 | 2690 | Warga protes di balai kalau pajak terlalu mahal atau makanan kurang | 10 | Bersama 2675, 2676, dan 2677 |
+| 2691 | Dua warga yang akrab lama-lama berpacaran, lalu menikah dengan acara kecil di desa | 10 | Pernikahan sudah di tahap 10. Pemain tidak menikah dan tidak punya anak |
+| 2692 | Suami istri berbagi kerja: satu bekerja di luar, satu mengurus rumah, bisa bergantian | 10 | Bersama jadwal harian tahap 8 |
+| 2693 | Suami istri bertengkar karena kurang makanan atau uang, lalu bisa berbaikan | 10 | Bersama hubungan dan kebutuhan |
+| 2694 | Pasangan yang sering bertengkar bisa pisah rumah | 10 | Bersama 2693 |
+| 2695 | Hamil dan melahirkan: perut membesar pelan, bidan membantu, ada risiko | 10 dan 9 | Kelahiran di tahap 10, bidan dan risikonya di tahap 9 |
+| 2696 | Kadang lahir anak kembar | 10 | Bersama 2695 |
+| 2697 | Orang tua yang bekerja menitipkan anak ke kakek nenek | 10 | Bersama 2599 dan jadwal |
+| 2698 | Rumah dan barang orang yang meninggal turun ke anak atau pasangannya | 10 | Bersama daftar warga (2671) |
+| 2699 | Anak yatim diasuh kerabat atau tetangga | 10 | Bersama 2698 |
+| 2700 | Silsilah keluarga beberapa generasi bisa dilihat di balai desa | 10 | Bersama daftar warga (2671) dan sejarah desa (2678) |
+| Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 
 ## Kalau bertabrakan
 
