@@ -84,6 +84,8 @@ public final class RealHumanCraft {
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("folk_seed"), () -> FolkSync.SEED));
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("identity"), () -> Identity.IDENTITY));
         modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("needs"), () -> Identity.NEED));
+        modBus.addListener((RegisterEvent e) -> e.register(net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("known_by"), () -> FolkSync.KNOWN));
+        NeoForge.EVENT_BUS.addListener(FolkSync::met);
         NeoForge.EVENT_BUS.addListener(FolkSync::converted);
         NeoForge.EVENT_BUS.addListener(Pickup::walkedOver);
         // Under a sack a shout is only a muffled sound, and a mob's voice is hardly heard.
@@ -123,6 +125,7 @@ public final class RealHumanCraft {
                 .playToClient(Care.Felt.TYPE, Care.Felt.CODEC, (p, c) -> BodyScreen.felt(p))
                 .playToClient(Care.Struggle.TYPE, Care.Struggle.CODEC, (p, c) -> Struggling.receive(p))
                 .playToClient(FolkSync.Told.TYPE, FolkSync.Told.CODEC, (p, c) -> FolkSync.receive(p, c.player().level().getGameTime()))
+                .playToClient(FolkSync.Name.TYPE, FolkSync.Name.CODEC, (p, c) -> FolkSync.NAMES.put(p.entity(), p.name()))
                 .playToClient(Splash.TYPE, Splash.CODEC, (p, c) -> Blood.receive(p))
                 .playToClient(Actions.Working.TYPE, Actions.Working.CODEC, (p, c) -> Works.receive(p))
                 .playToClient(Actions.Held.TYPE, Actions.Held.CODEC, (p, c) -> Works.holds(p))

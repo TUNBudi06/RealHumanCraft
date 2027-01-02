@@ -157,7 +157,17 @@ public final class RealHumanCraftClient {
             }
         });
         NeoForge.EVENT_BUS.addListener((RenderNameTagEvent e) -> {
-            if (PartPoser.drawingRagdoll() || BodyScreen.drawing) e.setCanRender(TriState.FALSE);
+            if (PartPoser.drawingRagdoll() || BodyScreen.drawing) {
+                e.setCanRender(TriState.FALSE);
+                return;
+            }
+            // A villager one knows, nearby, is called by name.
+            var name = FolkSync.NAMES.get(e.getEntity().getId());
+            var me = Minecraft.getInstance().player;
+            if (name != null && e.getEntity() instanceof net.minecraft.world.entity.npc.AbstractVillager v && !v.hasCustomName() && v.isAlive() && me != null && v.distanceToSqr(me) < 64) {
+                e.setContent(net.minecraft.network.chat.Component.literal(name));
+                e.setCanRender(TriState.TRUE);
+            }
         });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Unload e) -> {
             if (!e.getLevel().isClientSide()) return;
@@ -171,6 +181,7 @@ public final class RealHumanCraftClient {
             HandsView.clear();
             Blood.clear();
             Folk.clear();
+            FolkSync.NAMES.clear();
             Cost.Side.CLIENT.reset();
         });
         NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent e) -> e.getDispatcher().register(literal("bodysim")

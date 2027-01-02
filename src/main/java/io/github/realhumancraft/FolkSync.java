@@ -41,6 +41,40 @@ final class FolkSync {
         }
     }
 
+    /** A villager's name, told to a player who has got to know them. */
+    record Name(int entity, String name) implements CustomPacketPayload {
+        static final Type<Name> TYPE = new Type<>(Injuries.id("folk_name"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Name> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Name::entity, ByteBufCodecs.STRING_UTF8, Name::name, Name::new);
+
+        @Override
+        public Type<Name> type() {
+            return TYPE;
+        }
+    }
+
+    /** The players who know this villager, at most {@link #KNOWN_MOST}. */
+    static final AttachmentType<java.util.List<java.util.UUID>> KNOWN = AttachmentType.<java.util.List<java.util.UUID>>builder(() -> java.util.List.of())
+            .serialize(net.minecraft.core.UUIDUtil.CODEC.listOf()).copyOnDeath().build();
+    private static final int KNOWN_MOST = 64;
+    /** Names known on the player's side, by entity id. */
+    static final Map<Integer, String> NAMES = new HashMap<>();
+
+    /** Talking to a villager, trading or not, is how one gets to know their name. */
+    static void met(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract e) {
+        if (e.getLevel().isClientSide || !(e.getTarget() instanceof AbstractVillager v) || !(e.getEntity() instanceof ServerPlayer p) || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
+        var who = Identity.of(v);
+        if (who == null) return;
+        var known = v.getData(KNOWN);
+        if (!known.contains(p.getUUID())) {
+            var more = new java.util.ArrayList<>(known);
+            more.add(p.getUUID());
+            // The first to meet them are forgotten first.
+            while (more.size() > KNOWN_MOST) more.removeFirst();
+            v.setData(KNOWN, java.util.List.copyOf(more));
+        }
+        if (Net.listens(p, Name.TYPE)) PacketDistributor.sendToPlayer(p, new Name(v.getId(), who.name()));
+    }
+
     /** On the player's side, by entity id. */
     static final Map<Integer, Integer> SEEDS = new HashMap<>();
     static final Map<Integer, long[]> ACTS = new HashMap<>();
@@ -69,6 +103,10 @@ final class FolkSync {
 
     static void seen(PlayerEvent.StartTracking e) {
         var target = e.getTarget();
+        if (target instanceof AbstractVillager v && e.getEntity() instanceof ServerPlayer p && v.getData(KNOWN).contains(p.getUUID()) && Net.listens(p, Name.TYPE)) {
+            var who = Identity.of(v);
+            if (who != null) PacketDistributor.sendToPlayer(p, new Name(v.getId(), who.name()));
+        }
         if (!target.hasData(SEED) || target.getData(SEED) == 0 || !(e.getEntity() instanceof ServerPlayer p) || !Net.listens(p, Told.TYPE)) return;
         PacketDistributor.sendToPlayer(p, new Told(target.getId(), target.getData(SEED), IDLE));
     }

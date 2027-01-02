@@ -49,7 +49,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 | 27 | Air dengan gravitasi dan aliran, PLTA, pengolahan air, irigasi | L8 b.285-293, 1653, 1657, 1664, 1665, 1677 | belum |
 | 28 | Alat listrik dan bahan bakar | L8 b.328-343 sisanya | belum |
 | 28a | Animasi baru untuk semua mob, penghalus reaksi dan gerak, gerak alami 1901 sampai 1920, video per mob sampai kamu setujui | L9 b.317-346, b.375-397 | belum |
-| 28b | Dasar AI baru: tingkat T1 sampai T4, 24 KB per villager, sistem sinyal dan API-nya | L9 b.170-194, b.399-493 | belum |
+| 28b | Dasar AI baru: tingkat T1 sampai T4, 32 KB per villager, sistem sinyal dan API-nya | L9 b.170-194, b.399-493 | belum |
 | 28c | Kehidupan harian: kelompok A, K, L | L9 b.17-29, b.142-160 | belum |
 | 28d | Menyapa dan reaksi ke pemain: kelompok B, C | L9 b.31-57 | belum |
 | 28e | Hukum dan reputasi: kelompok D, E | L9 b.59-81 | belum |
@@ -67,7 +67,7 @@ Tahap baru dimulai setelah tahap sebelumnya lolos tes dan kamu setujui.
 - **Gore 3D sebelum zombie.** Lanjutan 4 minta zombie dulu. Tapi model zombie baru harus memakai tubuh bersegmen dari gore 3D. Kalau zombie dulu, modelnya dibuat dua kali.
 - **Dokter dan klinik setelah AI villager.** Dokter, perawat, dan petani obat adalah villager, jadi memakai AI yang sama.
 - **Lanjutan 7, 8, dan 9** memakai urutan tahap yang tertulis di L8 b.369-394 dan L9 b.501-510. Aturan 3D, animasi lengkap dan halus (L7 b.5-10), dan keamanan data (L7 b.89-99) berlaku mulai sekarang di semua tahap.
-- **Yang ditarik ke tahap 8:** bentuk data villager 24 KB, tingkat T1 sampai T4, dan jalur sinyal dibuat sejak awal, supaya tahap 28b memperluas dan tidak menulis ulang. Fiturnya tetap di tahap 28b.
+- **Yang ditarik ke tahap 8:** bentuk data villager 32 KB, tingkat T1 sampai T4, dan jalur sinyal dibuat sejak awal, supaya tahap 28b memperluas dan tidak menulis ulang. Fiturnya tetap di tahap 28b.
 - **Pose orang yang diikat** (L8 b.367) adalah koreksi hasil yang sudah ada, jadi masuk sisa tahap 7.
 - **Sisa tahap B sampai F** dari lanjutan 1 dibagi ke tahap 3 sampai 12, jadi tidak ada yang hilang.
 - Bab 1, bab 2, aturan animasi di bab 4, dan batas komputasi (`L3-10`) berlaku di semua tahap. Bab 16 hanya disimpan sebagai arsip.
@@ -148,7 +148,7 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2577 | Pasien yang takut operasi bisa lari dari klinik | 9 | Baru. Takutnya dari sifat villager |
 | 2578 | Darah di lantai dan meja ruang operasi menaikkan risiko infeksi kalau tidak dibersihkan | 9 | Digabung dengan `L3-7.133` (ruang operasi steril) dan noda darah yang sudah ada |
 | 2579 | Saat banyak korban, dokter menangani yang paling parah dulu | 9 | Digabung dengan `L1-38` dan `L3-7.127` (triase) |
-| 2580 | Catatan pasien: riwayat sakit, alergi, dan operasi tiap warga yang bisa dibaca dokter | 9 | Digabung dengan rekam medis klinik yang sudah direncanakan. Disimpan bersama data tubuh di disk, bukan di jatah 24 KB ingatan villager. Ringkas (kode penyakit, tanggal, bagian tubuh), dan entri lama diringkas |
+| 2580 | Catatan pasien: riwayat sakit, alergi, dan operasi tiap warga yang bisa dibaca dokter | 9 | Digabung dengan rekam medis klinik yang sudah direncanakan. Disimpan bersama data tubuh di disk, bukan di jatah 32 KB ingatan villager. Ringkas (kode penyakit, tanggal, bagian tubuh), dan entri lama diringkas |
 | 2581 | Pipi memerah saat marah atau malu | 28a | Digabung dengan ekspresi wajah villager (`animations.md`, marah sudah ada): warna pipi dilukis di kulit wajah |
 | 2582 | Tangan dan lutut gemetar saat bertemu zombie atau sesudah melihat kekerasan | 28a | Digabung dengan gemetar shock yang sudah ada pada pemain, dipicu rasa takut villager |
 | 2583 | Mata berkaca-kaca dan suara bergetar sebelum menangis | 28a | Digabung dengan air mata pemain (`tahap-4-gore.md`) |
@@ -187,6 +187,26 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2628 | Armor dan tas penuh membuat cepat tenggelam | 3 (tambahan) | Digabung dengan `L3-7.3` (mengapung atau tenggelam sesuai pakaian) |
 | 2629 | Mayat di sungai hanyut ke hilir | 3 (tambahan) | Digabung dengan `L3-7.3` dan 2555 |
 | 2630 | Tubuh yang masuk lava langsung hilang, tanpa simulasi terbakar habis, supaya ringan | 3 (tambahan) | Diubah atas pesanmu 2 Januari 2027. Ragdoll dan mayat yang menyentuh lava dihapus saat itu juga. Barang bawaannya hilang seperti barang vanilla di lava |
+| 2631 | Anak mendapat campuran sifat orang tuanya, dengan sedikit acak | 10 | Bersama kelahiran (tahap 10). Sifat sudah ada sejak tahap 8 irisan 1 |
+| 2632 | Sifat berubah karena kejadian: selamat dari serangan zombie membuat lebih penakut atau lebih berani | 8 irisan 4 | Bersama ingatan; ingatan besar menggeser sifat sedikit |
+| 2633 | Yang pemberani maju duluan saat desa diserang atau ada orang tenggelam | 8 irisan 2 | Bersama bahaya dan menolong yang jatuh |
+| 2634 | Warga jujur mengembalikan barangmu yang jatuh, yang tidak jujur mengambilnya | 8 irisan 4 | Bersama reaksi ke perbuatan pemain |
+| 2635 | Warga yang ingin tahu mengintip pemain bekerja atau melihat mayat dari dekat | 8 irisan 3 | Bersama menonton dari jauh dan gerak alami |
+| 2636 | Yang rajin kerja sampai sore, yang malas sering duduk istirahat | 8 irisan 1 | Bersama jadwal harian |
+| 2637 | Warga baik hati berhenti menolong orang luka walau bukan kenalannya | 8 irisan 2 | Bersama menolong yang jatuh |
+| 2638 | Warga tenang tidak ikut lari saat bahaya dan bisa mengarahkan yang lain | 8 irisan 2 | Bersama kabur dan emosi menular |
+| 2639 | Memberi barang kesukaan warga membuatnya lebih akrab denganmu | 8 irisan 4 | Bersama hubungan. Kesukaan sudah ada sejak irisan 1 |
+| 2640 | Nama warga muncul di atas kepala hanya kalau kamu sudah kenal, misalnya setelah mengobrol | 8 irisan 1 | Dikerjakan 2 Januari 2027, lihat `tahap-8.md` |
+| 2641 | Warga yang pernah kamu tolong atau sakiti mengenalimu lagi | 8 irisan 4 | Bersama ingatan; siapa yang sudah kenal sudah dicatat sejak 2640 |
+| 2642 | Kabar tentang pemain, baik atau buruk, pindah dari warga ke warga | 8 irisan 4 | Gosip sudah di rancangan irisan 4 |
+| 2643 | Dua warga yang sering bersama jadi sahabat dan saling menolong | 8 irisan 4 | Bersama hubungan |
+| 2644 | Warga yang pernah bertengkar saling menghindar atau menyindir | 8 irisan 4 | Bersama hubungan dan komentar pendek |
+| 2645 | Warga berduka beberapa hari kalau sahabat atau keluarganya mati, dan kerja lebih lambat | 8 irisan 4 | Bersama emosi; keluarga dari tahap 10 |
+| 2646 | Warga datang ke makam orang yang disayanginya | 8 irisan 6 | Digabung dengan "dimakamkan dan diziarahi keluarganya" yang sudah ada di rencana |
+| 2647 | Warga yang kamu selamatkan mau membantu gratis sekali | 8 irisan 4 | Utang budi dicatat di ingatan besar yang tidak dipangkas |
+| 2648 | Kalau kamu berbohong atau mencuri, warga itu menolak berdagang sementara | 8 irisan 4 | Bersama reaksi ke perbuatan pemain. Dagang tetap vanilla, hanya ditolak |
+| 2649 | Kejadian kecil dilupakan pelan-pelan, yang besar diingat lama | 8 irisan 4 | Sudah di rancangan: ingatan memudar, yang terlemah dipangkas duluan, 512 ingatan per villager |
+| 2650 | Orang tua menceritakan kejadian besar ke anaknya, jadi anak ikut tahu | 8 irisan 4 | Bersama gosip, dari orang tua ke anak |
 
 ## Kalau bertabrakan
 
@@ -212,8 +232,8 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | Batas waktu tick | L1-4 minta 2 md | Target 8 md untuk seluruh mod, batas keras 20 md (L5 b.329) |
 | VRAM | L1-7 minta 512 MB | Bawaan sekitar 2 GB di dGPU (L5 b.715) |
 | Voice chat | L3 memberi opsi Simple Voice Chat | Voice chat sendiri saja, setelah fisika suara stabil (L5 b.491) |
-| Ingatan dan hubungan villager | L5 menyebut 50-100 dan 500 ingatan, 250 hubungan. L9 minta 256 ingatan dan 128 hubungan | 256 dan 128, dalam jatah 24 KB per villager (L9 b.414). Bisa diatur |
-| Ukuran data dunia di disk | L5 b.335 minta batas 5 GB per dunia | Keputusan 2 Januari 2027: tanpa batas ukuran di disk, tetap disimpan ringkas. Gantinya peringatan: saat membuat dunia baru dan saat pertama membuka dunia lama dengan mod ini, tampil pemberitahuan bahwa data dunia makin besar seiring waktu, dengan perkiraan pertumbuhannya. Ukuran data mod dunia itu sekarang terlihat di layar config dan `/bodysim data`. RAM dan VRAM tetap ikut batas yang berlaku. Jalan sejak 2 Januari 2027: pesan sekali per dunia ke pemilik atau operator saat masuk (dicatat di `data/realhumancraft_told.txt`), dan `/bodysim data` menambahkan ukuran file mod di disk termasuk cadangan. Angka pertumbuhan di pesan (24 KB per villager) dicek lagi saat data villager tahap 8 jadi |
+| Ingatan dan hubungan villager | L5 menyebut 50-100 dan 500 ingatan, 250 hubungan. L9 minta 256 ingatan dan 128 hubungan | 512 ingatan dan 128 hubungan, dalam jatah 32 KB per villager (dinaikkan dari 24 KB pada 2 Januari 2027) (L9 b.414). Bisa diatur |
+| Ukuran data dunia di disk | L5 b.335 minta batas 5 GB per dunia | Keputusan 2 Januari 2027: tanpa batas ukuran di disk, tetap disimpan ringkas. Gantinya peringatan: saat membuat dunia baru dan saat pertama membuka dunia lama dengan mod ini, tampil pemberitahuan bahwa data dunia makin besar seiring waktu, dengan perkiraan pertumbuhannya. Ukuran data mod dunia itu sekarang terlihat di layar config dan `/bodysim data`. RAM dan VRAM tetap ikut batas yang berlaku. Jalan sejak 2 Januari 2027: pesan sekali per dunia ke pemilik atau operator saat masuk (dicatat di `data/realhumancraft_told.txt`), dan `/bodysim data` menambahkan ukuran file mod di disk termasuk cadangan. Angka pertumbuhan di pesan (32 KB per villager) dicek lagi saat data villager tahap 8 jadi |
 | Jarak tingkat AI | L5 memakai 96 dan 192 blok, L9 48 dan 128 blok | T1 sampai 48, T2 sampai 128, T3 lebih jauh, T4 tidak dimuat (L9 b.404) |
 | Kelistrikan | L8 b.129 sederhana, L8 b.153 lengkap | Lengkap; yang sederhana jadi lapisan dasarnya |
 | "Dikerjakan sekarang" di listrik dan air | Judul L8 b.153 dan b.285, tapi L8 b.346 menaruhnya di tahap 22-28 | Tahap 22 sampai 28 |

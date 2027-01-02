@@ -3714,6 +3714,12 @@ public final class ServerTests {
         test.assertTrue(fed.get(0) < worn.get(0) - 0.3f && one.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 1, "did not eat: " + fed);
         var rested = Identity.live(one, 10, 2);
         test.assertTrue(rested.get(2) == 0, "a night did not rest it: " + rested);
+        // Spoken to, it is known by that player from then on.
+        var player = test.makeMockServerPlayerInLevel();
+        player.interactOn(one, net.minecraft.world.InteractionHand.MAIN_HAND);
+        test.assertTrue(one.getData(FolkSync.KNOWN).contains(player.getUUID()), "met but not known: " + one.getData(FolkSync.KNOWN));
+        // Left in the list, it would be sent everyone's bodies in the other tests.
+        test.getLevel().getServer().getPlayerList().remove(player);
         test.succeed();
     }
 

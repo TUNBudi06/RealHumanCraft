@@ -21,7 +21,7 @@ Brain vanilla didiamkan seperti pada hoglin (`BrainMixin`), indranya tetap jalan
 | Identitas | nama, umur, keluarga, rumah, tempat kerja, 7 sifat (0-100), kesukaan |
 | Kebutuhan | lapar, haus, capek, bersih, teman, aman, sehat (dari sistem tubuh) |
 | Keputusan | sampai 40 pilihan dinilai, yang tertinggi menang dengan sedikit acak, lalu rencana sampai 8 langkah |
-| Ingatan | 256 per villager, memudar; yang besar bertahan |
+| Ingatan | 512 per villager, memudar; yang besar bertahan |
 | Hubungan | 128 per villager, dua arah |
 | Emosi | takut, marah, sedih, senang, jijik, terkejut; menular di keramaian |
 | Persepsi | sudut pandang, terhalang blok, malam dan hujan, suara |
@@ -47,12 +47,12 @@ Ini **perkiraan**, belum diukur untuk villager. Dasarnya AI mob yang sudah jadi:
 
 | Villager dekat pemain | Thread server per tick | Thread pekerja per tick | RAM data villager |
 |---|---|---|---|
-| 50 | 0,3-0,6 ms | sekitar 1-2 ms | 1,2 MB |
-| 200 | 1-2 ms | sekitar 2-3 ms | 4,8 MB |
-| 500 | 2,5-4,5 ms | sekitar 3-5 ms | 12 MB |
+| 50 | 0,3-0,6 ms | sekitar 1-2 ms | 1,6 MB |
+| 200 | 1-2 ms | sekitar 2-3 ms | 6,4 MB |
+| 500 | 2,5-4,5 ms | sekitar 3-5 ms | 16 MB |
 
 - Angka thread pekerja mengikuti perkiraan di lanjutan 9: 40 villager T1 1-2 ms, 150 villager T2 sekitar 1 ms.
-- RAM: jatah tetap 24 KB per villager. Isinya antara lain ingatan 256 x 32 byte, hubungan 128 x 16 byte, dan cadangan 8 KB. Luka dan organ dihitung terpisah.
+- RAM: jatah tetap 32 KB per villager (dinaikkan dari 24 KB atas keputusanmu, 2 Januari 2027). Isinya antara lain ingatan 512 x 32 byte, hubungan 128 x 16 byte, dan cadangan 8 KB. Luka dan organ dihitung terpisah.
 - Data yang hampir penuh dipangkas dari ingatan terlemah. Keluarga, utang, rumah, dan catatan saksi aktif tidak dipangkas.
 - Target AI di thread server 2-3 ms per tick. Seluruh mod tetap target 8 ms, batas keras 20 ms.
 - Simpanan: sekitar 5-15 KB per villager di disk setelah dikompres.

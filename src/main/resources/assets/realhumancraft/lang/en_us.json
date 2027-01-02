@@ -944,7 +944,7 @@
   "item.realhumancraft.neck_brace": "Neck Brace",
   "realhumancraft.stuck.leave_it": "It is in deep in the %s: pulled out, the wound bleeds freely. Leave it in until a doctor or surgery takes it out, or pull again to do it anyway",
   "realhumancraft.data.disk": "This mod's own files in this world, backups included: %s MB. Body data also sits inside the world's creatures and players.",
-  "realhumancraft.world.grows": "Real Human Craft keeps a record of bodies, wounds and, later, villagers' lives in this world. It grows the longer the world is played, with no limit: roughly 24 KB for each villager and person it knows, plus up to 3 backups when the mod is updated. It is %s MB now; /bodysim data shows it at any time.",
+  "realhumancraft.world.grows": "Real Human Craft keeps a record of bodies, wounds and, later, villagers' lives in this world. It grows the longer the world is played, with no limit: roughly 32 KB for each villager and person it knows, plus up to 3 backups when the mod is updated. It is %s MB now; /bodysim data shows it at any time.",
   "realhumancraft.folk": "%s, %s years old. Traits: %s. Likes %s.",
   "realhumancraft.folk.none": "No villager within 8 blocks.",
   "realhumancraft.trait.brave": "brave",

@@ -19,4 +19,11 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 - Disimpan sebagai attachment `realhumancraft:needs`. `/bodysim folk` menunjukkannya.
 - Tes: unit Rust `a_day_makes_them_hungry_and_tired_and_a_night_rests_them`, dan GameTest `aVillagerIsSomeoneAndStaysThem` sekarang juga memeriksa hari kerja, makan roti, dan tidur.
 
-**Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), nama belum tampil di atas kepala, pedagang keliling belum diberi identitas, nama belum lewat datapack.
+## Irisan 1, potongan 3: nama di atas kepala setelah kenal (2 Januari 2027)
+
+- Mengklik kanan villager (berdagang atau tidak) membuatmu kenal dengannya. Sejak itu namanya muncul di atas kepalanya kalau kamu dalam 8 blok, juga sesudah keluar-masuk dunia.
+- Siapa yang kenal disimpan di villager (attachment `realhumancraft:known_by`, paling banyak 64 pemain; yang paling lama kenal dilupakan duluan). Nama hanya dikirim ke pemain yang kenal.
+- Nama dari name tag tetap menang.
+- Tes: GameTest `aVillagerIsSomeoneAndStaysThem` memeriksa pemain jadi kenal sesudah bicara.
+
+**Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), pedagang keliling belum diberi identitas, nama belum lewat datapack.
