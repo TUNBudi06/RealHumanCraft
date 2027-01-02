@@ -321,6 +321,13 @@ final class DevChecks {
                     .formatted(SCENE[i], (i % 5 - 2) * 2.4, i / 5 * 0.8, 4.5 + i / 5 * 3, 150 + i * 20, gear));
         }
         if (age == SCENE_KILL) mc.player.connection.sendCommand("execute as @e[tag=scene] run damage @s 1000 minecraft:player_attack by @p");
+        // A hand taken to a block through Rust, as mining, placing and a villager at work do: it once overran its buffer.
+        if (age == 60 && mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof net.minecraft.client.renderer.entity.LivingEntityRenderer<?, ?> r
+                && r.getModel() instanceof net.minecraft.client.model.HumanoidModel<?> model) {
+            var spot = mc.player.position().add(0, 1, 1);
+            for (float t = 0; t <= 1; t += 0.25f) ToolView.reach(mc.player, model, spot, t, true, 1, 0);
+            RealHumanCraft.LOG.info("Self check: a hand reached a block through Rust");
+        }
         mc.gui.getChat().clearMessages(true);
         mc.getToasts().clear();
         if (age < 120) return;

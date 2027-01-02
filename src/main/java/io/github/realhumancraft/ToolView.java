@@ -23,7 +23,8 @@ final class ToolView {
     private static final int MINE = 1, DIG = 2, PLACE = 3, IN = 6, OUT = 5;
     /** Blocks ahead of the eyes that someone else is taken to work at. */
     private static final double AHEAD = 2.5;
-    private static final ThreadLocal<ByteBuffer> BUFFER = ThreadLocal.withInitial(() -> Engine.buffer(OUT));
+    /** Room for the question, which is longer than the answer written over it. */
+    private static final ThreadLocal<ByteBuffer> BUFFER = ThreadLocal.withInitial(() -> Engine.buffer(Math.max(IN, OUT)));
 
     static void pose(LivingEntity body, HumanoidModel<?> m, float partial) {
         if (!Engine.Part.MOTION.ready() || !body.swinging || FightingView.holds(body) || Works.busy(body)) return;
