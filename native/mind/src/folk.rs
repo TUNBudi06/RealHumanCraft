@@ -23,6 +23,13 @@ pub const COMPANY: u32 = 1;
 pub const WET: u32 = 2;
 /// A danger is near.
 pub const DANGER: u32 = 4;
+/// It sees one of its own kind, or a person, lying dead.
+pub const SAW_BODY: u32 = 8;
+/// It sees someone who is bleeding.
+pub const SAW_BLOOD: u32 = 16;
+/// How afraid the sight of a body and of blood makes it, at least, while it lasts.
+const BODY_FEAR: f32 = 0.7;
+const BLOOD_FEAR: f32 = 0.35;
 
 /// What a day does to each need, per game hour: hunger, thirst, tiredness awake and at work, rest when asleep, dirt
 /// at work, loneliness alone, how fast company and calm take it back.
@@ -54,6 +61,7 @@ pub fn needs(input: &[f32], out: &mut [f32]) -> Option<usize> {
     let dirt = if wet { was[3] - 2.0 * hours } else { was[3] + if working { DIRTIES * hours } else { 0.0 } };
     let lonely = if flags & COMPANY != 0 { was[4] - TALKED * hours } else if asleep { was[4] } else { was[4] + LONELY * hours };
     let fear = if flags & DANGER != 0 || doing == PANIC { 1.0 } else { was[5] - CALMS * hours };
+    let fear = if flags & SAW_BODY != 0 { fear.max(BODY_FEAR) } else if flags & SAW_BLOOD != 0 { fear.max(BLOOD_FEAR) } else { fear };
     for (o, v) in out.iter_mut().zip([hunger, thirst, tired, dirt, lonely, fear, was[6]]) {
         *o = v.clamp(0.0, 1.0);
     }
@@ -211,6 +219,9 @@ mod tests {
         let scared = after(0.02, IDLE, DANGER, fresh);
         assert_eq!(scared[5], 1.0);
         assert!(after(3.0, IDLE, 0, scared)[5] == 0.0, "calm again");
+        assert_eq!(after(0.02, IDLE, SAW_BODY, fresh)[5], BODY_FEAR, "a body frightens");
+        assert_eq!(after(0.02, IDLE, SAW_BLOOD, fresh)[5], BLOOD_FEAR, "blood frightens less");
+        assert!(after(0.02, IDLE, SAW_BLOOD, scared)[5] > 0.9, "and never calms one who was already afraid");
         assert_eq!(after(1.0, IDLE, 0, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7])[6], 0.7, "unwell as the body says");
         assert!(needs(&[99.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &mut [0.0; NEEDS]).is_none());
     }

@@ -1,5 +1,6 @@
 package io.github.realhumancraft;
 
+import net.minecraft.world.entity.LivingEntity;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
@@ -39,7 +40,7 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         boolean company = !level.getEntitiesOfClass(AbstractVillager.class, villager.getBoundingBox().inflate(4, 2, 4), o -> o != villager && o.isAlive()).isEmpty();
         // Beside water it drinks and washes as well as in it.
         boolean wet = villager.isInWaterRainOrBubble() || water(level, villager.blockPosition(), 1) != null;
-        int flags = (company ? 1 : 0) | (wet ? 2 : 0) | (doing == 3 ? 4 : 0);
+        int flags = (company ? 1 : 0) | (wet ? 2 : 0) | (doing == 3 ? 4 : 0) | sights(villager);
         float unwell = Math.clamp(Math.max(Vitals.get(villager, "vital.pain"), Math.max(Vitals.get(villager, "vital.blood") * 2, Vitals.get(villager, "vital.fever"))), 0, 1);
         var was = villager.getData(NEED);
         var f = NEEDS_BUFFER.asFloatBuffer().put(hours).put(doing).put(flags);
@@ -91,6 +92,25 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         CHOOSE_OUT.asFloatBuffer().get(o);
         WANTS.put(villager, o);
         return (int) o[0];
+    }
+
+    /** What it last saw that frightened it, for the watch: "a body", "blood", or none. Not saved. */
+    static final java.util.Map<AbstractVillager, String> SAW = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /**
+     * 8 if it can see a villager or a person lying dead within 12 blocks, 16 if it can see someone bleeding, or 0
+     * (folk.rs SAW_BODY and SAW_BLOOD).
+     */
+    static int sights(AbstractVillager villager) {
+        int saw = 0;
+        for (var other : villager.level().getEntitiesOfClass(LivingEntity.class, villager.getBoundingBox().inflate(12, 4, 12), o -> o != villager && (o instanceof AbstractVillager || o instanceof net.minecraft.world.entity.player.Player))) {
+            if (!villager.hasLineOfSight(other)) continue;
+            if (other.isDeadOrDying()) saw = 8;
+            else if (saw == 0 && Vitals.get(other, "vital.blood") > 0.1f) saw = 16;
+        }
+        if (saw == 0) SAW.remove(villager);
+        else SAW.put(villager, saw == 8 ? "a body" : "blood");
+        return saw;
     }
 
     /** The tired and the unwell walk slower, the frightened faster; at most a third either way. */

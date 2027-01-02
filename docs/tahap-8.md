@@ -65,3 +65,9 @@ Irisan 1 sudah punya identitas, kebutuhan, pilihan, dan satu pilihan yang dijala
 5. Simpan dan muat per desa (rancangan bagian Penyimpanan) dan mode observasi.
 
 **Belum:** sifat dan kebutuhan belum memengaruhi apa pun (menunggu keputusan di potongan berikutnya), pedagang keliling belum diberi identitas, nama belum lewat datapack.
+
+## Irisan 2, potongan pertama: takut melihat mayat dan darah (2 Januari 2027)
+
+Villager yang melihat villager atau pemain tergeletak mati dalam 12 blok, tanpa terhalang, langsung takut paling sedikit 70 persen. Yang melihat orang berdarah takut paling sedikit 35 persen. Angkanya di `folk.rs` (`SAW_BODY`, `SAW_BLOOD`), Java hanya mencari siapa yang terlihat (`Identity.sights`). Takut yang tinggi membuatnya memilih sembunyi dan berjalan lebih cepat, lewat pilihan dan langkah yang sudah ada. `/bodysim folk watch` menulis "melihat mayat" atau "melihat darah". Tes `aVillagerIsFrightenedByABodyMoreThanByBlood`.
+
+Berikutnya: keberanian dan sifat penolong mengubah reaksinya (yang berani mendekat, yang penolong menolong orang berdarah), lari menjauhi mayat, lalu memanggil penjaga (2710).

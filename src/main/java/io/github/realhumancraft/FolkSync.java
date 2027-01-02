@@ -161,6 +161,8 @@ public final class FolkSync {
             var worst = java.util.stream.IntStream.range(0, needs.size()).boxed().sorted((a, b) -> Float.compare(needs.get(b), needs.get(a))).limit(2).toList();
             var text = net.minecraft.network.chat.Component.literal(who.name() + ": ").append(net.minecraft.network.chat.Component.translatable("realhumancraft.choice." + Identity.CHOICES.get((int) wants[0])));
             for (int i : worst) text.append(", ").append(net.minecraft.network.chat.Component.translatable("realhumancraft.need." + Identity.NEEDS.get(i))).append(" " + Math.round(needs.get(i) * 100) + "%");
+            var saw = Identity.SAW.get(v);
+            if (saw != null) text.append(", ").append(net.minecraft.network.chat.Component.translatable(saw.equals("a body") ? "realhumancraft.saw.body" : "realhumancraft.saw.blood"));
             player.displayClientMessage(text, true);
         }
     }

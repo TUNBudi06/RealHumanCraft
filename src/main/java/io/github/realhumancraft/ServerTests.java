@@ -3699,6 +3699,26 @@ public final class ServerTests {
         test.succeed();
     }
 
+    @GameTest(template = "empty", batch = "folk", timeoutTicks = 100)
+    public static void aVillagerIsFrightenedByABodyMoreThanByBlood(GameTestHelper test) {
+        var one = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 1);
+        var other = test.spawnWithNoFreeWill(EntityType.VILLAGER, 2, 1, 1);
+        test.assertTrue(Identity.sights(one) == 0, "frightened by a living neighbour");
+        var state = Injuries.copy(Injuries.of(other));
+        state.put("vital.blood", 0.3f);
+        other.setData(Injuries.STATE, state);
+        test.assertTrue(Identity.sights(one) == 16, "the bleeding go unseen");
+        float bled = Identity.live(one, 0.02f, 0).get(5);
+        test.assertTrue(bled > 0.3f && bled < 0.5f, "blood frightens it by " + bled);
+        Health.end(other, test.getLevel().damageSources().generic());
+        test.runAfterDelay(2, () -> {
+            test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");
+            float dead = Identity.live(one, 0.02f, 0).get(5);
+            test.assertTrue(dead > 0.6f, "a body frightens it by " + dead);
+            test.succeed();
+        });
+    }
+
     @GameTest(template = "empty", batch = "folk")
     public static void aVillagerIsSomeoneAndStaysThem(GameTestHelper test) {
         var one = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
