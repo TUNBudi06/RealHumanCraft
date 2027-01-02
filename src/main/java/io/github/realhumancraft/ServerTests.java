@@ -3695,17 +3695,18 @@ public final class ServerTests {
     @GameTest(template = "empty", batch = "graft2")
     public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
         var healer = person(test);
-        // A villager is no donor: nothing carries whose face the limb had.
+        // A villager is a donor too: the limb carries whose it was, and so whose skin.
         var own = test.spawnWithNoFreeWill(EntityType.VILLAGER, 1, 1, 1);
         var mine = limb(test, own);
-        test.assertTrue(Grafts.read(mine, test.getLevel()) == null, "a villager's arm was taken for a donor's");
+        test.assertTrue(Grafts.read(mine, test.getLevel()) != null, "a villager's arm is no donor");
+        own.discard();
         // A limb remembers whose it was, and one's own is never rejected.
         var donor = test.spawnWithNoFreeWill(EntityType.HUSK, 1, 1, 1);
         var back = limb(test, donor);
         var tag = back.get(net.minecraft.core.component.DataComponents.ENTITY_DATA).copyTag();
         test.assertTrue(tag.getCompound("NeoForgeData").getUUID(Grafts.FROM).equals(donor.getUUID()), "the limb forgot whose it was: " + tag);
         donor.discard();
-        // No villager's limb is a donor, so this one is told that it was the patient's.
+        // A husk's limb, told that it was the patient's own.
         var self = amputee(test);
         tag.getCompound("NeoForgeData").putUUID(Grafts.FROM, self.getUUID());
         back.set(net.minecraft.core.component.DataComponents.ENTITY_DATA, net.minecraft.world.item.component.CustomData.of(tag));

@@ -245,6 +245,9 @@ public final class Skin {
         } else {
             var like = net.minecraft.world.entity.EntityType.byString(graft.type()).map(t -> t.create(mc.level)).orElse(null);
             if (like == null) return null;
+            // A villager's face and skin come from who it was; drawn as the game's own, its skin fits no arm.
+            if (like instanceof net.minecraft.world.entity.LivingEntity living && Folk.is(living) && !ClientConfig.FOLK.get()) return null;
+            like.setUUID(graft.donor());
             texture = mc.getEntityRenderDispatcher().getRenderer(like).getTextureLocation(like);
         }
         var image = DONORS.computeIfAbsent(texture, t -> {

@@ -14,7 +14,7 @@ Entity-nya tetap Villager, WanderingTrader, dan ZombieVillager vanilla. Yang dig
 ## Yang belum atau lemah
 
 - Tampilan vanilla (`humanVillagers` mati) sudah dicoba: tidak crash, tetapi pose tangan hilang.
-- Lengan villager belum bisa dipakai untuk cangkok (tetap bukan donor).
+- **Lengan dan kaki villager dan pedagang keliling sekarang bisa jadi donor cangkok (2 Januari 2027).** Kulit yang tercangkok diambil dari wajah dan kulit orang itu sendiri (dari angka UUID-nya). Lengan bajunya memakai baju polos, bukan baju profesinya, karena profesinya tidak ikut tersimpan. Villager yang pernah jadi zombie lalu disembuhkan bisa tampak beda warna kulit di bagian cangkok. Kalau `humanVillagers` dimatikan, kulit cangkokan villager tidak digambar.
 - Menggeleng, makan, minum, armor, mayat di layar tubuh, dan ekspresi marah belum difoto khusus.
 - Bekerja hanya gerak tangan umum, belum menyentuh blok kerjanya.
 - Biaya per frame untuk 50 villager belum diukur.

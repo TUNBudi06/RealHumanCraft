@@ -149,6 +149,26 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2578 | Darah di lantai dan meja ruang operasi menaikkan risiko infeksi kalau tidak dibersihkan | 9 | Digabung dengan `L3-7.133` (ruang operasi steril) dan noda darah yang sudah ada |
 | 2579 | Saat banyak korban, dokter menangani yang paling parah dulu | 9 | Digabung dengan `L1-38` dan `L3-7.127` (triase) |
 | 2580 | Catatan pasien: riwayat sakit, alergi, dan operasi tiap warga yang bisa dibaca dokter | 9 | Digabung dengan rekam medis klinik yang sudah direncanakan. Disimpan bersama data tubuh di disk, bukan di jatah 24 KB ingatan villager. Ringkas (kode penyakit, tanggal, bagian tubuh), dan entri lama diringkas |
+| 2581 | Pipi memerah saat marah atau malu | 28a | Digabung dengan ekspresi wajah villager (`animations.md`, marah sudah ada): warna pipi dilukis di kulit wajah |
+| 2582 | Tangan dan lutut gemetar saat bertemu zombie atau sesudah melihat kekerasan | 28a | Digabung dengan gemetar shock yang sudah ada pada pemain, dipicu rasa takut villager |
+| 2583 | Mata berkaca-kaca dan suara bergetar sebelum menangis | 28a | Digabung dengan air mata pemain (`tahap-4-gore.md`) |
+| 2584 | Keringat dingin: wajah basah dan pucat saat gugup, sakit, atau mau pingsan | 28a | Digabung dengan pucat dan keringat pemain yang sudah ada |
+| 2585 | Tangan mengepal dan rahang mengeras saat menahan marah | 28a | Baru. Tingkat sebelum marah penuh |
+| 2586 | Menutup muka dengan tangan saat melihat mayat atau luka parah | 28a | Baru. Memakai gerak menutup muka zombie (`zombie_cover_face`) sebagai dasar |
+| 2587 | Orang takut mundur pelan dengan tangan di depan badan | 28a | Baru. Jalan mundur dari AI tahap 8, pose lengannya di 28a |
+| 2588 | Warga berani berdiri di depan anak atau keluarganya saat ada bahaya | 8 | Baru. Keputusan AI memakai hubungan keluarga, posenya di 28a |
+| 2589 | Pasien mengelus bagian yang sakit sambil meringis | 28a | Digabung dengan memegang luka (`hold_wound`) pemain dan ekspresi sakit villager |
+| 2590 | Warga yang sedih atau kelelahan berjalan membungkuk dengan bahu turun | 28a | Digabung dengan gaya jalan per orang; dipicu suasana hati dan capek dari tahap 8 |
+| 2591 | Anak jatuh, lututnya lecet, lalu menangis dan lari ke orang tua minta dipeluk | 8 | Lecet lutut karena jatuh sudah ada. Lari ke orang tua memakai hubungan keluarga tahap 8 |
+| 2592 | Anak menangis atau kabur saat melihat orang terluka | 8 | Baru. Takut dari pandangan villager ke darah dan luka |
+| 2593 | Anak meniru gerakan orang dewasa, misalnya pura-pura mengobati boneka | 8 | Baru. Bagian dari bermain anak |
+| 2594 | Anak kecil yang capek atau terluka digendong di punggung atau pinggang | 8 | Digabung dengan `L3-8.21` (anak minta digendong) dan memanggul yang sudah ada |
+| 2595 | Lansia memakai tongkat, jalan pelan, sering berhenti, gampang jatuh di tanah licin | 8 | Digabung dengan `L3-8.22` (lansia bertongkat) dan jalan licin yang sudah ada |
+| 2596 | Tulang lansia rapuh: jatuh ringan bisa mematahkan pinggul | 8 | Baru. Umur menurunkan kekuatan tulang di Rust |
+| 2597 | Lansia pikun kadang lupa jalan pulang dan harus dicari warga | 8 | Baru. Memakai ingatan tempat villager tahap 8 |
+| 2598 | Pendengaran lansia turun, harus dipanggil keras atau didekati | 8 | Memakai pendengaran yang sudah ada, diturunkan oleh umur |
+| 2599 | Cucu menuntun kakek atau nenek berjalan dan membawakan barangnya | 8 | Baru. Memakai hubungan keluarga dan pegangan tangan (`Grapple`) |
+| 2600 | Anak demam jadi rewel dan lemas, lalu orang tuanya membawanya ke dokter desa | 8, 9 | Demam sudah ada di fisiologi. Dibawa ke dokter di tahap 9 |
 
 ## Kalau bertabrakan
 
