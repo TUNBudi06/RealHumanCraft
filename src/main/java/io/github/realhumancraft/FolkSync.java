@@ -145,6 +145,10 @@ final class FolkSync {
         if (choice == 2 && !v.isBaby() && !v.getBrain().isActive(Activity.WORK) && v.getBrain().hasMemoryValue(MemoryModuleType.JOB_SITE)) {
             v.getBrain().setActiveActivityIfPossible(Activity.WORK);
         }
+        // Lonely, to the village's meeting place, if it knows one, at any hour of the day.
+        if (choice == 3 && !v.getBrain().isActive(Activity.MEET) && v.getBrain().hasMemoryValue(MemoryModuleType.MEETING_POINT)) {
+            v.getBrain().setActiveActivityIfPossible(Activity.MEET);
+        }
         // Resting: it stops where it is for this second.
         if (choice == 4) {
             v.getNavigation().stop();

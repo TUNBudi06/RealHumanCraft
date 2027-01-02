@@ -46,7 +46,7 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 Irisan 1 sudah punya identitas, kebutuhan, pilihan, dan satu pilihan yang dijalankan. Berikutnya, masih di balik `villagerDays`:
 
 1. ~~Bekerja sampai jam kerja orangnya.~~ Jadi 2 Januari 2027: dengan `villagerDays` menyala, villager dewasa yang punya tempat kerja dan ingin bekerja tetap bekerja, termasuk sesudah jam kerja game (jam 3 sore), jadi yang rajin bekerja sampai sekitar jam 6. Dijaga tiap tick, karena jadwal game mengembalikan kegiatannya tiap detik. Pulang lebih awal bagi yang malas belum ada.
-2. Berkumpul: berjalan ke titik kumpul desa (bel) saat kesepian.
+2. ~~Berkumpul.~~ Jadi 2 Januari 2027: dengan `villagerDays` menyala, villager yang kesepian dan tahu titik kumpul desanya (bel) pergi berkumpul kapan saja siang hari, bukan hanya di jam kumpul game (sore).
 3. Mandi dan minum: berjalan ke air terdekat.
 4. Sesudah ketiganya lolos tes dan dilihat di game, otak bawaan didiamkan seperti hoglin (`BrainMixin`) untuk villager, dan config dinyalakan sebagai bawaan.
 5. Simpan dan muat per desa (rancangan bagian Penyimpanan) dan mode observasi.

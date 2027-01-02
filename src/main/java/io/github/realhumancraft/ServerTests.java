@@ -3735,6 +3735,12 @@ public final class ServerTests {
         one.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.IDLE);
         FolkSync.follow(one, 2);
         test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.WORK), "wanted to work but does not");
+        // Lonely, it goes to the bell.
+        var bell = test.absolutePos(new net.minecraft.core.BlockPos(3, 1, 3));
+        test.getLevel().setBlock(bell, net.minecraft.world.level.block.Blocks.BELL.defaultBlockState(), 3);
+        one.getBrain().setMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.MEETING_POINT, net.minecraft.core.GlobalPos.of(test.getLevel().dimension(), bell));
+        FolkSync.follow(one, 3);
+        test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.MEET), "lonely but not going to meet anyone");
         // Worn out, a lazy one sits the work out: it stops walking.
         one.setData(Identity.NEED, List.of(0f, 0f, 0.9f, 0f, 0f, 0f, 0f));
         if (Identity.choose(one) == 4) {
