@@ -354,6 +354,7 @@ public final class RealHumanCraft {
             Vitals.moveIn((ServerPlayer) e.getEntity());
             Save.migrate((ServerPlayer) e.getEntity());
             if (Save.newer > 0) ((ServerPlayer) e.getEntity()).sendSystemMessage(Component.translatable("realhumancraft.world.newer"));
+            Save.warn((ServerPlayer) e.getEntity());
             // Saved while holding a hand: nobody does now.
             Company.stop((ServerPlayer) e.getEntity());
             Dressing.settle((ServerPlayer) e.getEntity());

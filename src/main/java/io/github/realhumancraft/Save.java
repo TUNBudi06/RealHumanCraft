@@ -71,9 +71,16 @@ final class Save {
     }
 
     /** Before anything of a world is loaded: makes a backup if its format is another one than ours. */
+    private static final String TOLD = "data/realhumancraft_told.txt";
+    /** The open world, and whether its players are yet to hear that its data grows. */
+    private static volatile Path world;
+    private static volatile boolean owed;
+
     static void open(Path world) {
         held = false;
         newer = 0;
+        Save.world = world;
+        owed = !Files.exists(world.resolve(TOLD));
         var marker = world.resolve(MARKER);
         int have = 0;
         try {
@@ -126,6 +133,47 @@ final class Save {
             for (var f : old) Files.delete(f);
         }
         return made;
+    }
+
+    /** Bytes of this mod's own files in the open world, its backups included; -1 if it can't be read. */
+    static long disk() {
+        var at = world;
+        if (at == null) return -1;
+        try (var all = Files.walk(at)) {
+            return all.filter(f -> Files.isRegularFile(f) && mine(at.relativize(f))).mapToLong(f -> {
+                try {
+                    return Files.size(f);
+                } catch (IOException e) {
+                    return 0;
+                }
+            }).sum();
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return -1;
+        }
+    }
+
+    private static boolean mine(Path file) {
+        for (var part : file) if (part.toString().startsWith(RealHumanCraft.ID)) return true;
+        return false;
+    }
+
+    /**
+     * Once for each world, new or opened with this mod for the first time: whoever may run it hears that what the
+     * mod keeps grows with time and no limit, and how big it is now.
+     */
+    static void warn(net.minecraft.server.level.ServerPlayer player) {
+        if (!owed) return;
+        if (!player.hasPermissions(2) && !player.server.isSingleplayerOwner(player.getGameProfile())) return;
+        owed = false;
+        long bytes = disk();
+        player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("realhumancraft.world.grows", String.format(java.util.Locale.ROOT, "%.1f", Math.max(0, bytes) / 1048576.0))
+                .withStyle(net.minecraft.ChatFormatting.YELLOW));
+        try {
+            Files.createDirectories(world.resolve(TOLD).getParent());
+            Files.writeString(world.resolve(TOLD), "told\n");
+        } catch (IOException e) {
+            RealHumanCraft.LOG.warn("Could not note that this world's players were told its data grows", e);
+        }
     }
 
     private static boolean stored(Path file) {

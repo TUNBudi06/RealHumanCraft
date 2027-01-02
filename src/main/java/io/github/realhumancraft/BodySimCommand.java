@@ -238,6 +238,8 @@ final class BodySimCommand {
         var all = marked(source);
         long players = all.stream().filter(e -> e instanceof Player).count();
         say(source, "data", players, all.size() - players, num(all.stream().mapToLong(Save::size).sum() / 1024.0));
+        long disk = Save.disk();
+        if (disk >= 0) say(source, "data.disk", num(disk / 1048576.0));
         return all.size();
     }
 

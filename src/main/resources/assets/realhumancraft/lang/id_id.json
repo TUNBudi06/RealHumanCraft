@@ -942,5 +942,7 @@
   "item.realhumancraft.itch_cream": "Krim Anti Gatal",
   "realhumancraft.bloodtest.sepsis": "%s kena infeksi di darah (%s%%): beri antibiotik sekarang dan bersihkan lukanya",
   "item.realhumancraft.neck_brace": "Penyangga Leher",
-  "realhumancraft.stuck.leave_it": "Tertancap dalam di %s: kalau dicabut lukanya berdarah hebat. Biarkan sampai dokter atau operasi mencabutnya, atau cabut lagi kalau tetap mau"
+  "realhumancraft.stuck.leave_it": "Tertancap dalam di %s: kalau dicabut lukanya berdarah hebat. Biarkan sampai dokter atau operasi mencabutnya, atau cabut lagi kalau tetap mau",
+  "realhumancraft.data.disk": "File mod ini sendiri di dunia ini, termasuk cadangan: %s MB. Data tubuh juga tersimpan di dalam data makhluk dan pemain dunia ini.",
+  "realhumancraft.world.grows": "Real Human Craft mencatat tubuh, luka, dan nanti kehidupan villager di dunia ini. Catatannya makin besar makin lama dunia dimainkan, tanpa batas: kira-kira 24 KB untuk tiap villager dan orang yang dikenalnya, ditambah sampai 3 cadangan saat mod diperbarui. Sekarang %s MB; /bodysim data menunjukkannya kapan saja."
 }
