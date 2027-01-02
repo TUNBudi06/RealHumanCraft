@@ -27,7 +27,7 @@ record Identity(String name, int age, List<Integer> traits, String like) {
     /** Hunger, thirst, tiredness, dirt, loneliness, fear and how unwell, each from 0 (fine) to 1 (urgent). */
     static final List<String> NEEDS = List.of("hunger", "thirst", "tired", "dirty", "lonely", "afraid", "unwell");
     static final AttachmentType<List<Float>> NEED = AttachmentType.<List<Float>>builder(() -> List.of(0f, 0f, 0f, 0f, 0f, 0f, 0f)).serialize(Codec.FLOAT.listOf()).copyOnDeath().build();
-    private static final int NEEDS_IN = 10;
+    private static final int NEEDS_IN = 11;
     private static final ByteBuffer NEEDS_BUFFER = Engine.buffer(NEEDS_IN), NEEDS_OUT = Engine.buffer(7);
 
     /**
@@ -46,6 +46,9 @@ record Identity(String name, int age, List<Integer> traits, String like) {
         var f = NEEDS_BUFFER.asFloatBuffer().put(hours).put(doing).put(flags);
         for (int i = 0; i < 6; i++) f.put(was.size() > i ? was.get(i) : 0);
         f.put(unwell);
+        // How brave it is, so that the same sight frightens people differently.
+        var who = of(villager);
+        f.put(who == null ? 50 : who.traits().get(0));
         int written = NativeEngine.mindNeeds(NEEDS_BUFFER, NEEDS_IN, NEEDS_OUT, 7);
         if (written != 7) {
             Engine.Part.MIND.failed(written);

@@ -3709,12 +3709,12 @@ public final class ServerTests {
         other.setData(Injuries.STATE, state);
         test.assertTrue(Identity.sights(one) == 16, "the bleeding go unseen");
         float bled = Identity.live(one, 0.02f, 0).get(5);
-        test.assertTrue(bled > 0.3f && bled < 0.5f, "blood frightens it by " + bled);
+        test.assertTrue(bled > 0.15f && bled < 0.5f, "blood frightens it by " + bled);
         Health.end(other, test.getLevel().damageSources().generic());
         test.runAfterDelay(2, () -> {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");
             float dead = Identity.live(one, 0.02f, 0).get(5);
-            test.assertTrue(dead > 0.6f, "a body frightens it by " + dead);
+            test.assertTrue(dead > bled + 0.1f, "a body frightens it by " + dead + ", blood by " + bled);
             test.succeed();
         });
     }

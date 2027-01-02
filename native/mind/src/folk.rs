@@ -9,6 +9,7 @@ pub const FOLK_OUT: usize = 10;
 
 /// Hours of game time passed, what it is doing (below), then flags, then the seven needs as they were: hunger, thirst,
 /// tiredness, dirt, loneliness, fear and how unwell it is, each from 0 (fine) to 1 (it can think of nothing else).
+/// An eleventh, if given, is how brave it is (0 to 100): the brave are less frightened by a body or blood.
 pub const NEEDS_IN: usize = 10;
 pub const NEEDS: usize = 7;
 
@@ -45,12 +46,20 @@ const CALMS: f32 = 0.35;
 
 /// The needs after so long. Writes NEEDS; how unwell it is comes straight from the body (the last input).
 pub fn needs(input: &[f32], out: &mut [f32]) -> Option<usize> {
+    let full = input;
     let input: [f32; NEEDS_IN] = input.get(..NEEDS_IN)?.try_into().ok()?;
     let out = out.get_mut(..NEEDS)?;
     if !input.iter().all(|f| f.is_finite()) || !(0.0..=48.0).contains(&input[0]) {
         return None;
     }
     let (hours, doing, flags) = (input[0], input[1], input[2] as u32);
+    let brave = match full.get(NEEDS_IN) {
+        Some(b) if b.is_finite() => (b / 100.0).clamp(0.0, 1.0),
+        Some(_) => return None,
+        None => 0.5,
+    };
+    // From half again as afraid for the most timid to a little over half for the bravest.
+    let shaken = 1.4 - 0.8 * brave;
     let was = &input[3..];
     let wet = flags & WET != 0;
     let working = doing == WORK;
@@ -61,7 +70,7 @@ pub fn needs(input: &[f32], out: &mut [f32]) -> Option<usize> {
     let dirt = if wet { was[3] - 2.0 * hours } else { was[3] + if working { DIRTIES * hours } else { 0.0 } };
     let lonely = if flags & COMPANY != 0 { was[4] - TALKED * hours } else if asleep { was[4] } else { was[4] + LONELY * hours };
     let fear = if flags & DANGER != 0 || doing == PANIC { 1.0 } else { was[5] - CALMS * hours };
-    let fear = if flags & SAW_BODY != 0 { fear.max(BODY_FEAR) } else if flags & SAW_BLOOD != 0 { fear.max(BLOOD_FEAR) } else { fear };
+    let fear = if flags & SAW_BODY != 0 { fear.max(BODY_FEAR * shaken) } else if flags & SAW_BLOOD != 0 { fear.max(BLOOD_FEAR * shaken) } else { fear };
     for (o, v) in out.iter_mut().zip([hunger, thirst, tired, dirt, lonely, fear, was[6]]) {
         *o = v.clamp(0.0, 1.0);
     }
@@ -222,6 +231,16 @@ mod tests {
         assert_eq!(after(0.02, IDLE, SAW_BODY, fresh)[5], BODY_FEAR, "a body frightens");
         assert_eq!(after(0.02, IDLE, SAW_BLOOD, fresh)[5], BLOOD_FEAR, "blood frightens less");
         assert!(after(0.02, IDLE, SAW_BLOOD, scared)[5] > 0.9, "and never calms one who was already afraid");
+        let brave = |b: f32| {
+            let mut input = vec![0.02, IDLE, SAW_BODY as f32];
+            input.extend(fresh);
+            input.push(b);
+            let mut out = [0.0; NEEDS];
+            needs(&input, &mut out).unwrap();
+            out[5]
+        };
+        assert!(brave(100.0) < 0.45 && brave(0.0) > 0.95, "the brave take a body better: {} and {}", brave(100.0), brave(0.0));
+        assert!(needs(&[0.02, IDLE, 8.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, f32::NAN], &mut [0.0; NEEDS]).is_none());
         assert_eq!(after(1.0, IDLE, 0, [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.7])[6], 0.7, "unwell as the body says");
         assert!(needs(&[99.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], &mut [0.0; NEEDS]).is_none());
     }

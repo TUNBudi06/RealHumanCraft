@@ -70,4 +70,6 @@ Irisan 1 sudah punya identitas, kebutuhan, pilihan, dan satu pilihan yang dijala
 
 Villager yang melihat villager atau pemain tergeletak mati dalam 12 blok, tanpa terhalang, langsung takut paling sedikit 70 persen. Yang melihat orang berdarah takut paling sedikit 35 persen. Angkanya di `folk.rs` (`SAW_BODY`, `SAW_BLOOD`), Java hanya mencari siapa yang terlihat (`Identity.sights`). Takut yang tinggi membuatnya memilih sembunyi dan berjalan lebih cepat, lewat pilihan dan langkah yang sudah ada. `/bodysim folk watch` menulis "melihat mayat" atau "melihat darah". Tes `aVillagerIsFrightenedByABodyMoreThanByBlood`.
 
-Berikutnya: keberanian dan sifat penolong mengubah reaksinya (yang berani mendekat, yang penolong menolong orang berdarah), lari menjauhi mayat, lalu memanggil penjaga (2710).
+Keberanian ikut menentukan: yang paling penakut hampir setengah lagi lebih takut, yang paling berani sekitar separuhnya (`folk.rs`, masukan kesebelas `needs`).
+
+Berikutnya: sifat penolong menolong orang berdarah, lari menjauhi mayat, lalu memanggil penjaga (2710).

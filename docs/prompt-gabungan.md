@@ -279,6 +279,22 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2748 | Kalau matinya karena luka, penjaga mencari pelakunya dari saksi | 8 | Bersama WOUNDED_BY dan 2749 |
 | 2749 | Warga yang melihat pembunuhan ingat pelakunya, termasuk pemain | 8 | Bersama ingatan per villager |
 | 2750 | Warga yang melihat mayat mimpi buruk dan susah tidur beberapa malam | 8 | Bersama takut melihat mayat dan 2707 |
+| 2751 | Penjaga patroli malam keliling desa membawa obor | 8 | Bersama jadwal dan cahaya dinamis tahap 16 |
+| 2752 | Lonceng desa dibunyikan saat bahaya, warga masuk rumah | 8 | Bersama langkah sembunyi |
+| 2753 | Penjaga bisa terluka dan dirawat seperti warga lain | 8 | |
+| 2754 | Penjaga berlatih bertarung di siang hari | 8 | |
+| 2755 | Pos jaga di pintu masuk desa | 8 | |
+| 2756 | Penjaga bisa capek dan lengah kalau jaga terlalu lama | 8 | Bersama kebutuhan (needs) |
+| 2757 | Warga yang berani bisa direkrut jadi penjaga | 8 | Bersama sifat berani (Identity) |
+| 2758 | Penjara desa untuk pelaku yang tertangkap | 8 | Bersama tali dan borgol |
+| 2759 | Hadiah untuk yang menangkap buronan | 8 | Bersama 2748 dan 2749 |
+| 2760 | Penjaga korup bisa disuap | 8 | Bersama sifat jujur (Identity) |
+| 2769 | Suara beliung bergema di gua dan menarik mob dari lorong lain | 5 | Bersama indra zombie (pendengaran) |
+| 2770 | Villager penambang turun bersama, memasang obor, dan menjual hasilnya ke bank | 8 | Bersama profesi muncul sendiri (penambang) |
+| 2772 | Tenggelam bertahap | 6 | Bersama napas dan oksigen di fisiologi |
+| 2775 | Mayat mengapung, hanyut, lalu terdampar | 28a | Bersama ragdoll di air |
+| 2776 | Nelayan desa | 8 | Bersama profesi muncul sendiri |
+| 2780 | Villager membangun dan memperbaiki jembatan | 8 | Bersama pembangun (Builders) |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
