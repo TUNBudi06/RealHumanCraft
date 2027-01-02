@@ -94,4 +94,6 @@ Warisan (2745): saat villager mati, isi sakunya pindah ke pasangannya, lalu anak
 
 Rumah ikut diwariskan: kasur almarhum (tanda rumah villager di game) pindah ke ahli waris yang belum punya kasur (`Kin.house`).
 
-Berikutnya: menangis (suara dan partikel), lalu kuburan desa (2744).
+Menangis: villager yang berlutut di samping keluarganya terisak pelan tiap 3 detik, dengan air mata jatuh (`FolkSync.cry`, suara villager dipelankan dan partikel air).
+
+Berikutnya: kuburan desa (2744), mayat dipanggul ke sana (2743).

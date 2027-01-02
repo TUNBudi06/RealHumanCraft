@@ -3761,6 +3761,7 @@ public final class ServerTests {
             child.setAge(-24000);
             Kin.born(one, other, child);
             test.assertTrue(Kin.family(child, other) && Kin.family(one, other) && one.getData(Kin.KIN).partner().equals(other.getStringUUID()), "no family: " + one.getData(Kin.KIN));
+            FolkSync.cry(child);
             Identity.sights(child);
             FolkSync.follow(child, 6);
             var stays = child.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);

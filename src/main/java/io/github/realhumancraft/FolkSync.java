@@ -74,6 +74,14 @@ public final class FolkSync {
         return true;
     }
 
+    /** Sobbing, low and broken, with tears falling from the eyes. */
+    static void cry(Villager v) {
+        if (!(v.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        level.playSound(null, v.getX(), v.getEyeY(), v.getZ(), net.minecraft.sounds.SoundEvents.VILLAGER_HURT, net.minecraft.sounds.SoundSource.NEUTRAL, 0.35f, 0.6f + v.getRandom().nextFloat() * 0.15f);
+        var look = v.getViewVector(1).scale(0.25);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.FALLING_WATER, v.getX() + look.x, v.getEyeY() - 0.1, v.getZ() + look.z, 3, 0.12, 0.02, 0.12, 0);
+    }
+
     /** Tells those close enough to talk to who it saw kill, and they remember it as if they had seen it; how many it told. */
     static int gossip(AbstractVillager v) {
         var seen = v.getData(WITNESSED);
@@ -259,6 +267,7 @@ public final class FolkSync {
                 v.getNavigation().stop();
                 v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
                 v.setPose(net.minecraft.world.entity.Pose.CROUCHING);
+                if ((v.tickCount / EVERY) % 3 == 0) cry(v);
             }
         } else if (v.getPose() == net.minecraft.world.entity.Pose.CROUCHING) v.setPose(net.minecraft.world.entity.Pose.STANDING);
         if (mourned == null && choice == 6 && body != null && v.position().distanceTo(body) < 12) {
