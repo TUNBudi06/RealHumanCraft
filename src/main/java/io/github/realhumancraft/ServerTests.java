@@ -3727,6 +3727,10 @@ public final class ServerTests {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");
             float dead = Identity.live(one, 0.02f, 0).get(5);
             test.assertTrue(dead > bled + 0.1f, "a body frightens it by " + dead + ", blood by " + bled);
+            // And calls the guard, who comes to it.
+            var guard = test.spawn(EntityType.IRON_GOLEM, 2, 1, 2);
+            guard.teleportTo(guard.getX() + 8, guard.getY(), guard.getZ());
+            test.assertTrue(FolkSync.guard(one, other.position()) == guard, "no guard was called");
             // Hiding, it walks away from the body.
             FolkSync.follow(one, 6);
             var to = one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET);

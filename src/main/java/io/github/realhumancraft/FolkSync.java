@@ -215,6 +215,8 @@ public final class FolkSync {
             v.getNavigation().stop();
             v.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         }
+        // The guard is called: the nearest iron golem within 24 blocks comes to the body (2710).
+        if (body != null && (v.tickCount / EVERY) % 5 == 0) guard(v, body);
         // The kind go to someone they see bleeding, unless they are hiding; for now they only stay by them.
         var hurt = Identity.BLEEDING.get(v);
         var who = Identity.of(v);
@@ -222,6 +224,14 @@ public final class FolkSync {
             v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(hurt, 0.6f, 1));
             v.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.EntityTracker(hurt, true));
         }
+    }
+
+    /** Sends the iron golem nearest the body, within 24 blocks of the villager, to it; the golem sent, or null. */
+    static net.minecraft.world.entity.animal.IronGolem guard(Villager v, net.minecraft.world.phys.Vec3 body) {
+        var golem = v.level().getEntitiesOfClass(net.minecraft.world.entity.animal.IronGolem.class, v.getBoundingBox().inflate(24), net.minecraft.world.entity.LivingEntity::isAlive)
+                .stream().min(java.util.Comparator.comparingDouble(g -> g.distanceToSqr(body))).filter(g -> g.position().distanceTo(body) > 3).orElse(null);
+        if (golem != null) golem.getNavigation().moveTo(body.x, body.y, body.z, 0.8);
+        return golem;
     }
 
     /** How kind a villager must be (0 to 100) to go to someone it sees bleeding, whatever else it would rather do. */

@@ -76,4 +76,6 @@ Villager yang memilih sembunyi sesudah melihat mayat berjalan menjauh sekitar 12
 
 Villager yang baik hati (sifat kind 60 ke atas) mendatangi orang berdarah yang dilihatnya dan menatapnya, kecuali sedang sembunyi. Untuk sekarang ia hanya menemani, belum merawat.
 
-Berikutnya: merawat orang berdarah dengan perban, lalu memanggil penjaga (2710).
+Warga yang melihat mayat memanggil penjaga (2710): tiap lima detik golem besi terdekat dalam 24 blok berjalan ke mayat itu (`FolkSync.guard`).
+
+Berikutnya: merawat orang berdarah dengan perban.
