@@ -3740,6 +3740,10 @@ public final class ServerTests {
             var guard = test.spawn(EntityType.IRON_GOLEM, 2, 1, 2);
             guard.teleportTo(guard.getX() + 8, guard.getY(), guard.getZ());
             test.assertTrue(one.getData(FolkSync.WITNESSED).contains(killer.getUUID()), "the killer was not seen: " + one.getData(FolkSync.WITNESSED));
+            // It sleeps badly for days after.
+            one.startSleeping(one.blockPosition());
+            test.assertTrue(!FolkSync.nightmare(one, 0.5f) && one.isSleeping(), "every night a bad dream");
+            test.assertTrue(FolkSync.nightmare(one, 0) && !one.isSleeping(), "it sleeps well after a body");
             // Word goes round to one who saw nothing.
             var neighbour = test.spawnWithNoFreeWill(EntityType.VILLAGER, 0, 1, 2);
             test.assertTrue(FolkSync.gossip(one) == 1 && neighbour.getData(FolkSync.WITNESSED).contains(killer.getUUID()) && FolkSync.gossip(one) == 0, "word does not go round: " + neighbour.getData(FolkSync.WITNESSED));

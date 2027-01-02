@@ -84,4 +84,6 @@ Saksi dan penyelidikan (2748, 2749): villager yang melihat mayat dan bisa meliha
 
 Kabar menyebar (2741): tiap 10 detik villager memberi tahu warga dalam 4 blok siapa pembunuh yang ia ingat (`FolkSync.gossip`). Penjaga juga bertanya ke warga dalam 16 blok darinya, jadi yang hanya mendengar kabar ikut dihitung.
 
-Berikutnya: keluarga berduka di dekat mayat (2742), lalu trauma dan mimpi buruk (2750).
+Trauma (2750): villager yang melihat mayat terguncang selama 3 hari game (attachment `shaken`). Saat tidur, tiap detik ada peluang 1 banding 120 mimpi buruk yang membangunkannya (`FolkSync.nightmare`).
+
+Keluarga berduka (2742) menunggu data keluarga villager (pasangan, anak, orang tua), yang belum ada. Berikutnya: data keluarga, lalu 2742.

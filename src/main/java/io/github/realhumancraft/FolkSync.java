@@ -61,6 +61,19 @@ public final class FolkSync {
             .serialize(net.minecraft.core.UUIDUtil.CODEC.listOf()).build();
     private static final int WITNESSED_MOST = 8;
 
+    /** Until what game time it is shaken by a body it saw, and sleeps badly (2750). */
+    static final AttachmentType<Long> SHAKEN = AttachmentType.builder(() -> 0L).serialize(com.mojang.serialization.Codec.LONG).build();
+    /** Three days of the game, and the chance each second of a bad dream that wakes it. */
+    static final long SHAKEN_FOR = 3 * 24000L;
+    static final float NIGHTMARES = 1 / 120f;
+
+    /** A bad dream, if it is shaken and the roll (0 to 1) falls so: it wakes. True if it woke. */
+    static boolean nightmare(Villager v, float roll) {
+        if (!v.isSleeping() || v.getData(SHAKEN) < v.level().getGameTime() || roll >= NIGHTMARES) return false;
+        v.stopSleeping();
+        return true;
+    }
+
     /** Tells those close enough to talk to who it saw kill, and they remember it as if they had seen it; how many it told. */
     static int gossip(AbstractVillager v) {
         var seen = v.getData(WITNESSED);
@@ -146,6 +159,7 @@ public final class FolkSync {
         // Between, the game's timetable leaves what Rust chose alone (BrainMixin).
         if ((v.tickCount + v.getId()) % EVERY != 0) return;
         if (v.isSleeping()) {
+            if (nightmare(v, v.getRandom().nextFloat())) return;
             Identity.live(v, hours(v), 2);
             return;
         }
