@@ -138,7 +138,7 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2559 | Mayat atau korban berat diangkat berdua, satu memegang bahu, satu kaki | 6 (tambahan) | Digabung dengan `L3-7.144` (memindahkan pasien berdua) dan memanggul yang sudah ada. Perlu tes dua pemain |
 | 2560 | Mayat tetap dalam pose terakhirnya, misalnya masih memegang senjata atau lukanya | 3 (tambahan) | Baru. Pose terakhir ragdoll dibekukan saat mati, lalu ikut mayat kaku (2551) |
 | 2564 | Alat bantu dengar untuk pendengaran yang rusak karena ledakan atau telinga putus | 9 | Memakai pendengaran dan telinga yang sudah ada. Dibuat atau dipasang oleh dokter desa |
-| 2570 | Cek kontrol: dokter meminta pasien kembali beberapa hari kemudian untuk melihat perkembangan luka | 9 | Bagian dari dokter desa |
+| 2570 | Cek kontrol: dokter meminta pasien kembali beberapa hari kemudian untuk melihat perkembangan luka | 9 | Digabung dengan `L3-7.143` (pemeriksaan ulang di rumah): pasien bisa datang ke klinik atau didatangi |
 
 ## Kalau bertabrakan
 
