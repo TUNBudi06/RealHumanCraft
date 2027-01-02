@@ -65,7 +65,7 @@ Hasil ukur: satu sapi luka selama 5 detik memakai 279 byte. Kalau semua datanya 
 |---|---|
 | `/bodysim net` | Pemakaian per sistem, batas, dan berapa kali ditunda. Di dunia sendiri hanya baris Tubuh yang terisi, karena sisanya tidak lewat jaringan |
 | F7 | Baris "Data tubuh diterima" |
-| `/bodysim data` | Jumlah pemain dan makhluk yang punya data, dan ukurannya |
+| `/bodysim data` | Jumlah pemain dan makhluk yang punya data, ukurannya, dan ukuran file mod di disk termasuk cadangan |
 | `/bodysim data clean` | Data semua mob yang dimuat dihapus, pemain tidak disentuh |
 
 Batas umur untuk mayat, riwayat pasien, dan noda darah dibuat bersama fiturnya, karena data itu belum ada.
