@@ -53,7 +53,7 @@ Angkanya dari tes `blowsuntildownanddead` (pukulan kena penuh, jeda 0,5 detik); 
 - **Kuda-kuda manual (2 Januari 2027):** sekarang dikirim lewat server, jadi pemain lain melihat kuda-kuda yang sama.
 - Serangan vanilla pemain ke makhluk bertubuh hanya lewat bilah. Mod yang memanggil `Player.attack` sendiri akan ditolak, kecuali fake player.
 - Tusukan ke lengan yang jauh dari tangan pemegang senjata bisa kena dada dulu, karena jalur bilahnya melintang.
-- Tendangan singkat dan kaku; gerak kaki saat memutari lawan masih langkah biasa.
+- **Tendangan dan langkah menyamping (2 Januari 2027):** tendangan sekarang ditekuk dulu, dilecutkan dengan pinggul memutar dan lengan seberang mengayun ke belakang, lalu kaki ditekuk balik sebelum turun. Lutut juga memutar pinggul. Berjalan ke samping saat kuda-kuda membuat kaki bergeser: kaki depan membuka, kaki belakang menyusul, tanpa menyilang.
 
 
 # Tahap 7b (sebagian)

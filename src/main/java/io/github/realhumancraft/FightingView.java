@@ -531,6 +531,9 @@ public final class FightingView {
         float walks = view.posture != null && view.posture.move() >= Posture.TYING ? 0 : Math.min(1, body.walkAnimation.speed(partial) * 2);
         // Tied, the legs only half leave the pose: short, careful steps.
         if (view.posture != null && view.posture.move() == Posture.TIED) walks = Math.min(0.55f, walks);
+        // Stepping sideways in a guard the feet slide apart and together, and never cross.
+        float shuffle = view.posture == null && blow == null ? sideways(body) * walks : 0;
+        walks *= 1 - Math.abs(shuffle);
         float legs = weight * (1 - walks * (blow == null ? 1 : 0.5f));
         boolean crouched = view.posture == null && body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
         float full = weight, fullLegs = legs;
@@ -542,6 +545,7 @@ public final class FightingView {
         if (model instanceof HumanoidModel<?> m) {
             if (over < 1) put(view.before, full, fullLegs, low, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
             put(out, weight, legs, low, m.head, m.body, m.rightArm, m.leftArm, m.rightLeg, m.leftLeg);
+            if (shuffle != 0) shuffle(m, body.walkAnimation.position(partial) * 0.6662f, shuffle * weight);
             sleeves(m);
         } else if (model instanceof IllagerModel<?> illager) {
             var root = illager.root();
@@ -552,6 +556,31 @@ public final class FightingView {
             right.visible = left.visible = true;
             put(out, full, fullLegs, null, root.getChild("head"), root.getChild("body"), right, left, root.getChild("right_leg"), root.getChild("left_leg"));
         }
+    }
+
+    /** How much of the walk goes to the side of the body: positive to its right, negative to its left. */
+    private static float sideways(LivingEntity body) {
+        double dx = body.getX() - body.xo, dz = body.getZ() - body.zo;
+        double length = Math.sqrt(dx * dx + dz * dz);
+        if (length < 1e-3) return 0;
+        float yaw = body.yBodyRot * Mth.DEG_TO_RAD;
+        // The body's right, in the world.
+        double right = (-Math.cos(yaw) * dx - Math.sin(yaw) * dz) / length;
+        return (float) Mth.clamp((Math.abs(right) - 0.35) / 0.4, 0, 1) * (float) Math.signum(right);
+    }
+
+    /** The leading foot goes out, the other comes after it, a little off the ground each time. */
+    static void shuffle(HumanoidModel<?> m, float phase, float side) {
+        float step = Mth.sin(phase), much = Math.abs(side);
+        float lead = Math.max(0, step) * 0.32f * much, follow = Math.max(0, -step) * 0.22f * much;
+        var leading = side > 0 ? m.rightLeg : m.leftLeg;
+        var trailing = side > 0 ? m.leftLeg : m.rightLeg;
+        // Out to the side for the leading leg, in under the body for the other.
+        float out = side > 0 ? 1 : -1;
+        leading.zRot += out * lead;
+        trailing.zRot += out * follow;
+        leading.xRot -= 0.18f * lead;
+        trailing.xRot -= 0.18f * follow;
     }
 
     private static void sleeves(HumanoidModel<?> m) {

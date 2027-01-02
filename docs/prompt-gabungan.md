@@ -118,16 +118,25 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2520 | Beacon dan conduit: di dekatnya luka sembuh sedikit lebih cepat, tanpa menambah nyawa | 14 | |
 | 2532 | Bola api dari blaze, ghast, atau dispenser: luka bakar di titik yang kena, baju bisa terbakar, bola api besar membuat ragdoll terpental | 7 | Dicek 2 Januari 2027, sudah jalan lewat sistem yang ada. Bola api kecil adalah proyektil api, jadi luka bakarnya jatuh di titik kena. Luka di bagian berbaju melubangi bajunya. Bola api ghast meledak, dan ledakan adalah satu-satunya yang boleh melempar badan. Panah dari sumber mana pun sudah menancap |
 | 2533 | Wither rose: yang menghitam hanya bagian tubuh yang menyentuh bunga (biasanya kaki atau tangan), lalu menyebar pelan kalau dibiarkan | 14 | Memakai daging mati (`wither`) per bagian yang sudah ada dan menjalar ke arah badan |
-| 2541 | Darah muncrat mengikuti denyut jantung dari arteri yang putus, melemah saat tekanan darah turun | 4 (tambahan) | Baru. Dikerjakan sesudah tahap yang sedang jalan, memakai nadi dan tekanan dari Rust dan cipratan yang sudah ada |
-| 2542 | Genangan darah melebar pelan di bawah tubuh yang berdarah | 4 (tambahan) | Digabung dengan tetesan kubus yang sudah ada |
-| 2543 | Jejak darah saat tubuh diseret | 4 (tambahan) | Digabung dengan jejak kaki berdarah dan menyeret tubuh yang sudah ada |
-| 2544 | Cipratan darah menempel di dinding dan lantai sesuai arah pukulan | 4 (tambahan) | Digabung dengan cipratan berarah yang sudah ada |
+| 2541 | Darah muncrat mengikuti denyut jantung dari arteri yang putus, melemah saat tekanan darah turun | 4 | Dicek 2 Januari 2027, sudah ada di `native/blood`: arteri memancar mengikuti jantung, melemah saat ditekan, diperban, atau darah berkurang, dan berhenti saat mati |
+| 2542 | Genangan darah melebar pelan di bawah tubuh yang berdarah | 4 | Sudah ada di `native/blood`: genangan membesar sesuai banyaknya darah |
+| 2543 | Jejak darah saat tubuh diseret | 4 | Sebagian sudah terjadi: tubuh yang berdarah meneteskan darah di sepanjang jalan saat diseret. Olesan memanjang di lantai belum ada |
+| 2544 | Cipratan darah menempel di dinding dan lantai sesuai arah pukulan | 4 | Sudah ada: noda darah menempel di dinding dan lantai, dan kering lalu hilang kena hujan |
 | 2545 | Tulang kelihatan di luka dalam dan potongan | 4 | Sudah ada: tulang menonjol dan penampang potongan (`tahap-4-gore.md`) |
 | 2546 | Usus keluar dari luka perut yang besar | 4 | Sudah ada sebagian: usus di luka dalam. Usus yang menjuntai keluar belum |
 | 2547 | Bola mata lepas dari rongga karena pukulan keras atau ledakan | 4 (tambahan) | Baru. Memakai bagian mata dan organ mata yang sudah ada |
 | 2548 | Jari putus | 4 | Sudah ada: jari di 28 titik potong |
 | 2549 | Telinga putus | 4 | Sudah ada: telinga di 28 titik potong |
 | 2550 | Gigi copot karena pukulan di mulut, jatuh sebagai benda kecil | 4 (tambahan) | Baru |
+| 2551 | Mayat kaku beberapa jam setelah mati, lalu lemas lagi sehari kemudian | 3 (tambahan) | Baru. Sendi ragdoll mayat makin kaku lalu lepas lagi, memakai jam mati yang sudah dicatat untuk stetoskop |
+| 2552 | Lebam mayat: darah turun ke bagian bawah tubuh, kulit di situ jadi ungu | 4 (tambahan) | Baru. Digabung dengan mayat membusuk (`mayat-membusuk.md`): warna dilukis di sisi yang paling bawah |
+| 2553 | Jatuh dari kuda: penunggang yang pingsan atau kena tembak jatuh sebagai ragdoll, kaki bisa nyangkut di sanggurdi | 3 | Digabung dengan `L3-7.73` (jatuh dari kuda), ditambah pingsan dan kena tembak sebagai penyebab |
+| 2554 | Terseret kuda kalau kaki nyangkut, sampai kuda berhenti | 3 | Digabung dengan `L3-7.73` |
+| 2555 | Mayat di air mengapung telungkup, lalu tenggelam, dan muncul lagi beberapa hari kemudian | 3 | Digabung dengan `L3-7.3` (ragdoll di air) dan mayat membusuk: muncul lagi karena membengkak |
+| 2557 | Ditabrak minecart cepat: tulang kaki patah dan badan terlempar | 3 | Digabung dengan `L3-7.74` (ditabrak) |
+| 2558 | Warga menutupi mayat dengan kain sebelum dikubur | 8 | Baru. Bagian dari kebiasaan warga terhadap orang yang meninggal |
+| 2559 | Mayat atau korban berat diangkat berdua, satu memegang bahu, satu kaki | 6 (tambahan) | Digabung dengan `L3-7.144` (memindahkan pasien berdua) dan memanggul yang sudah ada. Perlu tes dua pemain |
+| 2560 | Mayat tetap dalam pose terakhirnya, misalnya masih memegang senjata atau lukanya | 3 (tambahan) | Baru. Pose terakhir ragdoll dibekukan saat mati, lalu ikut mayat kaku (2551) |
 
 ## Kalau bertabrakan
 

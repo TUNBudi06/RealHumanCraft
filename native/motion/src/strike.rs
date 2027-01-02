@@ -448,16 +448,18 @@ fn keys(class: usize, m: i32) -> [Key; 3] {
             // The hips go after the foot.
             // Chamber, extension, return: the weight stays back over the standing leg, out of the way of your eyes.
             // The arms swing out low for balance, and leave the view to the foot.
-            let k = |leg: f32, knee: f32, lean: f32, lunge: f32| Key {
+            // The hips turn over into the kick and the far arm swings back against it.
+            let k = |leg: f32, knee: f32, lean: f32, lunge: f32, twist: f32, swing: f32| Key {
                 leg,
                 knee,
-                other: v(-9.0, 16.0, 2.0),
-                ..key(v(9.0, 16.0, 2.0), g.blade, 0.0, lean, 0.8, lunge, [0.0, -g.feet[1]])
+                other: v(-9.0, 16.0 + swing, 2.0 - 4.0 * swing),
+                ..key(v(9.0, 16.0, 2.0 + 2.0 * swing), g.blade, twist, lean, 0.8, lunge, [0.0, -g.feet[1]])
             };
             if shape(class, m) == Shape::Kick {
-                [k(1.35, 2.2, -0.05, -1.0), k(1.75, 0.05, -0.35, 1.5), k(1.65, 0.4, -0.3, 1.0)]
+                // Chambered first, snapped out, and folded back before the foot comes down.
+                [k(1.35, 2.2, -0.05, -1.0, 0.2, 0.0), k(1.75, 0.05, -0.35, 1.5, -0.45, 1.0), k(1.45, 1.75, -0.2, 0.5, -0.2, 0.4)]
             } else {
-                [k(0.3, 1.2, 0.1, 0.0), k(1.75, 2.2, 0.05, 2.0), k(0.9, 1.6, 0.1, 0.0)]
+                [k(0.3, 1.2, 0.1, 0.0, 0.1, 0.0), k(1.75, 2.2, 0.05, 2.0, -0.2, 0.6), k(0.9, 1.6, 0.1, 0.0, -0.05, 0.2)]
             }
         }
         // Across the body with the forearm folded.
