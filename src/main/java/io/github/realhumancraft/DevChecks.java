@@ -327,6 +327,17 @@ final class DevChecks {
             var spot = mc.player.position().add(0, 1, 1);
             for (float t = 0; t <= 1; t += 0.25f) ToolView.reach(mc.player, model, spot, t, true, 1, 0);
             RealHumanCraft.LOG.info("Self check: a hand reached a block through Rust");
+            // As when a world opens: the first ticks come before the first frame, with no camera yet.
+            var dispatcher = mc.getEntityRenderDispatcher();
+            var camera = dispatcher.camera;
+            dispatcher.camera = null;
+            try {
+                for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.LivingEntity body && body != mc.player) Ragdoll.standing(body);
+                Embedded.tick(mc);
+            } finally {
+                dispatcher.camera = camera;
+            }
+            RealHumanCraft.LOG.info("Self check: creatures were read before the first frame");
         }
         mc.gui.getChat().clearMessages(true);
         mc.getToasts().clear();

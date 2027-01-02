@@ -182,7 +182,8 @@ public final class Ragdolls {
             lies.risen = 0;
             return;
         }
-        if (death.manner().ticks == 0 || death.velocity().length() > SWEPT || !Motion.canCollapse(entity)) {
+        // Without a camera yet the body can't be read, so it waits with those sinking for the first frame.
+        if (Ragdoll.drawable() && (death.manner().ticks == 0 || death.velocity().length() > SWEPT || !Motion.canCollapse(entity))) {
             stopSinking(entity);
             fall(entity, death, Vec3.ZERO);
             return;
@@ -207,6 +208,8 @@ public final class Ragdolls {
 
     /** Whoever has no strength left in the legs becomes a ragdoll, with the speed the body has by then. */
     private static void sink() {
+        // Without a camera yet the body can't be read; they go on sinking until the first frame.
+        if (!Ragdoll.drawable()) return;
         for (var entity : List.copyOf(SINKING.keySet())) {
             // Minecraft would turn it over and paint it red.
             entity.deathTime = entity.hurtTime = 0;

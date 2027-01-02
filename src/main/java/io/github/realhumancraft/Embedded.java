@@ -43,6 +43,8 @@ final class Embedded {
 
     /** Finds out where new ones belong, from how the body stands at rest. */
     static void tick(Minecraft mc) {
+        // Nothing can be drawn to find the parts by before the first frame; they are found on a later tick.
+        if (!Ragdoll.drawable()) return;
         // A ragdoll outlives its creature.
         SPOTS.keySet().removeIf(k -> mc.level.getEntity(k.entity) == null && Ragdolls.ALL.stream().noneMatch(r -> r.entity.getId() == k.entity));
         for (var e : mc.level.entitiesForRendering()) {
