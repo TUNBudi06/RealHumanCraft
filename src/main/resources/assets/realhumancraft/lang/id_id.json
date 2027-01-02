@@ -990,5 +990,6 @@
   "realhumancraft.configuration.dayMinutes": "Lama siang (menit)",
   "realhumancraft.configuration.nightMinutes": "Lama malam (menit)",
   "realhumancraft.folk.watch.on": "Mengamati pikiran villager terdekat",
-  "realhumancraft.folk.watch.off": "Berhenti mengamati"
+  "realhumancraft.folk.watch.off": "Berhenti mengamati",
+  "realhumancraft.configuration.magicHealing": "Penyembuhan ajaib (ramuan dan apel emas menumbuhkan anggota tubuh)"
 }

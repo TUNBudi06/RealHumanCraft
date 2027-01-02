@@ -990,5 +990,6 @@
   "realhumancraft.configuration.dayMinutes": "Length of the day (minutes)",
   "realhumancraft.configuration.nightMinutes": "Length of the night (minutes)",
   "realhumancraft.folk.watch.on": "Watching the nearest villager's thoughts",
-  "realhumancraft.folk.watch.off": "No longer watching"
+  "realhumancraft.folk.watch.off": "No longer watching",
+  "realhumancraft.configuration.magicHealing": "Magic healing (potions and golden apples grow limbs back)"
 }

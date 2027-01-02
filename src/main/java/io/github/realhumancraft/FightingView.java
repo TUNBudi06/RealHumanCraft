@@ -532,8 +532,8 @@ public final class FightingView {
         // Tied, the legs only half leave the pose: short, careful steps.
         if (view.posture != null && view.posture.move() == Posture.TIED) walks = Math.min(0.55f, walks);
         // Stepping sideways in a guard the feet slide apart and together, and never cross.
+        // The legs go on walking under it: held in the guard's stance they slid over the ground.
         float shuffle = view.posture == null && blow == null ? sideways(body) * walks : 0;
-        walks *= 1 - Math.abs(shuffle);
         float legs = weight * (1 - walks * (blow == null ? 1 : 0.5f));
         boolean crouched = view.posture == null && body.isCrouching() && body instanceof net.minecraft.world.entity.player.Player;
         float full = weight, fullLegs = legs;

@@ -218,6 +218,7 @@ public final class RealHumanCraft {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> BodySimCommand.register(e.getDispatcher(), e.getBuildContext()));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.LevelTickEvent.Post e) -> {
             if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l && l.dimension() == net.minecraft.world.level.Level.OVERWORLD) Clock.tick(l);
+            if (e.getLevel() instanceof net.minecraft.server.level.ServerLevel l) Regrowth.tick(l);
         });
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             if (e.getServer().getTickCount() % 20 == 0) FolkSync.watched(e.getServer());
@@ -413,6 +414,7 @@ public final class RealHumanCraft {
             if (!(e.getEntity() instanceof ServerPlayer p)) return;
             if (Nutrition.of(e.getItem()) instanceof Nutrition meal) Vitals.live(List.of(p), 0, 0, meal);
             Poison.onMeal(p, e.getItem());
+            if (e.getItem().is(net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE)) Regrowth.whole(p);
         });
         NeoForge.EVENT_BUS.addListener(Poison::onEffect);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) -> {

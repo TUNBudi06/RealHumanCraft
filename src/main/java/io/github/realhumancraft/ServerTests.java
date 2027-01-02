@@ -3834,6 +3834,21 @@ public final class ServerTests {
         }
     }
 
+    @GameTest(template = "empty", batch = "regrow")
+    public static void healingGrowsOneLimbBackAndAnEnchantedAppleEverything(GameTestHelper test) {
+        var one = amputee(test);
+        Injuries.hit(one, new Injuries.Blow(Injuries.Kind.SEVER, 0, "right_shin", null, null));
+        test.assertTrue(Regrowth.roots(one).size() == 2, "two limbs should be off: " + Regrowth.roots(one));
+        net.minecraft.world.effect.MobEffects.HEAL.value().applyInstantenousEffect(null, null, one, 0, 1);
+        for (int i = 0; i < 20 && Regrowth.growing(one); i++) Regrowth.step(one);
+        test.assertTrue(Regrowth.roots(one).size() == 1, "one potion, one limb: " + Regrowth.roots(one));
+        Regrowth.whole(one);
+        test.assertTrue(Regrowth.growing(one), "the apple grows nothing");
+        for (int i = 0; i < 40 && Regrowth.growing(one); i++) Regrowth.step(one);
+        test.assertTrue(Injuries.of(one).keySet().stream().noneMatch(k -> k.endsWith(".lost") || k.endsWith(".cut")), "still wounded: " + Injuries.of(one));
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "graft2")
     public static void onlySomeoneElsesLimbIsRejected(GameTestHelper test) {
         var healer = person(test);
