@@ -3742,6 +3742,11 @@ public final class ServerTests {
         one.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.WORK);
         one.getBrain().updateActivityFromSchedule(11000, test.getLevel().getGameTime());
         test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.WORK), "the timetable took it off work");
+        // Worn out at the same hour, it leaves work and the timetable does not send it back.
+        Identity.WANTS.put(one, new float[] {4, 0, 0, 0, 0, 1, 0, 0});
+        FolkSync.follow(one, 4);
+        one.getBrain().updateActivityFromSchedule(6000, test.getLevel().getGameTime());
+        test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.IDLE), "resting, but the timetable sent it to work");
         Identity.WANTS.remove(one);
         // Lonely, it goes to the bell.
         var bell = test.absolutePos(new net.minecraft.core.BlockPos(3, 1, 3));

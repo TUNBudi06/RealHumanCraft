@@ -46,7 +46,8 @@ Rancangannya di `rancangan-tahap-8.md`. Irisan 1 dikerjakan sepotong-sepotong.
 Berhenti 2 Januari 2027 di b5cf59d karena batas kredit. Langkah berikutnya untuk sesi yang melanjutkan:
 
 - **Jadi 2 Januari 2027:** jadwal game tidak lagi memasang ulang kegiatan villager selagi ia bekerja atau berkumpul karena pilihan Rust (`BrainMixin.rhc$keep`, `FolkSync.keeps`). Penjagaan tiap tick dihapus. Tes: villager yang ingin bekerja tetap WORK saat jadwal jam 5 sore dijalankan.
-- Sisa dari langkah ini: makan, mandi, dan istirahat masih memakai kegiatan bawaan (IDLE) sambil dituntun; tidur tetap jadwal game.
+- Makan, mandi, dan istirahat juga jadi 2 Januari 2027: villager dipindah ke kegiatan santai (IDLE) dan jadwal game tidak mengirimnya kembali ke kerja atau kumpul selama Rust memilih itu. Tidur dan panik tetap milik game.
+- Berikutnya: simpan dan muat per desa (rancangan bagian Penyimpanan), lalu mode observasi, lalu irisan 2 (bahaya dan tubuh).
 - Catatan tes: tes kelompok `hitbox` ("... is met ...") kadang gagal bersama dengan "No sequences finished" karena chunk tes belum berdetak dalam batas waktunya; ini sudah terjadi sebelum perubahan villager dan biasanya lulus saat diulang.
 - (Rencana awal langkah ini:) Diamkan otak bawaan game hanya untuk kegiatan yang sudah diambil alih: pada villager, behavior jadwal harian (`VillagerGoalPackages` untuk REST, MEET, WORK) dicegah memasang ulang kegiatan selagi `Identity.WANTS` berbeda. Cara paling kecil: mixin pada `Brain.updateActivityFromSchedule` yang tidak jalan untuk villager selama `villagerDays` menyala dan Rust sudah memilih, lalu `FolkSync.follow` memasang kegiatannya sendiri (IDLE untuk makan, mandi, istirahat). Tes: villager rajin tetap WORK jam 5 sore tanpa dijaga tiap tick.
 - Lihat di log game Budi baris "Rust refused a blow: ..." kalau masih muncul, dan betulkan dari angkanya.

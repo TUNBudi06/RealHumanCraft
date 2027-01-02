@@ -141,7 +141,9 @@ public final class FolkSync {
         var wants = Identity.WANTS.get(v);
         if (wants == null) return false;
         int choice = (int) wants[0];
-        return choice == 2 && v.getBrain().isActive(Activity.WORK) || choice == 3 && v.getBrain().isActive(Activity.MEET);
+        // Resting, eating and washing are done out of the idle hours; the timetable would send it to work or to meet.
+        boolean own = (choice == 1 || choice == 4 || choice == 5) && v.getBrain().isActive(Activity.IDLE);
+        return choice == 2 && v.getBrain().isActive(Activity.WORK) || choice == 3 && v.getBrain().isActive(Activity.MEET) || own;
     }
 
     /** What Rust chose, where the game's own day would do otherwise; behind villagerDays. */
@@ -161,6 +163,8 @@ public final class FolkSync {
             var water = Identity.water(v.level(), v.blockPosition(), 12);
             if (water != null) v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(water, 0.5f, 1));
         }
+        // Resting, eating or washing: off work and away from the meeting for now.
+        if ((choice == 1 || choice == 4 || choice == 5) && !v.getBrain().isActive(Activity.IDLE)) v.getBrain().setActiveActivityIfPossible(Activity.IDLE);
         // Resting: it stops where it is for this second.
         if (choice == 4) {
             v.getNavigation().stop();
