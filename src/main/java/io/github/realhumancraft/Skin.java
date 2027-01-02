@@ -84,7 +84,7 @@ public final class Skin {
         var picture = PICTURES.get(player.getUUID());
         var grafts = Grafts.of(player);
         if (picture == null) {
-            boolean clean = grafts.isEmpty() && marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
+            boolean clean = grafts.isEmpty() && marks.isEmpty() && pale(state) == 0 && blue(state) == 0 && face(player, state) == 0 && state.keySet().stream().noneMatch(k -> k.endsWith(".rot") || k.equals("vital.zombie") || k.endsWith(".wither") || k.endsWith(".bandage") || k.endsWith(".tourniquet") || k.endsWith(".splint") || k.endsWith(".cast") || k.equals(Vitals.HANDS) || k.startsWith(Clothes.STAIN));
             if (clean || !Engine.Part.SKIN.ready()) return null;
             PICTURES.put(player.getUUID(), picture = new Picture(player.getUUID()));
         }
@@ -156,7 +156,7 @@ public final class Skin {
         float blood = Math.min(1, ClientConfig.BLOOD.get() / 100f);
         int tone = tone(player);
         var input = FloatArrayList.of(of(player).model() == PlayerSkin.Model.SLIM ? 1 : 0, state.getOrDefault(Vitals.HANDS, 0f) * blood, tone & 255, tone >> 8 & 255, tone >> 16 & 255,
-                Math.max(pale(state), state.getOrDefault(Rot.ROT, 0f)), Math.max(blue(state), 0.7f * state.getOrDefault(Rot.ROT, 0f)), face(player, state), state.getOrDefault(Rot.ROT, 0f));
+                Math.max(pale(state), state.getOrDefault(Rot.ROT, 0f)), Math.max(blue(state), 0.7f * state.getOrDefault(Rot.ROT, 0f)), face(player, state), state.getOrDefault(Rot.ROT, 0f), state.getOrDefault("vital.zombie", 0f));
         for (int i = 0; i < 6; i++) {
             var p = picture.painted[i].set(picture.pulls[i]);
             input.addAll(FloatArrayList.of(p.x, p.y, p.z, 1));

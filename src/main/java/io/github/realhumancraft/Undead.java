@@ -1,5 +1,6 @@
 package io.github.realhumancraft;
 
+import java.util.HashMap;
 import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.level.block.SoundType;
@@ -350,6 +351,7 @@ public final class Undead {
         if (!(dead instanceof ServerPlayer p) || !ServerConfig.ZOMBIES_RISE.get() || Vitals.get(p, "vital.zombie") < 1) return;
         var z = EntityType.ZOMBIE.spawn(p.serverLevel(), p.blockPosition(), MobSpawnType.CONVERSION);
         if (z == null) return;
+        z.setData(RISEN, p.getStringUUID());
         z.setCustomName(p.getDisplayName());
         z.setPersistenceRequired();
         var face = new ItemStack(Items.PLAYER_HEAD);
@@ -489,6 +491,99 @@ public final class Undead {
         } else if (come < 0.6f) state.put("vital.zombie", Math.max(0.01f, come - 0.2f));
         body.setData(Injuries.STATE, state);
         Vitals.watch(body);
+    }
+
+    // --- Bringing back one who rose ----------------------------------------------------
+
+    /** On a zombie that was a player: whose body it is. */
+    static final net.neoforged.neoforge.attachment.AttachmentType<String> RISEN = net.neoforged.neoforge.attachment.AttachmentType.<String>builder(() -> "")
+            .serialize(com.mojang.serialization.Codec.STRING).build();
+    /** Ticks the serum works in one who rose, and where it is at. */
+    static final int CURES = 200;
+    private static final Map<Zombie, Long> CURING = new HashMap<>();
+
+    /** Whether a zombie is held still enough for a needle: tied, held, down or on its knees. */
+    static boolean still(LivingEntity body) {
+        return body.hasData(Grapple.BOUND) || Grapple.holding(body) != null || Vitals.down(body) || Vitals.out(body);
+    }
+
+    /**
+     * Serum into one who rose from a player: they shake for ten seconds, and if that player is still between life and
+     * death, they are back in their own body there, without the infection; otherwise the body only finds rest.
+     * Returns the words for the one who gave it.
+     */
+    static String cure(Player giver, Zombie z) {
+        if (!z.hasData(RISEN)) return "realhumancraft.cure.not_risen";
+        if (!still(z)) return "realhumancraft.cure.hold_still";
+        if (CURING.containsKey(z)) return "realhumancraft.cure.already";
+        CURING.put(z, z.level().getGameTime() + CURES);
+        z.level().playSound(null, z.blockPosition(), SoundEvents.ZOMBIE_VILLAGER_CURE, SoundSource.HOSTILE, 1, 0.9f);
+        return "realhumancraft.cure.started";
+    }
+
+    static void curing(net.minecraft.server.MinecraftServer server) {
+        if (CURING.isEmpty()) return;
+        for (var e : List.copyOf(CURING.entrySet())) {
+            var z = e.getKey();
+            if (!z.isAlive() || z.isRemoved()) {
+                CURING.remove(z);
+                continue;
+            }
+            long left = e.getValue() - z.level().getGameTime();
+            if (left % 10 == 0 && z.level() instanceof ServerLevel level) level.sendParticles(net.minecraft.core.particles.ParticleTypes.HAPPY_VILLAGER, z.getX(), z.getY() + 1.4, z.getZ(), 3, 0.3, 0.4, 0.3, 0);
+            // It fights the needle.
+            if (left % 20 == 0) z.setDeltaMovement(z.getDeltaMovement().add((z.getRandom().nextFloat() - 0.5) * 0.1, 0, (z.getRandom().nextFloat() - 0.5) * 0.1));
+            if (left > 0) continue;
+            CURING.remove(z);
+            cured(z);
+        }
+    }
+
+    private static void cured(Zombie z) {
+        var level = (ServerLevel) z.level();
+        var owner = level.getServer().getPlayerList().getPlayer(java.util.UUID.fromString(z.getData(RISEN)));
+        // Their gear comes off the body either way; the face it wore was never theirs to keep.
+        List<ItemStack> gear = new ArrayList<>();
+        for (var slot : EquipmentSlot.values()) {
+            var worn = z.getItemBySlot(slot);
+            if (!worn.isEmpty() && !worn.is(Items.PLAYER_HEAD)) gear.add(worn.copy());
+            z.setItemSlot(slot, ItemStack.EMPTY);
+        }
+        if (owner != null && !owner.isAlive() && owner.level() == level) {
+            var state = Injuries.copy(Injuries.of(owner));
+            state.remove("vital.zombie");
+            state.remove("vital.bites");
+            state.keySet().removeIf(k -> k.endsWith(".rot"));
+            owner.setData(Injuries.STATE, state);
+            owner.teleportTo(z.getX(), z.getY(), z.getZ());
+            if (Ghost.revive(owner)) {
+                for (var stack : gear) if (!owner.getInventory().add(stack)) Wedged.fall(owner, stack, 0.3);
+                z.discard();
+                level.playSound(null, owner.blockPosition(), SoundEvents.ZOMBIE_VILLAGER_CONVERTED, SoundSource.PLAYERS, 1, 1);
+                return;
+            }
+        }
+        for (var stack : gear) Wedged.fall(z, stack, 0.3);
+        z.setData(RISEN, "");
+        z.removeData(RISEN);
+        // No one to come back to it: the body lies down and is still.
+        Health.end(z, z.damageSources().magic());
+    }
+
+    /** A sample of zombie blood for the serum, drawn with a bottle from one that is dead or held still. */
+    static boolean sample(Player player, LivingEntity body, net.minecraft.world.InteractionHand hand) {
+        var stack = player.getItemInHand(hand);
+        if (!stack.is(Items.GLASS_BOTTLE) || !(body instanceof Zombie) || body.isAlive() && !still(body)) return false;
+        if (player.level().isClientSide) return true;
+        stack.consume(1, player);
+        var vial = new ItemStack(Things.ZOMBIE_SAMPLE);
+        if (!player.getInventory().add(vial)) player.drop(vial, false);
+        player.level().playSound(null, body.blockPosition(), SoundEvents.BOTTLE_FILL, SoundSource.PLAYERS, 0.8f, 0.7f);
+        return true;
+    }
+
+    static void clearCures() {
+        CURING.clear();
     }
 
     /** For the infections of ordinary wounds, not the bite of the dead. */

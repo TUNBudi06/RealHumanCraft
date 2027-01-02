@@ -932,5 +932,10 @@
   "block.realhumancraft.unlit_soul_lantern": "Lentera Jiwa (padam)",
   "realhumancraft.hint.put_out": "Padamkan",
   "realhumancraft.hint.light": "Nyalakan",
-  "realhumancraft.configuration.villageBuilds": "Desa membangun rumah"
+  "realhumancraft.configuration.villageBuilds": "Desa membangun rumah",
+  "item.realhumancraft.zombie_sample": "Sampel Darah Zombie",
+  "realhumancraft.cure.not_risen": "%s bukan bekas pemain, jadi serum tidak bisa menghidupkan siapa-siapa",
+  "realhumancraft.cure.hold_still": "%s harus dipegang, diikat, atau tumbang dulu supaya bisa disuntik",
+  "realhumancraft.cure.already": "Serum sedang bekerja di %s",
+  "realhumancraft.cure.started": "Serum masuk ke %s: tunggu"
 }

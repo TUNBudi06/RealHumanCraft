@@ -164,6 +164,7 @@ public final class RealHumanCraft {
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("laden"), () -> Ghost.LADEN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("auto_pickup"), () -> Pickup.AUTO);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("captor"), () -> Grapple.CAPTOR);
+            e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("risen"), () -> Undead.RISEN);
             e.register(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, Injuries.id("captive"), () -> Grapple.CAPTIVE);
         });
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> {
@@ -233,6 +234,7 @@ public final class RealHumanCraft {
                 Feast.tick(e.getServer());
                 Patrol.tick(e.getServer());
                 Builders.tick(e.getServer());
+                Undead.curing(e.getServer());
             });
             timed(Cost.ACTIONS, () -> {
                 Actions.tick(e.getServer().getTickCount());
@@ -274,6 +276,7 @@ public final class RealHumanCraft {
             Pickup.clear();
             Prisoners.clear();
             Builders.clear();
+            Undead.clearCures();
             Patrol.clear();
             Dressing.clear();
             Company.clear();
@@ -426,7 +429,10 @@ public final class RealHumanCraft {
         });
         // Hands that are held or tied, or that hold, do nothing else.
         NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract e) -> {
-            if (Grapple.use(e.getEntity(), e.getTarget(), e.getHand())) {
+            if (e.getTarget() instanceof LivingEntity body && Undead.sample(e.getEntity(), body, e.getHand())) {
+                e.setCanceled(true);
+                e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            } else if (Grapple.use(e.getEntity(), e.getTarget(), e.getHand())) {
                 e.setCanceled(true);
                 e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
             } else if (Grapple.occupied(e.getEntity())) e.setCanceled(true);

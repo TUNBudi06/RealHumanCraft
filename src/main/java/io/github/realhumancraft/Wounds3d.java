@@ -25,7 +25,7 @@ import org.joml.Matrix4f;
 final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends RenderLayer<T, M> {
     /** Must match native/gore/src/wound.rs. */
     private static final int INPUT = 9, ROOM = 60_000, KEPT = 512;
-    private static final int BRUISED = 0xFF604070;
+    private static final int BRUISED = 0xFF604070, UNDEAD = 0xFF7A6250;
     /** Pixels a wound stands off the skin, and more when a second layer of the skin is worn. */
     private static final float OFF = 0.03f, SLEEVE = 0.25f;
 
@@ -163,7 +163,8 @@ final class Wounds3d<T extends LivingEntity, M extends EntityModel<T>> extends R
         pose.scale(narrow, 1, 1);
         int tone = Stumps.tone(body, skin, box);
         if (m.kind() == 0) tone = FastColor.ARGB32.lerp(0.45f * left, tone, BRUISED);
-        Stumps.show(quads, 1, tone, -1, pose.last(), out, light);
+        // A zombie's wounds are dark and dry inside: old blood that no longer runs.
+        Stumps.show(quads, 1, tone, Bodies.of(body) == Bodies.Kind.UNDEAD ? UNDEAD : -1, pose.last(), out, light);
         pose.popPose();
     }
 

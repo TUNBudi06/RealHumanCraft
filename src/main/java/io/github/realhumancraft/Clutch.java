@@ -243,6 +243,29 @@ public final class Clutch {
         }
     }
 
+    /**
+     * The view of one a zombie has hold of: dragged round towards it as the grip closes, and jerked on each bite
+     * (the rest of tahap 5). Angles are yaw, pitch and roll in degrees, changed in place.
+     */
+    public static void pull(net.minecraft.world.entity.Entity entity, org.joml.Vector3f angles, float partial) {
+        if (!(entity instanceof LivingEntity body) || GRIPS.isEmpty()) return;
+        long now = body.level().getGameTime();
+        for (var e : GRIPS.entrySet()) {
+            var grip = e.getValue();
+            if (grip.victim != body.getId() || now - grip.last > STALE || !(body.level().getEntity(e.getKey()) instanceof LivingEntity zombie)) continue;
+            float much = ClientConfig.EFFECTS.get() / 100f, held = ease((now - grip.since + partial) / CLOSES);
+            var to = zombie.getEyePosition(partial).subtract(body.getEyePosition(partial));
+            float yaw = (float) (Mth.atan2(to.z, to.x) * Mth.RAD_TO_DEG) - 90, pitch = (float) -(Mth.atan2(to.y, to.horizontalDistance()) * Mth.RAD_TO_DEG);
+            // A fifth of the way round to it while it holds: enough to feel the pull, never taking the view away.
+            angles.x += Mth.wrapDegrees(yaw - angles.x) * 0.2f * held * much;
+            angles.y += (pitch - angles.y) * 0.15f * held * much;
+            float bite = snap(grip, now + partial);
+            angles.y += 6 * bite * much;
+            angles.z += 5 * bite * much * Mth.sin((now + partial) * 2.3f);
+            return;
+        }
+    }
+
     /** 0 to 1 and back over one bite. */
     private static float snap(Grip grip, float now) {
         float t = (now - grip.bite) / SNAPS;

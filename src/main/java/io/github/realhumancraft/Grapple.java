@@ -222,7 +222,7 @@ final class Grapple {
         return at != null && grabbable(at) && allowed(who, at) && (Posture.move(at) == 0 || Posture.move(at) == Posture.AIM) ? at : null;
     }
 
-    private static Hold holding(LivingEntity held) {
+    static Hold holding(LivingEntity held) {
         for (var h : HOLDS.values()) if (h.held == held) return h;
         return null;
     }

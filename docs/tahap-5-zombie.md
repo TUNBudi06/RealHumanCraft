@@ -1,6 +1,6 @@
 # Tahap 5: zombie, AI mob di Rust, dan medis zombie
 
-Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
+Status: **selesai**, kecuali isolasi, karantina, dan dokter yang menunggu klinik di tahap 9. Sisa terakhir dikerjakan 2 Januari 2027, lihat "Sisa tahap 5" di bawah.
 
 ## Yang sudah jadi
 
@@ -14,13 +14,28 @@ Status: **selesai sebagian**. Yang belum ada tercantum di bawah.
 - **Tampilan zombie.** Tiga tahap busuk di atas model asli: urat gelap, daging terbuka, rusuk, gigi, mata keruh atau merah yang samar terlihat di gelap, liur, lalat.
 - **Pencari jalan Rust** untuk zombie yang menuju suara atau bau (`rustPaths`, bawaan nyala).
 
+## Sisa tahap 5 (selesai 2 Januari 2027)
+
+- **AI mob lain di Rust:** sudah dikerjakan di tahap K3 (`tahap-k3.md`).
+- **Rahang 3D:** zombie, husk, dan drowned punya rahang sendiri yang berengsel di bawah telinga, dengan gigi dan mulut gelap di belakangnya. Rahangnya mengunyah pelan, menganga lebar saat memburu, dan sebagian zombie tua rahangnya menggantung lepas. Warna rahang ikut jenisnya.
+- **Daging copot:** mulai tahap busuk 1, sobekan daging menggantung di lengan dan dada. Sobekannya selalu menjuntai ke bawah dan berayun mengikuti gerak.
+- **Kepala pecah:** tengkorak yang tulangnya kena pukulan keras (`head.bone` di atas 0,25) terlihat retak dengan luka merah.
+- **Darah zombie:** cipratan dan tetesan darah zombie sudah cokelat kehitaman dan kental sejak dulu. Sekarang luka 3D di badan zombie juga gelap dan kering, tidak merah segar.
+- **Urat di korban terinfeksi:** infeksi zombie (`vital.zombie`) sekarang dikirim ke klien dan dilukis di kulit pemain sebagai urat gelap yang berkelok dan bercabang. Makin parah infeksinya, makin banyak uratnya. Lukisannya sama di CPU dan GPU.
+- **Serum butuh sampel:** klik kanan zombie yang mati, diikat, dipegang, atau tumbang dengan botol kaca untuk mendapat Sampel Darah Zombie. Resep serum zombie sekarang memakai sampel ini sebagai ganti daging busuk.
+- **Zombie bekas pemain bisa disembuhkan:** zombie yang bangkit dari pemain diberi tanda. Suntik serum ke zombie itu (klik kanan dengan serum) saat dia diikat, dipegang, atau tumbang. Dia meronta 10 detik. Kalau pemainnya masih gentayangan, pemain itu hidup lagi di tubuh itu tanpa infeksi, dan perlengkapannya kembali. Kalau pemainnya sudah respawn atau tidak online, tubuh itu jadi tenang sebagai mayat dan perlengkapannya jatuh.
+- **Tarikan kamera:** waktu dicengkeram zombie, pandangan tertarik sedikit ke arahnya, dan tersentak setiap kali digigit. Kuatnya ikut setelan efek kamera.
+
 ## Belum ada
 
-- AI bawaan mob lain belum dipindah ke Rust, dan belum ada setelan AI per mob atau file JSON perilaku luka per mob.
-- Model zombie belum dibuat ulang (rahang 3D, daging copot lebih banyak, kepala pecah, warna darah zombie, urat di korban terinfeksi).
-- Zombie bekas pemain belum bisa disembuhkan; serum belum butuh sampel dari zombie.
-- Tarikan kamera saat dicengkeram dan digigit.
 - Isolasi, karantina, dan dokter menunggu klinik (tahap 9).
+- Rahang 3D untuk zombie villager belum disesuaikan dengan kepala villager.
+
+## Tes tambahan
+
+- Rust: `the_infection_shows_as_veins_that_spread`.
+- GameTest: `aRisenPlayerIsCuredWithSerumFromZombieBlood`.
+- Klien sudah dicoba dengan screenshot otomatis: rahang terlihat di zombie dan husk.
 
 ## Serangan yang terlihat dan villager yang bangkit
 

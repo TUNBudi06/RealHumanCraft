@@ -45,7 +45,7 @@ final class Things {
     }
 
     /** Something swallowed for its effect. */
-    private static final class Medicine extends Thing {
+    private static class Medicine extends Thing {
         private final UseAnim how;
         private final Consumer<LivingEntity> effect;
 
@@ -117,7 +117,21 @@ final class Things {
     static final Item ANTIDOTE = new Medicine(UseAnim.DRINK, body -> Poison.cure(body, 0.1f, 0.6f, 0.1f));
     static final Item CHARCOAL = new Medicine(UseAnim.EAT, body -> Poison.cure(body, 0.7f, 0.15f, 1));
 
-    static final Item ZOMBIE_SERUM = new Medicine(UseAnim.BOW, Undead::serum), WOUND_SERUM = new Medicine(UseAnim.BOW, Undead::woundSerum);
+    /** Into oneself as before; into one who rose from a player and is held still, it may bring them back (Undead.cure). */
+    static final Item ZOMBIE_SERUM = new Medicine(UseAnim.BOW, Undead::serum) {
+        @Override
+        public net.minecraft.world.InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity other, InteractionHand hand) {
+            if (!(other instanceof net.minecraft.world.entity.monster.Zombie z)) return net.minecraft.world.InteractionResult.PASS;
+            if (!player.level().isClientSide) {
+                String said = Undead.cure(player, z);
+                player.displayClientMessage(Component.translatable(said, other.getDisplayName()), true);
+                if (said.endsWith("started")) stack.consume(1, player);
+            }
+            return net.minecraft.world.InteractionResult.sidedSuccess(player.level().isClientSide);
+        }
+    }, WOUND_SERUM = new Medicine(UseAnim.BOW, Undead::woundSerum);
+    /** Dark blood drawn from a zombie into a bottle: what the zombie serum is made from. */
+    static final Item ZOMBIE_SAMPLE = new Thing(new Item.Properties().stacksTo(16));
     /** Tells whether someone carries the infection. */
     static final Item BLOOD_TEST = new Thing(new Item.Properties().stacksTo(16)) {
         @Override
@@ -295,6 +309,7 @@ final class Things {
         use.accept("stethoscope", STETHOSCOPE);
         use.accept("crutch", CRUTCH);
         use.accept("zombie_serum", ZOMBIE_SERUM);
+        use.accept("zombie_sample", ZOMBIE_SAMPLE);
         use.accept("wound_serum", WOUND_SERUM);
         use.accept("blood_test", BLOOD_TEST);
         use.accept("watch", WATCH);

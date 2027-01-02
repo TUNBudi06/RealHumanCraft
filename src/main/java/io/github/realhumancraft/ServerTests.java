@@ -2711,6 +2711,31 @@ public final class ServerTests {
         }
     }
 
+    /** Blood for the serum comes from a zombie held still; the serum in one who rose from a player works only if they are held, and lays the body to rest when nobody comes back to it. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void aRisenPlayerIsCuredWithSerumFromZombieBlood(GameTestHelper test) {
+        var player = test.makeMockServerPlayerInLevel();
+        player.moveTo(test.absoluteVec(new Vec3(0.5, 1, 0.5)));
+        var z = test.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new net.minecraft.core.BlockPos(1, 1, 1));
+        z.setNoAi(true);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GLASS_BOTTLE));
+        test.assertTrue(!Undead.sample(player, z, net.minecraft.world.InteractionHand.MAIN_HAND), "blood from a zombie that walks free");
+        z.setData(Grapple.BOUND, new Grapple.Bound(0, "", net.minecraft.world.item.ItemStack.EMPTY));
+        test.assertTrue(Undead.sample(player, z, net.minecraft.world.InteractionHand.MAIN_HAND) && player.getInventory().contains(new net.minecraft.world.item.ItemStack(Things.ZOMBIE_SAMPLE)), "no sample");
+        test.assertValueEqual(Undead.cure(player, z), "realhumancraft.cure.not_risen", "cures one who never was a player");
+        z.setData(Undead.RISEN, java.util.UUID.randomUUID().toString());
+        z.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE));
+        z.removeData(Grapple.BOUND);
+        test.assertValueEqual(Undead.cure(player, z), "realhumancraft.cure.hold_still", "a needle into one who walks free");
+        z.setData(Grapple.BOUND, new Grapple.Bound(0, "", net.minecraft.world.item.ItemStack.EMPTY));
+        test.assertValueEqual(Undead.cure(player, z), "realhumancraft.cure.started", "the serum does not go in");
+        test.succeedWhen(() -> {
+            test.assertTrue(!z.isAlive(), "still a zombie");
+            test.assertTrue(!test.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, z.getBoundingBox().inflate(3), i -> i.getItem().is(net.minecraft.world.item.Items.IRON_CHESTPLATE)).isEmpty(), "the gear stayed on it");
+            player.server.getPlayerList().remove(player);
+        });
+    }
+
     /** A village's house, put up block by block as Rust orders it: it stands, with a door, a roof and a bed that is a home. */
     @GameTest(template = "empty", timeoutTicks = 40)
     public static void aVillageHouseGoesUpBlockByBlock(GameTestHelper test) {

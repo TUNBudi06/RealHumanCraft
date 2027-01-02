@@ -51,6 +51,7 @@ abstract class CameraMixin {
         Vec3 eye = Reactions.view(entity, partialTick, OwnBody.eyes(entity, partialTick, getPosition()), angles);
         eye = Ragdolls.headView(entity, partialTick, eye, angles);
         FightingView.jolt(entity, angles, partialTick);
+        io.github.realhumancraft.Clutch.pull(entity, angles, partialTick);
         eye = GhostView.back(entity, eye, angles, partialTick);
         setRotation(angles.x, Mth.clamp(angles.y, -90, 90), angles.z);
         setPosition(eye);

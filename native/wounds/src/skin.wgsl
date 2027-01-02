@@ -25,6 +25,7 @@ const AREA = 2u;
 const WRAP = 4u;
 const STAIN = 5u;
 const BONES = 6u;
+const VEINS = 7u;
 const BONE = vec3f(216.0, 208.0, 184.0);
 const HOLLOW = vec3f(26.0, 21.0, 19.0);
 const CLOTH = vec3f(226.0, 219.0, 203.0);
@@ -86,6 +87,14 @@ fn stroke(s: Stroke, x: i32, y: i32, around: i32, height: i32) {
         if (y < i32(s.x) || y >= i32(s.y)) { return; }
         let patch_ = 0.55 * noise(x / 5, y / 6, 41u) + 0.3 * noise(x / 2, y / 3, 42u) + 0.15 * noise(x, y, 43u);
         if (patch_ < s.size * 0.8) { blend(DRIED, 0.4 + 0.35 * noise(x, y, 44u)); }
+    } else if (s.kind == VEINS) {
+        // As vein() in skin.rs.
+        let a = 0.6 * noise(x / 4, y / 5, 71u) + 0.4 * noise(x / 2, y / 2, 72u);
+        let b = 0.6 * noise(x / 5, y / 3, 73u) + 0.4 * noise(x / 2, y / 2, 74u);
+        let line = min(abs(a - 0.5), abs(b - 0.5));
+        let wide = select(0.035, 0.05, s.seed <= 1u);
+        let reach = 0.6 * noise(x / 6, y / 6, 75u) + 0.4 * noise(x / 3, y / 3, 76u);
+        if (line < wide && reach < s.size * 1.2) { blend(VEIN, 0.35 + 0.5 * s.size); }
     } else if (s.kind == BONES) {
         // As skeleton() in skin.rs.
         let depth = select(8, 16, s.seed == 0u);

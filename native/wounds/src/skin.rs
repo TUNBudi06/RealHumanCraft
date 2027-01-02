@@ -5,7 +5,7 @@ use rhc_core::math::{v, V3};
 /// Pixels along each side; skins have half as many, so a wound can be finer than the skin.
 pub const SIZE: usize = 128;
 const FINE: i32 = 2;
-const HEADER: usize = 9;
+const HEADER: usize = 10;
 const PART: usize = 4;
 const AREA: usize = 11;
 const MARK: usize = 11;
@@ -68,6 +68,8 @@ pub(crate) const WRAP: u32 = 4;
 pub(crate) const STAIN: u32 = 5;
 /// The whole part down to the bone; `size` how far, `seed` the part.
 pub(crate) const BONES: u32 = 6;
+/// Dark veins of the zombie infection spreading under the skin; `size` how far it has got.
+pub(crate) const VEINS: u32 = 7;
 /// In the seed of a mark: the way out of a shot, which is torn.
 const TORN: u32 = 1 << 20;
 /// In the seed of a mark: the clothes over it are torn.
@@ -177,7 +179,7 @@ fn noise(x: i32, y: i32, seed: u32) -> f32 {
     ((h ^ (h >> 15)) >> 8) as f32 / (1 << 24) as f32
 }
 
-/// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue), pale, blue, face, how far a dead body has rotted; per part the pull of the earth in the part's own
+/// Input: 1 for thin arms, blood on the hands, the colour of the skin (red, green, blue), pale, blue, face, how far a dead body has rotted, how far the zombie infection has got; per part the pull of the earth in the part's own
 /// space (x left, y up, z front) and 1 if it is there; the number of areas; per area: part, top and
 /// bottom as shares of its height from below, infection, rot, withered flesh, bandage, bleeding, stains on the clothes, tourniquet, splint (2 a plaster cast, 3 a cracked one);
 /// then per mark: part,
@@ -427,6 +429,12 @@ pub fn plan(input: &[f32]) -> Option<Plan> {
     }
     looks(&mut plan, head[5].clamp(0.0, 1.0), head[6].clamp(0.0, 1.0), head[7] as u32, [head[2], head[3], head[4]]);
     decay(&mut plan, head[8].clamp(0.0, 1.0));
+    let zombie = head[9].clamp(0.0, 1.0);
+    if zombie > 0.0 {
+        for part in 0..PARTS.len() {
+            plan.parts[part].push(Stroke { kind: VEINS, seed: part as u32, size: zombie, ..Stroke::default() });
+        }
+    }
     Some(plan)
 }
 
@@ -476,6 +484,23 @@ pub(crate) fn skeleton(part: u32, x: i32, y: i32, width: i32, depth: i32, bare: 
     };
     let grain = 0.9 + 0.1 * noise(x, y, 64) - 0.12 * noise(x / 4, y / 4, 65);
     Some(if gap { (HOLLOW, 0.95) } else { (BONE.map(|c| c * grain), 1.0) })
+}
+
+/// Whether a pixel of a strip lies on a vein of the infection, and how dark: thin lines that wind and branch, more of
+/// them the further it has got, thicker on the trunk and the neck.
+pub(crate) fn vein(part: u32, x: i32, y: i32, got: f32) -> f32 {
+    // Two winding fields; a vein runs where one of them crosses its middle.
+    let a = 0.6 * noise(x / 4, y / 5, 71) + 0.4 * noise(x / 2, y / 2, 72);
+    let b = 0.6 * noise(x / 5, y / 3, 73) + 0.4 * noise(x / 2, y / 2, 74);
+    let line = (a - 0.5).abs().min((b - 0.5).abs());
+    let wide = if part <= 1 { 0.05 } else { 0.035 };
+    // Where it has reached: spreading out in patches as it goes on.
+    let reach = 0.6 * noise(x / 6, y / 6, 75) + 0.4 * noise(x / 3, y / 3, 76);
+    if line < wide && reach < got * 1.2 {
+        0.35 + 0.5 * got
+    } else {
+        0.0
+    }
 }
 
 /// What the whole body shows: pale from lost blood, blue from lack of air, and the face. `face`: 1 pain, 2 eyes
@@ -629,6 +654,16 @@ impl Canvas<'_> {
                     }
                 }
             }
+            VEINS => {
+                for y in 0..self.height {
+                    for x in 0..self.around {
+                        let a = vein(s.seed, x, y, s.size);
+                        if a > 0.0 {
+                            self.blend(x, y, packed(VEIN), a);
+                        }
+                    }
+                }
+            }
             BONES => {
                 let width = self.around / 2 - self.depth;
                 for y in 0..self.height {
@@ -696,7 +731,7 @@ mod tests {
     #[test]
     fn a_pale_or_blue_or_pained_face_shows() {
         let of = |pale, blue, face| {
-            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, pale, blue, face, 0.0];
+            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, pale, blue, face, 0.0, 0.0];
             (0..6).for_each(|_| input.extend([0.0, -1.0, 0.0, 1.0]));
             input.push(0.0);
             paint(&plan(&input).unwrap())
@@ -711,7 +746,7 @@ mod tests {
     #[test]
     fn a_dead_body_rots_down_to_a_skeleton() {
         let of = |rot| {
-            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, rot];
+            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, rot, 0.0];
             (0..6).for_each(|_| input.extend([0.0, -1.0, 0.0, 1.0]));
             input.push(0.0);
             paint(&plan(&input).unwrap())
@@ -727,8 +762,22 @@ mod tests {
         assert!(socket[0] < 60 && cheek[0] > 170, "socket {socket:?} cheek {cheek:?}");
     }
 
+    #[test]
+    fn the_infection_shows_as_veins_that_spread() {
+        let of = |got| {
+            let mut input = vec![0.0, 0.0, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, 0.0, got];
+            (0..6).for_each(|_| input.extend([0.0, -1.0, 0.0, 1.0]));
+            input.push(0.0);
+            paint(&plan(&input).unwrap()).iter().filter(|p| **p != 0).count()
+        };
+        let (none, early, late) = (of(0.0), of(0.2), of(0.9));
+        assert!(none == 0 && early > 0 && late > early * 2, "{none} {early} {late}");
+        // Veins, not a stain: most of the skin stays as it was.
+        assert!(late < SIZE * SIZE / 6, "{late}");
+    }
+
     fn picture(hands: f32, pull: [f32; 3], areas: &[[f32; AREA]], marks: &[[f32; MARK]]) -> Vec<u32> {
-        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, 0.0];
+        let mut input = vec![0.0, hands, 200.0, 150.0, 120.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         for _ in 0..PARTS.len() {
             input.extend(pull);
             input.push(1.0);
