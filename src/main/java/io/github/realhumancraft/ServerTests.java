@@ -3722,6 +3722,13 @@ public final class ServerTests {
         one.setData(Identity.IDENTITY, new Identity(was.name(), was.age(), traits, was.like()));
         FolkSync.follow(one, 0);
         test.assertFalse(one.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET).isPresent(), "the unkind go to the bleeding");
+        // Beside them, with a bandage in its pockets, it wraps where they bleed; without one it can't.
+        String region = Anatomy.of(other).regions().getFirst();
+        state.put(region + ".bleed", 0.5f);
+        other.setData(Injuries.STATE, state);
+        test.assertTrue(FolkSync.bandage(one, other) == null, "a bandage out of nothing");
+        one.getInventory().addItem(new net.minecraft.world.item.ItemStack(Things.BANDAGE));
+        test.assertTrue(region.equals(FolkSync.bandage(one, other)) && Vitals.get(other, region + ".bandage") > 0.3f && !one.getInventory().hasAnyOf(java.util.Set.of(Things.BANDAGE)), "not wrapped: " + Injuries.of(other));
         Health.end(other, test.getLevel().damageSources().generic());
         test.runAfterDelay(2, () -> {
             test.assertTrue(Identity.sights(one) == 8, "the dead go unseen");

@@ -933,6 +933,11 @@ final class Actions {
     }
 
     /** {@code share} of a whole bandage goes on. */
+    /** One bandage put on by someone who is not a player, a villager, fairly and neither loose nor tight. */
+    static void wrapped(LivingEntity body, String region) {
+        wrap(body, region, 1, FAIR, 0.5f);
+    }
+
     private static void wrap(LivingEntity body, String region, float share, float quality, float tight) {
         float layers = Math.max(0.1f, Math.min(1, quality / FAIR)) * (tight < LOOSE ? 0.5f : 1);
         add(body, region + ".bandage", share * layers, 1);

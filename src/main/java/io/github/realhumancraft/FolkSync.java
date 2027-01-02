@@ -223,6 +223,7 @@ public final class FolkSync {
         if (choice != 6 && hurt != null && hurt.isAlive() && who != null && who.traits().get(1) >= KIND_ENOUGH) {
             v.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new net.minecraft.world.entity.ai.memory.WalkTarget(hurt, 0.6f, 1));
             v.getBrain().setMemory(MemoryModuleType.LOOK_TARGET, new net.minecraft.world.entity.ai.behavior.EntityTracker(hurt, true));
+            if (v.distanceTo(hurt) < 2.5f && (v.tickCount / EVERY) % 5 == 0) bandage(v, hurt);
         }
     }
 
@@ -232,6 +233,33 @@ public final class FolkSync {
                 .stream().min(java.util.Comparator.comparingDouble(g -> g.distanceToSqr(body))).filter(g -> g.position().distanceTo(body) > 3).orElse(null);
         if (golem != null) golem.getNavigation().moveTo(body.x, body.y, body.z, 0.8);
         return golem;
+    }
+
+    /**
+     * A bandage on the region that bleeds most and is not yet wrapped, from the villager's pockets, or from a cleric's
+     * own supplies; the region, or null if there was nothing to do or nothing to do it with.
+     */
+    static String bandage(Villager v, net.minecraft.world.entity.LivingEntity hurt) {
+        var state = Injuries.of(hurt);
+        String worst = null;
+        float most = 0;
+        for (var e : state.entrySet()) {
+            if (!e.getKey().endsWith(".bleed") || e.getValue() <= most) continue;
+            String region = e.getKey().substring(0, e.getKey().length() - 6);
+            if (state.getOrDefault(region + ".bandage", 0f) > 0.6f) continue;
+            worst = region;
+            most = e.getValue();
+        }
+        if (worst == null) return null;
+        boolean cleric = v.getVillagerData().getProfession() == net.minecraft.world.entity.npc.VillagerProfession.CLERIC;
+        var pockets = v.getInventory();
+        int slot = -1;
+        for (int i = 0; i < pockets.getContainerSize() && slot < 0; i++) if (pockets.getItem(i).is(Things.BANDAGE)) slot = i;
+        if (slot < 0 && !cleric) return null;
+        if (slot >= 0) pockets.removeItem(slot, 1);
+        Actions.wrapped(hurt, worst);
+        v.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        return worst;
     }
 
     /** How kind a villager must be (0 to 100) to go to someone it sees bleeding, whatever else it would rather do. */

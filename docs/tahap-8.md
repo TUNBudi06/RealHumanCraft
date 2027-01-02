@@ -78,4 +78,6 @@ Villager yang baik hati (sifat kind 60 ke atas) mendatangi orang berdarah yang d
 
 Warga yang melihat mayat memanggil penjaga (2710): tiap lima detik golem besi terdekat dalam 24 blok berjalan ke mayat itu (`FolkSync.guard`).
 
-Berikutnya: merawat orang berdarah dengan perban.
+Villager baik hati yang sudah di samping orang berdarah memasang perban di bagian yang paling berdarah dan belum dibalut, tiap lima detik (`FolkSync.bandage`). Perbannya dari saku villager itu, sedangkan cleric memakai persediaannya sendiri.
+
+Berikutnya: penjaga menyelidiki pelaku dari saksi (2748, 2749).
