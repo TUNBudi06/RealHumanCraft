@@ -113,7 +113,13 @@ final class FolkSync {
 
     /** The game only tells players that a villager moves, not that it works or cheers. */
     static void tick(EntityTickEvent.Post e) {
-        if (!(e.getEntity() instanceof Villager v) || v.level().isClientSide || (v.tickCount + v.getId()) % EVERY != 0) return;
+        if (!(e.getEntity() instanceof Villager v) || v.level().isClientSide) return;
+        // The game's own day sets the activity again each second; what Rust chose is kept every tick.
+        if ((v.tickCount + v.getId()) % EVERY != 0) {
+            var wants = ServerConfig.VILLAGER_DAYS.get() ? Identity.WANTS.get(v) : null;
+            if (wants != null && !v.isSleeping() && !v.getBrain().isActive(Activity.PANIC)) follow(v, (int) wants[0]);
+            return;
+        }
         if (v.isSleeping()) {
             Identity.live(v, EVERY / 1000f, 2);
             return;
@@ -135,6 +141,10 @@ final class FolkSync {
 
     /** What Rust chose, where the game's own day would do otherwise; behind villagerDays. */
     static void follow(Villager v, int choice) {
+        // At work as long as it would rather work, the diligent into the evening; only where it has a place of work.
+        if (choice == 2 && !v.isBaby() && !v.getBrain().isActive(Activity.WORK) && v.getBrain().hasMemoryValue(MemoryModuleType.JOB_SITE)) {
+            v.getBrain().setActiveActivityIfPossible(Activity.WORK);
+        }
         // Resting: it stops where it is for this second.
         if (choice == 4) {
             v.getNavigation().stop();
