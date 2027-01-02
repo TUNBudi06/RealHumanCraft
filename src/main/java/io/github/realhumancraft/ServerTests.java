@@ -3735,6 +3735,14 @@ public final class ServerTests {
         one.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.IDLE);
         FolkSync.follow(one, 2);
         test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.WORK), "wanted to work but does not");
+        // The game's timetable at five in the afternoon would send it off work; while Rust says work, it stays.
+        Identity.WANTS.put(one, new float[] {2, 0, 0, 1, 0, 0, 0, 0});
+        // The brain learns whose it is as it thinks.
+        one.getBrain().tick(test.getLevel(), one);
+        one.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.WORK);
+        one.getBrain().updateActivityFromSchedule(11000, test.getLevel().getGameTime());
+        test.assertTrue(one.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.WORK), "the timetable took it off work");
+        Identity.WANTS.remove(one);
         // Lonely, it goes to the bell.
         var bell = test.absolutePos(new net.minecraft.core.BlockPos(3, 1, 3));
         test.getLevel().setBlock(bell, net.minecraft.world.level.block.Blocks.BELL.defaultBlockState(), 3);

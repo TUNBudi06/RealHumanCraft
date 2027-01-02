@@ -23,7 +23,7 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** What a player's game must be told about a villager: whose face it keeps, and what it is busy with. */
-final class FolkSync {
+public final class FolkSync {
     static final int IDLE = 0, WORK = 1, CHEER = 2, PANIC = 3;
     private static final int EVERY = 20;
 
@@ -114,12 +114,8 @@ final class FolkSync {
     /** The game only tells players that a villager moves, not that it works or cheers. */
     static void tick(EntityTickEvent.Post e) {
         if (!(e.getEntity() instanceof Villager v) || v.level().isClientSide) return;
-        // The game's own day sets the activity again each second; what Rust chose is kept every tick.
-        if ((v.tickCount + v.getId()) % EVERY != 0) {
-            var wants = ServerConfig.VILLAGER_DAYS.get() ? Identity.WANTS.get(v) : null;
-            if (wants != null && !v.isSleeping() && !v.getBrain().isActive(Activity.PANIC)) follow(v, (int) wants[0]);
-            return;
-        }
+        // Between, the game's timetable leaves what Rust chose alone (BrainMixin).
+        if ((v.tickCount + v.getId()) % EVERY != 0) return;
         if (v.isSleeping()) {
             Identity.live(v, EVERY / 1000f, 2);
             return;
@@ -137,6 +133,15 @@ final class FolkSync {
         // What it would rather be doing; for now only told by /bodysim folk, the game's own brain still leads it.
         int choice = Identity.choose(v);
         if (act != PANIC && ServerConfig.VILLAGER_DAYS.get()) follow(v, choice);
+    }
+
+    /** True while a villager is at work or meeting because Rust chose it, so the game's timetable leaves it there. */
+    public static boolean keeps(Villager v) {
+        if (!ServerConfig.VILLAGER_DAYS.get() || v.isSleeping() || v.getBrain().isActive(Activity.PANIC)) return false;
+        var wants = Identity.WANTS.get(v);
+        if (wants == null) return false;
+        int choice = (int) wants[0];
+        return choice == 2 && v.getBrain().isActive(Activity.WORK) || choice == 3 && v.getBrain().isActive(Activity.MEET);
     }
 
     /** What Rust chose, where the game's own day would do otherwise; behind villagerDays. */

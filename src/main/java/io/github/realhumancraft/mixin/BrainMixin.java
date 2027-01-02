@@ -26,9 +26,20 @@ abstract class BrainMixin {
     @Final
     private Map availableBehaviorsByPriority;
 
+    /** Whose brain this is, as last seen; a brain is not told. */
+    @org.spongepowered.asm.mixin.Unique
+    private LivingEntity rhc$owner;
+
+    /** A villager at what Rust chose is not sent back to the game's timetable. */
+    @Inject(method = "updateActivityFromSchedule", at = @At("HEAD"), cancellable = true)
+    private void rhc$keep(long dayTime, long gameTime, CallbackInfo ci) {
+        if (rhc$owner instanceof Villager v && io.github.realhumancraft.FolkSync.keeps(v)) ci.cancel();
+    }
+
     @Inject(method = "startEachNonRunningBehavior", at = @At("HEAD"), cancellable = true)
     @SuppressWarnings("unchecked")
     private void rhc$hands(ServerLevel level, LivingEntity entity, CallbackInfo ci) {
+        rhc$owner = entity;
         // Asleep one sees nobody coming, or no villager would ever be found in bed.
         if (entity instanceof Villager && entity.isSleeping()) ((Brain<?>) (Object) this).eraseMemory(MemoryModuleType.NEAREST_HOSTILE);
         if (io.github.realhumancraft.Patrol.drives(entity)) {
