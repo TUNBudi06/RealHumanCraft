@@ -380,6 +380,26 @@ Ide-ide ini hanya dicatat dan belum dikoding. Ide yang tahapnya sedang berjalan 
 | 2888 | Warga cacat pelan-pelan mahir memakai tangan yang tersisa atau alat bantu | 8 |  |
 | 2889 | Sebagian warga kasihan, sebagian mengejek, tergantung sifatnya | 8 | Bersama sifat (Identity) |
 | 2890 | Pemain yang kehilangan tangan atau mata harus menyesuaikan cara main dan alatnya | 6 | Sebagian sudah ada (satu tangan, prostetik); sisanya digabung di sana |
+| Aturan inti: simulasi latar belakang | Dunia tetap hidup di luar jangkauan pemain. Desa yang chunk-nya tidak dimuat tetap disimulasikan kasar di Rust: proyek jalan antar desa tetap maju dan potongan yang sudah jadi dipasang saat chunk dimuat, pedagang keliling, kabar antar desa, umur, panen, dan serangan. Jarak desa vanilla sekitar 300 sampai 700 blok, jadi tanpa ini dua desa hampir tidak pernah bertemu | 8 | Keputusanmu 2 Januari 2027. Bersama tingkat simulasi T1 sampai T4 dan simpanan per desa (Villages) |
+| 2891 | Bekal perjalanan: roti kering, air di kantong kulit, perban di tas; tas penuh membuat jalan berat | 10 |  |
+| 2892 | Di hutan lebat atau kabut kompas dan peta jadi penting, tanpa itu mudah berputar-putar | 16 | Bersama kabut pagi |
+| 2893 | Pemain menggambar peta pelan-pelan dari tempat yang sudah dilewati | 10 |  |
+| 2894 | Warga bisa ditanya jalan ke desa lain, jawabannya kadang salah kalau ia tidak tahu | 8 | Bersama simulasi latar belakang |
+| 2896 | Pasang tenda dan api unggun untuk istirahat, tidur di alam terbuka mudah terbangun | 10 | Bersama 2845 |
+| 2897 | Desa besar punya penginapan: bayar untuk tidur aman dan makan | 8 |  |
+| 2898 | Pemain bisa ikut rombongan pedagang agar lebih aman di jalan | 8 | Bersama 2804 |
+| 2899 | Papan penunjuk arah dan tugu batu di persimpangan antar desa | 8 | Bersama 2810 dan tukang jalan |
+| 2900 | Jurnal perjalanan otomatis: tempat yang dikunjungi, orang yang ditemui, kejadian penting | 10 |  |
+| 2901 | Desa yang lama tidak dikunjungi tetap menambah rumah, warga, dan ladang | 8 | Dari simulasi latar belakang |
+| 2902 | Warga bercerita apa yang terjadi selama pemain pergi: siapa lahir, siapa meninggal | 8 | Bersama kabar menyebar (98625a7) |
+| 2903 | Umur terus berjalan: anak kecil sudah besar saat pemain kembali, yang tua bisa sudah meninggal | 8 | Bersama umur di Identity |
+| 2904 | Musim dan panen tetap jalan walau chunk tidak dimuat | 8 | Dari simulasi latar belakang |
+| 2905 | Desa jauh bisa diserang bandit atau zombie, hasilnya dihitung kasar | 8 | Dari simulasi latar belakang |
+| 2906 | Rumah pemain yang lama kosong dan tidak dikunci bisa dibobol | 8 | Bersama 2842 dan 2847 |
+| 2907 | Ternak pemain yang tidak diurus kurus, kabur, atau mati | 8 | Bersama 2823 |
+| 2908 | Mayat yang ditinggal tetap membusuk sampai tulang walau pemain jauh | 6 | Bersama pembusukan yang sudah ada |
+| 2909 | Hubungan antar desa bisa membaik atau memburuk saat pemain tidak ada | 8 | Bersama hubungan antar desa |
+| 2910 | Warga yang kenal pemain menitip surat di penginapan atau kotak surat rumahnya | 8 | Bersama 2839 |
 | Jenis kelamin hewan | Semua hewan punya jantan dan betina, tetap per hewan (dunia lama mendapat yang acak tapi tetap). Modelnya beda terlihat (misalnya ayam jago dan betina, sapi jantan bertanduk besar, domba dan kambing jantan bertanduk). Kawin butuh jantan dan betina. Jantan lebih galak melindungi kawanan, betina melindungi anak | 28a dan AI hewan Rust | Permintaanmu 2 Januari 2027. Model digabung dengan rombak animasi semua mob (28a), perilaku dengan keputusan hewan di Rust (K3 irisan 13 sampai 15). Disimpan di entity |
 | Profesi muncul sendiri | Profesi muncul dari kebutuhan desa dan sifat warga. Desa kurang makanan: warga rajin jadi petani lalu membuka dan membangun sawah sendiri (mencangkul, mengalirkan air, pagar, gubuk). Desa butuh batu atau bijih: seseorang membuka tambang sendiri (pintu tambang, penyangga, rel, gudang). Begitu juga peternak membuat kandang, nelayan membuat dermaga, penebang mengelola hutan. Dikerjakan bertahap dengan animasi seperti warga membangun rumah | 10 | Permintaanmu 2 Januari 2027. Digabung dengan warga membangun (`warga-membangun.md`, tahap 8 rancangan bangun sudah jadi duluan), penambang, dan catatan panen desa (2675). Sifat dan kebutuhan dari tahap 8 memilih siapa yang mengambil profesi |
 | Siang dan malam lebih panjang | Siang 1 jam dan malam 30 menit waktu nyata (config `dayMinutes`, `nightMinutes`) | 8 | Jam dan kebutuhan villager ikut sejak 2 Januari 2027. Pemulihan luka, kalender (4 musim x 30 hari), dan fase bulan menyusul saat tahapnya |
